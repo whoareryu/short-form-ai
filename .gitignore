@@ -1,0 +1,38 @@
+# 비밀값
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# Node
+node_modules/
+.next/
+out/
+dist/
+build/
+*.tsbuildinfo
+next-env.d.ts
+
+# 로그·로컬 DB
+*.log
+*.sqlite3
+*.db
+
+# OS·편집기 (옵시디언은 그래프 설정만 공유)
+.DS_Store
+.idea/
+.vscode/
+.obsidian/*
+!.obsidian/graph.json
+
+# Claude Code 개인 설정
+CLAUDE.local.md
+.claude/settings.local.json
