@@ -1,0 +1,129 @@
+"use client";
+
+import { useState } from "react";
+import type { ScreenProps } from "@/components/screens/types";
+import { STAGE_INFO, StageList } from "@/components/StageList";
+import { ApiError } from "@/lib/api";
+import { getProject, retryProject } from "@/lib/editing";
+import { STAGES } from "@/lib/flow";
+
+const pad = (n: number) => String(n).padStart(2, "0");
+/** ISO → "2026-12-03 14:22"(로컬 시간). */
+function stamp(iso: string): string {
+  const d = new Date(iso);
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+/**
+ * 6a/6b: failed. 실패한 단계(failed_stage)를 알면 그 단계부터 다시 시도할 수 있다.
+ * 단계를 모르면(6b) 다시 시도를 막고, 단계 목록도 보여 줄 위치가 없어 숨긴다.
+ */
+export function FailedScreen({ project, onChange }: ScreenProps) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(false);
+  const stage = project.failed_stage;
+  const name = stage ? STAGE_INFO[stage].name : null;
+  const retryable = stage !== null;
+
+  const retry = async () => {
+    if (busy) return;
+    setBusy(true);
+    setError(false);
+    try {
+      onChange(await retryProject(project.id));
+    } catch (e) {
+      // 409: 이미 다른 상태로 넘어갔다. 서버 상태를 다시 읽는다.
+      if (e instanceof ApiError && e.status === 409) {
+        try {
+          onChange(await getProject(project.id));
+          return;
+        } catch {}
+      }
+      setError(true);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const code = [project.failure_code?.toUpperCase(), stamp(project.updated_at)].filter(Boolean).join(" · ");
+  const outline = "flex h-[54px] items-center border border-line-strong px-6 text-base font-semibold text-fg no-underline hover:bg-white/[0.08]";
+
+  return (
+    <main
+      id="main"
+      className="grid grid-cols-1 items-start gap-12 px-5 pb-14 pt-10 md:px-16 md:pb-[88px] md:pt-20 lg:grid-cols-[minmax(0,6fr)_minmax(0,5fr)] lg:gap-[72px]"
+    >
+      <div className="flex flex-col gap-7">
+        <span className="font-mono text-xs tracking-[0.1em] text-danger">처리 실패{name && ` · ${name}`}</span>
+        <h1 className="m-0 font-head text-[36px] font-normal leading-[1.08] tracking-[-0.045em] md:text-[52px]">
+          {name ?? "처리"} 중에
+          <br />
+          멈췄어요
+        </h1>
+        <div className="flex flex-col gap-2 border border-white/[0.06] bg-surface p-5">
+          <span className="font-mono text-[11px] text-fg-subtle">사유</span>
+          <span className="text-base leading-[1.6]">{reasonText(project.failure_code, name)}</span>
+          <span className="font-mono text-[11px] text-fg-subtle">{code}</span>
+        </div>
+
+        {error && (
+          <div role="alert" className="flex flex-col gap-1 bg-danger-soft px-4 py-3.5 text-sm leading-[1.55]">
+            <strong className="font-bold text-danger">다시 시도하지 못했어요</strong>
+            <span className="text-fg-muted">네트워크 연결을 확인한 뒤 다시 눌러 주세요.</span>
+          </div>
+        )}
+
+        <div className="flex flex-wrap items-center gap-2.5">
+          {retryable ? (
+            <>
+              <button
+                type="button"
+                aria-disabled={busy}
+                onClick={retry}
+                className="flex h-[54px] items-center bg-accent px-7 text-base font-bold text-accent-ink"
+              >
+                다시 시도
+              </button>
+              <a href="/" className={outline}>
+                새 영상 올리기
+              </a>
+            </>
+          ) : (
+            <>
+              <button
+                type="button"
+                disabled
+                aria-disabled="true"
+                className="flex h-[54px] items-center gap-2.5 bg-raised px-6 text-base font-bold text-fg-subtle"
+              >
+                다시 시도
+                <span className="border border-white/[0.16] px-2 py-[3px] text-[11px] font-semibold text-fg-muted">곧 지원</span>
+              </button>
+              <a href="/" className="flex h-[54px] items-center bg-accent px-[26px] text-base font-bold text-accent-ink no-underline">
+                새 영상 올리기
+              </a>
+            </>
+          )}
+        </div>
+        <span className="text-sm leading-[1.6] text-fg-muted">
+          {retryable
+            ? `다시 시도하면 ${name}부터 이어서 진행해요. 고른 주인공과 고친 자막은 그대로 남아 있어요.`
+            : "지금은 이어서 다시 시도할 수 없어요. 영상을 MP4(AAC 음성)로 내보내 처음부터 올려 주세요."}
+        </span>
+      </div>
+
+      {stage && <StageList failed={STAGES.indexOf(stage)} />}
+    </main>
+  );
+}
+
+/**
+ * 사유 문구. 백엔드 failure_reason은 단계 이름이 영문(예: "render 단계 …")이라 화면에서는 코드와 단계로 다시 만든다.
+ * 실패 사유별 상세 문구와 오류 코드 체계는 아직 미정이다.
+ */
+function reasonText(code: string | null, stage: string | null): string {
+  const where = stage ? `${stage} 단계에서` : "처리 중에";
+  if (code === "lease_expired") return `${where} 처리 시간이 너무 오래 걸려 멈췄어요.`;
+  if (code === "job_failed") return `${where} 문제가 생겨 처리하지 못했어요.`;
+  return "처리 중 알 수 없는 문제가 생겼어요.";
+}

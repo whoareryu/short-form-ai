@@ -81,6 +81,9 @@ def _to_project_dto(project: Project, storage: ObjectStorage, settings: EditingS
         )
         for p in project.persons
     ]
+    source_url = None
+    if project.status != ProjectStatus.AWAITING_UPLOAD:  # 업로드 전에는 원본이 없다
+        source_url = storage.presign_get(project.source_key, expires_seconds=settings.presign_expires_seconds)
     return ProjectDto(
         id=project.id,
         filename=project.filename,
@@ -94,6 +97,7 @@ def _to_project_dto(project: Project, storage: ObjectStorage, settings: EditingS
         failure_code=project.failure_code.value if project.failure_code else None,
         failed_stage=project.failed_stage.value if project.failed_stage else None,
         failure_reason=project.failure_reason,
+        source_url=source_url,
         created_at=project.created_at,
         updated_at=project.updated_at,
     )

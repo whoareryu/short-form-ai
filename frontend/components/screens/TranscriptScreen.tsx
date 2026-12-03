@@ -1,0 +1,240 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { ScreenProps } from "@/components/screens/types";
+import { TranscriptPlayer } from "@/components/transcript/TranscriptPlayer";
+import type { TranscriptSegment } from "@/contracts/editing";
+import { ApiError } from "@/lib/api";
+import { confirmTranscript, getProject, getTranscript } from "@/lib/editing";
+import { timecode } from "@/lib/format";
+
+const no = (i: number) => String(i + 1).padStart(2, "0");
+
+/** 4. 자막 검토(4a, 4b): 문장을 누르면 그 장면으로 이동, 텍스트만 고친다. 수정 여부 = 지금 텍스트 ≠ 불러온 원본. */
+export function TranscriptScreen({ project, onChange }: ScreenProps) {
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const [segments, setSegments] = useState<TranscriptSegment[] | null>(null);
+  const [loadError, setLoadError] = useState(false);
+  const [texts, setTexts] = useState<Record<string, string>>({});
+  const [filter, setFilter] = useState<"all" | "mod">("all");
+  const [currentTime, setCurrentTime] = useState(0);
+  const [mediaDuration, setMediaDuration] = useState(0);
+  const [playing, setPlaying] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState(false);
+
+  const load = useCallback(async () => {
+    setLoadError(false);
+    try {
+      const t = await getTranscript(project.id);
+      setSegments(t.segments);
+      setTexts(Object.fromEntries(t.segments.map((s) => [s.segment_id, s.text])));
+    } catch {
+      setLoadError(true);
+    }
+  }, [project.id]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const all = segments ?? [];
+  const textOf = (s: TranscriptSegment) => texts[s.segment_id] ?? s.text;
+  const isEdited = (s: TranscriptSegment) => textOf(s) !== s.text;
+  const edited = all.filter(isEdited);
+  const activeIdx = all.findIndex((s) => currentTime >= s.start && currentTime < s.end);
+  const duration = mediaDuration || (all.length ? all[all.length - 1].end : 0);
+  const visible = filter === "mod" ? edited : all;
+
+  const seekTo = (t: number) => {
+    if (videoRef.current) videoRef.current.currentTime = t;
+    setCurrentTime(t);
+  };
+
+  const confirm = async () => {
+    setSaving(true);
+    setSaveError(false);
+    try {
+      onChange(
+        await confirmTranscript(project.id, {
+          edits: edited.map((s) => ({ segment_id: s.segment_id, text: textOf(s) })),
+        }),
+      );
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 409) {
+        try {
+          onChange(await getProject(project.id));
+          return;
+        } catch {}
+      }
+      setSaveError(true);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <main
+      id="main"
+      className="flex flex-col lg:grid lg:h-[max(640px,calc(100dvh-77px))] lg:grid-cols-[minmax(0,1fr)_480px]"
+    >
+      <div className="flex min-w-0 flex-col gap-5 px-5 py-6 md:px-10 md:py-8 lg:border-r lg:border-white/8">
+        <div className="flex flex-col gap-2">
+          <h1 className="m-0 font-head text-[32px] tracking-[-0.03em]">자막 검토</h1>
+          <span className="text-[15px] text-fg-muted">문장을 누르면 그 장면으로 이동해요. 잘못 들린 단어만 고쳐 주세요.</span>
+        </div>
+        <TranscriptPlayer
+          videoRef={videoRef}
+          src={project.source_url}
+          currentTime={currentTime}
+          duration={duration}
+          playing={playing}
+          caption={activeIdx >= 0 ? textOf(all[activeIdx]) || null : null}
+          ticks={all.map((s, i) => ({
+            start: s.start,
+            tone: i === activeIdx ? "active" : isEdited(s) ? "edited" : "plain",
+          }))}
+          onTime={setCurrentTime}
+          onDuration={setMediaDuration}
+          onPlaying={setPlaying}
+        />
+      </div>
+
+      <div className="flex min-h-0 flex-col border-t border-white/8 lg:border-t-0">
+        {segments === null ? (
+          <>
+            <div className="border-b border-white/8 p-5 font-mono text-[11px] text-fg-subtle">
+              {loadError ? "불러오지 못함" : "불러오는 중"}
+            </div>
+            {loadError ? (
+              <div className="p-5">
+                <div role="alert" className="flex items-start gap-3 border border-danger/35 bg-danger-soft px-4 py-3.5">
+                  <span aria-hidden="true" className="font-bold text-danger">!</span>
+                  <div className="flex flex-1 flex-col gap-1">
+                    <span className="text-sm font-semibold">자막을 불러오지 못했어요</span>
+                    <span className="text-[13px] text-fg-muted">네트워크 연결을 확인한 뒤 다시 시도해 주세요.</span>
+                  </div>
+                  <button type="button" onClick={load} className="text-[13px] font-semibold underline underline-offset-[3px]">
+                    다시 시도
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div aria-busy="true" className="flex flex-col gap-[18px] p-5">
+                {["90%", "70%", "80%"].map((w) => (
+                  <div key={w} className="flex flex-col gap-2">
+                    <div className="h-2.5 w-[140px] bg-raised" />
+                    <div className="h-3.5 bg-surface" style={{ width: w }} />
+                  </div>
+                ))}
+              </div>
+            )}
+          </>
+        ) : (
+          <>
+            <div className="flex flex-col gap-3 border-b border-white/8 px-5 pb-4 pt-6">
+              <div className="flex items-center justify-between">
+                <div className="flex items-baseline gap-2.5">
+                  <strong className="text-base">문장 {all.length}개</strong>
+                  <span className="text-[13px] font-semibold text-accent">수정 {edited.length}</span>
+                </div>
+                <div role="group" aria-label="문장 필터" className="flex gap-0.5 bg-surface p-[3px]">
+                  {(["all", "mod"] as const).map((f) => (
+                    <button
+                      key={f}
+                      type="button"
+                      aria-pressed={filter === f}
+                      onClick={() => setFilter(f)}
+                      className={`px-3 py-1.5 text-[13px] font-semibold ${filter === f ? "bg-[#2E2B28] text-fg" : "text-fg-subtle"}`}
+                    >
+                      {f === "all" ? "전체" : "수정됨"}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <span className="font-mono text-[11px] text-fg-subtle">시작 – 끝 시간은 읽기 전용</span>
+            </div>
+
+            <div className="min-h-0 flex-1 overflow-auto">
+              {visible.map((s) => {
+                const i = all.indexOf(s);
+                const active = i === activeIdx;
+                const range = `${timecode(s.start)} – ${timecode(s.end)}`;
+                return (
+                  <div
+                    key={s.segment_id}
+                    onClick={() => seekTo(s.start)}
+                    className={`grid cursor-pointer grid-cols-[30px_minmax(0,1fr)] gap-2.5 border-b border-white/6 px-5 py-3.5 ${active ? "bg-white/5" : ""}`}
+                  >
+                    <span className={`pt-0.5 font-mono text-[11px] ${active ? "text-accent" : "text-fg-subtle"}`}>{no(i)}</span>
+                    <div className="flex min-w-0 flex-col gap-1.5">
+                      <div className="flex min-h-5 items-center justify-between gap-2">
+                        <span className={`font-mono text-xs ${active ? "text-accent" : "text-fg-subtle"}`}>{range}</span>
+                        {isEdited(s) && (
+                          <div className="flex items-center gap-2.5">
+                            <span className="bg-accent-soft px-2 py-0.5 text-[11px] font-bold text-accent">수정됨</span>
+                            <button
+                              type="button"
+                              aria-label={`문장 ${no(i)} 원래 문장으로 되돌리기`}
+                              onClick={() => setTexts((t) => ({ ...t, [s.segment_id]: s.text }))}
+                              className="text-xs text-fg-muted underline underline-offset-[3px]"
+                            >
+                              되돌리기
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                      <textarea
+                        rows={1}
+                        aria-label={`문장 ${no(i)} 자막 (${timecode(s.start)}부터 ${timecode(s.end)}까지)`}
+                        value={textOf(s)}
+                        onChange={(e) => {
+                          const v = e.target.value;
+                          setTexts((t) => ({ ...t, [s.segment_id]: v }));
+                        }}
+                        onFocus={() => seekTo(s.start)}
+                        className="w-full resize-none border-0 bg-transparent p-0 text-[15px] leading-[1.55] text-fg outline-none [field-sizing:content]"
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+              {filter === "mod" && edited.length === 0 && (
+                <div className="px-5 py-10 text-center text-sm text-fg-subtle">아직 수정한 문장이 없어요</div>
+              )}
+            </div>
+
+            <div className="flex flex-col gap-2.5 border-t border-white/8 px-5 pb-5 pt-4">
+              {saveError && (
+                <div role="alert" className="flex items-start gap-3 border border-danger/35 bg-danger-soft px-4 py-3.5">
+                  <span aria-hidden="true" className="font-bold text-danger">!</span>
+                  <div className="flex flex-1 flex-col gap-1">
+                    <span className="text-sm font-semibold">수정 내용을 저장하지 못했어요</span>
+                    <span className="text-[13px] text-fg-muted">고친 문장은 이 화면에 그대로 남아 있어요.</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={confirm}
+                    disabled={saving}
+                    className="text-[13px] font-semibold underline underline-offset-[3px]"
+                  >
+                    다시 시도
+                  </button>
+                </div>
+              )}
+              <button
+                type="button"
+                onClick={confirm}
+                disabled={saving}
+                className="flex h-[52px] items-center justify-center bg-accent text-base font-bold text-accent-ink disabled:opacity-60"
+              >
+                {saving ? "확정하는 중…" : "자막 확정"}
+              </button>
+              <span className="text-center text-xs text-fg-subtle">확정하면 숏폼 구성을 시작해요 · 약 5~15분</span>
+            </div>
+          </>
+        )}
+      </div>
+    </main>
+  );
+}

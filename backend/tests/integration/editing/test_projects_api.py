@@ -14,6 +14,7 @@ def test_speech_flow_reaches_done_with_download_urls(client, storage):
     body = res.json()
     project_id = body["project"]["id"]
     assert body["project"]["status"] == "awaiting_upload"
+    assert body["project"]["source_url"] is None  # 업로드 전에는 원본이 없다
     assert body["upload_url"] == f"https://fake/put/projects/{project_id}/source"
     assert body["upload_headers"] == {"Content-Type": "video/mp4"}
 
@@ -21,6 +22,7 @@ def test_speech_flow_reaches_done_with_download_urls(client, storage):
     res = client.post(f"{PROJECTS}/{project_id}/upload-complete")
     assert res.status_code == 200
     assert res.json()["status"] == "preprocessing"
+    assert res.json()["source_url"] == f"https://fake/get/projects/{project_id}/source"  # 자막 검토 플레이어용
 
     job = claim(client)
     assert job["kind"] == "preprocess" and job["project_id"] == project_id and job["attempt"] == 1

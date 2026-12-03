@@ -1,1 +1,83 @@
 @import "tailwindcss";
+
+/* 디자인 토큰: design_handoff_shortform_ai/README.md "Design Tokens". 강조색은 스카이 하나, 모서리는 전부 0. */
+@theme {
+  --color-bg: #121110;
+  --color-surface: #1a1917;
+  --color-raised: #23211f;
+  --color-sunken: #161514;
+  --color-line: rgb(255 255 255 / 0.12);
+  --color-line-strong: rgb(255 255 255 / 0.4);
+  --color-fg: #f5f3ee;
+  --color-fg-muted: #ada9a1;
+  --color-fg-subtle: #9a958c;
+  --color-accent: #7cc3f5;
+  --color-accent-soft: rgb(124 195 245 / 0.15);
+  --color-accent-ink: #121110;
+  --color-danger: #ff6b5e;
+  --color-danger-soft: rgb(255 107 94 / 0.1);
+  --color-off: #5e5a53;
+
+  --font-head: var(--font-black-han-sans), "Black Han Sans", sans-serif;
+  --font-sans: "Pretendard Variable", Pretendard, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), "JetBrains Mono", monospace;
+
+  --text-display: 72px;
+  --text-display--line-height: 1.04;
+  --text-display--letter-spacing: -0.045em;
+  --text-h1: 48px;
+  --text-h1--line-height: 1.1;
+  --text-h1--letter-spacing: -0.04em;
+  --text-h2: 28px;
+  --text-h2--line-height: 1.2;
+  --text-h2--letter-spacing: -0.03em;
+  --text-body: 16px;
+  --text-body--line-height: 1.6;
+  --text-caption: 12px;
+  --text-caption--line-height: 1.4;
+
+  --radius-*: initial; /* 원형·알약 금지 */
+  --radius-none: 0;
+
+  --shadow-modal: 0 30px 80px rgba(0, 0, 0, 0.5);
+
+  /* ≤ 640px 모바일, 641~1023px 1열, 1024px 이상 2열 */
+  --breakpoint-md: 641px;
+  --breakpoint-lg: 1024px;
+
+  --animate-pulse-sq: dcPulse 1.4s ease-in-out infinite;
+  --animate-scan: dcScan 3.2s linear infinite alternate;
+  --animate-bar: dcBar 1.6s ease-in-out infinite;
+}
+
+@keyframes dcPulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.35; transform: scale(0.7); }
+}
+@keyframes dcScan {
+  0% { top: 0%; }
+  100% { top: 100%; }
+}
+@keyframes dcBar {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(260%); }
+}
+
+@layer base {
+  html {
+    background: var(--color-bg);
+    color: var(--color-fg);
+    font-family: var(--font-sans);
+    word-break: keep-all;
+    overflow-wrap: break-word;
+  }
+  h1, h2 { text-wrap: balance; }
+  textarea { font-family: inherit; }
+  button { cursor: pointer; }
+  button:disabled, [aria-disabled="true"] { cursor: not-allowed; }
+  :focus-visible { outline: 2px solid var(--color-accent); outline-offset: 3px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}

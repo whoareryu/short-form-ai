@@ -44,6 +44,7 @@ class ProjectResponse(BaseModel):
     failure_code: FailureCodeName | None
     failed_stage: JobKindName | None
     failure_reason: str | None
+    source_url: str | None  # 원본 영상 presigned GET. 업로드 전에는 null
     created_at: datetime
     updated_at: datetime
 

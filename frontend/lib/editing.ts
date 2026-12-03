@@ -1,0 +1,49 @@
+import type {
+  ConfirmTranscriptRequest,
+  CreatedProject,
+  CreateProjectRequest,
+  Project,
+  SelectProtagonistRequest,
+  Shorts,
+  Transcript,
+} from "@/contracts/editing";
+import { api } from "@/lib/api";
+
+const P = "/api/v1/projects";
+const post = (body?: unknown): RequestInit => ({ method: "POST", body: body === undefined ? undefined : JSON.stringify(body) });
+
+export const createProject = (req: CreateProjectRequest) => api<CreatedProject>(P, post(req));
+export const reissueUploadUrl = (id: string) => api<CreatedProject>(`${P}/${id}/upload-url`, post());
+export const completeUpload = (id: string) => api<Project>(`${P}/${id}/upload-complete`, post());
+export const getProject = (id: string) => api<Project>(`${P}/${id}`);
+export const selectProtagonist = (id: string, req: SelectProtagonistRequest) =>
+  api<Project>(`${P}/${id}/protagonist`, post(req));
+export const getTranscript = (id: string) => api<Transcript>(`${P}/${id}/transcript`);
+export const confirmTranscript = (id: string, req: ConfirmTranscriptRequest) =>
+  api<Project>(`${P}/${id}/transcript/confirm`, post(req));
+export const getShorts = (id: string) => api<Shorts>(`${P}/${id}/shorts`);
+export const retryProject = (id: string) => api<Project>(`${P}/${id}/retry`, post());
+
+/**
+ * presigned URL로 R2에 직접 올린다. fetch는 업로드 진행률을 주지 않아 XHR을 쓴다.
+ * headers는 서명에 묶인 값(Content-Type)이라 그대로 보내야 한다.
+ */
+export function uploadToStorage(
+  url: string,
+  headers: Record<string, string>,
+  file: File,
+  onProgress: (loaded: number, total: number) => void,
+  signal?: AbortSignal,
+): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("PUT", url);
+    for (const [k, v] of Object.entries(headers)) xhr.setRequestHeader(k, v);
+    xhr.upload.onprogress = (e) => onProgress(e.loaded, e.lengthComputable ? e.total : file.size);
+    xhr.onload = () => (xhr.status >= 200 && xhr.status < 300 ? resolve() : reject(new Error(`upload ${xhr.status}`)));
+    xhr.onerror = () => reject(new Error("upload network error"));
+    xhr.onabort = () => reject(new DOMException("aborted", "AbortError"));
+    signal?.addEventListener("abort", () => xhr.abort());
+    xhr.send(file);
+  });
+}

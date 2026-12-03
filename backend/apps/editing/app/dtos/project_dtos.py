@@ -30,6 +30,7 @@ class ProjectDto(BaseModel):
     failure_code: str | None
     failed_stage: str | None
     failure_reason: str | None
+    source_url: str | None
     created_at: datetime
     updated_at: datetime
 

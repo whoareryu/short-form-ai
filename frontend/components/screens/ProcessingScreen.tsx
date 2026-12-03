@@ -1,0 +1,145 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import type { ScreenProps } from "@/components/screens/types";
+import { StageList } from "@/components/StageList";
+import { activeStage } from "@/lib/flow";
+import { clock2 } from "@/lib/format";
+
+/** 단계별 제목(줄 단위). 숏폼 구성·렌더링 문구는 확정 전이다(README "문구는 확정 필요"). */
+const TITLES: [string, string][] = [
+  ["AI가 영상을", "분석하고 있어요"], // 전처리
+  ["AI가 영상을", "분석하고 있어요"], // 분석
+  ["숏폼을", "만들고 있어요"], // 숏폼 구성
+  ["숏폼을", "만들고 있어요"], // 렌더링
+];
+
+const FRAME_BG =
+  "repeating-linear-gradient(135deg,rgba(255,255,255,0.03) 0 1px,transparent 1px 12px),radial-gradient(120% 100% at 30% 20%,#2C2A27,#161514 70%)";
+
+/** 2a/2b: uploaded·preprocessing·analyzing·planning·rendering. 상태 갱신(5초 폴링)은 ProjectView가 한다. */
+export function ProcessingScreen({ project }: ScreenProps) {
+  const stage = Math.max(0, activeStage(project.status));
+  const [line1, line2] = TITLES[stage];
+
+  // 경과 시간: 프로젝트 생성부터 지금까지, 1초마다 갱신
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, []);
+  const elapsed = clock2((now - Date.parse(project.created_at)) / 1000);
+
+  // presigned URL은 폴링마다 새로 발급되므로 처음 받은 값을 유지해 영상이 다시 로드되지 않게 한다.
+  const [src, setSrc] = useState(project.source_url);
+  if (!src && project.source_url) setSrc(project.source_url);
+  const [meta, setMeta] = useState<{ duration: number; height: number } | null>(null);
+
+  return (
+    <main
+      id="main"
+      className="grid grid-cols-1 items-start gap-7 px-5 pb-8 pt-7 md:gap-12 md:px-16 md:pb-20 md:pt-[72px] lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:gap-16"
+    >
+      <div className="flex flex-col gap-4">
+        <div
+          role="img"
+          aria-label="업로드한 원본 영상 미리보기"
+          className="relative aspect-video overflow-hidden"
+          style={{ background: FRAME_BG }}
+        >
+          {src ? (
+            // 자동 재생하지 않는 정지 프레임. #t=0.1은 Safari에서 첫 프레임을 그리게 하는 미디어 프래그먼트다.
+            <video
+              src={`${src}#t=0.1`}
+              muted
+              playsInline
+              preload="metadata"
+              aria-hidden="true"
+              tabIndex={-1}
+              onLoadedMetadata={(e) => setMeta({ duration: e.currentTarget.duration, height: e.currentTarget.videoHeight })}
+              className="absolute inset-0 size-full object-cover"
+            />
+          ) : (
+            <span className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 font-mono text-xs text-fg-subtle">
+              원본 영상 프레임
+            </span>
+          )}
+          <div
+            aria-hidden="true"
+            className="absolute inset-x-0 h-0.5 animate-scan bg-accent"
+            style={{ boxShadow: "0 0 24px 6px var(--color-accent-soft)" }}
+          />
+          {meta && Number.isFinite(meta.duration) && (
+            <span className="absolute bottom-3 left-3 bg-black/55 px-2 py-[5px] font-mono text-[11px] md:bottom-5 md:left-5 md:px-2.5 md:py-1.5 md:text-xs">
+              {clock2(meta.duration)}
+              {meta.height > 0 && <span className="hidden md:inline"> · {meta.height}p</span>}
+            </span>
+          )}
+          {/* 시안은 "얼굴 14 · 번호판 3 찾는 중"이지만 백엔드가 탐지 개수를 주지 않아 개수 없이 표시한다. 전처리·분석 단계에만 보인다. */}
+          {stage <= 1 && (
+            <span className="absolute right-5 top-5 hidden items-center gap-2 bg-black/55 px-3 py-[7px] text-[13px] font-semibold md:flex">
+              <span aria-hidden="true" className="inline-block size-2 animate-pulse-sq bg-accent" />
+              분석 중
+            </span>
+          )}
+        </div>
+        <span className="hidden text-sm text-fg-muted md:block">{project.filename}</span>
+      </div>
+
+      <div className="flex flex-col gap-7 md:gap-9">
+        <div className="flex flex-col gap-2.5 md:gap-4">
+          <span className="font-mono text-[11px] tracking-[0.1em] text-fg-muted md:text-xs">
+            <span className="hidden md:inline">처리 중 · </span>경과 {elapsed}
+          </span>
+          <h1 className="m-0 font-head text-[32px] font-normal leading-[1.15] tracking-[-0.04em] md:text-[48px] md:leading-[1.1]">
+            {line1}
+            <br />
+            {line2}
+          </h1>
+        </div>
+        <StageList current={stage} />
+        <CopyLinkBox />
+      </div>
+    </main>
+  );
+}
+
+function CopyLinkBox() {
+  const [href, setHref] = useState("");
+  const [copied, setCopied] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => {
+    setHref(window.location.href);
+    return () => clearTimeout(timer.current);
+  }, []);
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(window.location.href);
+    } catch {
+      return; // 복사 권한이 없으면 표시된 링크를 직접 복사할 수 있다(데스크톱)
+    }
+    setCopied(true);
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => setCopied(false), 1800);
+  };
+
+  return (
+    <div className="flex flex-col gap-3 bg-surface p-4 md:gap-3.5 md:border md:border-white/[0.06] md:p-5">
+      <span className="text-sm leading-[1.55] md:text-[15px]">약 5~15분 걸려요. 창을 닫아도 이 링크로 다시 들어오면 됩니다</span>
+      <div className="flex gap-2">
+        <span className="hidden h-11 min-w-0 flex-1 items-center overflow-hidden whitespace-nowrap border border-white/[0.08] bg-bg px-3.5 font-mono text-[13px] text-fg-muted md:flex">
+          {href.replace(/^https?:\/\//, "")}
+        </span>
+        <button
+          type="button"
+          aria-live="polite"
+          onClick={copy}
+          className="flex h-12 flex-1 items-center justify-center whitespace-nowrap bg-fg px-[18px] text-[15px] font-bold text-bg md:h-11 md:flex-none md:text-sm"
+        >
+          {copied ? "복사됨 ✓" : "링크 복사"}
+        </button>
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,82 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import { AppHeader } from "@/components/AppHeader";
+import { FailedScreen } from "@/components/screens/FailedScreen";
+import { Loading } from "@/components/screens/Loading";
+import { NotFound } from "@/components/screens/NotFound";
+import { ProcessingScreen } from "@/components/screens/ProcessingScreen";
+import { ProtagonistScreen } from "@/components/screens/ProtagonistScreen";
+import { ResultScreen } from "@/components/screens/ResultScreen";
+import { TranscriptScreen } from "@/components/screens/TranscriptScreen";
+import { UploadIncomplete } from "@/components/screens/UploadIncomplete";
+import type { Project } from "@/contracts/editing";
+import { ApiError } from "@/lib/api";
+import { getProject } from "@/lib/editing";
+import { screenOf, stepperOf } from "@/lib/flow";
+import { shortId } from "@/lib/format";
+
+const POLL_MS = 5000;
+
+/** /projects/[id]: 프로젝트 status에 따라 화면을 고른다. 처리 중에는 5초마다 다시 읽어 자동으로 넘어간다. */
+export function ProjectView({ id }: { id: string }) {
+  const [project, setProject] = useState<Project | null>(null);
+  const [error, setError] = useState<"not_found" | "network" | null>(null);
+
+  const load = useCallback(async () => {
+    try {
+      setProject(await getProject(id));
+      setError(null);
+    } catch (e) {
+      // 없는 id, UUID 형식이 아닌 id 모두 404 화면
+      setError(e instanceof ApiError && (e.status === 404 || e.status === 422) ? "not_found" : "network");
+    }
+  }, [id]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const screen = project ? screenOf(project.status) : null;
+  useEffect(() => {
+    if (screen !== "processing") return;
+    const timer = setInterval(load, POLL_MS);
+    return () => clearInterval(timer);
+  }, [screen, load]);
+
+  if (error === "not_found") return <NotFound path={`/projects/${id}`} />;
+  if (!project) {
+    if (error === "network") return <LoadError onRetry={load} />;
+    return <Loading />;
+  }
+
+  const props = { project, onChange: setProject };
+  return (
+    <>
+      {screen !== "upload_incomplete" && <AppHeader stepper={stepperOf(project)} project={shortId(project.id)} />}
+      {screen === "upload_incomplete" && <UploadIncomplete project={project} />}
+      {screen === "processing" && <ProcessingScreen {...props} />}
+      {screen === "protagonist" && <ProtagonistScreen {...props} />}
+      {screen === "transcript" && <TranscriptScreen {...props} />}
+      {screen === "result" && <ResultScreen {...props} />}
+      {screen === "failed" && <FailedScreen {...props} />}
+    </>
+  );
+}
+
+function LoadError({ onRetry }: { onRetry: () => void }) {
+  return (
+    <>
+      <AppHeader />
+      <main id="main" className="flex flex-col items-start gap-5 px-5 py-16 md:px-16 md:py-24">
+        <div role="alert" className="flex flex-col gap-2">
+          <h1 className="m-0 font-head text-[32px] leading-[1.12] tracking-[-0.04em] md:text-[44px]">프로젝트를 불러오지 못했어요</h1>
+          <p className="m-0 text-base leading-[1.6] text-fg-muted">네트워크 연결을 확인한 뒤 다시 시도해 주세요.</p>
+        </div>
+        <button type="button" onClick={onRetry} className="h-[52px] bg-accent px-[26px] text-[15px] font-bold text-accent-ink">
+          다시 시도
+        </button>
+      </main>
+    </>
+  );
+}

@@ -1,0 +1,66 @@
+/**
+ * editing BC 공개 API(/api/v1/projects) 요청·응답 타입.
+ * 백엔드 기준: backend/apps/editing/adapter/inbound/api/schemas/project_schemas.py. 손으로 맞춘다.
+ */
+
+export type ProjectStatus =
+  | "awaiting_upload"
+  | "uploaded"
+  | "preprocessing"
+  | "awaiting_protagonist"
+  | "analyzing"
+  | "awaiting_transcript_review"
+  | "planning"
+  | "rendering"
+  | "done"
+  | "failed";
+
+export type MediaKind = "speech" | "silent";
+export type SubtitleStyle = "full_subtitle" | "highlight";
+export type FailureCode = "job_failed" | "lease_expired";
+export type JobKind = "preprocess" | "analyze" | "plan" | "render";
+
+export type Person = { person_id: string; thumbnail_url: string };
+
+export type Project = {
+  id: string;
+  filename: string;
+  content_type: string;
+  size_bytes: number;
+  status: ProjectStatus;
+  media_kind: MediaKind | null;
+  persons: Person[];
+  protagonist_person_ids: string[];
+  blur_enabled: boolean;
+  failure_code: FailureCode | null;
+  failed_stage: JobKind | null;
+  failure_reason: string | null;
+  source_url: string | null; // 원본 presigned GET. 업로드 전에는 null
+  created_at: string;
+  updated_at: string;
+};
+
+export type CreateProjectRequest = { filename: string; content_type: string; size_bytes: number };
+export type CreatedProject = { project: Project; upload_url: string; upload_headers: Record<string, string> };
+
+/** person_ids 여러 개 = 같은 인물로 합친다. 빈 목록 = 주인공 없음. */
+export type SelectProtagonistRequest = { person_ids: string[]; blur_enabled: boolean };
+
+export type TranscriptSegment = { segment_id: string; start: number; end: number; text: string };
+export type Transcript = { segments: TranscriptSegment[] };
+/** 텍스트만 바꾼다. 빈 문자열 = 그 문장의 자막을 지운다. */
+export type ConfirmTranscriptRequest = { edits: { segment_id: string; text: string }[] };
+
+export type Short = {
+  short_id: string;
+  index: number;
+  title: string;
+  style: SubtitleStyle;
+  start: number; // 원본 기준 초
+  end: number;
+  download_url: string | null;
+};
+export type Shorts = { shorts: Short[] };
+
+/** 모든 오류 응답 본문. 검증 오류(422 ValidationError)는 detail이 배열이다. */
+export type ErrorBody = { error: string; detail: unknown };
