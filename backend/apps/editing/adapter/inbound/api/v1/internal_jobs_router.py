@@ -33,7 +33,10 @@ from apps.editing.dependencies.editing_dependencies import (
 )
 
 router = APIRouter(
-    prefix="/api/v1/internal/jobs", tags=["internal-jobs"], dependencies=[Depends(require_worker_token)]
+    prefix="/api/v1/internal/jobs",
+    tags=["internal-jobs"],
+    dependencies=[Depends(require_worker_token)],
+    include_in_schema=False,  # 작업자 전용 API는 공개 문서에 싣지 않는다
 )
 
 

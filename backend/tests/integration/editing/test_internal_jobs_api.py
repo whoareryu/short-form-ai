@@ -4,12 +4,14 @@ from uuid import uuid4
 
 from apps.editing.dependencies.editing_dependencies import get_worker_token
 from tests.integration.editing.conftest import AUTH, JOBS, PROJECTS, claim, complete, create_uploaded_project
+from tests.pure.editing.fakes import SETTINGS
 
 
 def test_missing_or_wrong_token_is_401(client):
     assert client.post(f"{JOBS}/claim", json={"worker_id": "w1"}).status_code == 401
     res = client.post(f"{JOBS}/claim", json={"worker_id": "w1"}, headers={"X-Worker-Token": "wrong"})
     assert res.status_code == 401
+    assert res.json() == {"error": "HTTPError", "detail": "작업자 토큰이 올바르지 않다"}
 
 
 def test_empty_configured_token_always_401(client, overrides):
@@ -27,7 +29,9 @@ def test_claim_filters_kinds_and_rejects_unknown(client, storage):
     create_uploaded_project(client, storage)
     assert client.post(f"{JOBS}/claim", json={"worker_id": "w1", "kinds": ["render"]}, headers=AUTH).status_code == 204
     res = client.post(f"{JOBS}/claim", json={"worker_id": "w1", "kinds": ["bogus"]}, headers=AUTH)
-    assert res.status_code == 422 and res.json()["error"] == "InvalidValue"
+    assert res.status_code == 422 and res.json()["error"] == "ValidationError"
+    res = client.post(f"{JOBS}/claim", json={"worker_id": "w1", "kinds": []}, headers=AUTH)
+    assert res.status_code == 422  # 빈 목록은 아무 작업도 받지 못하므로 실수로 본다
     assert claim(client, kinds=["preprocess"])["kind"] == "preprocess"
 
 
@@ -54,6 +58,7 @@ def test_heartbeat_extends_lease_and_other_worker_loses(client, storage, clock):
     res = client.post(f"{JOBS}/{job['job_id']}/heartbeat", json={"worker_id": "w1"}, headers=AUTH)
     assert res.status_code == 200
     assert res.json()["lease_expires_at"] > job["lease_expires_at"]
+    assert res.json()["source_url"] == job["source_url"]
 
     for action, body in [("heartbeat", {}), ("complete", {"result": {}}), ("fail", {"error": "x"})]:
         res = client.post(f"{JOBS}/{job['job_id']}/{action}", json={"worker_id": "w2", **body}, headers=AUTH)
@@ -81,8 +86,8 @@ def test_nul_in_worker_strings_is_422(client, storage):
 
 def test_non_finite_number_in_raw_json_is_422(client, storage):
     project_id = create_uploaded_project(client, storage)
-    complete(client, claim(client)["job_id"], {"media_kind": "speech", "persons": []})
-    client.post(f"{PROJECTS}/{project_id}/protagonist", json={"person_id": None})
+    complete(client, storage, claim(client), {"media_kind": "speech", "persons": []})
+    client.post(f"{PROJECTS}/{project_id}/protagonist", json={"person_ids": []})
     job = claim(client)
     body = ('{"worker_id": "w1", "result": {"transcript": '
             '[{"segment_id": "s1", "start": 0, "end": Infinity, "text": "x"}]}}')
@@ -91,7 +96,7 @@ def test_non_finite_number_in_raw_json_is_422(client, storage):
     assert res.status_code == 422 and res.json()["error"] == "InvalidJobResult"
 
 
-def test_retryable_fail_requeues_then_final_fail_fails_project(client, storage):
+def test_retryable_fail_requeues_then_final_fail_fails_project(client, storage, clock):
     project_id = create_uploaded_project(client, storage)
     job = claim(client)
     res = client.post(f"{JOBS}/{job['job_id']}/fail",
@@ -99,6 +104,8 @@ def test_retryable_fail_requeues_then_final_fail_fails_project(client, storage):
     assert res.status_code == 204
     assert client.get(f"{PROJECTS}/{project_id}").json()["status"] == "preprocessing"
 
+    assert client.post(f"{JOBS}/claim", json={"worker_id": "w2"}, headers=AUTH).status_code == 204  # 대기 중
+    clock.advance(SETTINGS.retry_backoff_seconds)
     again = claim(client, worker_id="w2")
     assert again["job_id"] == job["job_id"] and again["attempt"] == 2
     res = client.post(f"{JOBS}/{job['job_id']}/fail",
@@ -106,7 +113,8 @@ def test_retryable_fail_requeues_then_final_fail_fails_project(client, storage):
     assert res.status_code == 204
 
     project = client.get(f"{PROJECTS}/{project_id}").json()
-    assert project["status"] == "failed" and "또 오류" in project["failure_reason"]
+    assert project["status"] == "failed" and project["failure_code"] == "job_failed"
+    assert project["failure_reason"] == "preprocess 단계 처리에 실패했습니다"  # 작업자 오류 원문은 숨긴다
     assert client.post(f"{JOBS}/claim", json={"worker_id": "w1"}, headers=AUTH).status_code == 204
 
 
@@ -127,6 +135,27 @@ def test_artifact_urls(client, storage):
     res = client.post(url, json={"worker_id": "w2", "get": ["x.json"]}, headers=AUTH)
     assert res.status_code == 409
 
-    complete(client, job["job_id"], {"media_kind": "silent", "persons": []})
+    complete(client, storage, job, {"media_kind": "silent", "persons": []})
     res = client.post(url, json={"worker_id": "w1", "get": ["x.json"]}, headers=AUTH)
     assert res.status_code == 409
+
+
+def test_complete_after_lease_expired_and_resend_is_idempotent(client, storage, clock):
+    project_id = create_uploaded_project(client, storage)
+    job = claim(client)
+    clock.advance(SETTINGS.job_lease_seconds + 5)  # 리스 만료, 아직 아무도 가져가지 않았다
+    result = {"media_kind": "silent", "persons": []}
+    complete(client, storage, job, result)
+    complete(client, storage, job, result)  # 재전송도 204
+    assert client.get(f"{PROJECTS}/{project_id}").json()["status"] == "awaiting_protagonist"
+    res = client.post(f"{JOBS}/{job['job_id']}/complete", json={"worker_id": "w2", "result": result}, headers=AUTH)
+    assert res.status_code == 409 and "succeeded" in res.json()["detail"]
+
+
+def test_complete_with_missing_artifact_is_422(client, storage):
+    create_uploaded_project(client, storage)
+    job = claim(client)
+    res = client.post(f"{JOBS}/{job['job_id']}/complete", json={"worker_id": "w1", "result": {
+        "media_kind": "speech", "persons": [{"person_id": "p1", "thumbnail_name": "persons/p1.jpg"}]}}, headers=AUTH)
+    assert res.status_code == 422 and res.json()["error"] == "InvalidJobResult"
+    assert "persons/p1.jpg" in res.json()["detail"]

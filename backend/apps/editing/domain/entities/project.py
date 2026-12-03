@@ -16,12 +16,26 @@ from apps.editing.domain.errors import (
 from apps.editing.domain.value_objects.artifact_name import validate_artifact_name
 from apps.editing.domain.value_objects.person import Person
 from apps.editing.domain.value_objects.short import Short
-from apps.editing.domain.value_objects.statuses import MediaKind, ProjectStatus
+from apps.editing.domain.value_objects.statuses import FailureCode, JobKind, MediaKind, ProjectStatus
 from apps.editing.domain.value_objects.transcript import TranscriptSegment
 
 S = ProjectStatus
 MAX_FILENAME_LENGTH = 255
 _VIDEO_CONTENT_TYPE = re.compile(r"video/[a-z0-9][a-z0-9.+-]{0,100}")
+MAX_PROTAGONISTS = 20
+# 주인공을 고른 뒤의 상태(실패 제외). 같은 선택을 다시 보내면 멱등 처리한다.
+_AFTER_PROTAGONIST = (S.ANALYZING, S.AWAITING_TRANSCRIPT_REVIEW, S.PLANNING, S.RENDERING, S.DONE)
+# 실패한 단계를 다시 시도할 때 돌아갈 상태
+_STAGE_STATUS = {
+    JobKind.PREPROCESS: S.PREPROCESSING,
+    JobKind.ANALYZE: S.ANALYZING,
+    JobKind.PLAN: S.PLANNING,
+    JobKind.RENDER: S.RENDERING,
+}
+_FAILURE_MESSAGES = {
+    FailureCode.JOB_FAILED: "{stage} 단계 처리에 실패했습니다",
+    FailureCode.LEASE_EXPIRED: "{stage} 단계 처리 시간이 초과되었습니다",
+}
 
 
 def _unique(ids: list[str], what: str) -> None:
@@ -42,11 +56,13 @@ class Project:
         status: ProjectStatus,
         media_kind: MediaKind | None,
         persons: Sequence[Person],
-        protagonist_person_id: str | None,
+        protagonist_person_ids: Sequence[str],
         blur_enabled: bool,
         transcript: Sequence[TranscriptSegment],
         shorts: Sequence[Short],
+        failure_code: FailureCode | None,
         failure_reason: str | None,
+        failed_stage: JobKind | None,
         created_at: datetime,
         updated_at: datetime,
     ) -> None:
@@ -57,11 +73,13 @@ class Project:
         self._status = status
         self._media_kind = media_kind
         self._persons = tuple(persons)
-        self._protagonist_person_id = protagonist_person_id
+        self._protagonist_person_ids = tuple(protagonist_person_ids)
         self._blur_enabled = blur_enabled
         self._transcript = tuple(transcript)
         self._shorts = tuple(shorts)
+        self._failure_code = failure_code
         self._failure_reason = failure_reason
+        self._failed_stage = failed_stage
         self._created_at = created_at
         self._updated_at = updated_at
 
@@ -90,11 +108,13 @@ class Project:
             status=S.AWAITING_UPLOAD,
             media_kind=None,
             persons=(),
-            protagonist_person_id=None,
+            protagonist_person_ids=(),
             blur_enabled=False,
             transcript=(),
             shorts=(),
+            failure_code=None,
             failure_reason=None,
+            failed_stage=None,
             created_at=now,
             updated_at=now,
         )
@@ -133,13 +153,23 @@ class Project:
         self._persons = tuple(persons)
         self._move(S.AWAITING_PROTAGONIST, now)
 
-    def select_protagonist(self, person_id: str | None, blur_enabled: bool, now: datetime) -> None:
+    def select_protagonist(self, person_ids: Sequence[str], blur_enabled: bool, now: datetime) -> bool:
+        """여러 id를 고르면 같은 인물로 합친다. 이미 같은 값으로 골랐으면 바꾸지 않고 False."""
+        if self._status in _AFTER_PROTAGONIST:
+            if sorted(person_ids) == sorted(self._protagonist_person_ids) and blur_enabled == self._blur_enabled:
+                return False
+            raise InvalidStateTransition(f"이미 다른 주인공을 골랐다({self._status})")
         self._require(S.AWAITING_PROTAGONIST)
-        if person_id is not None and person_id not in {p.person_id for p in self._persons}:
-            raise UnknownPerson(f"없는 인물: {person_id}")
-        self._protagonist_person_id = person_id
+        if len(person_ids) > MAX_PROTAGONISTS:
+            raise InvalidValue(f"주인공 id는 {MAX_PROTAGONISTS}개 이하여야 한다")
+        _unique(list(person_ids), "person_id")
+        unknown = set(person_ids) - {p.person_id for p in self._persons}
+        if unknown:
+            raise UnknownPerson(f"없는 인물: {sorted(unknown)}")
+        self._protagonist_person_ids = tuple(person_ids)
         self._blur_enabled = blur_enabled
         self._move(S.ANALYZING, now)
+        return True
 
     def record_analysis(self, transcript: Sequence[TranscriptSegment], now: datetime) -> None:
         self._require(S.ANALYZING)
@@ -183,11 +213,26 @@ class Project:
         self._shorts = tuple(s.with_output(outputs[s.short_id]) for s in self._shorts)
         self._move(S.DONE, now)
 
-    def fail(self, reason: str, now: datetime) -> None:
+    def fail(self, code: FailureCode, stage: JobKind, now: datetime) -> None:
+        """사용자에게 보여 줄 문구만 남긴다. 작업자 오류 원문은 Job.last_error에 있다."""
         if self._status in (S.DONE, S.FAILED):
             raise InvalidStateTransition(f"이미 끝난 프로젝트({self._status})")
-        self._failure_reason = reason
+        self._failure_code = code
+        self._failure_reason = _FAILURE_MESSAGES[code].format(stage=stage)
+        self._failed_stage = stage
         self._move(S.FAILED, now)
+
+    def retry(self, now: datetime) -> JobKind:
+        """실패한 단계의 상태로 되돌리고 그 단계를 돌려준다."""
+        self._require(S.FAILED)
+        stage = self._failed_stage
+        if stage is None:  # 마이그레이션 전부터 실패였던 행
+            raise InvalidStateTransition("실패한 단계를 알 수 없어 재시도할 수 없다")
+        self._failure_code = None
+        self._failure_reason = None
+        self._failed_stage = None
+        self._move(_STAGE_STATUS[stage], now)
+        return stage
 
     # 읽기 전용
     @property
@@ -219,8 +264,8 @@ class Project:
         return self._persons
 
     @property
-    def protagonist_person_id(self) -> str | None:
-        return self._protagonist_person_id
+    def protagonist_person_ids(self) -> tuple[str, ...]:
+        return self._protagonist_person_ids
 
     @property
     def blur_enabled(self) -> bool:
@@ -235,8 +280,16 @@ class Project:
         return self._shorts
 
     @property
+    def failure_code(self) -> FailureCode | None:
+        return self._failure_code
+
+    @property
     def failure_reason(self) -> str | None:
         return self._failure_reason
+
+    @property
+    def failed_stage(self) -> JobKind | None:
+        return self._failed_stage
 
     @property
     def created_at(self) -> datetime:

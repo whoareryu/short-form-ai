@@ -38,3 +38,8 @@ class JobStatus(StrEnum):
     RUNNING = "running"
     SUCCEEDED = "succeeded"
     FAILED = "failed"
+
+
+class FailureCode(StrEnum):
+    JOB_FAILED = "job_failed"
+    LEASE_EXPIRED = "lease_expired"

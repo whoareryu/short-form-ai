@@ -30,7 +30,8 @@ def to_create_command(req: CreateProjectRequest) -> CreateProjectCommand:
 
 
 def to_select_command(project_id: UUID, req: SelectProtagonistRequest) -> SelectProtagonistCommand:
-    return SelectProtagonistCommand(project_id=project_id, person_id=req.person_id, blur_enabled=req.blur_enabled)
+    return SelectProtagonistCommand(project_id=project_id, person_ids=req.person_ids,
+                                    blur_enabled=req.blur_enabled)
 
 
 def to_confirm_command(project_id: UUID, req: ConfirmTranscriptRequest) -> ConfirmTranscriptCommand:

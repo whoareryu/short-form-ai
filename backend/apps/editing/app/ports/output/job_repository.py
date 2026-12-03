@@ -21,8 +21,16 @@ class JobRepository(ABC):
 
     @abstractmethod
     def next_claimable(self, now: datetime, kinds: Sequence[JobKind] | None) -> Job | None:
-        """can_be_claimed인 작업 중 created_at이 가장 이른 것. 잠금 + SKIP LOCKED. kinds가 None이면 전부."""
+        """can_be_claimed인 작업 중 (available_at, created_at)이 가장 이른 것. 잠금 + SKIP LOCKED. kinds가 None이면 전부."""
 
     @abstractmethod
     def expired_exhausted(self, now: datetime) -> list[Job]:
         """is_expired_and_exhausted인 작업들. 잠금 + SKIP LOCKED."""
+
+    @abstractmethod
+    def latest_for_project(self, project_id: UUID, kind: JobKind) -> Job | None:
+        """프로젝트의 해당 종류 작업 중 created_at이 가장 늦은 것."""
+
+    @abstractmethod
+    def active_for_project(self, project_id: UUID) -> Job | None:
+        """프로젝트의 running 작업 중 created_at이 가장 늦은 것. 잠금 + SKIP LOCKED."""

@@ -1,0 +1,33 @@
+"""전역 설정 테스트."""
+
+from pydantic import SecretStr
+
+from core.matrix.grid_keymaker_secret_manager import Settings
+
+
+def test_cors_origins_come_from_frontend_base_url():
+    settings = Settings(frontend_base_url=" https://app.example.com/ , http://localhost:3000,")
+    assert settings.cors_origins == ["https://app.example.com", "http://localhost:3000"]
+
+
+def test_secrets_are_hidden():
+    settings = Settings(worker_token="t" * 32, r2_secret_access_key="r2-secret")
+    assert isinstance(settings.worker_token, SecretStr)
+    assert settings.worker_token.get_secret_value() == "t" * 32
+    assert settings.r2_secret_access_key.get_secret_value() == "r2-secret"
+    assert "r2-secret" not in repr(settings) and "t" * 32 not in repr(settings)
+
+
+def test_http_defaults():
+    settings = Settings(_env_file=None)
+    assert settings.expose_docs is True
+    assert settings.cors_origin_regex == ""
+    assert settings.max_request_bytes == 1_048_576
+    assert settings.max_internal_request_bytes == 16_777_216
+    assert settings.worker_token.get_secret_value() == ""
+
+
+def test_database_password_not_in_repr():
+    settings = Settings(database_url="postgresql+psycopg://app:pw-secret@db/app")
+    assert "pw-secret" not in repr(settings)
+    assert settings.database_url.endswith("@db/app")

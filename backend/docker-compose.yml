@@ -1,0 +1,21 @@
+# 로컬 개발용 PostgreSQL. 개발 DB app과 테스트 DB app_test를 만든다.
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: app
+      POSTGRES_PASSWORD: change-me
+      POSTGRES_DB: app
+    ports:
+      - "127.0.0.1:5432:5432"  # 같은 네트워크에 열지 않는다
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./docker/initdb:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U app -d app"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  pgdata:

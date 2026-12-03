@@ -21,7 +21,9 @@ from apps.editing.app.ports.input.project_use_cases import (
     CreateProject,
     GetProject,
     GetTranscript,
+    IssueUploadUrl,
     ListShorts,
+    RetryProject,
     SelectProtagonist,
 )
 from apps.editing.dependencies.editing_dependencies import (
@@ -30,7 +32,9 @@ from apps.editing.dependencies.editing_dependencies import (
     get_create_project,
     get_get_project,
     get_get_transcript,
+    get_issue_upload_url,
     get_list_shorts,
+    get_retry_project,
     get_select_protagonist,
 )
 
@@ -42,6 +46,13 @@ def create_project(
     req: CreateProjectRequest, use_case: Annotated[CreateProject, Depends(get_create_project)]
 ) -> CreatedProjectResponse:
     return m.to_created_response(use_case.execute(m.to_create_command(req)))
+
+
+@router.post("/{project_id}/upload-url")
+def issue_upload_url(
+    project_id: UUID, use_case: Annotated[IssueUploadUrl, Depends(get_issue_upload_url)]
+) -> CreatedProjectResponse:
+    return m.to_created_response(use_case.execute(project_id))
 
 
 @router.post("/{project_id}/upload-complete")
@@ -84,3 +95,10 @@ def confirm_transcript(
 @router.get("/{project_id}/shorts")
 def list_shorts(project_id: UUID, use_case: Annotated[ListShorts, Depends(get_list_shorts)]) -> ShortsResponse:
     return m.to_shorts_response(use_case.execute(project_id))
+
+
+@router.post("/{project_id}/retry")
+def retry_project(
+    project_id: UUID, use_case: Annotated[RetryProject, Depends(get_retry_project)]
+) -> ProjectResponse:
+    return m.to_project_response(use_case.execute(project_id))

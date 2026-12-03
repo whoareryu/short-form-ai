@@ -17,7 +17,7 @@ from apps.editing.domain.errors import (
 )
 from apps.editing.domain.value_objects.person import Person
 from apps.editing.domain.value_objects.short import Short
-from apps.editing.domain.value_objects.statuses import MediaKind, ProjectStatus, SubtitleStyle
+from apps.editing.domain.value_objects.statuses import FailureCode, JobKind, MediaKind, ProjectStatus, SubtitleStyle
 from apps.editing.domain.value_objects.transcript import TranscriptSegment
 
 T0 = datetime(2026, 1, 1, tzinfo=UTC)
@@ -46,7 +46,7 @@ def at(status: ProjectStatus, media_kind: MediaKind = MediaKind.SPEECH) -> Proje
         (S.UPLOADED, lambda: p.mark_uploaded(100, T1)),
         (S.PREPROCESSING, lambda: p.start_preprocessing(T1)),
         (S.AWAITING_PROTAGONIST, lambda: p.record_preprocessing(media_kind, PERSONS, T1)),
-        (S.ANALYZING, lambda: p.select_protagonist("p1", True, T1)),
+        (S.ANALYZING, lambda: p.select_protagonist(["p1"], True, T1)),
         (S.AWAITING_TRANSCRIPT_REVIEW,
          lambda: p.record_analysis(SEGMENTS if media_kind == MediaKind.SPEECH else [], T1)),
         (S.PLANNING, lambda: p.confirm_transcript({}, T1)),
@@ -69,7 +69,8 @@ def test_create_defaults_and_keys():
     assert p.id == pid and p.status == S.AWAITING_UPLOAD
     assert p.created_at == p.updated_at == T0
     assert p.persons == () and p.transcript == () and p.shorts == ()
-    assert p.media_kind is None and p.protagonist_person_id is None and p.failure_reason is None
+    assert p.media_kind is None and p.protagonist_person_ids == () and p.failure_reason is None
+    assert p.failure_code is None and p.failed_stage is None
     assert p.source_key == f"projects/{pid}/source"
     assert p.artifact_key("persons/p1.jpg") == f"projects/{pid}/artifacts/persons/p1.jpg"
     with pytest.raises(InvalidArtifactName):
@@ -127,11 +128,52 @@ def test_record_preprocessing():
 def test_select_protagonist():
     p = at(S.AWAITING_PROTAGONIST)
     with pytest.raises(UnknownPerson):
-        p.select_protagonist("nobody", True, T1)
-    p.select_protagonist(None, False, T1)
-    assert p.status == S.ANALYZING and p.protagonist_person_id is None and p.blur_enabled is False
+        p.select_protagonist(["p1", "nobody"], True, T1)
+    with pytest.raises(InvalidValue):
+        p.select_protagonist(["p1", "p1"], True, T1)
+    assert p.select_protagonist([], False, T1) is True
+    assert p.status == S.ANALYZING and p.protagonist_person_ids == () and p.blur_enabled is False
+
+
+def test_select_several_ids_merges_them_as_one_protagonist():
+    p = at(S.AWAITING_PROTAGONIST)
+    p.select_protagonist(["p2", "p1"], True, T1)
+    assert p.protagonist_person_ids == ("p2", "p1")
+
+
+def test_select_protagonist_limit():
+    p = at(S.PREPROCESSING)
+    persons = [Person(f"p{i}", f"p{i}.jpg") for i in range(21)]
+    p.record_preprocessing(MediaKind.SPEECH, persons, T1)
+    with pytest.raises(InvalidValue):
+        p.select_protagonist([x.person_id for x in persons], True, T1)
+    p.select_protagonist([x.person_id for x in persons[:20]], True, T1)
+    assert len(p.protagonist_person_ids) == 20
+
+
+@pytest.mark.parametrize("status", [S.ANALYZING, S.AWAITING_TRANSCRIPT_REVIEW, S.PLANNING, S.RENDERING, S.DONE])
+def test_select_protagonist_repeat_is_idempotent(status):
+    p = at(status)  # at()은 ["p1"], blur=True로 골랐다
+    updated = p.updated_at
+    assert p.select_protagonist(["p1"], True, T1 + timedelta(minutes=5)) is False
+    assert p.status == status and p.updated_at == updated
     with pytest.raises(InvalidStateTransition):
-        p.select_protagonist(None, False, T1)
+        p.select_protagonist(["p1"], False, T1)
+    with pytest.raises(InvalidStateTransition):
+        p.select_protagonist(["p2"], True, T1)
+
+
+@pytest.mark.parametrize("status", [S.AWAITING_UPLOAD, S.UPLOADED, S.PREPROCESSING])
+def test_select_protagonist_before_persons_rejected(status):
+    with pytest.raises(InvalidStateTransition):
+        at(status).select_protagonist([], True, T1)
+
+
+def test_select_protagonist_after_failure_rejected():
+    p = at(S.ANALYZING)
+    p.fail(FailureCode.JOB_FAILED, JobKind.ANALYZE, T1)
+    with pytest.raises(InvalidStateTransition):
+        p.select_protagonist(["p1"], True, T1)
 
 
 def test_record_analysis_speech():
@@ -202,24 +244,69 @@ def test_record_render_requires_rendering():
 @pytest.mark.parametrize("status", [s for s in S if s not in (S.DONE, S.FAILED)])
 def test_fail_from_active_states(status):
     p = at(status)
-    p.fail("boom", T1)
-    assert p.status == S.FAILED and p.failure_reason == "boom" and p.updated_at == T1
+    p.fail(FailureCode.JOB_FAILED, JobKind.PREPROCESS, T1)
+    assert p.status == S.FAILED and p.updated_at == T1
+    assert p.failure_code == FailureCode.JOB_FAILED and p.failed_stage == JobKind.PREPROCESS
+    assert p.failure_reason == "preprocess 단계 처리에 실패했습니다"
+
+
+def test_fail_reason_for_lease_expired():
+    p = at(S.RENDERING)
+    p.fail(FailureCode.LEASE_EXPIRED, JobKind.RENDER, T1)
+    assert p.failure_code == FailureCode.LEASE_EXPIRED
+    assert p.failure_reason == "render 단계 처리 시간이 초과되었습니다"
 
 
 @pytest.mark.parametrize("status", [S.DONE])
 def test_fail_from_done_rejected(status):
     with pytest.raises(InvalidStateTransition):
-        at(status).fail("x", T1)
+        at(status).fail(FailureCode.JOB_FAILED, JobKind.RENDER, T1)
 
 
 def test_fail_twice_rejected():
     p = new_project()
-    p.fail("x", T1)
+    p.fail(FailureCode.JOB_FAILED, JobKind.PREPROCESS, T1)
     with pytest.raises(InvalidStateTransition):
-        p.fail("y", T1)
+        p.fail(FailureCode.JOB_FAILED, JobKind.PREPROCESS, T1)
+
+
+@pytest.mark.parametrize(
+    "status,stage",
+    [(S.PREPROCESSING, JobKind.PREPROCESS), (S.ANALYZING, JobKind.ANALYZE),
+     (S.PLANNING, JobKind.PLAN), (S.RENDERING, JobKind.RENDER)],
+)
+def test_retry_restores_stage_status(status, stage):
+    p = at(status)
+    p.fail(FailureCode.JOB_FAILED, stage, T1)
+    later = T1 + timedelta(minutes=1)
+    assert p.retry(later) == stage
+    assert p.status == status and p.updated_at == later
+    assert p.failure_code is None and p.failure_reason is None and p.failed_stage is None
+
+
+@pytest.mark.parametrize("status", [s for s in S if s != S.FAILED])
+def test_retry_requires_failed(status):
+    with pytest.raises(InvalidStateTransition):
+        at(status).retry(T1)
 
 
 def test_state_is_read_only():
     p = new_project()
     with pytest.raises(AttributeError):
         p.status = S.DONE  # type: ignore[misc]
+
+
+def test_retry_without_failed_stage_rejected():
+    """마이그레이션 전부터 실패였던 행은 단계를 모른다. 500이 아니라 상태 오류로 거부한다."""
+    p = at(S.PREPROCESSING)
+    p.fail(FailureCode.JOB_FAILED, JobKind.PREPROCESS, T1)
+    legacy = Project(**{**{k.lstrip("_"): v for k, v in vars(p).items()}, "failed_stage": None})
+    with pytest.raises(InvalidStateTransition):
+        legacy.retry(T1)
+
+
+def test_select_protagonist_repeat_in_other_order_is_idempotent():
+    p = at(S.AWAITING_PROTAGONIST)
+    p.select_protagonist(["p1", "p2"], True, T1)
+    assert p.select_protagonist(["p2", "p1"], True, T1 + timedelta(minutes=5)) is False
+    assert p.status == S.ANALYZING

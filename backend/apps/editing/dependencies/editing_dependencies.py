@@ -11,7 +11,11 @@ from apps.editing.adapter.outbound.repositories.sqlalchemy_job_repository import
 from apps.editing.adapter.outbound.repositories.sqlalchemy_project_repository import (
     SqlAlchemyProjectRepository,
 )
-from apps.editing.adapter.outbound.storage.r2_object_storage import R2ObjectStorage, create_r2_client
+from apps.editing.adapter.outbound.storage.r2_object_storage import (
+    R2ObjectStorage,
+    UnconfiguredObjectStorage,
+    create_r2_client,
+)
 from apps.editing.app.dtos.settings import EditingSettings
 from apps.editing.app.ports.input.project_use_cases import (
     CompleteUpload,
@@ -19,7 +23,9 @@ from apps.editing.app.ports.input.project_use_cases import (
     CreateProject,
     GetProject,
     GetTranscript,
+    IssueUploadUrl,
     ListShorts,
+    RetryProject,
     SelectProtagonist,
 )
 from apps.editing.app.ports.input.worker_use_cases import (
@@ -37,7 +43,9 @@ from apps.editing.app.use_cases.project_use_cases import (
     CreateProjectService,
     GetProjectService,
     GetTranscriptService,
+    IssueUploadUrlService,
     ListShortsService,
+    RetryProjectService,
     SelectProtagonistService,
 )
 from apps.editing.app.use_cases.worker_use_cases import (
@@ -64,7 +72,9 @@ def get_editing_settings() -> EditingSettings:
 @lru_cache(maxsize=1)
 def get_object_storage() -> ObjectStorage:
     s = get_settings()
-    client = create_r2_client(s.r2_endpoint_url, s.r2_access_key_id, s.r2_secret_access_key)
+    if not s.r2_endpoint_url or not s.r2_bucket:
+        return UnconfiguredObjectStorage()
+    client = create_r2_client(s.r2_endpoint_url, s.r2_access_key_id, s.r2_secret_access_key.get_secret_value())
     return R2ObjectStorage(client, s.r2_bucket)
 
 
@@ -73,7 +83,7 @@ def get_clock() -> Clock:
 
 
 def get_worker_token() -> str:
-    return get_settings().worker_token
+    return get_settings().worker_token.get_secret_value()
 
 
 def require_worker_token(
@@ -103,8 +113,10 @@ def get_complete_upload(session: SessionDep, storage: StorageDep, clock: ClockDe
                                  storage, clock, settings)
 
 
-def get_get_project(session: SessionDep, storage: StorageDep, settings: SettingsDep) -> GetProject:
-    return GetProjectService(SqlAlchemyProjectRepository(session), storage, settings)
+def get_get_project(session: SessionDep, storage: StorageDep, clock: ClockDep,
+                    settings: SettingsDep) -> GetProject:
+    return GetProjectService(SqlAlchemyProjectRepository(session), SqlAlchemyJobRepository(session),
+                             storage, clock, settings)
 
 
 def get_select_protagonist(session: SessionDep, storage: StorageDep, clock: ClockDep,
@@ -127,26 +139,39 @@ def get_list_shorts(session: SessionDep, storage: StorageDep, settings: Settings
     return ListShortsService(SqlAlchemyProjectRepository(session), storage, settings)
 
 
+def get_retry_project(session: SessionDep, storage: StorageDep, clock: ClockDep,
+                      settings: SettingsDep) -> RetryProject:
+    return RetryProjectService(SqlAlchemyProjectRepository(session), SqlAlchemyJobRepository(session),
+                               storage, clock, settings)
+
+
+def get_issue_upload_url(session: SessionDep, storage: StorageDep, settings: SettingsDep) -> IssueUploadUrl:
+    return IssueUploadUrlService(SqlAlchemyProjectRepository(session), storage, settings)
+
+
 def get_claim_job(session: SessionDep, storage: StorageDep, clock: ClockDep,
                   settings: SettingsDep) -> ClaimJob:
     return ClaimJobService(SqlAlchemyProjectRepository(session), SqlAlchemyJobRepository(session),
                            storage, clock, settings)
 
 
-def get_heartbeat_job(session: SessionDep, clock: ClockDep, settings: SettingsDep) -> HeartbeatJob:
-    return HeartbeatJobService(SqlAlchemyJobRepository(session), clock, settings)
+def get_heartbeat_job(session: SessionDep, storage: StorageDep, clock: ClockDep,
+                      settings: SettingsDep) -> HeartbeatJob:
+    return HeartbeatJobService(SqlAlchemyProjectRepository(session), SqlAlchemyJobRepository(session),
+                               storage, clock, settings)
 
 
-def get_complete_job(session: SessionDep, clock: ClockDep, settings: SettingsDep) -> CompleteJob:
+def get_complete_job(session: SessionDep, storage: StorageDep, clock: ClockDep,
+                     settings: SettingsDep) -> CompleteJob:
     return CompleteJobService(SqlAlchemyProjectRepository(session), SqlAlchemyJobRepository(session),
-                              clock, settings)
+                              storage, clock, settings)
 
 
-def get_fail_job(session: SessionDep, clock: ClockDep) -> FailJob:
-    return FailJobService(SqlAlchemyProjectRepository(session), SqlAlchemyJobRepository(session), clock)
+def get_fail_job(session: SessionDep, clock: ClockDep, settings: SettingsDep) -> FailJob:
+    return FailJobService(SqlAlchemyProjectRepository(session), SqlAlchemyJobRepository(session), clock, settings)
 
 
-def get_issue_artifact_urls(session: SessionDep, storage: StorageDep, clock: ClockDep,
+def get_issue_artifact_urls(session: SessionDep, storage: StorageDep,
                             settings: SettingsDep) -> IssueArtifactUrls:
     return IssueArtifactUrlsService(SqlAlchemyProjectRepository(session), SqlAlchemyJobRepository(session),
-                                    storage, clock, settings)
+                                    storage, settings)

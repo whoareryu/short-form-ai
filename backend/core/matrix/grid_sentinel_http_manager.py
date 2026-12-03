@@ -1,0 +1,119 @@
+"""전역 HTTP 매니저. 오류 본문 형식, 본문 크기 상한, CORS, 처리되지 않은 오류를 맡는다."""
+
+import hmac
+import logging
+
+from fastapi import FastAPI, Request, status
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from starlette.datastructures import Headers
+from starlette.exceptions import HTTPException
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
+
+from core.matrix.grid_keymaker_secret_manager import Settings
+
+INTERNAL_PREFIX = "/api/v1/internal/"
+logger = logging.getLogger(__name__)
+
+
+def error_response(status_code: int, error: str, detail: object, headers: dict | None = None) -> JSONResponse:
+    """모든 오류 응답의 본문은 {"error", "detail"}이다."""
+    return JSONResponse(status_code=status_code, content={"error": error, "detail": detail}, headers=headers)
+
+
+async def _validation_error(request: Request, exc: RequestValidationError) -> JSONResponse:
+    # input은 큰 요청을 그대로 되돌려 줄 수 있어 뺀다
+    errors = [{k: v for k, v in e.items() if k != "input"} for e in exc.errors()]
+    detail = jsonable_encoder(errors, custom_encoder={Exception: str})
+    return error_response(status.HTTP_422_UNPROCESSABLE_CONTENT, "ValidationError", detail)
+
+
+async def _http_error(request: Request, exc: HTTPException) -> JSONResponse:
+    return error_response(exc.status_code, "HTTPError", exc.detail, exc.headers)
+
+
+class CatchAllMiddleware:
+    """처리되지 않은 예외를 500 JSON으로 바꾼다. CORS 안쪽에 두어 응답에 CORS 헤더가 붙게 한다."""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        started = False
+
+        async def tracked_send(message: Message) -> None:
+            nonlocal started
+            started = started or message["type"] == "http.response.start"
+            await send(message)
+
+        try:
+            await self.app(scope, receive, tracked_send)
+        except Exception:
+            logger.exception("처리되지 않은 오류: %s %s", scope["method"], scope["path"])
+            if started:
+                raise
+            await error_response(500, "InternalError", "서버 오류")(scope, receive, send)
+
+
+class BodyLimitMiddleware:
+    """본문이 상한을 넘으면 413. Content-Length를 먼저 보고, 없으면 읽으면서 센다.
+
+    internal 경로의 큰 상한은 작업자 토큰이 맞을 때만 쓴다. 본문 파싱이 인증보다 먼저라서다.
+    """
+
+    def __init__(self, app: ASGIApp, *, max_bytes: int, internal_max_bytes: int, worker_token: str) -> None:
+        self.app = app
+        self.max_bytes = max_bytes
+        self.internal_max_bytes = internal_max_bytes
+        self.worker_token = worker_token.encode()
+
+    def _is_worker(self, headers: Headers) -> bool:
+        token = headers.get("x-worker-token", "").encode()
+        return bool(self.worker_token) and hmac.compare_digest(token, self.worker_token)
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        headers = Headers(scope=scope)
+        internal = scope["path"].startswith(INTERNAL_PREFIX) and self._is_worker(headers)
+        limit = self.internal_max_bytes if internal else self.max_bytes
+        detail = f"요청 본문은 {limit}바이트 이하"
+        length = headers.get("content-length", "")
+        if length.isdigit() and int(length) > limit:
+            return await error_response(413, "HTTPError", detail)(scope, receive, send)
+        received = 0
+
+        async def limited_receive() -> Message:
+            nonlocal received
+            message = await receive()
+            received += len(message.get("body", b""))
+            if received > limit:
+                raise HTTPException(413, detail)  # 본문을 읽는 라우트에서 위 오류 처리기로 간다
+            return message
+
+        await self.app(scope, limited_receive, send)
+
+
+def install_http(app: FastAPI, settings: Settings) -> None:
+    """나중에 추가한 미들웨어가 바깥쪽이다: CORS → 본문 상한 → 예외 → 라우터."""
+    app.add_exception_handler(RequestValidationError, _validation_error)
+    app.add_exception_handler(HTTPException, _http_error)
+    app.add_middleware(CatchAllMiddleware)
+    app.add_middleware(
+        BodyLimitMiddleware,
+        max_bytes=settings.max_request_bytes,
+        internal_max_bytes=settings.max_internal_request_bytes,
+        worker_token=settings.worker_token.get_secret_value(),
+    )
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.cors_origins,
+        allow_origin_regex=settings.cors_origin_regex or None,
+        allow_credentials=False,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )

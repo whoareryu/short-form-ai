@@ -17,12 +17,15 @@ from apps.editing.app.use_cases.project_use_cases import (
     CreateProjectService,
     GetProjectService,
     GetTranscriptService,
+    IssueUploadUrlService,
     ListShortsService,
+    RetryProjectService,
     SelectProtagonistService,
 )
 from apps.editing.domain.errors import (
     InvalidStateTransition,
     InvalidUpload,
+    InvalidValue,
     ProjectNotFound,
     UnknownPerson,
     UploadIncomplete,
@@ -30,6 +33,7 @@ from apps.editing.domain.errors import (
 from apps.editing.domain.value_objects.person import Person
 from apps.editing.domain.value_objects.short import Short
 from apps.editing.domain.value_objects.statuses import (
+    FailureCode,
     JobKind,
     JobStatus,
     MediaKind,
@@ -46,6 +50,7 @@ from tests.pure.editing.fakes import (
 )
 
 T0 = datetime(2026, 1, 1, tzinfo=UTC)
+LEASE = SETTINGS.job_lease_seconds
 
 
 class Env:
@@ -61,6 +66,9 @@ class Env:
 
     def complete_upload(self, project_id):
         return CompleteUploadService(self.projects, self.jobs, self.storage, self.clock, SETTINGS).execute(project_id)
+
+    def get(self, project_id):
+        return GetProjectService(self.projects, self.jobs, self.storage, self.clock, SETTINGS).execute(project_id)
 
     def uploaded(self):
         pid = self.create().project.id
@@ -107,15 +115,17 @@ def test_complete_upload_missing_object(env):
     assert env.jobs.items == {}
 
 
-def test_complete_upload_twice(env):
+def test_complete_upload_twice_returns_current_project(env):
     project = env.uploaded()
-    with pytest.raises(InvalidStateTransition):
-        env.complete_upload(project.id)
+    env.storage.sizes.clear()  # 다시 확인하지 않는다
+    dto = env.complete_upload(project.id)
+    assert dto.status == "preprocessing" and dto.id == project.id
+    assert len(env.jobs.for_project(project.id)) == 1
 
 
 def test_not_found(env):
     with pytest.raises(ProjectNotFound):
-        GetProjectService(env.projects, env.storage, SETTINGS).execute(uuid4())
+        env.get(uuid4())
     with pytest.raises(ProjectNotFound):
         env.complete_upload(uuid4())
 
@@ -123,10 +133,11 @@ def test_not_found(env):
 def test_get_project_includes_thumbnail_urls(env):
     project = env.uploaded()
     project.record_preprocessing(MediaKind.SPEECH, [Person("p1", "persons/p1.jpg")], T0)
-    dto = GetProjectService(env.projects, env.storage, SETTINGS).execute(project.id)
-    assert dto.media_kind == "speech"
+    dto = env.get(project.id)
+    assert dto.media_kind == "speech" and dto.failure_code is None
     assert dto.persons[0].person_id == "p1"
     assert dto.persons[0].thumbnail_url == f"https://fake/get/projects/{project.id}/artifacts/persons/p1.jpg"
+    assert env.storage.get_filenames[f"projects/{project.id}/artifacts/persons/p1.jpg"] is None  # 썸네일은 inline
 
 
 def awaiting_protagonist(env, media_kind=MediaKind.SPEECH):
@@ -135,25 +146,37 @@ def awaiting_protagonist(env, media_kind=MediaKind.SPEECH):
     return project
 
 
-def select(env, project_id, person_id="p1", blur=True):
+def select(env, project_id, person_ids=("p1",), blur=True):
     service = SelectProtagonistService(env.projects, env.jobs, env.storage, env.clock, SETTINGS)
-    return service.execute(SelectProtagonistCommand(project_id=project_id, person_id=person_id, blur_enabled=blur))
+    return service.execute(SelectProtagonistCommand(project_id=project_id, person_ids=list(person_ids),
+                                                    blur_enabled=blur))
 
 
 def test_select_protagonist_creates_analyze_job(env):
     project = awaiting_protagonist(env)
     dto = select(env, project.id)
-    assert dto.status == "analyzing" and dto.protagonist_person_id == "p1" and dto.blur_enabled
+    assert dto.status == "analyzing" and dto.protagonist_person_ids == ["p1"] and dto.blur_enabled
     job = env.jobs.for_project(project.id)[-1]
     assert job.kind == JobKind.ANALYZE
-    assert job.payload == {"media_kind": "speech", "protagonist_person_id": "p1", "blur_enabled": True}
+    assert job.payload == {"media_kind": "speech", "protagonist_person_ids": ["p1"], "blur_enabled": True}
 
 
 def test_select_unknown_person(env):
     project = awaiting_protagonist(env)
     with pytest.raises(UnknownPerson):
-        select(env, project.id, person_id="zz")
+        select(env, project.id, person_ids=["zz"])
     assert len(env.jobs.for_project(project.id)) == 1
+
+
+def test_select_repeat_is_idempotent(env):
+    project = awaiting_protagonist(env)
+    first = select(env, project.id)
+    env.clock.advance(5)
+    again = select(env, project.id)
+    assert again == first
+    assert [j.kind for j in env.jobs.for_project(project.id)] == [JobKind.PREPROCESS, JobKind.ANALYZE]
+    with pytest.raises(InvalidStateTransition):
+        select(env, project.id, blur=False)
 
 
 def test_select_in_wrong_state(env):
@@ -191,6 +214,22 @@ def test_confirm_transcript_creates_plan_job(env):
     }
 
 
+def test_confirm_transcript_rejects_duplicate_segment_ids(env):
+    project = reviewing(env)
+    service = ConfirmTranscriptService(env.projects, env.jobs, env.storage, env.clock, SETTINGS)
+    edits = [SegmentEdit(segment_id="s1", text="a"), SegmentEdit(segment_id="s1", text="b")]
+    with pytest.raises(InvalidValue):
+        service.execute(ConfirmTranscriptCommand(project_id=project.id, edits=edits))
+    assert project.status == ProjectStatus.AWAITING_TRANSCRIPT_REVIEW
+
+
+def test_confirm_transcript_empty_text_keeps_segment(env):
+    project = reviewing(env)
+    service = ConfirmTranscriptService(env.projects, env.jobs, env.storage, env.clock, SETTINGS)
+    service.execute(ConfirmTranscriptCommand(project_id=project.id, edits=[SegmentEdit(segment_id="s1", text="")]))
+    assert [(s.segment_id, s.text) for s in project.transcript] == [("s1", ""), ("s2", "yo")]
+
+
 def test_confirm_transcript_wrong_state(env):
     project = awaiting_protagonist(env)
     service = ConfirmTranscriptService(env.projects, env.jobs, env.storage, env.clock, SETTINGS)
@@ -210,6 +249,7 @@ def test_list_shorts_with_download_urls(env):
     assert [(s.short_id, s.index, s.title, s.style) for s in shorts] == [
         ("a", 0, "A", "highlight"), ("b", 1, "B", "full_subtitle")]
     assert shorts[0].download_url == f"https://fake/get/projects/{project.id}/artifacts/out/a.mp4"
+    assert env.storage.get_filenames[f"projects/{project.id}/artifacts/out/b.mp4"] == "short-2.mp4"
 
 
 def test_mutating_use_cases_lock_the_project(env):
@@ -229,3 +269,94 @@ def test_mutating_use_cases_lock_the_project(env):
     service = ConfirmTranscriptService(env.projects, env.jobs, env.storage, env.clock, SETTINGS)
     service.execute(ConfirmTranscriptCommand(project_id=pid, edits=[]))
     assert env.projects.locked == {pid}
+
+
+# GetProject 정리(F-7)
+
+
+def running_job(env, project, kind=JobKind.PREPROCESS, attempts=SETTINGS.job_max_attempts):
+    """project의 마지막 작업을 attempts번 받은 상태로 둔다."""
+    job = env.jobs.latest_for_project(project.id, kind)
+    for _ in range(attempts):
+        job.claim("w1", env.clock.now(), LEASE)
+        if job.attempts < attempts:
+            env.clock.advance(LEASE)
+    return job
+
+
+def test_get_project_reaps_expired_exhausted_job(env):
+    project = env.uploaded()
+    job = running_job(env, project)
+    env.clock.advance(LEASE - 1)
+    assert env.get(project.id).status == "preprocessing"  # 리스가 아직 남았다
+    env.clock.advance(1)
+    dto = env.get(project.id)
+    assert dto.status == "failed" and dto.failure_code == "lease_expired"
+    assert job.status == JobStatus.FAILED
+    assert env.projects.locked == {project.id} and job.id in env.jobs.locked
+
+
+def test_get_project_does_not_reap_job_with_attempts_left(env):
+    project = env.uploaded()
+    running_job(env, project, attempts=1)
+    env.clock.advance(LEASE * 10)
+    assert env.get(project.id).status == "preprocessing"
+
+
+# 재시도(F-5)
+
+
+def retry(env, project_id):
+    return RetryProjectService(env.projects, env.jobs, env.storage, env.clock, SETTINGS).execute(project_id)
+
+
+def test_retry_failed_project_enqueues_same_stage_with_same_payload(env):
+    project = awaiting_protagonist(env)
+    select(env, project.id, person_ids=["p1"], blur=False)
+    analyze = running_job(env, project, kind=JobKind.ANALYZE, attempts=1)
+    analyze.fail("w1", "boom", False, env.clock.now(), backoff_seconds=0)
+    project.fail(FailureCode.JOB_FAILED, JobKind.ANALYZE, env.clock.now())
+    env.clock.advance(10)
+
+    dto = retry(env, project.id)
+    assert dto.status == "analyzing" and dto.failure_code is None and dto.failure_reason is None
+    assert project.failed_stage is None and env.projects.locked == {project.id}
+    new = env.jobs.for_project(project.id)[-1]
+    assert new.id != analyze.id and new.kind == JobKind.ANALYZE and new.status == JobStatus.QUEUED
+    assert new.payload == analyze.payload and new.available_at == env.clock.now()
+    assert new.max_attempts == SETTINGS.job_max_attempts
+
+
+def test_retry_requires_failed_project(env):
+    project = env.uploaded()
+    with pytest.raises(InvalidStateTransition):
+        retry(env, project.id)
+    with pytest.raises(ProjectNotFound):
+        retry(env, uuid4())
+
+
+# 업로드 URL 재발급(F-5)
+
+
+def issue_upload_url(env, project_id):
+    return IssueUploadUrlService(env.projects, env.storage, SETTINGS).execute(project_id)
+
+
+def test_issue_upload_url_in_awaiting_upload(env):
+    pid = env.create().project.id
+    project = env.projects.get(pid)
+    env.storage.put_content_types.clear()
+    created = issue_upload_url(env, pid)
+    assert created.project.id == pid and created.project.status == "awaiting_upload"
+    assert created.upload_url == f"https://fake/put/{project.source_key}"
+    assert created.upload_headers == {"Content-Type": "video/mp4"}
+    assert env.storage.put_content_types[project.source_key] == "video/mp4"
+    assert env.storage.put_content_lengths[project.source_key] == 100
+
+
+def test_issue_upload_url_after_upload_rejected(env):
+    project = env.uploaded()
+    with pytest.raises(InvalidStateTransition):
+        issue_upload_url(env, project.id)
+    with pytest.raises(ProjectNotFound):
+        issue_upload_url(env, uuid4())

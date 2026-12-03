@@ -12,6 +12,8 @@ from apps.editing.app.dtos.job_dtos import (
     FailJobCommand,
     JobWorkerCommand,
 )
+from apps.editing.app.dtos.edl import Edl
+from apps.editing.app.dtos.settings import EditingSettings
 from apps.editing.app.use_cases.worker_use_cases import (
     ClaimJobService,
     CompleteJobService,
@@ -29,7 +31,7 @@ from apps.editing.domain.errors import (
     JobNotFound,
     LeaseLost,
 )
-from apps.editing.domain.value_objects.statuses import JobKind, JobStatus, ProjectStatus
+from apps.editing.domain.value_objects.statuses import FailureCode, JobKind, JobStatus, ProjectStatus
 from tests.pure.editing.fakes import (
     SETTINGS,
     FakeObjectStorage,
@@ -41,9 +43,12 @@ from tests.pure.editing.fakes import (
 T0 = datetime(2026, 1, 1, tzinfo=UTC)
 LEASE = SETTINGS.job_lease_seconds
 PERSONS = {"media_kind": "speech", "persons": [{"person_id": "p1", "thumbnail_name": "persons/p1.jpg"}]}
+EDL_A = {"version": 1, "cuts": [{"start": 0, "end": 2}, {"start": 3, "end": 5}],
+         "subtitles": [{"start": 0, "end": 1, "text": "hi"}]}
+EDL_B = {"version": 1, "cuts": [{"start": 5, "end": 9}]}
 SHORTS = {"shorts": [
-    {"short_id": "a", "title": "A", "style": "highlight", "start": 0, "end": 5, "edl": {"cuts": [[0, 5]]}},
-    {"short_id": "b", "title": "B", "style": "full_subtitle", "start": 5, "end": 9, "edl": {}},
+    {"short_id": "a", "title": "A", "style": "highlight", "start": 0, "end": 5, "edl": EDL_A},
+    {"short_id": "b", "title": "B", "style": "full_subtitle", "start": 5, "end": 9, "edl": EDL_B},
 ]}
 OUTPUTS = {"outputs": [{"short_id": "a", "output_name": "out/a.mp4"}, {"short_id": "b", "output_name": "out/b.mp4"}]}
 
@@ -66,17 +71,32 @@ class Env:
                                   payload={}, max_attempts=SETTINGS.job_max_attempts, now=self.clock.now()))
         return project
 
+    def put_artifacts(self, job_id, result):
+        """작업자가 결과에 적은 산출물을 저장소에 올린 것처럼 둔다."""
+        project = self.projects.get(self.jobs.get(job_id).project_id)
+        names = [p.get("thumbnail_name") for p in result.get("persons", []) if isinstance(p, dict)]
+        names += [o.get("output_name") for o in result.get("outputs", []) if isinstance(o, dict)]
+        for name in names:
+            if isinstance(name, str) and ".." not in name and not name.startswith("/"):
+                self.storage.sizes[f"projects/{project.id}/artifacts/{name}"] = 1
+
     def claim(self, worker_id="w1", kinds=None):
         service = ClaimJobService(self.projects, self.jobs, self.storage, self.clock, SETTINGS)
         return service.execute(ClaimJobCommand(worker_id=worker_id, kinds=kinds))
 
-    def complete(self, job_id, result, worker_id="w1"):
-        service = CompleteJobService(self.projects, self.jobs, self.clock, SETTINGS)
+    def complete(self, job_id, result, worker_id="w1", upload=True, settings=SETTINGS):
+        if upload and self.jobs.get(job_id) is not None:
+            self.put_artifacts(job_id, result)
+        service = CompleteJobService(self.projects, self.jobs, self.storage, self.clock, settings)
         service.execute(CompleteJobCommand(job_id=job_id, worker_id=worker_id, result=result))
 
     def fail(self, job_id, retryable, worker_id="w1"):
-        service = FailJobService(self.projects, self.jobs, self.clock)
-        service.execute(FailJobCommand(job_id=job_id, worker_id=worker_id, error="boom", retryable=retryable))
+        service = FailJobService(self.projects, self.jobs, self.clock, SETTINGS)
+        service.execute(FailJobCommand(job_id=job_id, worker_id=worker_id, error="/srv/x.py boom", retryable=retryable))
+
+    def heartbeat(self, job_id, worker_id="w1"):
+        service = HeartbeatJobService(self.projects, self.jobs, self.storage, self.clock, SETTINGS)
+        return service.execute(JobWorkerCommand(job_id=job_id, worker_id=worker_id))
 
     def run(self, result):
         """다음 작업을 받아 결과로 완료한다."""
@@ -126,20 +146,28 @@ def test_claim_reaps_expired_exhausted_jobs(env):
     [job] = env.jobs.for_project(project.id)
     assert job.status == JobStatus.FAILED and job.last_error == "lease expired"
     assert project.status == ProjectStatus.FAILED
-    assert project.failure_reason == "preprocess 작업 실패: lease expired"
+    assert project.failure_code == FailureCode.LEASE_EXPIRED and project.failed_stage == JobKind.PREPROCESS
+    assert project.failure_reason == "preprocess 단계 처리 시간이 초과되었습니다"
 
 
-def test_heartbeat(env):
-    env.project_preprocessing()
+def test_heartbeat_extends_lease_and_returns_fresh_source_url(env):
+    project = env.project_preprocessing()
     claimed = env.claim()
     env.clock.advance(30)
-    service = HeartbeatJobService(env.jobs, env.clock, SETTINGS)
-    lease = service.execute(JobWorkerCommand(job_id=claimed.job_id, worker_id="w1"))
+    lease = env.heartbeat(claimed.job_id)
     assert lease.lease_expires_at == env.clock.now() + timedelta(seconds=LEASE)
+    assert lease.source_url == f"https://fake/get/{project.source_key}"
     with pytest.raises(LeaseLost):
-        service.execute(JobWorkerCommand(job_id=claimed.job_id, worker_id="w2"))
+        env.heartbeat(claimed.job_id, worker_id="w2")
     with pytest.raises(JobNotFound):
-        service.execute(JobWorkerCommand(job_id=uuid4(), worker_id="w1"))
+        env.heartbeat(uuid4())
+
+
+def test_heartbeat_after_lease_expired_but_not_reclaimed(env):
+    env.project_preprocessing()
+    claimed = env.claim()
+    env.clock.advance(LEASE + 10)
+    assert env.heartbeat(claimed.job_id).lease_expires_at == env.clock.now() + timedelta(seconds=LEASE)
 
 
 def test_speech_flow_to_done(env):
@@ -149,7 +177,7 @@ def test_speech_flow_to_done(env):
     assert [p.thumbnail_name for p in project.persons] == ["persons/p1.jpg"]
     assert env.claim() is None  # 주인공 선택 전에는 다음 작업이 없다
 
-    project.select_protagonist("p1", True, env.clock.now())
+    project.select_protagonist(["p1"], True, env.clock.now())
     env.jobs.add(Job.enqueue(job_id=uuid4(), project_id=project.id, kind=JobKind.ANALYZE, payload={},
                              max_attempts=2, now=env.clock.now()))
     env.run({"transcript": [{"segment_id": "s1", "start": 0, "end": 1, "text": "hi"}]})
@@ -166,13 +194,13 @@ def test_speech_flow_to_done(env):
     render = env.claim()
     assert render.kind == "render"
     assert render.payload == {
-        "protagonist_person_id": "p1",
+        "protagonist_person_ids": ["p1"],
         "blur_enabled": True,
         "shorts": [
             {"short_id": "a", "index": 0, "title": "A", "style": "highlight", "start": 0, "end": 5,
-             "edl": {"cuts": [[0, 5]]}},
+             "edl": Edl.model_validate(EDL_A).model_dump()},
             {"short_id": "b", "index": 1, "title": "B", "style": "full_subtitle", "start": 5, "end": 9,
-             "edl": {}},
+             "edl": Edl.model_validate(EDL_B).model_dump()},
         ],
     }
     env.complete(render.job_id, OUTPUTS)
@@ -183,7 +211,7 @@ def test_speech_flow_to_done(env):
 def test_silent_analysis_creates_plan_job(env):
     project = env.project_preprocessing()
     env.run({"media_kind": "silent", "persons": []})
-    project.select_protagonist(None, False, env.clock.now())
+    project.select_protagonist([], False, env.clock.now())
     env.jobs.add(Job.enqueue(job_id=uuid4(), project_id=project.id, kind=JobKind.ANALYZE, payload={},
                              max_attempts=2, now=env.clock.now()))
     env.run({})  # transcript 기본값은 빈 목록
@@ -198,10 +226,45 @@ def test_complete_requires_ownership(env):
     with pytest.raises(LeaseLost):
         env.complete(claimed.job_id, PERSONS, worker_id="w2")
     env.clock.advance(LEASE)
+    env.claim("w2")  # 만료 후 다른 작업자가 가져갔다
     with pytest.raises(LeaseLost):
         env.complete(claimed.job_id, PERSONS)
     with pytest.raises(JobNotFound):
         env.complete(uuid4(), PERSONS)
+
+
+def test_complete_after_lease_expired_but_not_reclaimed(env):
+    project = env.project_preprocessing()
+    claimed = env.claim()
+    env.clock.advance(LEASE + 10)
+    env.complete(claimed.job_id, PERSONS)
+    assert project.status == ProjectStatus.AWAITING_PROTAGONIST
+
+
+def test_complete_resend_by_same_worker_is_noop(env):
+    project = env.project_preprocessing()
+    claimed = env.claim()
+    env.complete(claimed.job_id, PERSONS)
+    job = env.jobs.get(claimed.job_id)
+    updated = (project.updated_at, job.updated_at)
+    env.clock.advance(5)
+    env.complete(claimed.job_id, PERSONS)  # 응답을 못 받은 작업자의 재전송
+    assert (project.updated_at, job.updated_at) == updated
+    assert project.status == ProjectStatus.AWAITING_PROTAGONIST
+    with pytest.raises(LeaseLost, match="succeeded"):
+        env.complete(claimed.job_id, PERSONS, worker_id="w2")
+
+
+def test_complete_preprocess_requires_uploaded_thumbnails(env):
+    project = env.project_preprocessing()
+    claimed = env.claim()
+    result = {"media_kind": "speech", "persons": [{"person_id": "p1", "thumbnail_name": "persons/p1.jpg"},
+                                                  {"person_id": "p2", "thumbnail_name": "persons/p2.jpg"}]}
+    env.storage.sizes[project.artifact_key("persons/p1.jpg")] = 1
+    with pytest.raises(InvalidJobResult, match="persons/p2.jpg"):
+        env.complete(claimed.job_id, result, upload=False)
+    assert project.status == ProjectStatus.PREPROCESSING
+    assert env.jobs.get(claimed.job_id).status == JobStatus.RUNNING
 
 
 @pytest.mark.parametrize(
@@ -231,7 +294,7 @@ def test_malformed_preprocess_result(env, result):
 def to_stage(env, kind: JobKind):
     project = env.project_preprocessing()
     env.run(PERSONS)
-    project.select_protagonist("p1", True, env.clock.now())
+    project.select_protagonist(["p1"], True, env.clock.now())
     if kind == JobKind.PLAN:
         project.record_analysis([], env.clock.now())
         project.confirm_transcript({}, env.clock.now())
@@ -251,7 +314,7 @@ def to_stage(env, kind: JobKind):
         # NUL 문자
         (JobKind.ANALYZE, {"transcript": [{"segment_id": "s1", "start": 0, "end": 1, "text": "a\x00"}]}),
         (JobKind.PLAN, {"shorts": [{**SHORTS["shorts"][0], "title": "a\x00"}]}),
-        (JobKind.PLAN, {"shorts": [{**SHORTS["shorts"][0], "edl": {"t": "a\x00"}}]}),
+        (JobKind.PLAN, {"shorts": [{**SHORTS["shorts"][0], "edl": {**EDL_A, "filter": "a\x00"}}]}),
         # 길이 제한
         (JobKind.ANALYZE, {"transcript": [{"segment_id": "s" * 101, "start": 0, "end": 1, "text": "x"}]}),
         (JobKind.ANALYZE, {"transcript": [{"segment_id": "s1", "start": 0, "end": 1, "text": "x" * 2001}]}),
@@ -261,7 +324,15 @@ def to_stage(env, kind: JobKind):
         (JobKind.ANALYZE, {"transcript": [{"segment_id": "s1", "start": 0, "end": float("inf"), "text": "x"}]}),
         (JobKind.ANALYZE, {"transcript": [{"segment_id": "s1", "start": 0, "end": "inf", "text": "x"}]}),
         (JobKind.PLAN, {"shorts": [{**SHORTS["shorts"][0], "end": float("inf")}]}),
-        (JobKind.PLAN, {"shorts": [{**SHORTS["shorts"][0], "edl": {"cuts": [[0, float("nan")]]}}]}),
+        (JobKind.PLAN, {"shorts": [{**SHORTS["shorts"][0], "edl": {**EDL_A, "cuts": [{"start": 0, "end": float("nan")}]}}]}),
+        # EDL
+        (JobKind.PLAN, {"shorts": [{**SHORTS["shorts"][0], "edl": {}}]}),
+        (JobKind.PLAN, {"shorts": [{**SHORTS["shorts"][0], "edl": {**EDL_A, "zoom": 1}}]}),
+        (JobKind.PLAN, {"shorts": [{**SHORTS["shorts"][0], "edl": {**EDL_A, "cuts": [{"start": 4, "end": 6}]}}]}),
+        (JobKind.PLAN, {"shorts": [{**SHORTS["shorts"][1], "edl": {**EDL_B, "cuts": [{"start": 4, "end": 6}]}}]}),
+        # 개수·길이
+        (JobKind.PLAN, {"shorts": []}),
+        (JobKind.PLAN, {"shorts": [{**SHORTS["shorts"][0], "end": 180.5, "edl": EDL_A}]}),
         # 알 수 없는 키
         (JobKind.ANALYZE, {"segments": [{"segment_id": "s1", "start": 0, "end": 1, "text": "x"}]}),
         (JobKind.ANALYZE, {"transcript": [{"segment_id": "s1", "start": 0, "end": 1, "text": "x", "speaker": 1}]}),
@@ -274,10 +345,42 @@ def test_malformed_results(env, kind, result):
         env.complete(claimed.job_id, result)
 
 
+def test_plan_limits_come_from_settings(env):
+    _, claimed = to_stage(env, JobKind.PLAN)
+    tight = SETTINGS.model_copy(update={"max_shorts": 1, "max_short_seconds": 4})
+    with pytest.raises(InvalidJobResult):
+        env.complete(claimed.job_id, SHORTS, settings=tight)  # 숏폼 2개
+    with pytest.raises(InvalidJobResult):
+        env.complete(claimed.job_id, {"shorts": SHORTS["shorts"][:1]}, settings=tight)  # 5초
+    env.complete(claimed.job_id, {"shorts": SHORTS["shorts"][1:]}, settings=tight)  # 4초 하나
+
+
+def test_plan_limit_defaults():
+    defaults = EditingSettings(max_upload_bytes=1, presign_expires_seconds=1, job_lease_seconds=1,
+                               job_max_attempts=1)
+    assert (defaults.max_shorts, defaults.max_short_seconds, defaults.retry_backoff_seconds) == (20, 180, 30)
+
+
+def test_complete_render_requires_uploaded_outputs(env):
+    project = env.project_preprocessing()
+    env.run(PERSONS)
+    project.select_protagonist(["p1"], True, env.clock.now())
+    project.record_analysis([], env.clock.now())
+    project.confirm_transcript({}, env.clock.now())
+    env.jobs.add(Job.enqueue(job_id=uuid4(), project_id=project.id, kind=JobKind.PLAN, payload={},
+                             max_attempts=2, now=env.clock.now()))
+    env.run(SHORTS)
+    render = env.claim()
+    env.storage.sizes[project.artifact_key("out/b.mp4")] = 1
+    with pytest.raises(InvalidJobResult, match="out/a.mp4"):
+        env.complete(render.job_id, OUTPUTS, upload=False)
+    assert project.status == ProjectStatus.RENDERING
+
+
 def test_malformed_render_result(env):
     project = env.project_preprocessing()
     env.run(PERSONS)
-    project.select_protagonist("p1", True, env.clock.now())
+    project.select_protagonist(["p1"], True, env.clock.now())
     project.record_analysis([], env.clock.now())
     project.confirm_transcript({}, env.clock.now())
     env.jobs.add(Job.enqueue(job_id=uuid4(), project_id=project.id, kind=JobKind.PLAN, payload={},
@@ -301,29 +404,34 @@ def test_malformed_render_result(env):
 def test_complete_in_wrong_project_state(env):
     project = env.project_preprocessing()
     claimed = env.claim()
-    project.fail("cancelled", env.clock.now())
+    project.fail(FailureCode.JOB_FAILED, JobKind.PREPROCESS, env.clock.now())
     with pytest.raises(InvalidStateTransition):
         env.complete(claimed.job_id, PERSONS)
 
 
-def test_fail_retryable_requeues(env):
+def test_fail_retryable_requeues_after_backoff(env):
     project = env.project_preprocessing()
     claimed = env.claim()
     env.fail(claimed.job_id, retryable=True)
     job = env.jobs.get(claimed.job_id)
-    assert job.status == JobStatus.QUEUED and job.last_error == "boom"
+    assert job.status == JobStatus.QUEUED and job.last_error == "/srv/x.py boom"
+    assert job.available_at == env.clock.now() + timedelta(seconds=SETTINGS.retry_backoff_seconds)
     assert project.status == ProjectStatus.PREPROCESSING
+    assert env.claim("w2") is None
+    env.clock.advance(SETTINGS.retry_backoff_seconds)
     assert env.claim("w2").attempt == 2
 
 
 def test_fail_exhausted_fails_project(env):
     project = env.project_preprocessing()
     env.fail(env.claim().job_id, retryable=True)
+    env.clock.advance(SETTINGS.retry_backoff_seconds)
     second = env.claim()
     env.fail(second.job_id, retryable=True)
     assert env.jobs.get(second.job_id).status == JobStatus.FAILED
     assert project.status == ProjectStatus.FAILED
-    assert project.failure_reason == "preprocess 작업 실패: boom"
+    assert project.failure_code == FailureCode.JOB_FAILED and project.failed_stage == JobKind.PREPROCESS
+    assert project.failure_reason == "preprocess 단계 처리에 실패했습니다"  # 작업자 오류 원문은 숨긴다
 
 
 def test_fail_not_retryable_fails_project(env):
@@ -336,7 +444,7 @@ def test_fail_not_retryable_fails_project(env):
 
 
 def urls(env, job_id, put=(), get=(), worker_id="w1"):
-    service = IssueArtifactUrlsService(env.projects, env.jobs, env.storage, env.clock, SETTINGS)
+    service = IssueArtifactUrlsService(env.projects, env.jobs, env.storage, SETTINGS)
     return service.execute(ArtifactUrlsCommand(job_id=job_id, worker_id=worker_id, put=list(put), get=list(get)))
 
 
@@ -376,7 +484,7 @@ def test_artifact_urls_command_limit():
 def test_worker_use_cases_lock_what_they_mutate(env):
     project = env.project_preprocessing()
     claimed = env.claim()
-    HeartbeatJobService(env.jobs, env.clock, SETTINGS).execute(JobWorkerCommand(job_id=claimed.job_id, worker_id="w1"))
+    env.heartbeat(claimed.job_id)
     assert env.jobs.locked == {claimed.job_id}
 
     env.jobs.locked.clear()
@@ -389,3 +497,13 @@ def test_worker_use_cases_lock_what_they_mutate(env):
     env.projects.locked.clear()
     env.fail(second.job_id, retryable=False)
     assert env.jobs.locked == {second.job_id} and env.projects.locked == {other.id}
+
+
+def test_fail_job_when_project_already_failed_keeps_project(env):
+    """프로젝트가 먼저 실패했어도 작업 실패 보고는 막히지 않고 프로젝트 실패 정보는 그대로다."""
+    project = env.project_preprocessing()
+    claimed = env.claim()
+    project.fail(FailureCode.LEASE_EXPIRED, JobKind.PREPROCESS, env.clock.now())
+    env.fail(claimed.job_id, retryable=False)
+    assert env.jobs.get(claimed.job_id).status == JobStatus.FAILED
+    assert project.failure_code == FailureCode.LEASE_EXPIRED

@@ -13,7 +13,7 @@ from core.matrix.grid_oracle_database_manager import Base
 
 class JobOrm(Base):
     __tablename__ = "editing_jobs"
-    __table_args__ = (Index("ix_editing_jobs_status_created_at", "status", "created_at"),)
+    __table_args__ = (Index("ix_editing_jobs_status_available_at", "status", "available_at", "created_at"),)
 
     id: Mapped[UUID] = mapped_column(primary_key=True)
     # 다른 Aggregate라 ForeignKey 없이 ID만 둔다
@@ -26,5 +26,6 @@ class JobOrm(Base):
     worker_id: Mapped[str | None] = mapped_column(String(100))
     lease_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     last_error: Mapped[str | None] = mapped_column(Text)
+    available_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

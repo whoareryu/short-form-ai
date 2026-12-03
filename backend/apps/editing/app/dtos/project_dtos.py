@@ -25,8 +25,10 @@ class ProjectDto(BaseModel):
     status: str
     media_kind: str | None
     persons: list[PersonDto]
-    protagonist_person_id: str | None
+    protagonist_person_ids: list[str]
     blur_enabled: bool
+    failure_code: str | None
+    failed_stage: str | None
     failure_reason: str | None
     created_at: datetime
     updated_at: datetime
@@ -39,8 +41,10 @@ class CreatedProjectDto(BaseModel):
 
 
 class SelectProtagonistCommand(BaseModel):
+    """person_ids를 여러 개 고르면 같은 인물로 합친다. 빈 목록이면 주인공 없음."""
+
     project_id: UUID
-    person_id: str | None
+    person_ids: list[str]
     blur_enabled: bool
 
 
@@ -52,6 +56,8 @@ class TranscriptSegmentDto(BaseModel):
 
 
 class SegmentEdit(BaseModel):
+    """text가 빈 문자열이면 세그먼트는 남기고 자막 텍스트만 비운다."""
+
     segment_id: str
     text: str
 

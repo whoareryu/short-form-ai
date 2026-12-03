@@ -47,3 +47,13 @@ class ConfirmTranscript(ABC):
 class ListShorts(ABC):
     @abstractmethod
     def execute(self, project_id: UUID) -> list[ShortDto]: ...
+
+
+class RetryProject(ABC):
+    @abstractmethod
+    def execute(self, project_id: UUID) -> ProjectDto: ...
+
+
+class IssueUploadUrl(ABC):
+    @abstractmethod
+    def execute(self, project_id: UUID) -> CreatedProjectDto: ...

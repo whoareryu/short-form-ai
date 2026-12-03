@@ -5,6 +5,7 @@ from urllib.parse import parse_qs, urlparse
 from uuid import uuid4
 
 import pytest
+from botocore.exceptions import EndpointConnectionError
 from botocore.stub import Stubber
 from sqlalchemy import delete
 from sqlalchemy.orm import Session
@@ -18,9 +19,17 @@ from apps.editing.adapter.outbound.repositories.sqlalchemy_project_repository im
 from apps.editing.adapter.outbound.storage.r2_object_storage import R2ObjectStorage, create_r2_client
 from apps.editing.domain.entities.job import Job
 from apps.editing.domain.entities.project import Project
+from apps.editing.domain.errors import StorageUnavailable
 from apps.editing.domain.value_objects.person import Person
 from apps.editing.domain.value_objects.short import Short
-from apps.editing.domain.value_objects.statuses import JobKind, JobStatus, MediaKind, ProjectStatus, SubtitleStyle
+from apps.editing.domain.value_objects.statuses import (
+    FailureCode,
+    JobKind,
+    JobStatus,
+    MediaKind,
+    ProjectStatus,
+    SubtitleStyle,
+)
 from apps.editing.domain.value_objects.transcript import TranscriptSegment
 
 T0 = datetime(2026, 1, 1, tzinfo=UTC)
@@ -32,9 +41,9 @@ def _project() -> Project:
     )
 
 
-def _job(kind=JobKind.PREPROCESS, *, created=T0, max_attempts=3, payload=None) -> Job:
+def _job(kind=JobKind.PREPROCESS, *, created=T0, max_attempts=3, payload=None, project_id=None) -> Job:
     return Job.enqueue(
-        job_id=uuid4(), project_id=uuid4(), kind=kind, payload=payload or {}, max_attempts=max_attempts, now=created
+        job_id=uuid4(), project_id=project_id or uuid4(), kind=kind, payload=payload or {}, max_attempts=max_attempts, now=created
     )
 
 
@@ -43,12 +52,12 @@ def _fields(entity, names):
 
 
 PROJECT_FIELDS = (
-    "id filename content_type size_bytes status media_kind persons protagonist_person_id blur_enabled "
-    "transcript shorts failure_reason created_at updated_at"
+    "id filename content_type size_bytes status media_kind persons protagonist_person_ids blur_enabled "
+    "transcript shorts failure_code failure_reason failed_stage created_at updated_at"
 ).split()
 JOB_FIELDS = (
     "id project_id kind status payload attempts max_attempts worker_id lease_expires_at last_error "
-    "created_at updated_at"
+    "available_at created_at updated_at"
 ).split()
 
 
@@ -63,7 +72,7 @@ def test_project_round_trip_through_every_state(db_session):
     project.mark_uploaded(10, T0)
     project.start_preprocessing(T0)
     project.record_preprocessing(MediaKind.SPEECH, [Person("p1", "persons/p1.jpg"), Person("p2", "p2.jpg")], T0)
-    project.select_protagonist("p1", True, T0)
+    project.select_protagonist(["p2", "p1"], True, T0)
     project.record_analysis([TranscriptSegment("s1", 0, 1.5, "안녕"), TranscriptSegment("s2", 1.5, 3.0, "hi")], T0)
     project.confirm_transcript({"s1": "반가워"}, T0)
     project.record_plan(
@@ -83,6 +92,7 @@ def test_project_round_trip_through_every_state(db_session):
     assert isinstance(loaded.transcript[0].start, float)
     assert loaded.shorts[0].style is SubtitleStyle.FULL_SUBTITLE
     assert loaded.shorts[0].edl == {"cuts": [[0, 1.5]], "zoom": 1.2}
+    assert loaded.protagonist_person_ids == ("p2", "p1")
 
 
 def test_project_save_after_get_for_update_and_failure(db_session):
@@ -91,12 +101,16 @@ def test_project_save_after_get_for_update_and_failure(db_session):
     repo.add(project)
 
     locked = repo.get(project.id, for_update=True)
-    locked.fail("boom", T0 + timedelta(minutes=1))
+    locked.mark_uploaded(10, T0)
+    locked.start_preprocessing(T0)
+    locked.fail(FailureCode.LEASE_EXPIRED, JobKind.PREPROCESS, T0 + timedelta(minutes=1))
     repo.save(locked)
     db_session.expunge_all()
 
     loaded = repo.get(project.id)
-    assert (loaded.status, loaded.failure_reason) == (ProjectStatus.FAILED, "boom")
+    assert _fields(loaded, PROJECT_FIELDS) == _fields(locked, PROJECT_FIELDS)
+    assert loaded.failure_code is FailureCode.LEASE_EXPIRED and loaded.failed_stage is JobKind.PREPROCESS
+    assert loaded.status == ProjectStatus.FAILED
     assert loaded.updated_at == T0 + timedelta(minutes=1)
 
 
@@ -117,14 +131,49 @@ def test_job_round_trip_and_save(db_session):
 
     locked = repo.get(job.id, for_update=True)
     locked.claim("w1", T0, 60)
-    locked.fail("w1", "oops", True, T0 + timedelta(seconds=1))
+    locked.fail("w1", "oops", True, T0 + timedelta(seconds=1), backoff_seconds=30)
     repo.save(locked)
     db_session.expunge_all()
 
     loaded = repo.get(job.id)
     assert _fields(loaded, JOB_FIELDS) == _fields(locked, JOB_FIELDS)
     assert (loaded.status, loaded.attempts, loaded.last_error) == (JobStatus.QUEUED, 1, "oops")
+    assert loaded.available_at == T0 + timedelta(seconds=31)
     assert repo.get(uuid4()) is None
+
+
+def test_next_claimable_waits_for_available_at_and_orders_by_it(db_session):
+    repo = SqlAlchemyJobRepository(db_session)
+    backed_off = _job(created=T0)
+    fresh = _job(created=T0 + timedelta(seconds=5))
+    repo.add(backed_off)
+    backed_off.claim("w", T0, 60)
+    backed_off.fail("w", "oops", True, T0, backoff_seconds=30)  # T0+30부터
+    repo.save(backed_off)
+
+    assert repo.next_claimable(T0 + timedelta(seconds=10), None) is None
+    repo.add(fresh)
+    assert repo.next_claimable(T0 + timedelta(seconds=10), None).id == fresh.id
+    # backed_off가 먼저 만들어졌어도 available_at이 이른 fresh가 먼저다
+    assert repo.next_claimable(T0 + timedelta(seconds=30), None).id == fresh.id
+
+
+def test_latest_and_active_for_project(db_session):
+    repo = SqlAlchemyJobRepository(db_session)
+    pid = uuid4()
+    old = _job(JobKind.ANALYZE, created=T0, project_id=pid)
+    new = _job(JobKind.ANALYZE, created=T0 + timedelta(seconds=1), project_id=pid)
+    other_kind = _job(JobKind.PLAN, created=T0 + timedelta(seconds=2), project_id=pid)
+    for job in (old, new, other_kind, _job(JobKind.ANALYZE, created=T0 + timedelta(seconds=3))):
+        repo.add(job)
+    assert repo.latest_for_project(pid, JobKind.ANALYZE).id == new.id
+    assert repo.latest_for_project(pid, JobKind.RENDER) is None
+
+    assert repo.active_for_project(pid) is None
+    old.claim("w", T0, 60)
+    repo.save(old)
+    assert repo.active_for_project(pid).id == old.id
+    assert repo.active_for_project(uuid4()) is None
 
 
 def test_next_claimable_orders_by_created_at_and_filters_kind(db_session):
@@ -202,6 +251,33 @@ def test_concurrent_sessions_skip_locked_job(repo_committed_jobs):
             tx_b.rollback()
 
 
+
+def test_active_for_project_skips_job_locked_by_other_session(migrated_database):
+    """GET 정리가 complete 중인 작업을 덮어쓰지 않도록, 다른 세션이 잠근 작업은 건너뛴다."""
+    from core.matrix.grid_oracle_database_manager import get_engine
+
+    engine = get_engine()
+    job = _job()
+    job.claim("w1", T0, 60)
+    with Session(engine) as session:
+        SqlAlchemyJobRepository(session).add(job)
+        session.commit()
+    try:
+        with engine.connect() as conn_a, engine.connect() as conn_b:
+            tx_a, tx_b = conn_a.begin(), conn_b.begin()
+            try:
+                assert SqlAlchemyJobRepository(Session(conn_a)).get(job.id, for_update=True).id == job.id
+                assert SqlAlchemyJobRepository(Session(conn_b)).active_for_project(job.project_id) is None
+            finally:
+                tx_a.rollback()
+                tx_b.rollback()
+        with engine.connect() as conn_c, conn_c.begin():
+            assert SqlAlchemyJobRepository(Session(conn_c)).active_for_project(job.project_id).id == job.id
+    finally:
+        with Session(engine) as session:
+            session.execute(delete(JobOrm).where(JobOrm.id == job.id))
+            session.commit()
+
 # 객체 저장소·시계(네트워크 없음)
 
 
@@ -227,6 +303,15 @@ def test_presigned_urls_contain_bucket_key_and_signature():
     assert "X-Amz-Signature" in parse_qs(get.query)
 
 
+def test_presigned_get_with_download_filename_forces_attachment():
+    _, storage = _storage()
+    get = urlparse(storage.presign_get("projects/1/artifacts/a.mp4", expires_seconds=60,
+                                       download_filename="short-1.mp4"))
+    assert parse_qs(get.query)["response-content-disposition"] == ['attachment; filename="short-1.mp4"']
+    plain = urlparse(storage.presign_get("projects/1/artifacts/a.mp4", expires_seconds=60))
+    assert "response-content-disposition" not in parse_qs(plain.query)
+
+
 def test_presigned_put_without_type_and_length():
     _, storage = _storage()
     put = urlparse(storage.presign_put("projects/1/artifacts/a", content_type=None, content_length=None,
@@ -245,8 +330,17 @@ def test_head_returns_size_none_on_404_and_reraises_others():
         assert storage.head("k") == 42
         assert storage.head("k") is None
         assert storage.head("k") is None
-        with pytest.raises(Exception, match="403"):
+        with pytest.raises(StorageUnavailable, match="403"):
             storage.head("k")
+
+
+def test_head_connection_failure_is_storage_unavailable():
+    class Unreachable:
+        def head_object(self, **kwargs):
+            raise EndpointConnectionError(endpoint_url="https://acc.r2.cloudflarestorage.com")
+
+    with pytest.raises(StorageUnavailable):
+        R2ObjectStorage(Unreachable(), "bucket").head("k")
 
 
 def test_system_clock_is_utc_aware():

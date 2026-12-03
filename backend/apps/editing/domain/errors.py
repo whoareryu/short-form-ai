@@ -47,3 +47,7 @@ class InvalidArtifactName(EditingError):
 
 class InvalidValue(EditingError):
     pass
+
+
+class StorageUnavailable(EditingError):
+    """객체 저장소에 접근할 수 없다(일시 장애)."""

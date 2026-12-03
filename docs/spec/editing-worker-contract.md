@@ -1,0 +1,100 @@
+# 계약: editing 작업자 API와 EDL v0
+
+허브: [루트 CLAUDE.md](../../CLAUDE.md)
+
+> GPU 작업자와 API 서버가 지키는 계약이다. 기계가 읽는 원본은 `docs/spec/edl.schema.json`과 `docs/spec/job-results.schema.json`(JSON Schema draft 2020-12)이고, 백엔드 pydantic 모델(`backend/apps/editing/app/dtos/edl.py`, `job_results.py`)은 이 스키마에 손으로 맞춘다. `backend/tests/pure/editing/test_contracts.py`가 두 쪽의 키가 같은지 검사한다. 서버 내부 설계는 `docs/design/backend-editing.md`에 있다.
+
+## 1. 공통
+
+- 모든 경로는 `/api/v1/internal/jobs` 아래이고 `X-Worker-Token` 헤더가 필요하다(없거나 다르면 401).
+- 시간 값은 초 단위 실수다. 수는 유한해야 하고(`NaN`, `Infinity` 금지) 문자열에 NUL(U+0000)이 있으면 안 된다.
+- 수와 불리언은 JSON 타입 그대로 보낸다. `"10"`, `true`를 수로, `1`·`"yes"`를 불리언으로 바꿔 받지 않는다(정수는 실수 자리에 쓸 수 있다).
+- 결과·요청 객체는 정의되지 않은 키를 거부한다.
+- 오류 본문은 `{"error": 오류 이름, "detail": 설명}`이다. 404 `JobNotFound`, 409 `LeaseLost`·`InvalidStateTransition`, 422 `InvalidJobResult`·`InvalidArtifactName`·`InvalidValue`·`ValidationError`(요청 형식, `kinds`의 알 수 없는 값 포함), 401·413 `HTTPError`, 503 `StorageUnavailable`, 500 `InternalError`.
+- 요청 본문은 16MiB(`MAX_INTERNAL_REQUEST_BYTES`) 이하다. 이 상한은 `X-Worker-Token`이 맞을 때만 쓰고, 아니면 공개 API 상한(1MiB)이 먼저 걸려 413이 될 수 있다.
+- `worker_id`는 작업자 프로세스마다 고유해야 한다(예: 호스트명 + 프로세스 id + 시작 시각). 재시작한 프로세스가 같은 id를 쓰면 이전 시도의 늦은 요청을 구분하지 못한다.
+
+## 2. 작업 흐름
+
+| 단계 | 요청 | 응답 |
+| --- | --- | --- |
+| 받기 | `POST /claim` `{worker_id, kinds?}` | 200 `{job_id, project_id, kind, attempt, payload, source_url, lease_expires_at}` / 204 받을 작업 없음 |
+| 리스 연장 | `POST /{job_id}/heartbeat` `{worker_id}` | 200 `{job_id, lease_expires_at, source_url}` |
+| 산출물 URL | `POST /{job_id}/artifact-urls` `{worker_id, put: [이름], get: [이름]}`(합계 50개 이하) | 200 `{put: {이름: URL}, get: {이름: URL}}` |
+| 완료 | `POST /{job_id}/complete` `{worker_id, result}` | 204 |
+| 실패 | `POST /{job_id}/fail` `{worker_id, error(1~2000자), retryable=false}` | 204 |
+
+- `source_url`은 원본 영상의 presigned GET URL이다. 만료되기 전에 heartbeat로 새 URL을 받는다.
+- 리스: heartbeat·complete·fail·artifact-urls는 작업이 running이고 `worker_id`가 같으면 허용한다. 리스가 만료됐어도 다른 작업자가 아직 가져가지 않았다면 허용한다. 그 밖에는 409 `LeaseLost`이고 `detail`에 현재 작업 상태가 들어간다.
+- 같은 작업자가 이미 성공한 작업에 complete를 다시 보내면 아무것도 바꾸지 않고 204다(응답을 못 받았을 때 재전송해도 안전하다). 본문은 비교하지 않으며 첫 결과만 반영된다.
+- 재시도: `retryable=true`이고 시도가 남았으면 작업은 `retry_backoff_seconds(기본 30) × 시도 횟수`초 뒤에 다시 받을 수 있다. 아니면 작업과 프로젝트가 실패한다. 오류 원문은 작업에만 남고 사용자에게는 보이지 않는다.
+- 리스가 만료되고 시도가 소진된 작업은 claim이나 프로젝트 조회 때 실패로 정리된다.
+
+## 3. 작업 종류별 payload (claim 응답)
+
+payload는 작업을 만들 때의 스냅숏이다. 같은 작업을 다시 받아도 바뀌지 않는다.
+
+| kind | payload |
+| --- | --- |
+| `preprocess` | `{}` |
+| `analyze` | `{media_kind: "speech" \| "silent", protagonist_person_ids: [person_id], blur_enabled: bool}` |
+| `plan` | `{media_kind, transcript: [{segment_id, start, end, text}]}` |
+| `render` | `{protagonist_person_ids: [person_id], blur_enabled, shorts: [{short_id, index, title, style, start, end, edl}]}` |
+
+- `protagonist_person_ids`는 0~20개다. 여러 개면 사용자가 "같은 사람"으로 합친 인물 군집이다. 빈 목록이면 주인공이 없고 모든 얼굴이 블러 대상이다.
+- `transcript[].text`가 빈 문자열이면 사용자가 그 세그먼트의 자막을 지운 것이다. 세그먼트(시간 구간)는 남는다.
+- `transcript`에는 사용자가 고친 텍스트가 그대로 들어간다. LLM에 넣을 때 프롬프트 인젝션 방어는 작업자 책임이다.
+- `render`의 `edl`은 plan 결과를 EDL 스키마로 검증하고 기본값을 채운 것이다.
+
+## 4. 작업 종류별 결과 (complete의 `result`)
+
+형식은 `docs/spec/job-results.schema.json`의 `$defs`(`preprocess`, `analyze`, `plan`, `render`)를 따른다.
+
+| kind | result | 스키마 밖의 규칙 |
+| --- | --- | --- |
+| `preprocess` | `{media_kind, persons: [{person_id, thumbnail_name}]}` | person_id 중복 금지. 모든 `thumbnail_name`이 저장소에 있어야 한다 |
+| `analyze` | `{transcript: [{segment_id, start, end, text}]}`(기본 빈 목록) | silent면 빈 목록. segment_id 중복 금지. `0 <= start < end` |
+| `plan` | `{shorts: [{short_id, title, style, start, end, edl}]}` | 1~20개(`max_shorts`), 숏폼마다 `end - start <= 180`초(`max_short_seconds`). short_id 중복 금지. 배열 순서가 index다 |
+| `render` | `{outputs: [{short_id, output_name}]}` | plan의 모든 short_id에 정확히 하나씩. 모든 `output_name`이 저장소에 있어야 한다 |
+
+규칙을 어기거나 산출물이 없으면 422 `InvalidJobResult`이고 작업은 running으로 남는다(고쳐서 다시 complete하거나 fail한다).
+
+## 5. 산출물 이름
+
+산출물은 프로젝트별 `artifacts/` 아래의 상대 이름으로 부른다. 이름 규칙: `^[A-Za-z0-9][A-Za-z0-9._-]*(/[A-Za-z0-9][A-Za-z0-9._-]*)*$`, 200자 이하, `..` 금지. 원본 영상은 이름으로 접근할 수 없고 `source_url`로만 읽는다.
+
+| 용도 | 이름 규약 |
+| --- | --- |
+| 인물 대표 썸네일 | `persons/{person_id}.jpg` |
+| 분석 결과(트랙, 샷 경계, STT 원본 등) | `analysis/*.json` |
+| 숏폼 결과 영상 | `shorts/{short_id}.mp4` |
+
+규약은 문서로만 정한다. 서버는 이름 형식과, complete 때 결과에 적힌 썸네일·출력 영상이 실제로 있는지만 확인한다.
+
+## 6. EDL v0
+
+원본은 `docs/spec/edl.schema.json`이다. AI 파트는 EDL을 만들기만 하고 렌더러는 읽기만 한다.
+
+```json
+{
+  "version": 1,
+  "cuts": [{"start": 12.0, "end": 18.5}, {"start": 20.0, "end": 31.0}],
+  "subtitles": [{"start": 0.0, "end": 2.4, "text": "안녕하세요", "emphasis": false}],
+  "stickers": [{"tag": "laugh", "start": 3.0, "end": 4.5, "x": 0.8, "y": 0.2, "scale": 1.0}],
+  "filter": "warm",
+  "blur_track_ids": ["face-3", "plate-1"],
+  "reframe": [{"t": 0.0, "cx": 0.5, "cy": 0.45}]
+}
+```
+
+| 키 | 형식 | 의미 |
+| --- | --- | --- |
+| `version` | `1` | 형식 버전 |
+| `cuts` | 1개 이상 `{start, end}` | 원본 영상 기준 초. 시간순, 겹치지 않음, 모두 숏폼의 `[start, end]` 안. 이어 붙여 출력을 만든다 |
+| `subtitles` | 2000개 이하 `{start, end, text(500자 이하), emphasis=false}` | 출력 영상 기준 초. `emphasis`는 하이라이트 효과 자막 |
+| `stickers` | 200개 이하 `{tag(1~50자), start, end, x, y, scale=1}` | 출력 영상 기준 초. x·y는 0~1 화면 비율, scale은 0.05~3 |
+| `filter` | 50자 이하 문자열 또는 `null`(기본) | LUT 프리셋 id |
+| `blur_track_ids` | 1000개 이하, 각 100자 이하 | 블러할 얼굴·번호판 트랙 id |
+| `reframe` | 5000개 이하 `{t, cx, cy}` | 출력 영상 기준 t초의 9:16 크롭 중심(0~1). 비어 있으면 중앙 크롭 |
+
+모든 구간은 `0 <= start < end`이다. 생략한 키는 기본값으로 채워져 render payload에 들어간다.

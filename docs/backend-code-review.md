@@ -1,8 +1,9 @@
-# 백엔드 코드 리뷰: editing BC 1차 구현
+# 백엔드 코드 리뷰: editing BC 1차 구현과 2차 보완
 
 허브: [루트 CLAUDE.md](../CLAUDE.md)
 
-> 작성일: 2026-12-03 · 대상: `backend/` 변경 전체(커밋 전 작업 트리) · 기준 문서: `docs/plans/planA.md`, `docs/design/backend-editing.md`
+> 작성일: 2026-12-03 · 대상: 1차는 커밋 `56268cc`, 2차는 그 뒤의 작업 트리(`backend/`, `.github/`, `.claude/`, `harness/tools/`) · 기준 문서: `docs/plans/planA.md`, `docs/design/backend-editing.md`
+> 1~7장은 1차 리뷰 기록이고, 2차(후속 과제 반영, QA 2차, 코드 리뷰, CI/CD, 개발 도구)는 8장부터다.
 > 이 문서에는 실제로 실행한 검증과 그 결과만 적었다. 실행하지 않은 것은 "미검증"으로 표시했다.
 
 ## 1. 결론
@@ -125,3 +126,109 @@ AI 모델 선정과 작업자(`worker/`) 구현은 제외했다. 기획서 5장�
 - 설계 계약: `docs/design/backend-editing.md`. 수정하면서 바뀐 시그니처(`presign_put`의 `content_length`, 검증 규칙, `Job.ensure_owned_by`)도 반영했다.
 - QA 재현 스크립트는 세션 임시 폴더에만 있고 저장소에는 넣지 않았다. 재현된 결함은 모두 저장소 테스트로 옮겼다.
 - 테스트를 실행할 때 `StarletteDeprecationWarning`(httpx 관련) 경고가 1건 나온다. 동작에는 영향이 없다.
+
+## 8. 2차 결론
+
+**병합 가능.** 1차 후속 과제 F-1~F-20 중 F-5(프로젝트 목록 API)와 F-14 일부, F-18의 인물 합치기·나누기 범위 결정만 남았다(10장). 2차 QA에서 critical·major는 나오지 않았다. 코드 리뷰의 critical 1건(읽기 전용 MCP 우회)과 스모크 테스트에서 찾은 500 1건은 이번에 고쳤다.
+
+## 9. 2차에서 바뀐 것
+
+### 9.1 1차 후속 과제 반영 (QA 2차 아키텍트가 하나씩 다시 확인)
+
+| ID | 상태 | 반영 내용 |
+| --- | --- | --- |
+| F-1 | 완료 | `backend/scripts/setup_r2_bucket.py`(CORS·수명주기, `--dry-run`) |
+| F-2 | 완료, **사람 승인 필요** | `docs/spec/editing-worker-contract.md`, `edl.schema.json`, `job-results.schema.json`. `tests/pure/editing/test_contracts.py`가 pydantic 모델과 키를 대조한다 |
+| F-3 | 완료 | heartbeat 응답에 새 `source_url` |
+| F-4 | 완료 | `StorageUnavailable` 503, CORS 안쪽의 CatchAll 미들웨어가 500도 JSON과 CORS 헤더로 |
+| F-5 | 일부 | 업로드 URL 재발급(`POST /{id}/upload-url`), 재시도(`POST /{id}/retry`). 프로젝트 목록 API는 없음 |
+| F-6 | 완료 | 리스 만료 후에도 아직 아무도 가져가지 않았으면 같은 작업자 허용, complete 재전송은 204 |
+| F-7 | 완료 | 프로젝트 조회 때도 만료·소진 작업을 정리 |
+| F-8 | 완료 | complete 때 산출물을 `head`로 확인 |
+| F-9 | 완료 | 본문 상한 미들웨어(공개 1MiB, 내부 16MiB), edits·EDL 상한. 속도 제한은 Cloudflare 몫으로 남김 |
+| F-10 | 완료 | 오류 본문 `{"error", "detail"}` 하나로, 상태값은 `Literal` |
+| F-11 | 완료 | 다운로드 URL에 `Content-Disposition: attachment` |
+| F-12 | 완료 | `expose_docs`, internal 경로 문서 숨김, `SecretStr`, 예시 토큰 비움 |
+| F-13 | 완료 | 출처 여러 개·정규식, 끝의 `/` 제거, credentials 끔 |
+| F-14 | 일부 | 업로드 완료·주인공 선택 재전송은 200. 생성 두 번, 자막 확정 재전송은 그대로(10장 G-5) |
+| F-15 | 완료 | 중복 segment_id 422, 빈 텍스트 = 자막 삭제로 문서화 |
+| F-16 | 완료 | `failure_code`·고정 문구, 원문은 `Job.last_error`에만 |
+| F-17 | 완료 | `available_at` 컬럼, `retry_backoff_seconds × 시도 횟수` |
+| F-18 | 일부 | 숏폼 1~20개·180초 이하로 결정. 인물 합치기는 주인공 여러 명 선택으로, 나누기는 범위 밖 |
+| F-19 | 완료 | 결과 반영을 kind별 핸들러 dict로 |
+| F-20 | 기록 | 작업자 계약에 명시 |
+
+마이그레이션 `2026_12_03_1413-d99d9e2ae865_editing_follow_ups.py`가 추가됐다(`available_at`, `protagonist_person_ids`, `failure_code`, `failed_stage`).
+
+### 9.2 QA 2차 (페르소나 4명, 각자 전용 DB)
+
+critical·major 0건. 고친 것은 모두 실패하는 테스트를 먼저 썼다.
+
+| # | 출처 | 지적 | 조치 |
+| --- | --- | --- | --- |
+| 1 | 스모크 | R2 설정이 비면 `create_r2_client`가 `ValueError`를 내서 **모든 프로젝트 API가 500**(없는 프로젝트 조회도) | `UnconfiguredObjectStorage`: 저장소가 실제로 필요할 때만 503. Docker 이미지로 다시 실행해 `/health` 200, 없는 프로젝트 404, 생성 503 확인 |
+| 2 | 작업자 | `"10"`, `true`가 EDL·결과의 숫자로, `"yes"`·`1`이 불리언으로 통과(JSON Schema와 불일치) | 초·좌표·불리언 필드 strict, `version`의 `true` 거부 |
+| 3 | 아키텍트 | 마이그레이션 전부터 실패였던 행(`failed_stage` NULL)에 retry하면 500 | `InvalidStateTransition`(409) |
+| 4 | 보안 | 토큰 없는 요청도 internal 경로에서 16MiB 본문을 끝까지 파싱 | 큰 상한은 `X-Worker-Token`이 맞을 때만 |
+| 5 | 보안 | `repr(Settings)`에 DB 비밀번호 | `database_url`을 repr에서 뺌 |
+| 6 | 보안 | docker-compose가 DB를 모든 인터페이스에 엶 | `127.0.0.1:5432`로 |
+| 7 | 프론트 | 실패 단계를 문장에서 파싱해야 함 | 응답에 `failed_stage` |
+| 8 | 아키텍트 | 테스트 공백: `active_for_project`의 잠금, 주인공 순서만 다른 재전송, 끝난 프로젝트의 `fail_project` 가드를 빼도 통과 | 테스트 3개 추가. 각각 해당 코드를 지운 변이로 실패하는 것을 확인한 뒤 원복 |
+| 9 | 아키텍트 | 생성자 들여쓰기만 바뀐 diff | 원래대로 |
+
+작업자 계약에 추가: `worker_id`는 프로세스마다 고유해야 한다(같은 id로 재시작하면 이전 시도의 늦은 complete를 구분하지 못함), complete 재전송은 본문을 비교하지 않고 첫 결과만 반영, internal 큰 상한은 토큰이 맞을 때만.
+
+### 9.3 코드 리뷰 (독립 리뷰 에이전트, 1차 이후 diff 전체)
+
+| # | 심각도 | 지적 | 조치 |
+| --- | --- | --- | --- |
+| 1 | critical | 읽기 전용 Postgres MCP가 `COMMIT; DELETE ...`처럼 여러 문장을 보내면 읽기 전용 트랜잭션을 벗어나 개발 DB에 쓸 수 있었다(재현됨) | `prepare=True`로 확장 프로토콜(한 문장만), 접속 옵션 `default_transaction_read_only=on`·`statement_timeout`. 같은 공격이 `SyntaxError`, 단순 DELETE가 `ReadOnlySqlTransaction`, 6초 쿼리가 `QueryCanceled`, 행 수 그대로임을 확인 |
+| 2 | minor | 편집 후 훅이 심볼릭 링크 경로에서 검사를 조용히 건너뜀 | 루트도 `resolve()` |
+| 3 | minor | 마이그레이션 보호 훅이 staged만 된 새 리비전도 막음 | `git cat-file -e HEAD:<경로>`로 커밋된 것만 |
+| 4 | minor | 이미지 빌드가 겹치면 오래된 커밋이 `latest`를 덮을 수 있음 | 워크플로 `concurrency`로 차례 실행 |
+| 5 | minor | claim의 `kinds: []`가 조용히 작업을 영영 못 받음 | 422 |
+| 6 | minor | heartbeat 중 저장소 장애면 리스 연장도 롤백됨 | 그대로 둠(10장 G-9) |
+
+잠금 순서(Job → Project), `populate_existing`, 리스·재시도 조건, 마이그레이션 데이터 이전, 토큰 검사, CI 구성은 문제없다고 확인했다.
+
+### 9.4 CI/CD
+
+- `.github/workflows/ci.yml`: 모든 PR과 main push에서 Postgres 16 서비스를 띄우고 `./scripts/check.sh`(문서 그래프, 백엔드 테스트, 프론트 타입)를 실행한다. 같은 브랜치의 이전 실행은 취소한다.
+- `.github/workflows/backend-image.yml`: main push의 CI가 성공하면 백엔드 이미지를 `ghcr.io/<owner>/short-form-ai-backend`에 `latest`와 커밋 SHA 태그로 올린다.
+- `.github/pull_request_template.md`: 변경 요약, 검증, 체크리스트.
+- **머지 전 필수 검사는 아직 강제되지 않는다.** 비공개 저장소의 브랜치 보호는 GitHub Pro 이상이나 공개 저장소에서만 쓸 수 있다(API가 403). 그 전까지는 PR의 CI 결과를 보고 사람이 머지한다.
+
+### 9.5 개발 도구 (Claude Code)
+
+- 훅(`.claude/settings.json`): 편집 전에 `backend/apps/_template/`과 커밋된 마이그레이션 수정을 막는다. 편집 후에는 백엔드 `.py`면 `pytest tests/architecture`, `.md`면 문서 링크 검사를 돌리고 실패하면 알린다.
+- 스킬(`.claude/skills/`): `backend-dev`(로컬 실행·테스트), `db-migration`(마이그레이션 작성·검증), `new-bc`(BC 추가).
+- MCP(`.mcp.json`, 팀 공유): `postgres`(`harness/tools/postgres_readonly_mcp.py`, 조회 전용), `context7`(라이브러리 문서), `cloudflare-bindings`. 각자 `/mcp`에서 승인해야 쓸 수 있다.
+
+## 10. 남은 과제 (2차)
+
+| ID | 우선 | 출처 | 내용 | 제안 |
+| --- | --- | --- | --- | --- |
+| G-1 | P1 | 보안 | `/retry` 횟수 제한이 없어 UUID만 알면 작업자 자원을 계속 쓰게 할 수 있다 | 프로젝트별 재시도 상한, Cloudflare 속도 제한 |
+| G-2 | P1 | 프론트 | OpenAPI의 422 스키마가 실제 본문(`{error, detail}`)과 다르고 404·409·503이 선언되지 않았다 | `ErrorResponse` 모델과 라우터 `responses=` |
+| G-3 | P1 | 프론트 | 프로젝트 목록 API가 없다(F-5 나머지) | 인증 도입과 함께 |
+| G-4 | P2 | 작업자 | 자막·리프레임 시간이 출력 길이(cut 합)를 넘어도 받는다 | 422로 거부하거나 렌더러가 자른다고 계약에 명시 |
+| G-5 | P2 | 프론트 | 생성 두 번 → 프로젝트 두 개, 자막 확정 재전송 → 409 | 프론트 버튼 잠금과 "409면 GET" 합의, 또는 `Idempotency-Key` |
+| G-6 | P2 | 아키텍트 | 프로젝트 조회가 running 작업 행을 매번 잠근다(폴링 중 heartbeat·complete가 잠깐 기다림) | 만료·소진 조건을 SQL에 넣어 대상만 잠근다 |
+| G-7 | P2 | 아키텍트 | `retry_backoff_seconds`, `max_shorts`, `max_short_seconds`가 env와 연결되지 않았다 | 바꿀 필요가 생기면 `Settings`에 추가 |
+| G-8 | P2 | 프론트 | 준비 전 상태에서도 자막·숏폼 조회가 200 빈 목록 | `status`를 먼저 보라고 프론트 계약에 명시 |
+| G-9 | P2 | 코드 리뷰 | heartbeat 중 저장소 장애면 리스 연장도 롤백 | 장애가 리스보다 길어지면 `source_url`을 선택값으로 |
+| G-10 | P2 | 코드 리뷰 | MCP 조회 전용 보장은 연결 옵션 수준이다 | SELECT 권한만 있는 DB 역할로 접속 |
+| G-11 | nit | 보안 | 오류 문구에 입력값이 되돌아옴, 공개 요청 모델은 모르는 키 허용, `FRONTEND_BASE_URL`의 `*` 미검사 | 고정 문구, `extra="forbid"`, `*` 거부 |
+
+## 11. 2차 실행한 검증
+
+| 명령 / 절차 | 결과 |
+| --- | --- |
+| `./scripts/check.sh` | exit 0. 백엔드 332 passed, 문서 그래프·프론트 타입 통과 |
+| 변이 확인 3건(잠금 제거, 주인공 비교의 `sorted` 제거, `fail_project` 가드 제거) | 각각 새 테스트 1건 실패 → 원복 후 통과 |
+| Docker 이미지 빌드 + 실행(R2 설정 없음) | `/health` 200, 없는 프로젝트 404, 생성 503 |
+| MCP 우회 재현 스크립트(세션 임시 폴더) | 수정 전 행 삭제됨(리뷰 에이전트), 수정 후 차단 |
+| 훅 직접 실행 | 커밋된 마이그레이션 거부, 커밋 전 새 리비전 허용, 백엔드 편집 후 검사 exit 0 |
+| QA 2차 프로브 | 저장소에 남긴 파일 없음(`git status`), 프로브는 세션 임시 폴더에만 |
+
+**미검증**: GitHub Actions 실제 실행(이 문서를 커밋하면서 처음 돈다), 실제 R2와 브라우저 업로드, 부하 테스트.

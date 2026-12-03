@@ -9,6 +9,7 @@ from apps.editing.domain.errors import (
     JobNotFound,
     LeaseLost,
     ProjectNotFound,
+    StorageUnavailable,
     UploadIncomplete,
 )
 
@@ -18,6 +19,7 @@ _STATUS = {
     InvalidStateTransition: status.HTTP_409_CONFLICT,
     UploadIncomplete: status.HTTP_409_CONFLICT,
     LeaseLost: status.HTTP_409_CONFLICT,
+    StorageUnavailable: status.HTTP_503_SERVICE_UNAVAILABLE,
 }
 
 

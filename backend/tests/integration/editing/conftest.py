@@ -68,6 +68,16 @@ def claim(client: TestClient, worker_id: str = "w1", **body) -> dict:
     return res.json()
 
 
-def complete(client: TestClient, job_id: str, result: dict, worker_id: str = "w1") -> None:
-    res = client.post(f"{JOBS}/{job_id}/complete", json={"worker_id": worker_id, "result": result}, headers=AUTH)
+def put_artifacts(storage: FakeObjectStorage, job: dict, result: dict) -> None:
+    """작업자가 결과에 적은 썸네일·출력 영상을 저장소에 올린 것처럼 둔다."""
+    names = [p["thumbnail_name"] for p in result.get("persons", [])]
+    names += [o["output_name"] for o in result.get("outputs", [])]
+    for name in names:
+        storage.sizes[f"projects/{job['project_id']}/artifacts/{name}"] = 1
+
+
+def complete(client: TestClient, storage: FakeObjectStorage, job: dict, result: dict, worker_id: str = "w1") -> None:
+    put_artifacts(storage, job, result)
+    res = client.post(f"{JOBS}/{job['job_id']}/complete", json={"worker_id": worker_id, "result": result},
+                      headers=AUTH)
     assert res.status_code == 204, res.text

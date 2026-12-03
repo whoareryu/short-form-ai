@@ -17,6 +17,7 @@ def to_orm(job: Job) -> JobOrm:
         worker_id=job.worker_id,
         lease_expires_at=job.lease_expires_at,
         last_error=job.last_error,
+        available_at=job.available_at,
         created_at=job.created_at,
         updated_at=job.updated_at,
     )
@@ -34,6 +35,7 @@ def to_entity(row: JobOrm) -> Job:
         worker_id=row.worker_id,
         lease_expires_at=row.lease_expires_at,
         last_error=row.last_error,
+        available_at=row.available_at,
         created_at=row.created_at,
         updated_at=row.updated_at,
     )

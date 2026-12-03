@@ -32,6 +32,7 @@ class JobWorkerCommand(BaseModel):
 class JobLeaseDto(BaseModel):
     job_id: UUID
     lease_expires_at: datetime
+    source_url: str  # 리스를 연장할 때마다 새로 발급한다
 
 
 class CompleteJobCommand(BaseModel):

@@ -1,0 +1,31 @@
+"""API schema의 Literal 값이 도메인 열거형과 같은지 검사한다(OpenAPI 표류 방지)."""
+
+from typing import get_args
+
+import pytest
+
+from apps.editing.adapter.inbound.api.schemas.job_schemas import JobKindName
+from apps.editing.adapter.inbound.api.schemas.project_schemas import (
+    FailureCodeName,
+    MediaKindName,
+    ProjectStatusName,
+    SubtitleStyleName,
+)
+from apps.editing.domain.value_objects.statuses import (
+    FailureCode,
+    JobKind,
+    MediaKind,
+    ProjectStatus,
+    SubtitleStyle,
+)
+
+
+@pytest.mark.parametrize("literal, enum", [
+    (ProjectStatusName, ProjectStatus),
+    (MediaKindName, MediaKind),
+    (SubtitleStyleName, SubtitleStyle),
+    (FailureCodeName, FailureCode),
+    (JobKindName, JobKind),
+])
+def test_literal_matches_domain_enum(literal, enum):
+    assert get_args(literal) == tuple(e.value for e in enum)

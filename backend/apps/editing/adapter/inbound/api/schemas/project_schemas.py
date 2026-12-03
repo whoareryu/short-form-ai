@@ -1,11 +1,23 @@
 """프로젝트 API 요청·응답 형식."""
 
 from datetime import datetime
+from typing import Annotated, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, Field
 
+from apps.editing.adapter.inbound.api.schemas.job_schemas import JobKindName
 from apps.editing.app.dtos.text import Text
+
+# 도메인 열거형과 같은 값. tests/pure/editing/test_schema_literals.py가 어긋남을 잡는다
+ProjectStatusName = Literal[
+    "awaiting_upload", "uploaded", "preprocessing", "awaiting_protagonist", "analyzing",
+    "awaiting_transcript_review", "planning", "rendering", "done", "failed",
+]
+MediaKindName = Literal["speech", "silent"]
+SubtitleStyleName = Literal["full_subtitle", "highlight"]
+FailureCodeName = Literal["job_failed", "lease_expired"]
+MAX_SEGMENT_EDITS = 5000
 
 
 class CreateProjectRequest(BaseModel):
@@ -24,11 +36,13 @@ class ProjectResponse(BaseModel):
     filename: str
     content_type: str
     size_bytes: int
-    status: str
-    media_kind: str | None
+    status: ProjectStatusName
+    media_kind: MediaKindName | None
     persons: list[PersonResponse]
-    protagonist_person_id: str | None
+    protagonist_person_ids: list[str]
     blur_enabled: bool
+    failure_code: FailureCodeName | None
+    failed_stage: JobKindName | None
     failure_reason: str | None
     created_at: datetime
     updated_at: datetime
@@ -41,7 +55,9 @@ class CreatedProjectResponse(BaseModel):
 
 
 class SelectProtagonistRequest(BaseModel):
-    person_id: str | None = Field(max_length=100)
+    """여러 id를 고르면 같은 인물로 합친다. 빈 목록이면 주인공 없음."""
+
+    person_ids: list[Annotated[str, Field(min_length=1, max_length=100)]] = Field(max_length=20)
     blur_enabled: bool = True
 
 
@@ -62,14 +78,14 @@ class SegmentEditRequest(BaseModel):
 
 
 class ConfirmTranscriptRequest(BaseModel):
-    edits: list[SegmentEditRequest] = []
+    edits: list[SegmentEditRequest] = Field(default=[], max_length=MAX_SEGMENT_EDITS)
 
 
 class ShortResponse(BaseModel):
     short_id: str
     index: int
     title: str
-    style: str
+    style: SubtitleStyleName
     start: float
     end: float
     download_url: str | None

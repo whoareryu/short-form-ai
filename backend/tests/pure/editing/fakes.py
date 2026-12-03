@@ -11,7 +11,7 @@ from apps.editing.app.ports.output.object_storage import ObjectStorage
 from apps.editing.app.ports.output.project_repository import ProjectRepository
 from apps.editing.domain.entities.job import Job
 from apps.editing.domain.entities.project import Project
-from apps.editing.domain.value_objects.statuses import JobKind
+from apps.editing.domain.value_objects.statuses import JobKind, JobStatus
 
 SETTINGS = EditingSettings(
     max_upload_bytes=1000, presign_expires_seconds=600, job_lease_seconds=60, job_max_attempts=2
@@ -56,10 +56,20 @@ class InMemoryJobRepository(JobRepository):
             j for j in self.items.values()
             if j.can_be_claimed(now) and (kinds is None or j.kind in kinds)
         ]
-        return min(candidates, key=lambda j: j.created_at, default=None)
+        return min(candidates, key=lambda j: (j.available_at, j.created_at), default=None)
 
     def expired_exhausted(self, now: datetime) -> list[Job]:
         return [j for j in self.items.values() if j.is_expired_and_exhausted(now)]
+
+    def latest_for_project(self, project_id: UUID, kind: JobKind) -> Job | None:
+        jobs = [j for j in self.for_project(project_id) if j.kind == kind]
+        return jobs[-1] if jobs else None
+
+    def active_for_project(self, project_id: UUID) -> Job | None:
+        running = [j for j in self.for_project(project_id) if j.status == JobStatus.RUNNING]
+        if running:
+            self.locked.add(running[-1].id)
+        return running[-1] if running else None
 
     def for_project(self, project_id: UUID) -> list[Job]:
         """테스트 확인용: 생성 순서대로."""
@@ -72,6 +82,7 @@ class FakeObjectStorage(ObjectStorage):
         self.sizes: dict[str, int] = {}
         self.put_content_types: dict[str, str | None] = {}
         self.put_content_lengths: dict[str, int | None] = {}
+        self.get_filenames: dict[str, str | None] = {}  # presign_get에 넘긴 download_filename
 
     def presign_put(self, key: str, *, content_type: str | None, content_length: int | None,
                     expires_seconds: int) -> str:
@@ -79,7 +90,8 @@ class FakeObjectStorage(ObjectStorage):
         self.put_content_lengths[key] = content_length
         return f"https://fake/put/{key}"
 
-    def presign_get(self, key: str, *, expires_seconds: int) -> str:
+    def presign_get(self, key: str, *, expires_seconds: int, download_filename: str | None = None) -> str:
+        self.get_filenames[key] = download_filename
         return f"https://fake/get/{key}"
 
     def head(self, key: str) -> int | None:

@@ -1,7 +1,7 @@
 """작업자 API 요청·응답 형식."""
 
 from datetime import datetime
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, Field, model_validator
@@ -10,17 +10,18 @@ from apps.editing.app.dtos.text import Text
 
 MAX_ARTIFACT_URLS = 50
 WorkerId = Annotated[Text, Field(min_length=1, max_length=100)]
+JobKindName = Literal["preprocess", "analyze", "plan", "render"]  # 도메인 JobKind와 같은 값
 
 
 class ClaimJobRequest(BaseModel):
     worker_id: WorkerId
-    kinds: list[str] | None = None
+    kinds: list[JobKindName] | None = Field(default=None, min_length=1)
 
 
 class ClaimedJobResponse(BaseModel):
     job_id: UUID
     project_id: UUID
-    kind: str
+    kind: JobKindName
     attempt: int
     payload: dict[str, Any]
     source_url: str
@@ -34,6 +35,7 @@ class WorkerRequest(BaseModel):
 class JobLeaseResponse(BaseModel):
     job_id: UUID
     lease_expires_at: datetime
+    source_url: str
 
 
 class CompleteJobRequest(BaseModel):

@@ -19,7 +19,9 @@ from apps.editing.app.ports.input.project_use_cases import (
     CreateProject,
     GetProject,
     GetTranscript,
+    IssueUploadUrl,
     ListShorts,
+    RetryProject,
     SelectProtagonist,
 )
 from apps.editing.app.ports.output.clock import Clock
@@ -28,8 +30,8 @@ from apps.editing.app.ports.output.object_storage import ObjectStorage
 from apps.editing.app.ports.output.project_repository import ProjectRepository
 from apps.editing.domain.entities.job import Job
 from apps.editing.domain.entities.project import Project
-from apps.editing.domain.errors import ProjectNotFound
-from apps.editing.domain.value_objects.statuses import JobKind
+from apps.editing.domain.errors import InvalidStateTransition, InvalidValue, ProjectNotFound
+from apps.editing.domain.value_objects.statuses import FailureCode, JobKind, ProjectStatus
 from apps.editing.domain.value_objects.transcript import TranscriptSegment
 
 
@@ -44,6 +46,21 @@ def enqueue_job(jobs: JobRepository, project: Project, kind: JobKind, payload: d
                 clock: Clock, settings: EditingSettings) -> None:
     jobs.add(Job.enqueue(job_id=uuid4(), project_id=project.id, kind=kind, payload=payload,
                          max_attempts=settings.job_max_attempts, now=clock.now()))
+
+
+def fail_project(projects: ProjectRepository, job: Job, code: FailureCode, now) -> None:
+    project = load_project(projects, job.project_id, for_update=True)
+    if project.status in (ProjectStatus.DONE, ProjectStatus.FAILED):
+        return  # 이미 끝난 프로젝트는 그대로 둔다(작업 정리가 막히지 않게)
+    project.fail(code, job.kind, now)
+    projects.save(project)
+
+
+def reap_expired_job(projects: ProjectRepository, jobs: JobRepository, job: Job, now) -> None:
+    """리스가 만료되고 시도가 소진된 작업을 실패로 정리하고 프로젝트도 실패시킨다."""
+    job.expire(now)
+    jobs.save(job)
+    fail_project(projects, job, FailureCode.LEASE_EXPIRED, now)
 
 
 def transcript_payload(segments: tuple[TranscriptSegment, ...]) -> list[dict]:
@@ -72,11 +89,28 @@ def _to_project_dto(project: Project, storage: ObjectStorage, settings: EditingS
         status=project.status.value,
         media_kind=project.media_kind.value if project.media_kind else None,
         persons=persons,
-        protagonist_person_id=project.protagonist_person_id,
+        protagonist_person_ids=list(project.protagonist_person_ids),
         blur_enabled=project.blur_enabled,
+        failure_code=project.failure_code.value if project.failure_code else None,
+        failed_stage=project.failed_stage.value if project.failed_stage else None,
         failure_reason=project.failure_reason,
         created_at=project.created_at,
         updated_at=project.updated_at,
+    )
+
+
+def _to_created_dto(project: Project, storage: ObjectStorage, settings: EditingSettings) -> CreatedProjectDto:
+    """업로드 presigned PUT URL을 붙인다."""
+    upload_url = storage.presign_put(
+        project.source_key,
+        content_type=project.content_type,
+        content_length=project.size_bytes,
+        expires_seconds=settings.presign_expires_seconds,
+    )
+    return CreatedProjectDto(
+        project=_to_project_dto(project, storage, settings),
+        upload_url=upload_url,
+        upload_headers={"Content-Type": project.content_type},
     )
 
 
@@ -98,17 +132,7 @@ class CreateProjectService(CreateProject):
             now=self._clock.now(),
         )
         self._projects.add(project)
-        upload_url = self._storage.presign_put(
-            project.source_key,
-            content_type=project.content_type,
-            content_length=project.size_bytes,
-            expires_seconds=self._settings.presign_expires_seconds,
-        )
-        return CreatedProjectDto(
-            project=_to_project_dto(project, self._storage, self._settings),
-            upload_url=upload_url,
-            upload_headers={"Content-Type": project.content_type},
-        )
+        return _to_created_dto(project, self._storage, self._settings)
 
 
 class CompleteUploadService(CompleteUpload):
@@ -122,6 +146,8 @@ class CompleteUploadService(CompleteUpload):
 
     def execute(self, project_id: UUID) -> ProjectDto:
         project = load_project(self._projects, project_id, for_update=True)
+        if project.status != ProjectStatus.AWAITING_UPLOAD:
+            return _to_project_dto(project, self._storage, self._settings)  # 재전송은 멱등 처리
         actual_size = self._storage.head(project.source_key)
         now = self._clock.now()
         project.mark_uploaded(actual_size, now)
@@ -132,12 +158,21 @@ class CompleteUploadService(CompleteUpload):
 
 
 class GetProjectService(GetProject):
-    def __init__(self, projects: ProjectRepository, storage: ObjectStorage, settings: EditingSettings) -> None:
+    """조회하면서 만료되고 시도가 소진된 작업을 정리한다(작업자가 모두 꺼져 있어도 실패가 드러나게)."""
+
+    def __init__(self, projects: ProjectRepository, jobs: JobRepository, storage: ObjectStorage,
+                 clock: Clock, settings: EditingSettings) -> None:
         self._projects = projects
+        self._jobs = jobs
         self._storage = storage
+        self._clock = clock
         self._settings = settings
 
     def execute(self, project_id: UUID) -> ProjectDto:
+        now = self._clock.now()
+        job = self._jobs.active_for_project(project_id)
+        if job is not None and job.is_expired_and_exhausted(now):
+            reap_expired_job(self._projects, self._jobs, job, now)
         return _to_project_dto(load_project(self._projects, project_id), self._storage, self._settings)
 
 
@@ -152,11 +187,12 @@ class SelectProtagonistService(SelectProtagonist):
 
     def execute(self, cmd: SelectProtagonistCommand) -> ProjectDto:
         project = load_project(self._projects, cmd.project_id, for_update=True)
-        project.select_protagonist(cmd.person_id, cmd.blur_enabled, self._clock.now())
+        if not project.select_protagonist(cmd.person_ids, cmd.blur_enabled, self._clock.now()):
+            return _to_project_dto(project, self._storage, self._settings)  # 같은 선택의 재전송
         self._projects.save(project)
         payload = {
             "media_kind": project.media_kind.value,
-            "protagonist_person_id": project.protagonist_person_id,
+            "protagonist_person_ids": list(project.protagonist_person_ids),
             "blur_enabled": project.blur_enabled,
         }
         enqueue_job(self._jobs, project, JobKind.ANALYZE, payload, self._clock, self._settings)
@@ -183,7 +219,10 @@ class ConfirmTranscriptService(ConfirmTranscript):
 
     def execute(self, cmd: ConfirmTranscriptCommand) -> ProjectDto:
         project = load_project(self._projects, cmd.project_id, for_update=True)
-        project.confirm_transcript({e.segment_id: e.text for e in cmd.edits}, self._clock.now())
+        edits = {e.segment_id: e.text for e in cmd.edits}
+        if len(edits) != len(cmd.edits):
+            raise InvalidValue("같은 segment_id를 여러 번 고칠 수 없다")
+        project.confirm_transcript(edits, self._clock.now())
         self._projects.save(project)
         enqueue_job(self._jobs, project, JobKind.PLAN, plan_payload(project), self._clock, self._settings)
         return _to_project_dto(project, self._storage, self._settings)
@@ -206,10 +245,46 @@ class ListShortsService(ListShorts):
                 start=s.start,
                 end=s.end,
                 download_url=self._storage.presign_get(
-                    project.artifact_key(s.output_name), expires_seconds=self._settings.presign_expires_seconds
+                    project.artifact_key(s.output_name), expires_seconds=self._settings.presign_expires_seconds,
+                    download_filename=f"short-{s.index + 1}.mp4",
                 )
                 if s.output_name
                 else None,
             )
             for s in project.shorts
         ]
+
+
+class RetryProjectService(RetryProject):
+    """실패한 단계를 마지막 작업과 같은 payload로 다시 큐에 넣는다."""
+
+    def __init__(self, projects: ProjectRepository, jobs: JobRepository, storage: ObjectStorage,
+                 clock: Clock, settings: EditingSettings) -> None:
+        self._projects = projects
+        self._jobs = jobs
+        self._storage = storage
+        self._clock = clock
+        self._settings = settings
+
+    def execute(self, project_id: UUID) -> ProjectDto:
+        project = load_project(self._projects, project_id, for_update=True)
+        stage = project.retry(self._clock.now())
+        self._projects.save(project)
+        payload = self._jobs.latest_for_project(project.id, stage).payload
+        enqueue_job(self._jobs, project, stage, payload, self._clock, self._settings)
+        return _to_project_dto(project, self._storage, self._settings)
+
+
+class IssueUploadUrlService(IssueUploadUrl):
+    """업로드 전인 프로젝트에 새 presigned PUT URL을 발급한다."""
+
+    def __init__(self, projects: ProjectRepository, storage: ObjectStorage, settings: EditingSettings) -> None:
+        self._projects = projects
+        self._storage = storage
+        self._settings = settings
+
+    def execute(self, project_id: UUID) -> CreatedProjectDto:
+        project = load_project(self._projects, project_id)
+        if project.status != ProjectStatus.AWAITING_UPLOAD:
+            raise InvalidStateTransition(f"업로드 대기 상태가 아니다({project.status})")
+        return _to_created_dto(project, self._storage, self._settings)

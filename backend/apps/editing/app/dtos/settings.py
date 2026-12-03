@@ -8,3 +8,6 @@ class EditingSettings(BaseModel):
     presign_expires_seconds: int
     job_lease_seconds: int
     job_max_attempts: int
+    retry_backoff_seconds: int = 30  # 재시도 대기 = 이 값 * 시도 횟수
+    max_shorts: int = 20
+    max_short_seconds: float = 180

@@ -2,7 +2,10 @@
 
 from uuid import uuid4
 
-from tests.integration.editing.conftest import PROJECTS, claim, complete, create_uploaded_project
+from apps.editing.domain.errors import StorageUnavailable
+from tests.pure.editing.fakes import SETTINGS
+
+from tests.integration.editing.conftest import AUTH, JOBS, PROJECTS, claim, complete, create_uploaded_project
 
 
 def test_speech_flow_reaches_done_with_download_urls(client, storage):
@@ -22,7 +25,7 @@ def test_speech_flow_reaches_done_with_download_urls(client, storage):
     job = claim(client)
     assert job["kind"] == "preprocess" and job["project_id"] == project_id and job["attempt"] == 1
     assert job["source_url"] == f"https://fake/get/projects/{project_id}/source"
-    complete(client, job["job_id"], {
+    complete(client, storage, job, {
         "media_kind": "speech", "persons": [{"person_id": "p1", "thumbnail_name": "thumbs/p1.jpg"}],
     })
     project = client.get(f"{PROJECTS}/{project_id}").json()
@@ -31,13 +34,14 @@ def test_speech_flow_reaches_done_with_download_urls(client, storage):
         "person_id": "p1", "thumbnail_url": f"https://fake/get/projects/{project_id}/artifacts/thumbs/p1.jpg",
     }]
 
-    res = client.post(f"{PROJECTS}/{project_id}/protagonist", json={"person_id": "p1"})
+    res = client.post(f"{PROJECTS}/{project_id}/protagonist", json={"person_ids": ["p1"]})
     assert res.status_code == 200
     assert res.json()["status"] == "analyzing" and res.json()["blur_enabled"] is True
+    assert res.json()["protagonist_person_ids"] == ["p1"] and res.json()["failure_code"] is None
 
     job = claim(client)
-    assert job["kind"] == "analyze" and job["payload"]["protagonist_person_id"] == "p1"
-    complete(client, job["job_id"], {"transcript": [
+    assert job["kind"] == "analyze" and job["payload"]["protagonist_person_ids"] == ["p1"]
+    complete(client, storage, job, {"transcript": [
         {"segment_id": "s1", "start": 0, "end": 1.5, "text": "안녕"},
         {"segment_id": "s2", "start": 1.5, "end": 3, "text": "하세요"},
     ]})
@@ -52,13 +56,14 @@ def test_speech_flow_reaches_done_with_download_urls(client, storage):
     job = claim(client)
     assert job["kind"] == "plan"
     assert [s["text"] for s in job["payload"]["transcript"]] == ["반가워", "하세요"]
-    complete(client, job["job_id"], {"shorts": [
-        {"short_id": "sh1", "title": "첫 숏폼", "style": "highlight", "start": 0, "end": 3, "edl": {"cuts": []}},
+    complete(client, storage, job, {"shorts": [
+        {"short_id": "sh1", "title": "첫 숏폼", "style": "highlight", "start": 0, "end": 3,
+         "edl": {"version": 1, "cuts": [{"start": 0, "end": 3}]}},
     ]})
 
     job = claim(client)
     assert job["kind"] == "render" and job["payload"]["shorts"][0]["short_id"] == "sh1"
-    complete(client, job["job_id"], {"outputs": [{"short_id": "sh1", "output_name": "shorts/sh1.mp4"}]})
+    complete(client, storage, job, {"outputs": [{"short_id": "sh1", "output_name": "shorts/sh1.mp4"}]})
 
     res = client.get(f"{PROJECTS}/{project_id}/shorts")
     assert res.status_code == 200
@@ -71,23 +76,24 @@ def test_speech_flow_reaches_done_with_download_urls(client, storage):
 def test_silent_flow_skips_transcript_review(client, storage):
     project_id = create_uploaded_project(client, storage)
     job = claim(client)
-    complete(client, job["job_id"], {"media_kind": "silent", "persons": []})
+    complete(client, storage, job, {"media_kind": "silent", "persons": []})
 
-    res = client.post(f"{PROJECTS}/{project_id}/protagonist", json={"person_id": None, "blur_enabled": False})
+    res = client.post(f"{PROJECTS}/{project_id}/protagonist", json={"person_ids": [], "blur_enabled": False})
     assert res.status_code == 200 and res.json()["blur_enabled"] is False
 
     job = claim(client)
     assert job["kind"] == "analyze"
-    complete(client, job["job_id"], {"transcript": []})
+    complete(client, storage, job, {"transcript": []})
     assert client.get(f"{PROJECTS}/{project_id}").json()["status"] == "planning"
 
     job = claim(client)
     assert job["kind"] == "plan" and job["payload"]["media_kind"] == "silent"
-    complete(client, job["job_id"], {"shorts": [
-        {"short_id": "sh1", "title": "t", "style": "full_subtitle", "start": 0, "end": 2, "edl": {}},
+    complete(client, storage, job, {"shorts": [
+        {"short_id": "sh1", "title": "t", "style": "full_subtitle", "start": 0, "end": 2,
+         "edl": {"version": 1, "cuts": [{"start": 0, "end": 2}]}},
     ]})
     job = claim(client)
-    complete(client, job["job_id"], {"outputs": [{"short_id": "sh1", "output_name": "sh1.mp4"}]})
+    complete(client, storage, job, {"outputs": [{"short_id": "sh1", "output_name": "sh1.mp4"}]})
     assert client.get(f"{PROJECTS}/{project_id}").json()["status"] == "done"
 
 
@@ -122,14 +128,14 @@ def test_nul_in_public_strings_is_422(client, storage):
 
     project_id = create_uploaded_project(client, storage)
     job = claim(client)
-    complete(client, job["job_id"], {"media_kind": "speech", "persons": [{"person_id": "p1", "thumbnail_name": "p1.jpg"}]})
-    res = client.post(f"{PROJECTS}/{project_id}/protagonist", json={"person_id": "p" * 101})
+    complete(client, storage, job, {"media_kind": "speech", "persons": [{"person_id": "p1", "thumbnail_name": "p1.jpg"}]})
+    res = client.post(f"{PROJECTS}/{project_id}/protagonist", json={"person_ids": ["p" * 101]})
     assert res.status_code == 422
-    res = client.post(f"{PROJECTS}/{project_id}/protagonist", json={"person_id": "p1\x00"})
+    res = client.post(f"{PROJECTS}/{project_id}/protagonist", json={"person_ids": ["p1\x00"]})
     assert res.status_code == 422
-    assert client.post(f"{PROJECTS}/{project_id}/protagonist", json={"person_id": "p1"}).status_code == 200
+    assert client.post(f"{PROJECTS}/{project_id}/protagonist", json={"person_ids": ["p1"]}).status_code == 200
     job = claim(client)
-    complete(client, job["job_id"], {"transcript": [{"segment_id": "s1", "start": 0, "end": 1, "text": "x"}]})
+    complete(client, storage, job, {"transcript": [{"segment_id": "s1", "start": 0, "end": 1, "text": "x"}]})
     res = client.post(f"{PROJECTS}/{project_id}/transcript/confirm",
                       json={"edits": [{"segment_id": "s1", "text": "a\x00b"}]})
     assert res.status_code == 422
@@ -144,12 +150,143 @@ def test_upload_complete_without_object_is_409(client):
 
 def test_wrong_state_and_unknown_person(client, storage):
     project_id = create_uploaded_project(client, storage)
-    res = client.post(f"{PROJECTS}/{project_id}/protagonist", json={"person_id": "p1"})
+    res = client.post(f"{PROJECTS}/{project_id}/protagonist", json={"person_ids": ["p1"]})
     assert res.status_code == 409 and res.json()["error"] == "InvalidStateTransition"
     res = client.post(f"{PROJECTS}/{project_id}/transcript/confirm", json={"edits": []})
     assert res.status_code == 409
 
     job = claim(client)
-    complete(client, job["job_id"], {"media_kind": "speech", "persons": [{"person_id": "p1", "thumbnail_name": "p1.jpg"}]})
-    res = client.post(f"{PROJECTS}/{project_id}/protagonist", json={"person_id": "nobody"})
+    complete(client, storage, job, {"media_kind": "speech", "persons": [{"person_id": "p1", "thumbnail_name": "p1.jpg"}]})
+    res = client.post(f"{PROJECTS}/{project_id}/protagonist", json={"person_ids": ["nobody"]})
     assert res.status_code == 422 and res.json()["error"] == "UnknownPerson"
+
+
+def to_awaiting_protagonist(client, storage, persons=("p1", "p2")) -> str:
+    project_id = create_uploaded_project(client, storage)
+    complete(client, storage, claim(client), {"media_kind": "speech", "persons": [
+        {"person_id": p, "thumbnail_name": f"persons/{p}.jpg"} for p in persons]})
+    return project_id
+
+
+def test_upload_complete_twice_returns_current_project(client, storage):
+    project_id = create_uploaded_project(client, storage)
+    res = client.post(f"{PROJECTS}/{project_id}/upload-complete")
+    assert res.status_code == 200 and res.json()["status"] == "preprocessing"
+    claim(client)
+    assert client.post(f"{JOBS}/claim", json={"worker_id": "w2"}, headers=AUTH).status_code == 204  # 작업은 하나
+
+
+def test_select_several_person_ids_and_repeat(client, storage):
+    project_id = to_awaiting_protagonist(client, storage)
+    body = {"person_ids": ["p2", "p1"], "blur_enabled": True}
+    first = client.post(f"{PROJECTS}/{project_id}/protagonist", json=body)
+    assert first.status_code == 200 and first.json()["protagonist_person_ids"] == ["p2", "p1"]
+    again = client.post(f"{PROJECTS}/{project_id}/protagonist", json=body)
+    assert again.status_code == 200 and again.json() == first.json()
+    res = client.post(f"{PROJECTS}/{project_id}/protagonist", json={"person_ids": ["p1"]})
+    assert res.status_code == 409 and res.json()["error"] == "InvalidStateTransition"
+    job = claim(client)
+    assert job["payload"]["protagonist_person_ids"] == ["p2", "p1"]
+    assert client.post(f"{JOBS}/claim", json={"worker_id": "w2"}, headers=AUTH).status_code == 204
+
+
+def test_select_protagonist_rejects_bad_id_lists(client, storage):
+    project_id = to_awaiting_protagonist(client, storage)
+    url = f"{PROJECTS}/{project_id}/protagonist"
+    assert client.post(url, json={"person_ids": ["p1"] * 21}).status_code == 422
+    assert client.post(url, json={"person_ids": [""]}).status_code == 422
+    assert client.post(url, json={}).status_code == 422
+    res = client.post(url, json={"person_ids": ["p1", "p1"]})
+    assert res.status_code == 422 and res.json()["error"] == "InvalidValue"
+
+
+def test_confirm_with_duplicate_segment_ids_is_422(client, storage):
+    project_id = to_awaiting_protagonist(client, storage)
+    client.post(f"{PROJECTS}/{project_id}/protagonist", json={"person_ids": ["p1"]})
+    complete(client, storage, claim(client), {"transcript": [{"segment_id": "s1", "start": 0, "end": 1, "text": "x"}]})
+    res = client.post(f"{PROJECTS}/{project_id}/transcript/confirm",
+                      json={"edits": [{"segment_id": "s1", "text": "a"}, {"segment_id": "s1", "text": "b"}]})
+    assert res.status_code == 422 and res.json()["error"] == "InvalidValue"
+
+
+def test_get_project_reaps_expired_exhausted_job(client, storage, clock):
+    project_id = create_uploaded_project(client, storage)
+    for worker in ("w1", "w2"):  # max_attempts=2
+        claim(client, worker)
+        clock.advance(SETTINGS.job_lease_seconds)
+    project = client.get(f"{PROJECTS}/{project_id}").json()
+    assert project["status"] == "failed" and project["failure_code"] == "lease_expired"
+    assert project["failed_stage"] == "preprocess"
+    assert project["failure_reason"] == "preprocess 단계 처리 시간이 초과되었습니다"
+
+
+def test_retry_failed_project_requeues_same_stage(client, storage):
+    project_id = create_uploaded_project(client, storage)
+    res = client.post(f"{PROJECTS}/{project_id}/retry")
+    assert res.status_code == 409 and res.json()["error"] == "InvalidStateTransition"
+
+    job = claim(client)
+    client.post(f"{JOBS}/{job['job_id']}/fail", json={"worker_id": "w1", "error": "x"}, headers=AUTH)
+    res = client.post(f"{PROJECTS}/{project_id}/retry")
+    assert res.status_code == 200
+    assert res.json()["status"] == "preprocessing" and res.json()["failure_code"] is None
+    assert res.json()["failed_stage"] is None
+    again = claim(client)
+    assert again["kind"] == "preprocess" and again["job_id"] != job["job_id"]
+
+
+def test_issue_upload_url_only_while_awaiting_upload(client, storage):
+    created = client.post(PROJECTS, json={"filename": "a.mp4", "content_type": "video/mp4", "size_bytes": 100})
+    project_id = created.json()["project"]["id"]
+    res = client.post(f"{PROJECTS}/{project_id}/upload-url")
+    assert res.status_code == 200
+    assert res.json()["upload_url"] == f"https://fake/put/projects/{project_id}/source"
+    assert res.json()["upload_headers"] == {"Content-Type": "video/mp4"}
+    assert res.json()["project"] == created.json()["project"]
+
+    storage.sizes[f"projects/{project_id}/source"] = 100
+    client.post(f"{PROJECTS}/{project_id}/upload-complete")
+    res = client.post(f"{PROJECTS}/{project_id}/upload-url")
+    assert res.status_code == 409 and res.json()["error"] == "InvalidStateTransition"
+
+
+def test_validation_errors_use_common_body_without_input(client):
+    res = client.post(PROJECTS, json={"filename": "secret" * 50, "content_type": "video/mp4", "size_bytes": 1})
+    assert res.status_code == 422
+    body = res.json()
+    assert body["error"] == "ValidationError"
+    assert body["detail"] and all("input" not in e for e in body["detail"])
+    assert body["detail"][0]["loc"] == ["body", "filename"]
+    assert "secret" not in res.text
+
+
+def test_too_many_transcript_edits_is_422(client, storage):
+    edits = [{"segment_id": f"s{i}", "text": ""} for i in range(5001)]
+    res = client.post(f"{PROJECTS}/{uuid4()}/transcript/confirm", json={"edits": edits})
+    assert res.status_code == 422 and res.json()["error"] == "ValidationError"
+
+
+def test_storage_failure_is_503(client, storage):
+    def broken_head(key):
+        raise StorageUnavailable("저장소 오류")
+
+    created = client.post(PROJECTS, json={"filename": "a.mp4", "content_type": "video/mp4", "size_bytes": 100})
+    storage.head = broken_head
+    res = client.post(f"{PROJECTS}/{created.json()['project']['id']}/upload-complete")
+    assert res.status_code == 503 and res.json() == {"error": "StorageUnavailable", "detail": "저장소 오류"}
+
+
+def test_r2_unconfigured_returns_404_for_missing_and_503_when_storage_needed(client, overrides, monkeypatch):
+    """R2 설정이 비어 있어도 저장소가 필요 없는 요청은 정상 응답하고, 필요한 요청만 503이다."""
+    from apps.editing.dependencies import editing_dependencies as deps
+    from core.matrix.grid_keymaker_secret_manager import Settings
+
+    monkeypatch.setattr(deps, "get_settings", lambda: Settings(_env_file=None, database_url="x"))
+    deps.get_object_storage.cache_clear()
+    del overrides[deps.get_object_storage]
+    try:
+        assert client.get(f"{PROJECTS}/{uuid4()}").status_code == 404
+        res = client.post(PROJECTS, json={"filename": "a.mp4", "content_type": "video/mp4", "size_bytes": 100})
+        assert res.status_code == 503 and res.json()["error"] == "StorageUnavailable"
+    finally:
+        deps.get_object_storage.cache_clear()

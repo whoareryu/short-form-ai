@@ -36,7 +36,7 @@ def test_enqueue():
     assert job.status == JobStatus.QUEUED and job.payload == {"a": 1}
     assert job.attempts == 0 and job.max_attempts == 3 and job.worker_id is None
     assert job.lease_expires_at is None and job.last_error is None
-    assert job.created_at == job.updated_at == T0
+    assert job.created_at == job.updated_at == job.available_at == T0
     with pytest.raises(InvalidValue):
         Job.enqueue(job_id=uuid4(), project_id=uuid4(), kind=JobKind.PLAN, payload={},
                     max_attempts=0, now=T0)
@@ -87,22 +87,36 @@ def test_heartbeat_extends_lease():
     assert job.lease_expires_at == later(30 + LEASE) and job.updated_at == later(30)
 
 
-@pytest.mark.parametrize(
-    "action",
-    [
-        lambda j, w, t: j.heartbeat(w, t, LEASE),
-        lambda j, w, t: j.succeed(w, t),
-        lambda j, w, t: j.fail(w, "e", True, t),
-        lambda j, w, t: j.ensure_owned_by(w, t),
-    ],
-)
+OWNER_ACTIONS = [
+    lambda j, w, t: j.heartbeat(w, t, LEASE),
+    lambda j, w, t: j.succeed(w, t),
+    lambda j, w, t: j.fail(w, "e", True, t, backoff_seconds=0),
+    lambda j, w, t: j.ensure_owned_by(w),
+]
+
+
+@pytest.mark.parametrize("action", OWNER_ACTIONS)
 def test_ownership_required(action):
     with pytest.raises(LeaseLost):
         action(running(), "other", later(1))
+    with pytest.raises(LeaseLost, match="queued"):
+        action(new_job(), "w1", later(1))  # running 아님, 메시지에 현재 상태
+    job = running()
+    job.claim("w2", later(LEASE), LEASE)  # 만료 후 다른 작업자가 가져갔다
     with pytest.raises(LeaseLost):
-        action(running(), "w1", later(LEASE))  # 리스 만료
-    with pytest.raises(LeaseLost):
-        action(new_job(), "w1", later(1))  # running 아님
+        action(job, "w1", later(LEASE + 1))
+
+
+@pytest.mark.parametrize("action", OWNER_ACTIONS)
+def test_expired_lease_still_owned_until_reclaimed(action):
+    action(running(), "w1", later(LEASE + 5))
+
+
+def test_is_succeeded_by():
+    job = running()
+    assert not job.is_succeeded_by("w1")
+    job.succeed("w1", later(1))
+    assert job.is_succeeded_by("w1") and not job.is_succeeded_by("w2")
 
 
 def test_succeed_releases_lease():
@@ -113,23 +127,28 @@ def test_succeed_releases_lease():
         job.succeed("w1", later(2))
 
 
-def test_fail_retryable_requeues():
-    job = running(max_attempts=2)
-    assert job.fail("w1", "oops", True, later(1)) is True
+def test_fail_retryable_requeues_with_backoff():
+    job = running(max_attempts=3)
+    assert job.fail("w1", "oops", True, later(1), backoff_seconds=30) is True
     assert job.status == JobStatus.QUEUED and job.last_error == "oops"
     assert job.worker_id is None and job.lease_expires_at is None
-    assert job.can_be_claimed(later(1))
+    assert job.available_at == later(1 + 30)  # 30 * attempts(1)
+    assert not job.can_be_claimed(later(30))
+    assert job.can_be_claimed(later(31))
+    job.claim("w2", later(31), LEASE)
+    job.fail("w2", "oops", True, later(40), backoff_seconds=30)
+    assert job.available_at == later(40 + 60)  # 30 * attempts(2)
 
 
 def test_fail_retryable_but_exhausted():
     job = running(max_attempts=1)
-    assert job.fail("w1", "oops", True, later(1)) is False
+    assert job.fail("w1", "oops", True, later(1), backoff_seconds=30) is False
     assert job.status == JobStatus.FAILED
 
 
 def test_fail_not_retryable():
     job = running(max_attempts=5)
-    assert job.fail("w1", "bad", False, later(1)) is False
+    assert job.fail("w1", "bad", False, later(1), backoff_seconds=30) is False
     assert job.status == JobStatus.FAILED and job.last_error == "bad"
     assert not job.can_be_claimed(later(1000))
 

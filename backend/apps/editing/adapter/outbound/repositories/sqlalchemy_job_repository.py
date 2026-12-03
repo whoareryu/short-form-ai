@@ -41,16 +41,17 @@ class SqlAlchemyJobRepository(JobRepository):
         self._session.flush()
 
     def next_claimable(self, now: datetime, kinds: Sequence[JobKind] | None) -> Job | None:
+        # Job.can_be_claimed와 같은 조건
         stmt = select(JobOrm).where(
             or_(
-                JobOrm.status == JobStatus.QUEUED.value,
+                and_(JobOrm.status == JobStatus.QUEUED.value, JobOrm.available_at <= now),
                 and_(_lease_expired(now), JobOrm.attempts < JobOrm.max_attempts),
             )
         )
         if kinds is not None:
             stmt = stmt.where(JobOrm.kind.in_([k.value for k in kinds]))
         stmt = (
-            stmt.order_by(JobOrm.created_at)
+            stmt.order_by(JobOrm.available_at, JobOrm.created_at)
             .limit(1)
             .with_for_update(skip_locked=True)
             .execution_options(populate_existing=True)
@@ -67,3 +68,25 @@ class SqlAlchemyJobRepository(JobRepository):
             .execution_options(populate_existing=True)
         )
         return [mapper.to_entity(row) for row in self._session.scalars(stmt)]
+
+    def latest_for_project(self, project_id: UUID, kind: JobKind) -> Job | None:
+        stmt = (
+            select(JobOrm)
+            .where(JobOrm.project_id == project_id, JobOrm.kind == kind.value)
+            .order_by(JobOrm.created_at.desc())
+            .limit(1)
+        )
+        row = self._session.scalars(stmt).one_or_none()
+        return mapper.to_entity(row) if row else None
+
+    def active_for_project(self, project_id: UUID) -> Job | None:
+        stmt = (
+            select(JobOrm)
+            .where(JobOrm.project_id == project_id, JobOrm.status == JobStatus.RUNNING.value)
+            .order_by(JobOrm.created_at.desc())
+            .limit(1)
+            .with_for_update(skip_locked=True)
+            .execution_options(populate_existing=True)
+        )
+        row = self._session.scalars(stmt).one_or_none()
+        return mapper.to_entity(row) if row else None
