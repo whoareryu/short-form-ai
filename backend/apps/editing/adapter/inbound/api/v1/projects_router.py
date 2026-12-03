@@ -1,0 +1,86 @@
+"""프로젝트 API 라우터."""
+
+from typing import Annotated
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, status
+
+from apps.editing.adapter.inbound.api.schemas.project_schemas import (
+    ConfirmTranscriptRequest,
+    CreatedProjectResponse,
+    CreateProjectRequest,
+    ProjectResponse,
+    SelectProtagonistRequest,
+    ShortsResponse,
+    TranscriptResponse,
+)
+from apps.editing.adapter.inbound.mappers import project_mappers as m
+from apps.editing.app.ports.input.project_use_cases import (
+    CompleteUpload,
+    ConfirmTranscript,
+    CreateProject,
+    GetProject,
+    GetTranscript,
+    ListShorts,
+    SelectProtagonist,
+)
+from apps.editing.dependencies.editing_dependencies import (
+    get_complete_upload,
+    get_confirm_transcript,
+    get_create_project,
+    get_get_project,
+    get_get_transcript,
+    get_list_shorts,
+    get_select_protagonist,
+)
+
+router = APIRouter(prefix="/api/v1/projects", tags=["projects"])
+
+
+@router.post("", status_code=status.HTTP_201_CREATED)
+def create_project(
+    req: CreateProjectRequest, use_case: Annotated[CreateProject, Depends(get_create_project)]
+) -> CreatedProjectResponse:
+    return m.to_created_response(use_case.execute(m.to_create_command(req)))
+
+
+@router.post("/{project_id}/upload-complete")
+def complete_upload(
+    project_id: UUID, use_case: Annotated[CompleteUpload, Depends(get_complete_upload)]
+) -> ProjectResponse:
+    return m.to_project_response(use_case.execute(project_id))
+
+
+@router.get("/{project_id}")
+def get_project(project_id: UUID, use_case: Annotated[GetProject, Depends(get_get_project)]) -> ProjectResponse:
+    return m.to_project_response(use_case.execute(project_id))
+
+
+@router.post("/{project_id}/protagonist")
+def select_protagonist(
+    project_id: UUID,
+    req: SelectProtagonistRequest,
+    use_case: Annotated[SelectProtagonist, Depends(get_select_protagonist)],
+) -> ProjectResponse:
+    return m.to_project_response(use_case.execute(m.to_select_command(project_id, req)))
+
+
+@router.get("/{project_id}/transcript")
+def get_transcript(
+    project_id: UUID, use_case: Annotated[GetTranscript, Depends(get_get_transcript)]
+) -> TranscriptResponse:
+    return m.to_transcript_response(use_case.execute(project_id))
+
+
+@router.post("/{project_id}/transcript/confirm")
+def confirm_transcript(
+    project_id: UUID,
+    req: ConfirmTranscriptRequest,
+    use_case: Annotated[ConfirmTranscript, Depends(get_confirm_transcript)],
+) -> ProjectResponse:
+    return m.to_project_response(use_case.execute(m.to_confirm_command(project_id, req)))
+
+
+@router.get("/{project_id}/shorts")
+def list_shorts(project_id: UUID, use_case: Annotated[ListShorts, Depends(get_list_shorts)]) -> ShortsResponse:
+    return m.to_shorts_response(use_case.execute(project_id))

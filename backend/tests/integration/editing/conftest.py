@@ -1,0 +1,73 @@
+"""editing API 테스트 fixture."""
+
+from datetime import UTC, datetime
+
+import pytest
+from fastapi.testclient import TestClient
+
+from apps.editing.dependencies.editing_dependencies import (
+    get_clock,
+    get_editing_settings,
+    get_object_storage,
+    get_worker_token,
+)
+from core.matrix.grid_oracle_database_manager import get_session
+from main import app
+from tests.pure.editing.fakes import SETTINGS, FakeObjectStorage, FixedClock
+
+WORKER_TOKEN = "test-worker-token"
+AUTH = {"X-Worker-Token": WORKER_TOKEN}
+PROJECTS = "/api/v1/projects"
+JOBS = "/api/v1/internal/jobs"
+
+
+@pytest.fixture
+def storage() -> FakeObjectStorage:
+    return FakeObjectStorage()
+
+
+@pytest.fixture
+def clock() -> FixedClock:
+    return FixedClock(datetime(2026, 1, 1, tzinfo=UTC))
+
+
+@pytest.fixture
+def overrides(storage, clock):
+    """시스템 경계만 바꾼다. 테스트가 끝나면 모두 되돌린다."""
+    app.dependency_overrides.update({
+        get_object_storage: lambda: storage,
+        get_clock: lambda: clock,
+        get_editing_settings: lambda: SETTINGS,
+        get_worker_token: lambda: WORKER_TOKEN,
+    })
+    yield app.dependency_overrides
+    app.dependency_overrides.clear()
+
+
+@pytest.fixture
+def client(overrides, db_session) -> TestClient:
+    """요청마다 테스트가 끝나면 되돌리는 db_session을 쓴다."""
+    overrides[get_session] = lambda: db_session
+    return TestClient(app)
+
+
+def create_uploaded_project(client: TestClient, storage: FakeObjectStorage, size: int = 100) -> str:
+    """프로젝트를 만들고 업로드를 마쳐 preprocessing 상태로 둔다."""
+    res = client.post(PROJECTS, json={"filename": "a.mp4", "content_type": "video/mp4", "size_bytes": size})
+    assert res.status_code == 201, res.text
+    project_id = res.json()["project"]["id"]
+    storage.sizes[f"projects/{project_id}/source"] = size
+    res = client.post(f"{PROJECTS}/{project_id}/upload-complete")
+    assert res.status_code == 200, res.text
+    return project_id
+
+
+def claim(client: TestClient, worker_id: str = "w1", **body) -> dict:
+    res = client.post(f"{JOBS}/claim", json={"worker_id": worker_id, **body}, headers=AUTH)
+    assert res.status_code == 200, res.text
+    return res.json()
+
+
+def complete(client: TestClient, job_id: str, result: dict, worker_id: str = "w1") -> None:
+    res = client.post(f"{JOBS}/{job_id}/complete", json={"worker_id": worker_id, "result": result}, headers=AUTH)
+    assert res.status_code == 204, res.text

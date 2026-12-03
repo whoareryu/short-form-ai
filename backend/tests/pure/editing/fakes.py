@@ -1,0 +1,97 @@
+"""시스템 경계 포트의 가짜 구현."""
+
+from collections.abc import Sequence
+from datetime import datetime, timedelta
+from uuid import UUID
+
+from apps.editing.app.dtos.settings import EditingSettings
+from apps.editing.app.ports.output.clock import Clock
+from apps.editing.app.ports.output.job_repository import JobRepository
+from apps.editing.app.ports.output.object_storage import ObjectStorage
+from apps.editing.app.ports.output.project_repository import ProjectRepository
+from apps.editing.domain.entities.job import Job
+from apps.editing.domain.entities.project import Project
+from apps.editing.domain.value_objects.statuses import JobKind
+
+SETTINGS = EditingSettings(
+    max_upload_bytes=1000, presign_expires_seconds=600, job_lease_seconds=60, job_max_attempts=2
+)
+
+
+class InMemoryProjectRepository(ProjectRepository):
+    def __init__(self) -> None:
+        self.items: dict[UUID, Project] = {}
+        self.locked: set[UUID] = set()  # for_update=True로 읽은 id
+
+    def add(self, project: Project) -> None:
+        self.items[project.id] = project
+
+    def get(self, project_id: UUID, *, for_update: bool = False) -> Project | None:
+        if for_update:
+            self.locked.add(project_id)
+        return self.items.get(project_id)
+
+    def save(self, project: Project) -> None:
+        self.items[project.id] = project
+
+
+class InMemoryJobRepository(JobRepository):
+    def __init__(self) -> None:
+        self.items: dict[UUID, Job] = {}
+        self.locked: set[UUID] = set()  # for_update=True로 읽은 id
+
+    def add(self, job: Job) -> None:
+        self.items[job.id] = job
+
+    def get(self, job_id: UUID, *, for_update: bool = False) -> Job | None:
+        if for_update:
+            self.locked.add(job_id)
+        return self.items.get(job_id)
+
+    def save(self, job: Job) -> None:
+        self.items[job.id] = job
+
+    def next_claimable(self, now: datetime, kinds: Sequence[JobKind] | None) -> Job | None:
+        candidates = [
+            j for j in self.items.values()
+            if j.can_be_claimed(now) and (kinds is None or j.kind in kinds)
+        ]
+        return min(candidates, key=lambda j: j.created_at, default=None)
+
+    def expired_exhausted(self, now: datetime) -> list[Job]:
+        return [j for j in self.items.values() if j.is_expired_and_exhausted(now)]
+
+    def for_project(self, project_id: UUID) -> list[Job]:
+        """테스트 확인용: 생성 순서대로."""
+        return sorted((j for j in self.items.values() if j.project_id == project_id),
+                      key=lambda j: j.created_at)
+
+
+class FakeObjectStorage(ObjectStorage):
+    def __init__(self) -> None:
+        self.sizes: dict[str, int] = {}
+        self.put_content_types: dict[str, str | None] = {}
+        self.put_content_lengths: dict[str, int | None] = {}
+
+    def presign_put(self, key: str, *, content_type: str | None, content_length: int | None,
+                    expires_seconds: int) -> str:
+        self.put_content_types[key] = content_type
+        self.put_content_lengths[key] = content_length
+        return f"https://fake/put/{key}"
+
+    def presign_get(self, key: str, *, expires_seconds: int) -> str:
+        return f"https://fake/get/{key}"
+
+    def head(self, key: str) -> int | None:
+        return self.sizes.get(key)
+
+
+class FixedClock(Clock):
+    def __init__(self, now: datetime) -> None:
+        self.current = now
+
+    def now(self) -> datetime:
+        return self.current
+
+    def advance(self, seconds: float) -> None:
+        self.current += timedelta(seconds=seconds)

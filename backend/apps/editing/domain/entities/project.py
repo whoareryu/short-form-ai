@@ -1,0 +1,247 @@
+"""Project Aggregate 루트."""
+
+import re
+from collections.abc import Mapping, Sequence
+from datetime import datetime
+from uuid import UUID
+
+from apps.editing.domain.errors import (
+    InvalidStateTransition,
+    InvalidUpload,
+    InvalidValue,
+    UnknownPerson,
+    UnknownSegment,
+    UploadIncomplete,
+)
+from apps.editing.domain.value_objects.artifact_name import validate_artifact_name
+from apps.editing.domain.value_objects.person import Person
+from apps.editing.domain.value_objects.short import Short
+from apps.editing.domain.value_objects.statuses import MediaKind, ProjectStatus
+from apps.editing.domain.value_objects.transcript import TranscriptSegment
+
+S = ProjectStatus
+MAX_FILENAME_LENGTH = 255
+_VIDEO_CONTENT_TYPE = re.compile(r"video/[a-z0-9][a-z0-9.+-]{0,100}")
+
+
+def _unique(ids: list[str], what: str) -> None:
+    if len(set(ids)) != len(ids):
+        raise InvalidValue(f"{what}가 중복된다")
+
+
+class Project:
+    """생성자는 `create()`와 ORM 매퍼(복원)만 쓴다."""
+
+    def __init__(
+        self,
+        *,
+        id: UUID,
+        filename: str,
+        content_type: str,
+        size_bytes: int,
+        status: ProjectStatus,
+        media_kind: MediaKind | None,
+        persons: Sequence[Person],
+        protagonist_person_id: str | None,
+        blur_enabled: bool,
+        transcript: Sequence[TranscriptSegment],
+        shorts: Sequence[Short],
+        failure_reason: str | None,
+        created_at: datetime,
+        updated_at: datetime,
+    ) -> None:
+        self._id = id
+        self._filename = filename
+        self._content_type = content_type
+        self._size_bytes = size_bytes
+        self._status = status
+        self._media_kind = media_kind
+        self._persons = tuple(persons)
+        self._protagonist_person_id = protagonist_person_id
+        self._blur_enabled = blur_enabled
+        self._transcript = tuple(transcript)
+        self._shorts = tuple(shorts)
+        self._failure_reason = failure_reason
+        self._created_at = created_at
+        self._updated_at = updated_at
+
+    @classmethod
+    def create(
+        cls,
+        *,
+        project_id: UUID,
+        filename: str,
+        content_type: str,
+        size_bytes: int,
+        max_size_bytes: int,
+        now: datetime,
+    ) -> "Project":
+        if not 1 <= len(filename) <= MAX_FILENAME_LENGTH:
+            raise InvalidUpload("파일 이름은 1~255자여야 한다")
+        if not _VIDEO_CONTENT_TYPE.fullmatch(content_type):
+            raise InvalidUpload(f"영상이 아니다: {content_type}")
+        if not 0 < size_bytes <= max_size_bytes:
+            raise InvalidUpload(f"크기는 1~{max_size_bytes}바이트여야 한다")
+        return cls(
+            id=project_id,
+            filename=filename,
+            content_type=content_type,
+            size_bytes=size_bytes,
+            status=S.AWAITING_UPLOAD,
+            media_kind=None,
+            persons=(),
+            protagonist_person_id=None,
+            blur_enabled=False,
+            transcript=(),
+            shorts=(),
+            failure_reason=None,
+            created_at=now,
+            updated_at=now,
+        )
+
+    # 저장소 키
+    @property
+    def source_key(self) -> str:
+        return f"projects/{self._id}/source"
+
+    def artifact_key(self, name: str) -> str:
+        return f"projects/{self._id}/artifacts/{validate_artifact_name(name)}"
+
+    # 상태 전이
+    def _require(self, *allowed: ProjectStatus) -> None:
+        if self._status not in allowed:
+            raise InvalidStateTransition(f"현재 상태({self._status})에서 할 수 없는 동작")
+
+    def _move(self, status: ProjectStatus, now: datetime) -> None:
+        self._status = status
+        self._updated_at = now
+
+    def mark_uploaded(self, actual_size: int | None, now: datetime) -> None:
+        self._require(S.AWAITING_UPLOAD)
+        if actual_size is None or actual_size != self._size_bytes:
+            raise UploadIncomplete(f"업로드 크기 불일치: {actual_size} != {self._size_bytes}")
+        self._move(S.UPLOADED, now)
+
+    def start_preprocessing(self, now: datetime) -> None:
+        self._require(S.UPLOADED)
+        self._move(S.PREPROCESSING, now)
+
+    def record_preprocessing(self, media_kind: MediaKind, persons: Sequence[Person], now: datetime) -> None:
+        self._require(S.PREPROCESSING)
+        _unique([p.person_id for p in persons], "person_id")
+        self._media_kind = media_kind
+        self._persons = tuple(persons)
+        self._move(S.AWAITING_PROTAGONIST, now)
+
+    def select_protagonist(self, person_id: str | None, blur_enabled: bool, now: datetime) -> None:
+        self._require(S.AWAITING_PROTAGONIST)
+        if person_id is not None and person_id not in {p.person_id for p in self._persons}:
+            raise UnknownPerson(f"없는 인물: {person_id}")
+        self._protagonist_person_id = person_id
+        self._blur_enabled = blur_enabled
+        self._move(S.ANALYZING, now)
+
+    def record_analysis(self, transcript: Sequence[TranscriptSegment], now: datetime) -> None:
+        self._require(S.ANALYZING)
+        _unique([s.segment_id for s in transcript], "segment_id")
+        if self._media_kind == MediaKind.SILENT:
+            if transcript:
+                raise InvalidValue("silent 영상에는 자막이 없어야 한다")
+            self._move(S.PLANNING, now)
+            return
+        self._transcript = tuple(transcript)
+        self._move(S.AWAITING_TRANSCRIPT_REVIEW, now)
+
+    def confirm_transcript(self, edits: Mapping[str, str], now: datetime) -> None:
+        self._require(S.AWAITING_TRANSCRIPT_REVIEW)
+        unknown = set(edits) - {s.segment_id for s in self._transcript}
+        if unknown:
+            raise UnknownSegment(f"없는 세그먼트: {sorted(unknown)}")
+        self._transcript = tuple(
+            TranscriptSegment(s.segment_id, s.start, s.end, edits.get(s.segment_id, s.text))
+            for s in self._transcript
+        )
+        self._move(S.PLANNING, now)
+
+    def record_plan(self, shorts: Sequence[Short], now: datetime) -> None:
+        self._require(S.PLANNING)
+        if not shorts:
+            raise InvalidValue("숏폼이 하나 이상 있어야 한다")
+        _unique([s.short_id for s in shorts], "short_id")
+        if [s.index for s in shorts] != list(range(len(shorts))):
+            raise InvalidValue("index는 0부터 순서대로여야 한다")
+        self._shorts = tuple(shorts)
+        self._move(S.RENDERING, now)
+
+    def record_render(self, outputs: Mapping[str, str], now: datetime) -> None:
+        self._require(S.RENDERING)
+        ids = {s.short_id for s in self._shorts}
+        if set(outputs) != ids:
+            raise InvalidValue(f"출력이 숏폼과 맞지 않는다: {sorted(set(outputs) ^ ids)}")
+        for name in outputs.values():
+            validate_artifact_name(name)
+        self._shorts = tuple(s.with_output(outputs[s.short_id]) for s in self._shorts)
+        self._move(S.DONE, now)
+
+    def fail(self, reason: str, now: datetime) -> None:
+        if self._status in (S.DONE, S.FAILED):
+            raise InvalidStateTransition(f"이미 끝난 프로젝트({self._status})")
+        self._failure_reason = reason
+        self._move(S.FAILED, now)
+
+    # 읽기 전용
+    @property
+    def id(self) -> UUID:
+        return self._id
+
+    @property
+    def filename(self) -> str:
+        return self._filename
+
+    @property
+    def content_type(self) -> str:
+        return self._content_type
+
+    @property
+    def size_bytes(self) -> int:
+        return self._size_bytes
+
+    @property
+    def status(self) -> ProjectStatus:
+        return self._status
+
+    @property
+    def media_kind(self) -> MediaKind | None:
+        return self._media_kind
+
+    @property
+    def persons(self) -> tuple[Person, ...]:
+        return self._persons
+
+    @property
+    def protagonist_person_id(self) -> str | None:
+        return self._protagonist_person_id
+
+    @property
+    def blur_enabled(self) -> bool:
+        return self._blur_enabled
+
+    @property
+    def transcript(self) -> tuple[TranscriptSegment, ...]:
+        return self._transcript
+
+    @property
+    def shorts(self) -> tuple[Short, ...]:
+        return self._shorts
+
+    @property
+    def failure_reason(self) -> str | None:
+        return self._failure_reason
+
+    @property
+    def created_at(self) -> datetime:
+        return self._created_at
+
+    @property
+    def updated_at(self) -> datetime:
+        return self._updated_at

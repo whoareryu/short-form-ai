@@ -14,6 +14,15 @@ class Settings(BaseSettings):
     app_name: str = "app"
     database_url: str
     frontend_base_url: str = "http://localhost:3000"
+    r2_endpoint_url: str = ""
+    r2_access_key_id: str = ""
+    r2_secret_access_key: str = ""
+    r2_bucket: str = ""
+    worker_token: str = ""
+    max_upload_bytes: int = 2 * 1024**3
+    presign_expires_seconds: int = 3600
+    job_lease_seconds: int = 1800
+    job_max_attempts: int = 3
 
 
 @lru_cache(maxsize=1)

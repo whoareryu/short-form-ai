@@ -1,0 +1,132 @@
+"""작업자 API 테스트."""
+
+from uuid import uuid4
+
+from apps.editing.dependencies.editing_dependencies import get_worker_token
+from tests.integration.editing.conftest import AUTH, JOBS, PROJECTS, claim, complete, create_uploaded_project
+
+
+def test_missing_or_wrong_token_is_401(client):
+    assert client.post(f"{JOBS}/claim", json={"worker_id": "w1"}).status_code == 401
+    res = client.post(f"{JOBS}/claim", json={"worker_id": "w1"}, headers={"X-Worker-Token": "wrong"})
+    assert res.status_code == 401
+
+
+def test_empty_configured_token_always_401(client, overrides):
+    overrides[get_worker_token] = lambda: ""
+    assert client.post(f"{JOBS}/claim", json={"worker_id": "w1"}, headers={"X-Worker-Token": ""}).status_code == 401
+    assert client.post(f"{JOBS}/claim", json={"worker_id": "w1"}).status_code == 401
+
+
+def test_claim_without_jobs_is_204(client):
+    res = client.post(f"{JOBS}/claim", json={"worker_id": "w1"}, headers=AUTH)
+    assert res.status_code == 204 and res.content == b""
+
+
+def test_claim_filters_kinds_and_rejects_unknown(client, storage):
+    create_uploaded_project(client, storage)
+    assert client.post(f"{JOBS}/claim", json={"worker_id": "w1", "kinds": ["render"]}, headers=AUTH).status_code == 204
+    res = client.post(f"{JOBS}/claim", json={"worker_id": "w1", "kinds": ["bogus"]}, headers=AUTH)
+    assert res.status_code == 422 and res.json()["error"] == "InvalidValue"
+    assert claim(client, kinds=["preprocess"])["kind"] == "preprocess"
+
+
+def test_invalid_worker_requests_are_422(client):
+    assert client.post(f"{JOBS}/claim", json={"worker_id": ""}, headers=AUTH).status_code == 422
+    assert client.post(f"{JOBS}/claim", json={"worker_id": "w" * 101}, headers=AUTH).status_code == 422
+    job_id = uuid4()
+    res = client.post(f"{JOBS}/{job_id}/fail", json={"worker_id": "w1", "error": ""}, headers=AUTH)
+    assert res.status_code == 422
+    res = client.post(f"{JOBS}/{job_id}/artifact-urls",
+                      json={"worker_id": "w1", "put": ["a"] * 30, "get": ["b"] * 21}, headers=AUTH)
+    assert res.status_code == 422
+
+
+def test_unknown_job_is_404(client):
+    res = client.post(f"{JOBS}/{uuid4()}/heartbeat", json={"worker_id": "w1"}, headers=AUTH)
+    assert res.status_code == 404 and res.json()["error"] == "JobNotFound"
+
+
+def test_heartbeat_extends_lease_and_other_worker_loses(client, storage, clock):
+    create_uploaded_project(client, storage)
+    job = claim(client)
+    clock.advance(30)
+    res = client.post(f"{JOBS}/{job['job_id']}/heartbeat", json={"worker_id": "w1"}, headers=AUTH)
+    assert res.status_code == 200
+    assert res.json()["lease_expires_at"] > job["lease_expires_at"]
+
+    for action, body in [("heartbeat", {}), ("complete", {"result": {}}), ("fail", {"error": "x"})]:
+        res = client.post(f"{JOBS}/{job['job_id']}/{action}", json={"worker_id": "w2", **body}, headers=AUTH)
+        assert res.status_code == 409 and res.json()["error"] == "LeaseLost"
+
+
+def test_invalid_result_is_422(client, storage):
+    create_uploaded_project(client, storage)
+    job = claim(client)
+    res = client.post(f"{JOBS}/{job['job_id']}/complete",
+                      json={"worker_id": "w1", "result": {"media_kind": "music"}}, headers=AUTH)
+    assert res.status_code == 422 and res.json()["error"] == "InvalidJobResult"
+
+
+def test_nul_in_worker_strings_is_422(client, storage):
+    assert client.post(f"{JOBS}/claim", json={"worker_id": "w\x00"}, headers=AUTH).status_code == 422
+    create_uploaded_project(client, storage)
+    job = claim(client)
+    res = client.post(f"{JOBS}/{job['job_id']}/fail", json={"worker_id": "w1", "error": "a\x00"}, headers=AUTH)
+    assert res.status_code == 422
+    res = client.post(f"{JOBS}/{job['job_id']}/complete", json={"worker_id": "w1", "result": {
+        "media_kind": "speech", "persons": [{"person_id": "p\x00", "thumbnail_name": "p1.jpg"}]}}, headers=AUTH)
+    assert res.status_code == 422 and res.json()["error"] == "InvalidJobResult"
+
+
+def test_non_finite_number_in_raw_json_is_422(client, storage):
+    project_id = create_uploaded_project(client, storage)
+    complete(client, claim(client)["job_id"], {"media_kind": "speech", "persons": []})
+    client.post(f"{PROJECTS}/{project_id}/protagonist", json={"person_id": None})
+    job = claim(client)
+    body = ('{"worker_id": "w1", "result": {"transcript": '
+            '[{"segment_id": "s1", "start": 0, "end": Infinity, "text": "x"}]}}')
+    res = client.post(f"{JOBS}/{job['job_id']}/complete", content=body,
+                      headers={**AUTH, "Content-Type": "application/json"})
+    assert res.status_code == 422 and res.json()["error"] == "InvalidJobResult"
+
+
+def test_retryable_fail_requeues_then_final_fail_fails_project(client, storage):
+    project_id = create_uploaded_project(client, storage)
+    job = claim(client)
+    res = client.post(f"{JOBS}/{job['job_id']}/fail",
+                      json={"worker_id": "w1", "error": "일시 오류", "retryable": True}, headers=AUTH)
+    assert res.status_code == 204
+    assert client.get(f"{PROJECTS}/{project_id}").json()["status"] == "preprocessing"
+
+    again = claim(client, worker_id="w2")
+    assert again["job_id"] == job["job_id"] and again["attempt"] == 2
+    res = client.post(f"{JOBS}/{job['job_id']}/fail",
+                      json={"worker_id": "w2", "error": "또 오류", "retryable": True}, headers=AUTH)
+    assert res.status_code == 204
+
+    project = client.get(f"{PROJECTS}/{project_id}").json()
+    assert project["status"] == "failed" and "또 오류" in project["failure_reason"]
+    assert client.post(f"{JOBS}/claim", json={"worker_id": "w1"}, headers=AUTH).status_code == 204
+
+
+def test_artifact_urls(client, storage):
+    project_id = create_uploaded_project(client, storage)
+    job = claim(client)
+    url = f"{JOBS}/{job['job_id']}/artifact-urls"
+    res = client.post(url, json={"worker_id": "w1", "put": ["thumbs/p1.jpg"], "get": ["x.json"]}, headers=AUTH)
+    assert res.status_code == 200
+    base = f"projects/{project_id}/artifacts"
+    assert res.json() == {
+        "put": {"thumbs/p1.jpg": f"https://fake/put/{base}/thumbs/p1.jpg"},
+        "get": {"x.json": f"https://fake/get/{base}/x.json"},
+    }
+
+    res = client.post(url, json={"worker_id": "w1", "put": ["../source"]}, headers=AUTH)
+    assert res.status_code == 422 and res.json()["error"] == "InvalidArtifactName"
+    res = client.post(url, json={"worker_id": "w2", "get": ["x.json"]}, headers=AUTH)
+    assert res.status_code == 409
+
+    complete(client, job["job_id"], {"media_kind": "silent", "persons": []})
+    res = client.post(url, json={"worker_id": "w1", "get": ["x.json"]}, headers=AUTH)
+    assert res.status_code == 409

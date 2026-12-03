@@ -1,0 +1,30 @@
+"""editing_projects 테이블."""
+
+from datetime import datetime
+from typing import Any
+from uuid import UUID
+
+from sqlalchemy import BigInteger, Boolean, DateTime, String, Text
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.orm import Mapped, mapped_column
+
+from core.matrix.grid_oracle_database_manager import Base
+
+
+class ProjectOrm(Base):
+    __tablename__ = "editing_projects"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    filename: Mapped[str] = mapped_column(String(255))
+    content_type: Mapped[str] = mapped_column(String(255))
+    size_bytes: Mapped[int] = mapped_column(BigInteger)
+    status: Mapped[str] = mapped_column(String(40))
+    media_kind: Mapped[str | None] = mapped_column(String(20))
+    persons: Mapped[list[dict[str, Any]]] = mapped_column(JSONB)
+    protagonist_person_id: Mapped[str | None] = mapped_column(String(255))
+    blur_enabled: Mapped[bool] = mapped_column(Boolean)
+    transcript: Mapped[list[dict[str, Any]]] = mapped_column(JSONB)
+    shorts: Mapped[list[dict[str, Any]]] = mapped_column(JSONB)
+    failure_reason: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

@@ -1,0 +1,77 @@
+"""Project ↔ ORM 변환."""
+
+from typing import Any
+
+from apps.editing.adapter.outbound.orms.project_orm import ProjectOrm
+from apps.editing.domain.entities.project import Project
+from apps.editing.domain.value_objects.person import Person
+from apps.editing.domain.value_objects.short import Short
+from apps.editing.domain.value_objects.statuses import MediaKind, ProjectStatus, SubtitleStyle
+from apps.editing.domain.value_objects.transcript import TranscriptSegment
+
+
+def _short_to_dict(s: Short) -> dict[str, Any]:
+    return {
+        "short_id": s.short_id,
+        "index": s.index,
+        "title": s.title,
+        "style": s.style.value,
+        "start": float(s.start),
+        "end": float(s.end),
+        "edl": dict(s.edl),
+        "output_name": s.output_name,
+    }
+
+
+def _short_from_dict(d: dict[str, Any]) -> Short:
+    return Short(
+        short_id=d["short_id"],
+        index=d["index"],
+        title=d["title"],
+        style=SubtitleStyle(d["style"]),
+        start=d["start"],
+        end=d["end"],
+        edl=d["edl"],
+        output_name=d["output_name"],
+    )
+
+
+def to_orm(project: Project) -> ProjectOrm:
+    return ProjectOrm(
+        id=project.id,
+        filename=project.filename,
+        content_type=project.content_type,
+        size_bytes=project.size_bytes,
+        status=project.status.value,
+        media_kind=project.media_kind.value if project.media_kind else None,
+        persons=[{"person_id": p.person_id, "thumbnail_name": p.thumbnail_name} for p in project.persons],
+        protagonist_person_id=project.protagonist_person_id,
+        blur_enabled=project.blur_enabled,
+        transcript=[
+            {"segment_id": s.segment_id, "start": float(s.start), "end": float(s.end), "text": s.text}
+            for s in project.transcript
+        ],
+        shorts=[_short_to_dict(s) for s in project.shorts],
+        failure_reason=project.failure_reason,
+        created_at=project.created_at,
+        updated_at=project.updated_at,
+    )
+
+
+def to_entity(row: ProjectOrm) -> Project:
+    return Project(
+        id=row.id,
+        filename=row.filename,
+        content_type=row.content_type,
+        size_bytes=row.size_bytes,
+        status=ProjectStatus(row.status),
+        media_kind=MediaKind(row.media_kind) if row.media_kind else None,
+        persons=[Person(p["person_id"], p["thumbnail_name"]) for p in row.persons],
+        protagonist_person_id=row.protagonist_person_id,
+        blur_enabled=row.blur_enabled,
+        transcript=[TranscriptSegment(s["segment_id"], s["start"], s["end"], s["text"]) for s in row.transcript],
+        shorts=[_short_from_dict(s) for s in row.shorts],
+        failure_reason=row.failure_reason,
+        created_at=row.created_at,
+        updated_at=row.updated_at,
+    )

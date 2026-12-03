@@ -1,0 +1,49 @@
+"""프로젝트 유스케이스 입력 포트."""
+
+from abc import ABC, abstractmethod
+from uuid import UUID
+
+from apps.editing.app.dtos.project_dtos import (
+    ConfirmTranscriptCommand,
+    CreatedProjectDto,
+    CreateProjectCommand,
+    ProjectDto,
+    SelectProtagonistCommand,
+    ShortDto,
+    TranscriptSegmentDto,
+)
+
+
+class CreateProject(ABC):
+    @abstractmethod
+    def execute(self, cmd: CreateProjectCommand) -> CreatedProjectDto: ...
+
+
+class CompleteUpload(ABC):
+    @abstractmethod
+    def execute(self, project_id: UUID) -> ProjectDto: ...
+
+
+class GetProject(ABC):
+    @abstractmethod
+    def execute(self, project_id: UUID) -> ProjectDto: ...
+
+
+class SelectProtagonist(ABC):
+    @abstractmethod
+    def execute(self, cmd: SelectProtagonistCommand) -> ProjectDto: ...
+
+
+class GetTranscript(ABC):
+    @abstractmethod
+    def execute(self, project_id: UUID) -> list[TranscriptSegmentDto]: ...
+
+
+class ConfirmTranscript(ABC):
+    @abstractmethod
+    def execute(self, cmd: ConfirmTranscriptCommand) -> ProjectDto: ...
+
+
+class ListShorts(ABC):
+    @abstractmethod
+    def execute(self, project_id: UUID) -> list[ShortDto]: ...

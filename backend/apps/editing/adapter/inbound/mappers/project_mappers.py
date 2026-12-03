@@ -1,0 +1,54 @@
+"""프로젝트 schema ↔ dto 변환."""
+
+from uuid import UUID
+
+from apps.editing.adapter.inbound.api.schemas.project_schemas import (
+    ConfirmTranscriptRequest,
+    CreatedProjectResponse,
+    CreateProjectRequest,
+    ProjectResponse,
+    SelectProtagonistRequest,
+    ShortResponse,
+    ShortsResponse,
+    TranscriptResponse,
+    TranscriptSegmentResponse,
+)
+from apps.editing.app.dtos.project_dtos import (
+    ConfirmTranscriptCommand,
+    CreatedProjectDto,
+    CreateProjectCommand,
+    ProjectDto,
+    SegmentEdit,
+    SelectProtagonistCommand,
+    ShortDto,
+    TranscriptSegmentDto,
+)
+
+
+def to_create_command(req: CreateProjectRequest) -> CreateProjectCommand:
+    return CreateProjectCommand(filename=req.filename, content_type=req.content_type, size_bytes=req.size_bytes)
+
+
+def to_select_command(project_id: UUID, req: SelectProtagonistRequest) -> SelectProtagonistCommand:
+    return SelectProtagonistCommand(project_id=project_id, person_id=req.person_id, blur_enabled=req.blur_enabled)
+
+
+def to_confirm_command(project_id: UUID, req: ConfirmTranscriptRequest) -> ConfirmTranscriptCommand:
+    edits = [SegmentEdit(segment_id=e.segment_id, text=e.text) for e in req.edits]
+    return ConfirmTranscriptCommand(project_id=project_id, edits=edits)
+
+
+def to_project_response(dto: ProjectDto) -> ProjectResponse:
+    return ProjectResponse.model_validate(dto.model_dump())
+
+
+def to_created_response(dto: CreatedProjectDto) -> CreatedProjectResponse:
+    return CreatedProjectResponse.model_validate(dto.model_dump())
+
+
+def to_transcript_response(dtos: list[TranscriptSegmentDto]) -> TranscriptResponse:
+    return TranscriptResponse(segments=[TranscriptSegmentResponse.model_validate(d.model_dump()) for d in dtos])
+
+
+def to_shorts_response(dtos: list[ShortDto]) -> ShortsResponse:
+    return ShortsResponse(shorts=[ShortResponse.model_validate(d.model_dump()) for d in dtos])

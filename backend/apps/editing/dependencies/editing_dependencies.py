@@ -1,0 +1,152 @@
+"""editing BC 조립."""
+
+import hmac
+from functools import lru_cache
+from typing import Annotated
+
+from fastapi import Depends, Header, HTTPException, status
+
+from apps.editing.adapter.outbound.clock.system_clock import SystemClock
+from apps.editing.adapter.outbound.repositories.sqlalchemy_job_repository import SqlAlchemyJobRepository
+from apps.editing.adapter.outbound.repositories.sqlalchemy_project_repository import (
+    SqlAlchemyProjectRepository,
+)
+from apps.editing.adapter.outbound.storage.r2_object_storage import R2ObjectStorage, create_r2_client
+from apps.editing.app.dtos.settings import EditingSettings
+from apps.editing.app.ports.input.project_use_cases import (
+    CompleteUpload,
+    ConfirmTranscript,
+    CreateProject,
+    GetProject,
+    GetTranscript,
+    ListShorts,
+    SelectProtagonist,
+)
+from apps.editing.app.ports.input.worker_use_cases import (
+    ClaimJob,
+    CompleteJob,
+    FailJob,
+    HeartbeatJob,
+    IssueArtifactUrls,
+)
+from apps.editing.app.ports.output.clock import Clock
+from apps.editing.app.ports.output.object_storage import ObjectStorage
+from apps.editing.app.use_cases.project_use_cases import (
+    CompleteUploadService,
+    ConfirmTranscriptService,
+    CreateProjectService,
+    GetProjectService,
+    GetTranscriptService,
+    ListShortsService,
+    SelectProtagonistService,
+)
+from apps.editing.app.use_cases.worker_use_cases import (
+    ClaimJobService,
+    CompleteJobService,
+    FailJobService,
+    HeartbeatJobService,
+    IssueArtifactUrlsService,
+)
+from core.matrix.grid_keymaker_secret_manager import get_settings
+from core.matrix.grid_oracle_database_manager import SessionDep
+
+
+def get_editing_settings() -> EditingSettings:
+    s = get_settings()
+    return EditingSettings(
+        max_upload_bytes=s.max_upload_bytes,
+        presign_expires_seconds=s.presign_expires_seconds,
+        job_lease_seconds=s.job_lease_seconds,
+        job_max_attempts=s.job_max_attempts,
+    )
+
+
+@lru_cache(maxsize=1)
+def get_object_storage() -> ObjectStorage:
+    s = get_settings()
+    client = create_r2_client(s.r2_endpoint_url, s.r2_access_key_id, s.r2_secret_access_key)
+    return R2ObjectStorage(client, s.r2_bucket)
+
+
+def get_clock() -> Clock:
+    return SystemClock()
+
+
+def get_worker_token() -> str:
+    return get_settings().worker_token
+
+
+def require_worker_token(
+    expected: Annotated[str, Depends(get_worker_token)],
+    x_worker_token: Annotated[str | None, Header()] = None,
+) -> None:
+    """설정된 토큰이 비어 있거나 헤더와 다르면 401."""
+    if not expected or x_worker_token is None or not hmac.compare_digest(
+        x_worker_token.encode(), expected.encode()
+    ):
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "작업자 토큰이 올바르지 않다")
+
+
+SettingsDep = Annotated[EditingSettings, Depends(get_editing_settings)]
+StorageDep = Annotated[ObjectStorage, Depends(get_object_storage)]
+ClockDep = Annotated[Clock, Depends(get_clock)]
+
+
+def get_create_project(session: SessionDep, storage: StorageDep, clock: ClockDep,
+                       settings: SettingsDep) -> CreateProject:
+    return CreateProjectService(SqlAlchemyProjectRepository(session), storage, clock, settings)
+
+
+def get_complete_upload(session: SessionDep, storage: StorageDep, clock: ClockDep,
+                        settings: SettingsDep) -> CompleteUpload:
+    return CompleteUploadService(SqlAlchemyProjectRepository(session), SqlAlchemyJobRepository(session),
+                                 storage, clock, settings)
+
+
+def get_get_project(session: SessionDep, storage: StorageDep, settings: SettingsDep) -> GetProject:
+    return GetProjectService(SqlAlchemyProjectRepository(session), storage, settings)
+
+
+def get_select_protagonist(session: SessionDep, storage: StorageDep, clock: ClockDep,
+                           settings: SettingsDep) -> SelectProtagonist:
+    return SelectProtagonistService(SqlAlchemyProjectRepository(session), SqlAlchemyJobRepository(session),
+                                    storage, clock, settings)
+
+
+def get_get_transcript(session: SessionDep) -> GetTranscript:
+    return GetTranscriptService(SqlAlchemyProjectRepository(session))
+
+
+def get_confirm_transcript(session: SessionDep, storage: StorageDep, clock: ClockDep,
+                           settings: SettingsDep) -> ConfirmTranscript:
+    return ConfirmTranscriptService(SqlAlchemyProjectRepository(session), SqlAlchemyJobRepository(session),
+                                    storage, clock, settings)
+
+
+def get_list_shorts(session: SessionDep, storage: StorageDep, settings: SettingsDep) -> ListShorts:
+    return ListShortsService(SqlAlchemyProjectRepository(session), storage, settings)
+
+
+def get_claim_job(session: SessionDep, storage: StorageDep, clock: ClockDep,
+                  settings: SettingsDep) -> ClaimJob:
+    return ClaimJobService(SqlAlchemyProjectRepository(session), SqlAlchemyJobRepository(session),
+                           storage, clock, settings)
+
+
+def get_heartbeat_job(session: SessionDep, clock: ClockDep, settings: SettingsDep) -> HeartbeatJob:
+    return HeartbeatJobService(SqlAlchemyJobRepository(session), clock, settings)
+
+
+def get_complete_job(session: SessionDep, clock: ClockDep, settings: SettingsDep) -> CompleteJob:
+    return CompleteJobService(SqlAlchemyProjectRepository(session), SqlAlchemyJobRepository(session),
+                              clock, settings)
+
+
+def get_fail_job(session: SessionDep, clock: ClockDep) -> FailJob:
+    return FailJobService(SqlAlchemyProjectRepository(session), SqlAlchemyJobRepository(session), clock)
+
+
+def get_issue_artifact_urls(session: SessionDep, storage: StorageDep, clock: ClockDep,
+                            settings: SettingsDep) -> IssueArtifactUrls:
+    return IssueArtifactUrlsService(SqlAlchemyProjectRepository(session), SqlAlchemyJobRepository(session),
+                                    storage, clock, settings)

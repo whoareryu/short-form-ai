@@ -1,0 +1,40 @@
+"""상태와 종류 열거형."""
+
+from enum import StrEnum
+
+
+class ProjectStatus(StrEnum):
+    AWAITING_UPLOAD = "awaiting_upload"
+    UPLOADED = "uploaded"
+    PREPROCESSING = "preprocessing"
+    AWAITING_PROTAGONIST = "awaiting_protagonist"
+    ANALYZING = "analyzing"
+    AWAITING_TRANSCRIPT_REVIEW = "awaiting_transcript_review"
+    PLANNING = "planning"
+    RENDERING = "rendering"
+    DONE = "done"
+    FAILED = "failed"
+
+
+class MediaKind(StrEnum):
+    SPEECH = "speech"
+    SILENT = "silent"
+
+
+class SubtitleStyle(StrEnum):
+    FULL_SUBTITLE = "full_subtitle"
+    HIGHLIGHT = "highlight"
+
+
+class JobKind(StrEnum):
+    PREPROCESS = "preprocess"
+    ANALYZE = "analyze"
+    PLAN = "plan"
+    RENDER = "render"
+
+
+class JobStatus(StrEnum):
+    QUEUED = "queued"
+    RUNNING = "running"
+    SUCCEEDED = "succeeded"
+    FAILED = "failed"

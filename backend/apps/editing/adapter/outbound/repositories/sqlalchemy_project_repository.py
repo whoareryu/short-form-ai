@@ -1,0 +1,34 @@
+"""Project 저장소 구현."""
+
+from uuid import UUID
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from apps.editing.adapter.outbound.orm_mappers import project_orm_mapper as mapper
+from apps.editing.adapter.outbound.orms.project_orm import ProjectOrm
+from apps.editing.app.ports.output.project_repository import ProjectRepository
+from apps.editing.domain.entities.project import Project
+
+
+class SqlAlchemyProjectRepository(ProjectRepository):
+    """commit하지 않는다. 트랜잭션은 세션 주인이 맡는다."""
+
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    def add(self, project: Project) -> None:
+        self._session.add(mapper.to_orm(project))
+        self._session.flush()
+
+    def get(self, project_id: UUID, *, for_update: bool = False) -> Project | None:
+        stmt = select(ProjectOrm).where(ProjectOrm.id == project_id)
+        if for_update:
+            stmt = stmt.with_for_update().execution_options(populate_existing=True)
+        row = self._session.scalars(stmt).one_or_none()
+        return mapper.to_entity(row) if row else None
+
+    def save(self, project: Project) -> None:
+        # merge는 같은 기본 키의 기존 행(identity map)에 값을 덮어쓴다
+        self._session.merge(mapper.to_orm(project))
+        self._session.flush()
