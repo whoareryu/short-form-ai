@@ -73,7 +73,7 @@ function LoadError({ onRetry }: { onRetry: () => void }) {
           <h1 className="m-0 font-head text-[32px] leading-[1.12] tracking-[-0.04em] md:text-[44px]">프로젝트를 불러오지 못했어요</h1>
           <p className="m-0 text-base leading-[1.6] text-fg-muted">네트워크 연결을 확인한 뒤 다시 시도해 주세요.</p>
         </div>
-        <button type="button" onClick={onRetry} className="h-[52px] bg-accent px-[26px] text-[15px] font-bold text-accent-ink">
+        <button type="button" onClick={onRetry} className="h-[52px] rounded-2xl bg-accent px-[26px] text-[15px] font-bold text-accent-ink">
           다시 시도
         </button>
       </main>

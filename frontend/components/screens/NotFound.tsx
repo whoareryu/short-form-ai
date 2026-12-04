@@ -8,7 +8,7 @@ export function NotFound({ path }: { path?: string }) {
       <main id="main" className="grid items-center gap-16 px-5 py-16 md:px-16 md:py-24 lg:grid-cols-2">
         <span
           aria-hidden="true"
-          className="font-head text-[120px] leading-[0.9] tracking-[-0.06em] text-transparent [-webkit-text-stroke:1.5px_rgba(255,255,255,0.4)] md:text-[220px]"
+          className="font-head text-[120px] leading-[0.9] tracking-[-0.06em] text-transparent [-webkit-text-stroke:1.5px_var(--color-line-strong)] md:text-[220px]"
         >
           404
         </span>
@@ -22,7 +22,7 @@ export function NotFound({ path }: { path?: string }) {
             주소가 잘못되었거나 삭제된 프로젝트예요. 받은 링크를 끝까지 복사했는지 확인해 주세요.
           </p>
           {path && <span className="break-all font-mono text-xs text-fg-subtle">{path}</span>}
-          <a href="/" className="flex h-[52px] items-center bg-accent px-[26px] text-[15px] font-bold text-accent-ink no-underline">
+          <a href="/" className="flex h-[52px] items-center rounded-2xl bg-accent px-[26px] text-[15px] font-bold text-accent-ink no-underline">
             새 영상 올리기
           </a>
         </div>

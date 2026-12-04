@@ -69,18 +69,18 @@ export function ResultScreen({ project }: ScreenProps) {
 
   const shareLabel = copied ? "복사됨 ✓" : "링크 공유";
   const ready = shorts !== null && list.length > 0;
-  const outlineBtn = "flex items-center justify-center border border-line-strong font-semibold hover:bg-white/8 disabled:opacity-40";
-  const accentBtn = "flex items-center justify-center bg-accent font-bold text-accent-ink disabled:opacity-40";
+  const outlineBtn = "flex items-center justify-center rounded-2xl border border-line-strong bg-surface font-semibold hover:bg-raised disabled:opacity-40";
+  const accentBtn = "flex items-center justify-center rounded-2xl bg-accent font-bold text-accent-ink disabled:opacity-40";
 
   return (
-    <main id="main" className="flex flex-col gap-6 py-7 md:gap-12 md:px-16 md:pb-20 md:pt-16">
+    <main id="main" className="mx-auto flex w-full max-w-[1440px] flex-col gap-6 py-7 md:gap-12 md:px-16 md:pb-20 md:pt-16">
       <div className="flex flex-col gap-8 px-5 md:flex-row md:items-end md:justify-between md:px-0">
         <div className="flex flex-col gap-2 md:gap-3.5">
-          <span className="font-mono text-[11px] tracking-[0.1em] text-accent md:text-xs">
+          <span className="w-fit rounded-full bg-accent-soft px-3 py-1.5 text-[13px] font-bold text-accent">
             완료 · <span className="hidden md:inline">처리 </span>
             {minutesKo(elapsed)}
           </span>
-          <h1 className="m-0 font-head text-[32px] font-normal leading-[1.12] tracking-[-0.04em] md:text-[56px] md:leading-[1.05] md:tracking-[-0.045em]">
+          <h1 className="m-0 font-head text-[32px] leading-[1.12] tracking-[-0.04em] md:text-[56px] md:leading-[1.05] md:tracking-[-0.045em]">
             {shorts === null ? "숏폼이" : `숏폼 ${list.length}개가`}
             <br className="md:hidden" /> 준비됐어요
           </h1>
@@ -101,7 +101,7 @@ export function ResultScreen({ project }: ScreenProps) {
 
       {loadError ? (
         <div className="px-5 md:px-0">
-          <div role="alert" className="flex max-w-[560px] items-start gap-3 border border-danger/35 bg-danger-soft px-4 py-3.5">
+          <div role="alert" className="flex max-w-[560px] items-start gap-3 rounded-xl border border-danger/35 bg-danger-soft px-4 py-3.5">
             <span aria-hidden="true" className="font-bold text-danger">!</span>
             <div className="flex flex-1 flex-col gap-1">
               <span className="text-sm font-semibold">숏폼 목록을 불러오지 못했어요</span>
@@ -120,14 +120,14 @@ export function ResultScreen({ project }: ScreenProps) {
             className="flex snap-x snap-mandatory scroll-px-5 gap-3.5 overflow-x-auto px-5 [scrollbar-width:none] md:snap-none md:gap-6 md:px-0 md:[scrollbar-width:auto]"
           >
             {shorts === null
-              ? [0, 1, 2].map((i) => <div key={i} className="aspect-[9/16] w-[272px] flex-none bg-surface md:w-[266px]" />)
+              ? [0, 1, 2].map((i) => <div key={i} className="aspect-[9/16] w-[272px] flex-none rounded-card bg-raised md:w-[266px]" />)
               : list.map((s) => <ShortCard key={s.short_id} short={s} onDownload={() => setPending({ kind: "one", short: s })} />)}
           </div>
 
           {list.length > 1 && (
             <div aria-hidden="true" className="flex justify-center gap-1.5 md:hidden">
               {list.map((s, i) => (
-                <span key={s.short_id} className={`h-1.5 ${i === slide ? "w-[18px] bg-accent" : "w-1.5 bg-white/20"}`} />
+                <span key={s.short_id} className={`h-1.5 rounded-full ${i === slide ? "w-[18px] bg-accent" : "w-1.5 bg-line-strong"}`} />
               ))}
             </div>
           )}

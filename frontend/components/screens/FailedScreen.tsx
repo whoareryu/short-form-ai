@@ -46,7 +46,7 @@ export function FailedScreen({ project, onChange }: ScreenProps) {
   };
 
   const code = [project.failure_code?.toUpperCase(), stamp(project.updated_at)].filter(Boolean).join(" · ");
-  const outline = "flex h-[54px] items-center border border-line-strong px-6 text-base font-semibold text-fg no-underline hover:bg-white/[0.08]";
+  const outline = "flex h-[54px] items-center rounded-2xl border border-line-strong bg-surface px-6 text-base font-semibold text-fg no-underline hover:bg-raised";
 
   return (
     <main
@@ -54,20 +54,20 @@ export function FailedScreen({ project, onChange }: ScreenProps) {
       className="grid grid-cols-1 items-start gap-12 px-5 pb-14 pt-10 md:px-16 md:pb-[88px] md:pt-20 lg:grid-cols-[minmax(0,6fr)_minmax(0,5fr)] lg:gap-[72px]"
     >
       <div className="flex flex-col gap-7">
-        <span className="font-mono text-xs tracking-[0.1em] text-danger">처리 실패{name && ` · ${name}`}</span>
-        <h1 className="m-0 font-head text-[36px] font-normal leading-[1.08] tracking-[-0.045em] md:text-[52px]">
+        <span className="w-fit rounded-full bg-danger-soft px-3 py-1.5 text-[13px] font-bold text-danger">처리 실패{name && ` · ${name}`}</span>
+        <h1 className="m-0 font-head text-[36px] leading-[1.08] tracking-[-0.045em] md:text-[52px]">
           {name ?? "처리"} 중에
           <br />
           멈췄어요
         </h1>
-        <div className="flex flex-col gap-2 border border-white/[0.06] bg-surface p-5">
+        <div className="flex flex-col gap-2 rounded-card border border-line bg-surface p-5">
           <span className="font-mono text-[11px] text-fg-subtle">사유</span>
           <span className="text-base leading-[1.6]">{reasonText(project.failure_code, name)}</span>
           <span className="font-mono text-[11px] text-fg-subtle">{code}</span>
         </div>
 
         {error && (
-          <div role="alert" className="flex flex-col gap-1 bg-danger-soft px-4 py-3.5 text-sm leading-[1.55]">
+          <div role="alert" className="flex flex-col gap-1 rounded-xl bg-danger-soft px-4 py-3.5 text-sm leading-[1.55]">
             <strong className="font-bold text-danger">다시 시도하지 못했어요</strong>
             <span className="text-fg-muted">네트워크 연결을 확인한 뒤 다시 눌러 주세요.</span>
           </div>
@@ -80,7 +80,7 @@ export function FailedScreen({ project, onChange }: ScreenProps) {
                 type="button"
                 aria-disabled={busy}
                 onClick={retry}
-                className="flex h-[54px] items-center bg-accent px-7 text-base font-bold text-accent-ink"
+                className="flex h-[54px] items-center rounded-2xl bg-accent px-7 text-base font-bold text-accent-ink"
               >
                 다시 시도
               </button>
@@ -94,12 +94,12 @@ export function FailedScreen({ project, onChange }: ScreenProps) {
                 type="button"
                 disabled
                 aria-disabled="true"
-                className="flex h-[54px] items-center gap-2.5 bg-raised px-6 text-base font-bold text-fg-subtle"
+                className="flex h-[54px] items-center gap-2.5 rounded-2xl bg-raised px-6 text-base font-bold text-fg-subtle"
               >
                 다시 시도
-                <span className="border border-white/[0.16] px-2 py-[3px] text-[11px] font-semibold text-fg-muted">곧 지원</span>
+                <span className="rounded-full border border-line px-2 py-[3px] text-[11px] font-semibold text-fg-muted">곧 지원</span>
               </button>
-              <a href="/" className="flex h-[54px] items-center bg-accent px-[26px] text-base font-bold text-accent-ink no-underline">
+              <a href="/" className="flex h-[54px] items-center rounded-2xl bg-accent px-[26px] text-base font-bold text-accent-ink no-underline">
                 새 영상 올리기
               </a>
             </>

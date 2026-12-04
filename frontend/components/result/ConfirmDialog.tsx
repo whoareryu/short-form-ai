@@ -50,7 +50,7 @@ export function ConfirmDialog({ shorts, confirmLabel, onCancel, onConfirm }: Pro
   };
 
   return (
-    <div className="fixed inset-0 z-50 overflow-y-auto bg-[rgba(6,6,7,0.8)]">
+    <div className="fixed inset-0 z-50 overflow-y-auto bg-[rgba(6,6,7,0.6)] backdrop-blur-sm">
       <div className="flex min-h-full items-center justify-center px-5 py-12 md:px-10">
         <div
           ref={ref}
@@ -58,11 +58,11 @@ export function ConfirmDialog({ shorts, confirmLabel, onCancel, onConfirm }: Pro
           aria-modal="true"
           aria-labelledby={titleId}
           onKeyDown={onKeyDown}
-          className="flex w-full max-w-[560px] flex-col gap-[22px] border border-white/8 bg-surface p-6 shadow-modal md:p-8"
+          className="flex w-full max-w-[560px] flex-col gap-[22px] rounded-[24px] border border-line bg-surface p-6 shadow-modal md:p-8"
         >
           <div className="flex flex-col gap-2.5">
-            <span className="font-mono text-[11px] tracking-[0.1em] text-fg-muted">다운로드 전 확인</span>
-            <h2 id={titleId} className="m-0 font-head text-[28px] font-normal tracking-[-0.03em]">
+            <span className="w-fit rounded-full bg-accent-soft px-3 py-1.5 text-[13px] font-bold text-accent">다운로드 전 확인</span>
+            <h2 id={titleId} className="m-0 font-head text-[28px] tracking-[-0.03em]">
               블러 결과를 확인했나요?
             </h2>
             <p className="m-0 text-[15px] leading-[1.6] text-fg-muted">
@@ -80,11 +80,7 @@ export function ConfirmDialog({ shorts, confirmLabel, onCancel, onConfirm }: Pro
                     muted
                     playsInline
                     aria-label={`${s.title} 첫 장면`}
-                    className="aspect-[9/16] w-full object-cover"
-                    style={{
-                      background:
-                        "repeating-linear-gradient(135deg,rgba(255,255,255,0.05) 0 1px,transparent 1px 9px),#282623",
-                    }}
+                    className="aspect-[9/16] w-full rounded-xl bg-media object-cover"
                   />
                   <span className="truncate text-xs text-fg-muted">{s.title}</span>
                 </div>
@@ -110,7 +106,7 @@ export function ConfirmDialog({ shorts, confirmLabel, onCancel, onConfirm }: Pro
               >
                 <span
                   aria-hidden="true"
-                  className={`grid size-[22px] flex-none place-items-center border-[1.5px] font-head text-xs text-accent-ink ${checked[k] ? "border-accent bg-accent" : "border-white/60"}`}
+                  className={`grid size-[22px] flex-none place-items-center rounded-md border-[1.5px] text-xs font-bold text-accent-ink ${checked[k] ? "border-accent bg-accent" : "border-line-strong"}`}
                 >
                   {checked[k] ? "✓" : ""}
                 </span>
@@ -123,7 +119,7 @@ export function ConfirmDialog({ shorts, confirmLabel, onCancel, onConfirm }: Pro
             <button
               type="button"
               onClick={onCancel}
-              className="flex h-[50px] items-center border border-line-strong px-[22px] text-[15px] font-semibold hover:bg-white/8"
+              className="flex h-[50px] items-center rounded-2xl border border-line-strong px-[22px] text-[15px] font-semibold hover:bg-raised"
             >
               취소
             </button>
@@ -131,7 +127,7 @@ export function ConfirmDialog({ shorts, confirmLabel, onCancel, onConfirm }: Pro
               type="button"
               onClick={onConfirm}
               disabled={!both}
-              className={`flex h-[50px] items-center px-6 text-[15px] font-bold ${both ? "bg-accent text-accent-ink" : "bg-raised text-fg-subtle"}`}
+              className={`flex h-[50px] items-center rounded-2xl px-6 text-[15px] font-bold ${both ? "bg-accent text-accent-ink" : "bg-raised text-fg-subtle"}`}
             >
               {confirmLabel}
             </button>

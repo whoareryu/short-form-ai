@@ -76,9 +76,9 @@ export function TranscriptScreen({ project, onChange }: ScreenProps) {
   return (
     <main
       id="main"
-      className="flex flex-col lg:grid lg:h-[max(640px,calc(100dvh-77px))] lg:grid-cols-[minmax(0,1fr)_480px]"
+      className="flex flex-col lg:grid lg:h-[max(640px,calc(100dvh-73px))] lg:grid-cols-[minmax(0,1fr)_480px]"
     >
-      <div className="flex min-w-0 flex-col gap-5 px-5 py-6 md:px-10 md:py-8 lg:border-r lg:border-white/8">
+      <div className="flex min-w-0 flex-col gap-5 px-5 py-6 md:px-10 md:py-8 lg:border-r lg:border-line">
         <div className="flex flex-col gap-2">
           <h1 className="m-0 font-head text-[32px] tracking-[-0.03em]">자막 검토</h1>
           <span className="text-[15px] text-fg-muted">문장을 누르면 그 장면으로 이동해요. 잘못 들린 단어만 고쳐 주세요.</span>
@@ -100,15 +100,15 @@ export function TranscriptScreen({ project, onChange }: ScreenProps) {
         />
       </div>
 
-      <div className="flex min-h-0 flex-col border-t border-white/8 lg:border-t-0">
+      <div className="flex min-h-0 flex-col border-t border-line lg:border-t-0">
         {segments === null ? (
           <>
-            <div className="border-b border-white/8 p-5 font-mono text-[11px] text-fg-subtle">
+            <div className="border-b border-line p-5 font-mono text-[11px] text-fg-subtle">
               {loadError ? "불러오지 못함" : "불러오는 중"}
             </div>
             {loadError ? (
               <div className="p-5">
-                <div role="alert" className="flex items-start gap-3 border border-danger/35 bg-danger-soft px-4 py-3.5">
+                <div role="alert" className="flex items-start gap-3 rounded-xl border border-danger/35 bg-danger-soft px-4 py-3.5">
                   <span aria-hidden="true" className="font-bold text-danger">!</span>
                   <div className="flex flex-1 flex-col gap-1">
                     <span className="text-sm font-semibold">자막을 불러오지 못했어요</span>
@@ -123,8 +123,8 @@ export function TranscriptScreen({ project, onChange }: ScreenProps) {
               <div aria-busy="true" className="flex flex-col gap-[18px] p-5">
                 {["90%", "70%", "80%"].map((w) => (
                   <div key={w} className="flex flex-col gap-2">
-                    <div className="h-2.5 w-[140px] bg-raised" />
-                    <div className="h-3.5 bg-surface" style={{ width: w }} />
+                    <div className="h-2.5 w-[140px] rounded-full bg-raised" />
+                    <div className="h-3.5 rounded-full bg-raised" style={{ width: w }} />
                   </div>
                 ))}
               </div>
@@ -132,20 +132,20 @@ export function TranscriptScreen({ project, onChange }: ScreenProps) {
           </>
         ) : (
           <>
-            <div className="flex flex-col gap-3 border-b border-white/8 px-5 pb-4 pt-6">
+            <div className="flex flex-col gap-3 border-b border-line px-5 pb-4 pt-6">
               <div className="flex items-center justify-between">
                 <div className="flex items-baseline gap-2.5">
                   <strong className="text-base">문장 {all.length}개</strong>
                   <span className="text-[13px] font-semibold text-accent">수정 {edited.length}</span>
                 </div>
-                <div role="group" aria-label="문장 필터" className="flex gap-0.5 bg-surface p-[3px]">
+                <div role="group" aria-label="문장 필터" className="flex gap-0.5 rounded-xl bg-raised p-[3px]">
                   {(["all", "mod"] as const).map((f) => (
                     <button
                       key={f}
                       type="button"
                       aria-pressed={filter === f}
                       onClick={() => setFilter(f)}
-                      className={`px-3 py-1.5 text-[13px] font-semibold ${filter === f ? "bg-[#2E2B28] text-fg" : "text-fg-subtle"}`}
+                      className={`rounded-lg px-3 py-1.5 text-[13px] font-semibold ${filter === f ? "bg-surface text-fg shadow-sm" : "text-fg-subtle"}`}
                     >
                       {f === "all" ? "전체" : "수정됨"}
                     </button>
@@ -164,7 +164,7 @@ export function TranscriptScreen({ project, onChange }: ScreenProps) {
                   <div
                     key={s.segment_id}
                     onClick={() => seekTo(s.start)}
-                    className={`grid cursor-pointer grid-cols-[30px_minmax(0,1fr)] gap-2.5 border-b border-white/6 px-5 py-3.5 ${active ? "bg-white/5" : ""}`}
+                    className={`grid cursor-pointer grid-cols-[30px_minmax(0,1fr)] gap-2.5 border-b border-line px-5 py-3.5 ${active ? "bg-accent-soft" : ""}`}
                   >
                     <span className={`pt-0.5 font-mono text-[11px] ${active ? "text-accent" : "text-fg-subtle"}`}>{no(i)}</span>
                     <div className="flex min-w-0 flex-col gap-1.5">
@@ -172,7 +172,7 @@ export function TranscriptScreen({ project, onChange }: ScreenProps) {
                         <span className={`font-mono text-xs ${active ? "text-accent" : "text-fg-subtle"}`}>{range}</span>
                         {isEdited(s) && (
                           <div className="flex items-center gap-2.5">
-                            <span className="bg-accent-soft px-2 py-0.5 text-[11px] font-bold text-accent">수정됨</span>
+                            <span className="rounded-full bg-accent-soft px-2 py-0.5 text-[11px] font-bold text-accent">수정됨</span>
                             <button
                               type="button"
                               aria-label={`문장 ${no(i)} 원래 문장으로 되돌리기`}
@@ -204,9 +204,9 @@ export function TranscriptScreen({ project, onChange }: ScreenProps) {
               )}
             </div>
 
-            <div className="flex flex-col gap-2.5 border-t border-white/8 px-5 pb-5 pt-4">
+            <div className="flex flex-col gap-2.5 border-t border-line px-5 pb-5 pt-4">
               {saveError && (
-                <div role="alert" className="flex items-start gap-3 border border-danger/35 bg-danger-soft px-4 py-3.5">
+                <div role="alert" className="flex items-start gap-3 rounded-xl border border-danger/35 bg-danger-soft px-4 py-3.5">
                   <span aria-hidden="true" className="font-bold text-danger">!</span>
                   <div className="flex flex-1 flex-col gap-1">
                     <span className="text-sm font-semibold">수정 내용을 저장하지 못했어요</span>
@@ -226,7 +226,7 @@ export function TranscriptScreen({ project, onChange }: ScreenProps) {
                 type="button"
                 onClick={confirm}
                 disabled={saving}
-                className="flex h-[52px] items-center justify-center bg-accent text-base font-bold text-accent-ink disabled:opacity-60"
+                className="flex h-[52px] items-center justify-center rounded-2xl bg-accent text-base font-bold text-accent-ink disabled:opacity-60"
               >
                 {saving ? "확정하는 중…" : "자막 확정"}
               </button>

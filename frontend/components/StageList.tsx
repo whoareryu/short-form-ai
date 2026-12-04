@@ -28,7 +28,7 @@ export function StageList({ current = -1, failed = -1 }: { current?: number; fai
     <ol
       aria-live={processing ? "polite" : undefined}
       aria-label="처리 단계"
-      className={`m-0 flex list-none flex-col border-t p-0 ${processing ? "border-line" : "border-white/[0.08]"}`}
+      className={`m-0 flex list-none flex-col border-t p-0 ${processing ? "border-line" : "border-line"}`}
     >
       {STAGES.map((stage, i) => {
         const k: Kind = i === failed ? "fail" : i < upTo ? "done" : i === current ? "cur" : "todo";
@@ -39,7 +39,7 @@ export function StageList({ current = -1, failed = -1 }: { current?: number; fai
           <li
             key={stage}
             aria-current={k === "cur" || k === "fail" ? "step" : undefined}
-            className={`flex flex-col gap-2.5 border-b border-white/[0.08] ${processing ? "py-3.5 md:py-4" : "py-3.5 md:py-[18px]"}`}
+            className={`flex flex-col gap-2.5 border-b border-line ${processing ? "py-3.5 md:py-4" : "py-3.5 md:py-[18px]"}`}
           >
             <div className="grid grid-cols-[28px_minmax(0,1fr)_auto] items-center gap-2.5 md:grid-cols-[36px_minmax(0,1fr)_auto] md:gap-3">
               <span className={`font-mono text-[11px] md:text-xs ${numColor}`}>{String(i + 1).padStart(2, "0")}</span>
@@ -48,13 +48,13 @@ export function StageList({ current = -1, failed = -1 }: { current?: number; fai
                 <span className="hidden text-[13px] text-fg-subtle md:block">{desc}</span>
               </div>
               <span className={`flex items-center gap-1.5 text-xs font-semibold md:gap-2 md:text-[13px] ${STATUS[k].color}`}>
-                {k === "cur" && <span aria-hidden="true" className="inline-block size-2 animate-pulse-sq bg-accent" />}
+                {k === "cur" && <span aria-hidden="true" className="inline-block size-2 animate-pulse-sq rounded-full bg-accent" />}
                 {STATUS[k].text}
               </span>
             </div>
             {k === "cur" && (
-              <div aria-hidden="true" className="ml-12 hidden h-[3px] overflow-hidden bg-white/[0.08] md:block">
-                <div className="h-full w-[40%] animate-bar bg-accent" />
+              <div aria-hidden="true" className="ml-12 hidden h-1 overflow-hidden rounded-full bg-accent-soft md:block">
+                <div className="h-full w-[40%] animate-bar rounded-full bg-accent" />
               </div>
             )}
           </li>

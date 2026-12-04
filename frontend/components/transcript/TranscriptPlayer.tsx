@@ -19,7 +19,7 @@ type Props = {
   onPlaying: (p: boolean) => void;
 };
 
-const TICK_BG = { active: "bg-accent", edited: "bg-white/75", plain: "bg-white/35" } as const;
+const TICK_BG = { active: "bg-accent", edited: "bg-fg-muted", plain: "bg-line-strong" } as const;
 const SEEK_STEP = 5;
 
 /** 자막 검토 플레이어: 16:9 원본, 현재 문장 오버레이, 재생 버튼·시간, 문장 눈금이 있는 스크러버. 자동 재생하지 않는다. */
@@ -43,11 +43,7 @@ export function TranscriptPlayer({ videoRef, src, currentTime, duration, playing
   return (
     <>
       <div
-        className="relative aspect-video overflow-hidden"
-        style={{
-          background:
-            "repeating-linear-gradient(135deg,rgba(255,255,255,0.03) 0 1px,transparent 1px 12px),radial-gradient(120% 100% at 60% 30%,#2D2A27,#151412 70%)",
-        }}
+        className="relative aspect-video overflow-hidden rounded-[20px] bg-media"
       >
         {src ? (
           <video
@@ -64,11 +60,11 @@ export function TranscriptPlayer({ videoRef, src, currentTime, duration, playing
             onPause={() => onPlaying(false)}
           />
         ) : (
-          <span className="absolute left-4 top-4 font-mono text-[11px] text-fg-subtle">원본 영상 · 16:9</span>
+          <span className="absolute left-4 top-4 font-mono text-[11px] text-white/60">원본 영상 · 16:9</span>
         )}
         {caption && (
           <div className="pointer-events-none absolute inset-x-0 bottom-7 flex justify-center px-10">
-            <span className="bg-black/62 px-3.5 py-2 text-center text-[21px] font-semibold leading-[1.4]">{caption}</span>
+            <span className="rounded-lg bg-black/62 px-3.5 py-2 text-center text-[21px] font-semibold leading-[1.4] text-white">{caption}</span>
           </div>
         )}
       </div>
@@ -80,7 +76,7 @@ export function TranscriptPlayer({ videoRef, src, currentTime, duration, playing
             onClick={toggle}
             disabled={!src}
             aria-label={playing ? "일시정지" : "재생"}
-            className="grid size-10 place-items-center bg-fg text-[13px] text-bg disabled:opacity-40"
+            className="grid size-10 place-items-center rounded-full bg-accent text-[13px] text-accent-ink disabled:opacity-40"
           >
             <span aria-hidden="true">{playing ? "❚❚" : "▶"}</span>
           </button>
@@ -110,7 +106,7 @@ export function TranscriptPlayer({ videoRef, src, currentTime, duration, playing
               seek(currentTime + (e.key === "ArrowRight" ? SEEK_STEP : -SEEK_STEP));
             }
           }}
-          className="relative h-8 cursor-pointer overflow-hidden border border-white/6 bg-surface"
+          className="relative h-8 cursor-pointer overflow-hidden rounded-lg border border-line bg-surface"
         >
           <div className="absolute inset-y-0 left-0 bg-accent-soft" style={{ width: pct(currentTime) }} />
           {ticks.map((t, i) => (

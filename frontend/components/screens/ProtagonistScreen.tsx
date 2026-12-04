@@ -39,7 +39,7 @@ export function ProtagonistScreen({ project, onChange }: ScreenProps) {
   };
 
   const errorBox = error && (
-    <div role="alert" className="flex flex-col gap-1 bg-danger-soft px-4 py-3.5 text-sm leading-[1.55]">
+    <div role="alert" className="flex flex-col gap-1 rounded-xl bg-danger-soft px-4 py-3.5 text-sm leading-[1.55]">
       <strong className="font-bold text-danger">주인공을 저장하지 못했어요</strong>
       <span className="text-fg-muted">네트워크 연결을 확인한 뒤 다시 눌러 주세요. 고른 얼굴은 그대로 남아 있어요.</span>
     </div>
@@ -50,10 +50,10 @@ export function ProtagonistScreen({ project, onChange }: ScreenProps) {
       <main id="main" className="flex max-w-[600px] flex-col items-start gap-5 px-5 py-14 md:px-16">
         <div aria-hidden="true" className="flex gap-2.5">
           {[0.42, 0.12, 0.06].map((a) => (
-            <span key={a} className="size-14" style={{ border: `1.5px dashed rgba(255,255,255,${a})` }} />
+            <span key={a} className="size-14 rounded-full border-[1.5px] border-dashed border-line-strong" style={{ opacity: a / 0.42 }} />
           ))}
         </div>
-        <h1 className="m-0 font-head text-[28px] font-normal tracking-[-0.03em]">영상에서 얼굴을 찾지 못했어요</h1>
+        <h1 className="m-0 font-head text-[28px] tracking-[-0.03em]">영상에서 얼굴을 찾지 못했어요</h1>
         <p className="m-0 text-[15px] leading-[1.6] text-fg-muted">
           고를 주인공이 없어서 번호판 블러만 적용하고 다음 단계로 넘어갈게요.
         </p>
@@ -62,7 +62,7 @@ export function ProtagonistScreen({ project, onChange }: ScreenProps) {
           type="button"
           aria-disabled={busy}
           onClick={() => submit([])}
-          className="flex h-[52px] items-center bg-accent px-7 text-[15px] font-bold text-accent-ink"
+          className="flex h-[52px] items-center rounded-2xl bg-accent px-7 text-[15px] font-bold text-accent-ink"
         >
           다음 단계로
         </button>
@@ -83,7 +83,7 @@ export function ProtagonistScreen({ project, onChange }: ScreenProps) {
     >
       <div className="flex flex-col gap-8">
         <div className="flex flex-col gap-3.5">
-          <h1 className="m-0 font-head text-[32px] font-normal leading-[1.15] tracking-[-0.04em] md:text-[48px] md:leading-[1.1]">
+          <h1 className="m-0 font-head text-[32px] leading-[1.15] tracking-[-0.04em] md:text-[48px] md:leading-[1.1]">
             주인공을 골라 주세요
           </h1>
           <p className="m-0 max-w-[620px] text-base leading-[1.6] text-fg-muted [text-wrap:pretty]">
@@ -108,35 +108,38 @@ export function ProtagonistScreen({ project, onChange }: ScreenProps) {
                     toggle(p.person_id);
                   }
                 }}
-                className="flex cursor-pointer flex-col gap-2.5"
+                className={`flex cursor-pointer flex-col items-center gap-2.5 rounded-card border-2 p-3 transition-colors ${on ? "border-accent bg-accent-soft" : "border-line bg-surface hover:border-line-strong"}`}
               >
                 <div
-                  className="relative aspect-square overflow-hidden bg-surface outline-2 outline-offset-[3px]"
-                  style={{ outlineColor: on ? "var(--color-accent)" : "transparent", opacity: n && !on ? 0.72 : 1 }}
+                  className="relative aspect-square w-full overflow-hidden rounded-full bg-media"
+                  style={{ opacity: n && !on ? 0.72 : 1 }}
                 >
                   <img src={p.thumbnail_url} alt={`${label(i)} 얼굴`} className="absolute inset-0 size-full object-cover" />
                   {on && (
                     <>
                       <span
                         aria-hidden="true"
-                        className="absolute right-2.5 top-2.5 grid size-[26px] place-items-center bg-accent font-head text-[13px] font-normal text-accent-ink"
+                        className="absolute bottom-1 right-1 grid size-[26px] place-items-center rounded-full bg-accent text-[13px] font-bold text-accent-ink"
                       >
                         ✓
                       </span>
-                      <span aria-hidden="true" className="absolute left-2.5 top-2.5 bg-[rgba(18,17,16,0.7)] px-2 py-1 text-[11px] font-bold text-accent">
-                        {n > 1 ? "→ A" : "주인공"}
-                      </span>
+                      
                     </>
                   )}
                 </div>
                 <span className="whitespace-nowrap text-sm font-semibold">{label(i)}</span>
+                {on && (
+                  <span aria-hidden="true" className="rounded-full bg-accent px-2 py-0.5 text-[11px] font-bold text-accent-ink">
+                    {n > 1 ? "→ A" : "주인공"}
+                  </span>
+                )}
               </div>
             );
           })}
         </div>
       </div>
 
-      <div className="flex flex-col gap-5 border border-white/[0.06] bg-surface p-6 lg:sticky lg:top-6">
+      <div className="flex flex-col gap-5 rounded-card border border-line bg-surface p-6 lg:sticky lg:top-24">
         <div className="flex items-baseline justify-between">
           <strong className="text-[17px] font-bold">주인공</strong>
           <button type="button" onClick={() => setSel([])} className="text-[13px] text-fg-muted underline underline-offset-[3px]">
@@ -144,25 +147,25 @@ export function ProtagonistScreen({ project, onChange }: ScreenProps) {
           </button>
         </div>
 
-        <div className="flex min-h-[72px] flex-col justify-center gap-3.5 bg-raised p-5">
+        <div className="flex min-h-[72px] flex-col justify-center gap-3.5 rounded-2xl bg-raised p-5">
           {n === 0 ? (
             <div className="flex items-center gap-3.5">
-              <span aria-hidden="true" className="size-14 border-[1.5px] border-dashed border-white/25" />
+              <span aria-hidden="true" className="size-14 rounded-full border-[1.5px] border-dashed border-line-strong" />
               <span className="text-sm text-fg-muted">왼쪽에서 얼굴을 눌러 고르세요</span>
             </div>
           ) : (
             <div aria-hidden="true" className="flex items-center gap-3.5">
               <div className="flex pl-4">
                 {sel.map((id) => (
-                  <img key={id} src={thumb(id)} alt="" className="-ml-4 size-[52px] border-[3px] border-raised bg-surface object-cover" />
+                  <img key={id} src={thumb(id)} alt="" className="-ml-4 size-[52px] rounded-full border-[3px] border-raised bg-surface object-cover" />
                 ))}
               </div>
               {n > 1 && (
                 <>
                   <span className="text-xl text-fg-subtle">→</span>
-                  <span className="relative grid size-[60px] place-items-center overflow-hidden bg-surface outline-2 outline-offset-[3px] outline-accent">
+                  <span className="relative grid size-[60px] place-items-center overflow-hidden rounded-full bg-surface outline-2 outline-offset-[3px] outline-accent">
                     <img src={thumb(sel[0])} alt="" className="absolute inset-0 size-full object-cover opacity-50" />
-                    <span className="relative font-head text-xl font-normal">A</span>
+                    <span className="relative font-head text-xl font-black">A</span>
                   </span>
                 </>
               )}
@@ -171,7 +174,7 @@ export function ProtagonistScreen({ project, onChange }: ScreenProps) {
           <span className="text-sm leading-[1.5] text-fg">{mergeText}</span>
         </div>
 
-        <div className="flex flex-col gap-2.5 border-t border-white/[0.08] pt-1">
+        <div className="flex flex-col gap-2.5 border-t border-line pt-1">
           <div className="flex items-center justify-between pt-4">
             <div className="flex flex-col gap-0.5">
               <span className="text-[15px] font-semibold">얼굴·번호판 블러</span>
@@ -183,9 +186,9 @@ export function ProtagonistScreen({ project, onChange }: ScreenProps) {
               aria-checked={blur}
               aria-label="얼굴·번호판 블러"
               onClick={() => setBlur((b) => !b)}
-              className={`relative box-border h-7 w-12 flex-none border-[1.5px] border-white/50 transition-[background] duration-200 ${blur ? "bg-accent" : "bg-off"}`}
+              className={`relative box-border h-7 w-12 flex-none rounded-full transition-[background] duration-200 ${blur ? "bg-accent" : "bg-off"}`}
             >
-              <span className={`absolute top-[3px] size-5 bg-fg transition-[left] duration-200 ${blur ? "left-[23px]" : "left-[3px]"}`} />
+              <span className={`absolute top-1 size-5 rounded-full bg-white shadow transition-[left] duration-200 ${blur ? "left-[24px]" : "left-1"}`} />
             </button>
           </div>
           <span className={`text-[13px] leading-[1.55] ${blur ? "text-fg-muted" : "text-danger"}`}>
@@ -200,7 +203,7 @@ export function ProtagonistScreen({ project, onChange }: ScreenProps) {
           type="button"
           aria-disabled={!ready || busy}
           onClick={() => ready && submit(sel)}
-          className={`flex h-[54px] items-center justify-center text-base font-bold ${ready ? "bg-accent text-accent-ink" : "bg-raised text-fg-subtle"}`}
+          className={`flex h-[54px] items-center justify-center rounded-2xl text-base font-bold ${ready ? "bg-accent text-accent-ink" : "bg-raised text-fg-subtle"}`}
         >
           {!ready ? "주인공을 한 명 이상 골라 주세요" : project.media_kind === "speech" ? "다음 · 자막 검토" : "다음 · 숏폼 만들기"}
         </button>

@@ -1,10 +1,10 @@
 import type { Metadata, Viewport } from "next";
-import { Black_Han_Sans, JetBrains_Mono } from "next/font/google";
+import { JetBrains_Mono } from "next/font/google";
 import { SERVICE_DESCRIPTION, SERVICE_NAME } from "@/lib/brand";
+import { THEME_KEY } from "@/lib/theme";
 import "./globals.css";
 
-// 제목 Black Han Sans(400만 있음) · 숫자·타임코드 JetBrains Mono. 본문 Pretendard는 아래 <link>로 받는다.
-const head = Black_Han_Sans({ weight: "400", subsets: ["latin"], preload: false, variable: "--font-black-han-sans" });
+// 숫자·타임코드 JetBrains Mono. 제목·본문 Pretendard는 아래 <link>로 받는다.
 const mono = JetBrains_Mono({ weight: ["400", "500", "600"], subsets: ["latin"], variable: "--font-jetbrains-mono" });
 
 export const metadata: Metadata = {
@@ -14,12 +14,21 @@ export const metadata: Metadata = {
   openGraph: { title: SERVICE_NAME, description: SERVICE_DESCRIPTION, siteName: SERVICE_NAME },
 };
 
-export const viewport: Viewport = { themeColor: "#121110" };
+export const viewport: Viewport = {
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#f7f7fa" },
+    { media: "(prefers-color-scheme: dark)", color: "#121110" },
+  ],
+};
+
+// 첫 화면을 그리기 전에 테마를 정한다(깜빡임 방지). 저장한 값이 없으면 기기 설정을 따른다.
+const THEME_INIT = `try{var t=localStorage.getItem("${THEME_KEY}");if(t!=="light"&&t!=="dark")t=matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";document.documentElement.dataset.theme=t}catch(e){}`;
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="ko" className={`${head.variable} ${mono.variable}`}>
+    <html lang="ko" className={mono.variable} suppressHydrationWarning>
       <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT }} />
         <link
           rel="stylesheet"
           href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css"

@@ -1,24 +1,29 @@
 @import "tailwindcss";
 
-/* 디자인 토큰: design_handoff_shortform_ai/README.md "Design Tokens". 강조색은 스카이 하나, 모서리는 전부 0. */
-@theme {
-  --color-bg: #121110;
-  --color-surface: #1a1917;
-  --color-raised: #23211f;
-  --color-sunken: #161514;
-  --color-line: rgb(255 255 255 / 0.12);
-  --color-line-strong: rgb(255 255 255 / 0.4);
-  --color-fg: #f5f3ee;
-  --color-fg-muted: #ada9a1;
-  --color-fg-subtle: #9a958c;
-  --color-accent: #7cc3f5;
-  --color-accent-soft: rgb(124 195 245 / 0.15);
-  --color-accent-ink: #121110;
-  --color-danger: #ff6b5e;
-  --color-danger-soft: rgb(255 107 94 / 0.1);
-  --color-off: #5e5a53;
+/* dark: 변형은 기기 설정이 아니라 <html data-theme="dark">를 따른다(그림자처럼 토큰으로 못 바꾸는 값에 쓴다). */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
-  --font-head: var(--font-black-han-sans), "Black Han Sans", sans-serif;
+/* 디자인 토큰. 밝은 테마가 기본이고, <html data-theme="dark">에서 아래 [data-theme="dark"] 값으로 바뀐다.
+   컴포넌트는 색을 직접 쓰지 않고 이 토큰만 쓴다(영상 위 오버레이는 예외). 강조색은 보라 하나. */
+@theme {
+  --color-bg: #f7f7fa;
+  --color-surface: #ffffff;
+  --color-raised: #f1f0f7;
+  --color-sunken: #efeff4;
+  --color-line: #e4e4ec;
+  --color-line-strong: #b4b4c4;
+  --color-fg: #16161d;
+  --color-fg-muted: #4a4a57;
+  --color-fg-subtle: #5e5e6b;
+  --color-accent: #5b3df0;
+  --color-accent-soft: #eeeafe;
+  --color-accent-ink: #ffffff;
+  --color-danger: #c9302c;
+  --color-danger-soft: rgb(201 48 44 / 0.08);
+  --color-off: #a9a9b6;
+  --color-media: #1b1a22; /* 영상·썸네일 자리(테마와 무관하게 어둡다) */
+
+  --font-head: "Pretendard Variable", Pretendard, sans-serif;
   --font-sans: "Pretendard Variable", Pretendard, sans-serif;
   --font-mono: var(--font-jetbrains-mono), "JetBrains Mono", monospace;
 
@@ -36,10 +41,10 @@
   --text-caption: 12px;
   --text-caption--line-height: 1.4;
 
-  --radius-*: initial; /* 원형·알약 금지 */
-  --radius-none: 0;
+  --radius-card: 20px;
 
-  --shadow-modal: 0 30px 80px rgba(0, 0, 0, 0.5);
+  --shadow-modal: 0 30px 80px rgba(0, 0, 0, 0.35);
+  --shadow-card: 0 12px 40px rgba(91, 61, 240, 0.08);
 
   /* ≤ 640px 모바일, 641~1023px 1열, 1024px 이상 2열 */
   --breakpoint-md: 641px;
@@ -48,6 +53,27 @@
   --animate-pulse-sq: dcPulse 1.4s ease-in-out infinite;
   --animate-scan: dcScan 3.2s linear infinite alternate;
   --animate-bar: dcBar 1.6s ease-in-out infinite;
+}
+
+/* 나이트 모드. ThemeToggle이 <html data-theme>를 바꾼다. */
+[data-theme="dark"] {
+  --color-bg: #121110;
+  --color-surface: #1a1917;
+  --color-raised: #23211f;
+  --color-sunken: #161514;
+  --color-line: rgb(255 255 255 / 0.12);
+  --color-line-strong: rgb(255 255 255 / 0.4);
+  --color-fg: #f5f3ee;
+  --color-fg-muted: #ada9a1;
+  --color-fg-subtle: #9a958c;
+  --color-accent: #a795ff;
+  --color-accent-soft: rgb(167 149 255 / 0.16);
+  --color-accent-ink: #121110;
+  --color-danger: #ff6b5e;
+  --color-danger-soft: rgb(255 107 94 / 0.1);
+  --color-off: #5e5a53;
+  --color-media: #0d0c0b;
+  color-scheme: dark;
 }
 
 @keyframes dcPulse {
@@ -71,7 +97,7 @@
     word-break: keep-all;
     overflow-wrap: break-word;
   }
-  h1, h2 { text-wrap: balance; }
+  h1, h2 { text-wrap: balance; font-weight: 800; }
   textarea { font-family: inherit; }
   button { cursor: pointer; }
   button:disabled, [aria-disabled="true"] { cursor: not-allowed; }

@@ -14,9 +14,6 @@ const TITLES: [string, string][] = [
   ["숏폼을", "만들고 있어요"], // 렌더링
 ];
 
-const FRAME_BG =
-  "repeating-linear-gradient(135deg,rgba(255,255,255,0.03) 0 1px,transparent 1px 12px),radial-gradient(120% 100% at 30% 20%,#2C2A27,#161514 70%)";
-
 /** 2a/2b: uploaded·preprocessing·analyzing·planning·rendering. 상태 갱신(5초 폴링)은 ProjectView가 한다. */
 export function ProcessingScreen({ project }: ScreenProps) {
   const stage = Math.max(0, activeStage(project.status));
@@ -44,8 +41,7 @@ export function ProcessingScreen({ project }: ScreenProps) {
         <div
           role="img"
           aria-label="업로드한 원본 영상 미리보기"
-          className="relative aspect-video overflow-hidden"
-          style={{ background: FRAME_BG }}
+          className="relative aspect-video overflow-hidden rounded-[24px] bg-media"
         >
           {src ? (
             // 자동 재생하지 않는 정지 프레임. #t=0.1은 Safari에서 첫 프레임을 그리게 하는 미디어 프래그먼트다.
@@ -60,7 +56,7 @@ export function ProcessingScreen({ project }: ScreenProps) {
               className="absolute inset-0 size-full object-cover"
             />
           ) : (
-            <span className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 font-mono text-xs text-fg-subtle">
+            <span className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 font-mono text-xs text-white/60">
               원본 영상 프레임
             </span>
           )}
@@ -70,15 +66,15 @@ export function ProcessingScreen({ project }: ScreenProps) {
             style={{ boxShadow: "0 0 24px 6px var(--color-accent-soft)" }}
           />
           {meta && Number.isFinite(meta.duration) && (
-            <span className="absolute bottom-3 left-3 bg-black/55 px-2 py-[5px] font-mono text-[11px] md:bottom-5 md:left-5 md:px-2.5 md:py-1.5 md:text-xs">
+            <span className="absolute bottom-3 left-3 rounded-lg bg-black/55 px-2 py-[5px] font-mono text-[11px] text-white md:bottom-5 md:left-5 md:px-2.5 md:py-1.5 md:text-xs">
               {clock2(meta.duration)}
               {meta.height > 0 && <span className="hidden md:inline"> · {meta.height}p</span>}
             </span>
           )}
           {/* 시안은 "얼굴 14 · 번호판 3 찾는 중"이지만 백엔드가 탐지 개수를 주지 않아 개수 없이 표시한다. 전처리·분석 단계에만 보인다. */}
           {stage <= 1 && (
-            <span className="absolute right-5 top-5 hidden items-center gap-2 bg-black/55 px-3 py-[7px] text-[13px] font-semibold md:flex">
-              <span aria-hidden="true" className="inline-block size-2 animate-pulse-sq bg-accent" />
+            <span className="absolute right-5 top-5 hidden items-center gap-2 rounded-full bg-black/55 px-3 py-[7px] text-[13px] font-semibold text-white md:flex">
+              <span aria-hidden="true" className="inline-block size-2 animate-pulse-sq rounded-full bg-accent" />
               분석 중
             </span>
           )}
@@ -88,10 +84,10 @@ export function ProcessingScreen({ project }: ScreenProps) {
 
       <div className="flex flex-col gap-7 md:gap-9">
         <div className="flex flex-col gap-2.5 md:gap-4">
-          <span className="font-mono text-[11px] tracking-[0.1em] text-fg-muted md:text-xs">
+          <span className="w-fit rounded-full bg-accent-soft px-3 py-1.5 text-[13px] font-bold text-accent">
             <span className="hidden md:inline">처리 중 · </span>경과 {elapsed}
           </span>
-          <h1 className="m-0 font-head text-[32px] font-normal leading-[1.15] tracking-[-0.04em] md:text-[48px] md:leading-[1.1]">
+          <h1 className="m-0 font-head text-[32px] leading-[1.15] tracking-[-0.04em] md:text-[48px] md:leading-[1.1]">
             {line1}
             <br />
             {line2}
@@ -125,17 +121,17 @@ function CopyLinkBox() {
   };
 
   return (
-    <div className="flex flex-col gap-3 bg-surface p-4 md:gap-3.5 md:border md:border-white/[0.06] md:p-5">
+    <div className="flex flex-col gap-3 rounded-card border border-line bg-surface p-4 md:gap-3.5 md:p-5">
       <span className="text-sm leading-[1.55] md:text-[15px]">약 5~15분 걸려요. 창을 닫아도 이 링크로 다시 들어오면 됩니다</span>
       <div className="flex gap-2">
-        <span className="hidden h-11 min-w-0 flex-1 items-center overflow-hidden whitespace-nowrap border border-white/[0.08] bg-bg px-3.5 font-mono text-[13px] text-fg-muted md:flex">
+        <span className="hidden h-11 min-w-0 flex-1 items-center overflow-hidden whitespace-nowrap rounded-xl border border-line bg-bg px-3.5 font-mono text-[13px] text-fg-muted md:flex">
           {href.replace(/^https?:\/\//, "")}
         </span>
         <button
           type="button"
           aria-live="polite"
           onClick={copy}
-          className="flex h-12 flex-1 items-center justify-center whitespace-nowrap bg-fg px-[18px] text-[15px] font-bold text-bg md:h-11 md:flex-none md:text-sm"
+          className="flex h-12 flex-1 items-center justify-center whitespace-nowrap rounded-xl bg-accent px-[18px] text-[15px] font-bold text-accent-ink md:h-11 md:flex-none md:text-sm"
         >
           {copied ? "복사됨 ✓" : "링크 복사"}
         </button>
