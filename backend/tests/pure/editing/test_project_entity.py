@@ -27,7 +27,7 @@ S = ProjectStatus
 
 
 def new_project(**kw) -> Project:
-    base = dict(project_id=uuid4(), filename="a.mp4", content_type="video/mp4", size_bytes=100,
+    base = dict(project_id=uuid4(), owner_id=uuid4(), filename="a.mp4", content_type="video/mp4", size_bytes=100,
                 max_size_bytes=1000, now=T0)
     return Project.create(**{**base, **kw})
 

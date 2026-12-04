@@ -6,7 +6,7 @@ export const STAGE_INFO: Record<JobKind, { name: string; desc: string }> = {
   preprocess: { name: "전처리", desc: "화질·음성 정리" },
   analyze: { name: "분석", desc: "얼굴·번호판·음성 인식" },
   plan: { name: "숏폼 구성", desc: "장면 고르고 자르기" },
-  render: { name: "렌더링", desc: "자막·스티커·필터 입히기" },
+  render: { name: "렌더링", desc: "자막 입히기" },
 };
 
 type Kind = "done" | "cur" | "todo" | "fail";

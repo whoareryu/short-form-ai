@@ -43,6 +43,7 @@ from apps.editing.domain.value_objects.statuses import (
 )
 from apps.editing.domain.value_objects.transcript import TranscriptSegment
 from tests.pure.editing.fakes import (
+    OWNER,
     SETTINGS,
     FakeObjectStorage,
     FixedClock,
@@ -63,13 +64,13 @@ class Env:
 
     def create(self, size: int = 100):
         service = CreateProjectService(self.projects, self.storage, self.clock, SETTINGS)
-        return service.execute(CreateProjectCommand(filename="a.mp4", content_type="video/mp4", size_bytes=size))
+        return service.execute(CreateProjectCommand(owner_id=OWNER, filename="a.mp4", content_type="video/mp4", size_bytes=size))
 
     def complete_upload(self, project_id):
-        return CompleteUploadService(self.projects, self.jobs, self.storage, self.clock, SETTINGS).execute(project_id)
+        return CompleteUploadService(self.projects, self.jobs, self.storage, self.clock, SETTINGS).execute(project_id, OWNER)
 
     def get(self, project_id):
-        return GetProjectService(self.projects, self.jobs, self.storage, self.clock, SETTINGS).execute(project_id)
+        return GetProjectService(self.projects, self.jobs, self.storage, self.clock, SETTINGS).execute(project_id, OWNER)
 
     def uploaded(self):
         pid = self.create().project.id
@@ -131,6 +132,33 @@ def test_not_found(env):
         env.complete_upload(uuid4())
 
 
+def test_other_users_project_looks_missing(env):
+    """남의 프로젝트는 조회도 변경도 '없음'으로 답한다(존재를 알리지 않는다)."""
+    project = env.uploaded()
+    other = uuid4()
+    services = [
+        GetProjectService(env.projects, env.jobs, env.storage, env.clock, SETTINGS),
+        CompleteUploadService(env.projects, env.jobs, env.storage, env.clock, SETTINGS),
+        GetTranscriptService(env.projects),
+        ListShortsService(env.projects, env.storage, SETTINGS),
+        RetryProjectService(env.projects, env.jobs, env.storage, env.clock, SETTINGS),
+        IssueUploadUrlService(env.projects, env.storage, SETTINGS),
+    ]
+    for service in services:
+        with pytest.raises(ProjectNotFound):
+            service.execute(project.id, other)
+    with pytest.raises(ProjectNotFound):
+        SelectProtagonistService(env.projects, env.jobs, env.storage, env.clock, SETTINGS).execute(
+            SelectProtagonistCommand(project_id=project.id, owner_id=other, person_ids=[], blur_enabled=False))
+    with pytest.raises(ProjectNotFound):
+        ConfirmTranscriptService(env.projects, env.jobs, env.storage, env.clock, SETTINGS).execute(
+            ConfirmTranscriptCommand(project_id=project.id, owner_id=other, edits=[]))
+
+
+def test_created_project_belongs_to_caller(env):
+    assert env.projects.get(env.create().project.id).owner_id == OWNER
+
+
 def test_get_project_includes_thumbnail_urls(env):
     project = env.uploaded()
     project.record_preprocessing(MediaKind.SPEECH, [Person("p1", "persons/p1.jpg")], T0)
@@ -149,7 +177,7 @@ def awaiting_protagonist(env, media_kind=MediaKind.SPEECH):
 
 def select(env, project_id, person_ids=("p1",), blur=True):
     service = SelectProtagonistService(env.projects, env.jobs, env.storage, env.clock, SETTINGS)
-    return service.execute(SelectProtagonistCommand(project_id=project_id, person_ids=list(person_ids),
+    return service.execute(SelectProtagonistCommand(project_id=project_id, owner_id=OWNER, person_ids=list(person_ids),
                                                     blur_enabled=blur))
 
 
@@ -195,14 +223,14 @@ def reviewing(env):
 
 def test_get_transcript(env):
     project = reviewing(env)
-    segments = GetTranscriptService(env.projects).execute(project.id)
+    segments = GetTranscriptService(env.projects).execute(project.id, OWNER)
     assert [(s.segment_id, s.start, s.end, s.text) for s in segments] == [("s1", 0, 1, "hi"), ("s2", 1, 2, "yo")]
 
 
 def test_confirm_transcript_creates_plan_job(env):
     project = reviewing(env)
     service = ConfirmTranscriptService(env.projects, env.jobs, env.storage, env.clock, SETTINGS)
-    dto = service.execute(ConfirmTranscriptCommand(project_id=project.id, edits=[SegmentEdit(segment_id="s2", text="YO")]))
+    dto = service.execute(ConfirmTranscriptCommand(project_id=project.id, owner_id=OWNER, edits=[SegmentEdit(segment_id="s2", text="YO")]))
     assert dto.status == "planning"
     job = env.jobs.for_project(project.id)[-1]
     assert job.kind == JobKind.PLAN
@@ -220,14 +248,14 @@ def test_confirm_transcript_rejects_duplicate_segment_ids(env):
     service = ConfirmTranscriptService(env.projects, env.jobs, env.storage, env.clock, SETTINGS)
     edits = [SegmentEdit(segment_id="s1", text="a"), SegmentEdit(segment_id="s1", text="b")]
     with pytest.raises(InvalidValue):
-        service.execute(ConfirmTranscriptCommand(project_id=project.id, edits=edits))
+        service.execute(ConfirmTranscriptCommand(project_id=project.id, owner_id=OWNER, edits=edits))
     assert project.status == ProjectStatus.AWAITING_TRANSCRIPT_REVIEW
 
 
 def test_confirm_transcript_empty_text_keeps_segment(env):
     project = reviewing(env)
     service = ConfirmTranscriptService(env.projects, env.jobs, env.storage, env.clock, SETTINGS)
-    service.execute(ConfirmTranscriptCommand(project_id=project.id, edits=[SegmentEdit(segment_id="s1", text="")]))
+    service.execute(ConfirmTranscriptCommand(project_id=project.id, owner_id=OWNER, edits=[SegmentEdit(segment_id="s1", text="")]))
     assert [(s.segment_id, s.text) for s in project.transcript] == [("s1", ""), ("s2", "yo")]
 
 
@@ -235,7 +263,7 @@ def test_confirm_transcript_wrong_state(env):
     project = awaiting_protagonist(env)
     service = ConfirmTranscriptService(env.projects, env.jobs, env.storage, env.clock, SETTINGS)
     with pytest.raises(InvalidStateTransition):
-        service.execute(ConfirmTranscriptCommand(project_id=project.id, edits=[]))
+        service.execute(ConfirmTranscriptCommand(project_id=project.id, owner_id=OWNER, edits=[]))
 
 
 def test_list_shorts_with_download_urls(env):
@@ -244,9 +272,9 @@ def test_list_shorts_with_download_urls(env):
     project.record_plan([Short("a", 0, "A", SubtitleStyle.HIGHLIGHT, 0, 5, {}),
                          Short("b", 1, "B", SubtitleStyle.FULL_SUBTITLE, 5, 9, {})], T0)
     service = ListShortsService(env.projects, env.storage, SETTINGS)
-    assert [s.download_url for s in service.execute(project.id)] == [None, None]
+    assert [s.download_url for s in service.execute(project.id, OWNER)] == [None, None]
     project.record_render({"a": "out/a.mp4", "b": "out/b.mp4"}, T0)
-    shorts = service.execute(project.id)
+    shorts = service.execute(project.id, OWNER)
     assert [(s.short_id, s.index, s.title, s.style) for s in shorts] == [
         ("a", 0, "A", "highlight"), ("b", 1, "B", "full_subtitle")]
     assert shorts[0].download_url == f"https://fake/get/projects/{project.id}/artifacts/out/a.mp4"
@@ -268,7 +296,7 @@ def test_mutating_use_cases_lock_the_project(env):
     env.projects.locked.clear()
     project.record_analysis([TranscriptSegment("s1", 0, 1, "hi")], T0)
     service = ConfirmTranscriptService(env.projects, env.jobs, env.storage, env.clock, SETTINGS)
-    service.execute(ConfirmTranscriptCommand(project_id=pid, edits=[]))
+    service.execute(ConfirmTranscriptCommand(project_id=pid, owner_id=OWNER, edits=[]))
     assert env.projects.locked == {pid}
 
 
@@ -308,7 +336,7 @@ def test_get_project_does_not_reap_job_with_attempts_left(env):
 
 
 def retry(env, project_id):
-    return RetryProjectService(env.projects, env.jobs, env.storage, env.clock, SETTINGS).execute(project_id)
+    return RetryProjectService(env.projects, env.jobs, env.storage, env.clock, SETTINGS).execute(project_id, OWNER)
 
 
 def test_retry_failed_project_enqueues_same_stage_with_same_payload(env):
@@ -342,10 +370,10 @@ def test_retry_limit_comes_from_settings(env):
     project = env.uploaded()
     project.fail(FailureCode.JOB_FAILED, JobKind.PREPROCESS, env.clock.now())
     service = RetryProjectService(env.projects, env.jobs, env.storage, env.clock, settings)
-    service.execute(project.id)
+    service.execute(project.id, OWNER)
     project.fail(FailureCode.JOB_FAILED, JobKind.PREPROCESS, env.clock.now())
     with pytest.raises(RetryLimitExceeded):
-        service.execute(project.id)
+        service.execute(project.id, OWNER)
 
 
 def test_project_not_found_does_not_echo_id(env):
@@ -359,7 +387,7 @@ def test_project_not_found_does_not_echo_id(env):
 
 
 def issue_upload_url(env, project_id):
-    return IssueUploadUrlService(env.projects, env.storage, SETTINGS).execute(project_id)
+    return IssueUploadUrlService(env.projects, env.storage, SETTINGS).execute(project_id, OWNER)
 
 
 def test_issue_upload_url_in_awaiting_upload(env):

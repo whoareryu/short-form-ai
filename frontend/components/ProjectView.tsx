@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { AppHeader } from "@/components/AppHeader";
 import { FailedScreen } from "@/components/screens/FailedScreen";
 import { Loading } from "@/components/screens/Loading";
@@ -20,6 +21,7 @@ const POLL_MS = 5000;
 
 /** /projects/[id]: 프로젝트 status에 따라 화면을 고른다. 처리 중에는 5초마다 다시 읽어 자동으로 넘어간다. */
 export function ProjectView({ id }: { id: string }) {
+  const router = useRouter();
   const [project, setProject] = useState<Project | null>(null);
   const [error, setError] = useState<"not_found" | "network" | null>(null);
 
@@ -28,10 +30,15 @@ export function ProjectView({ id }: { id: string }) {
       setProject(await getProject(id));
       setError(null);
     } catch (e) {
+      // 로그인 세션이 없거나 끝났다: 로그인한 뒤 이 화면으로 돌아온다
+      if (e instanceof ApiError && e.status === 401) {
+        router.replace(`/login?next=${encodeURIComponent(`/projects/${id}`)}`);
+        return;
+      }
       // 없는 id, UUID 형식이 아닌 id 모두 404 화면
       setError(e instanceof ApiError && (e.status === 404 || e.status === 422) ? "not_found" : "network");
     }
-  }, [id]);
+  }, [id, router]);
 
   useEffect(() => {
     load();

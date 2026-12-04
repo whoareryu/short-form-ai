@@ -19,7 +19,7 @@ export function NotFound({ path }: { path?: string }) {
             찾을 수 없어요
           </h1>
           <p className="m-0 text-base leading-[1.6] text-fg-muted">
-            주소가 잘못되었거나 삭제된 프로젝트예요. 받은 링크를 끝까지 복사했는지 확인해 주세요.
+            주소가 잘못되었거나 삭제된 프로젝트예요. 프로젝트는 만든 계정에서만 열리니, 다른 계정으로 로그인하지 않았는지도 확인해 주세요.
           </p>
           {path && <span className="break-all font-mono text-xs text-fg-subtle">{path}</span>}
           <a href="/" className="flex h-[52px] items-center rounded-xl bg-accent px-[26px] text-[15px] font-bold text-accent-ink no-underline">

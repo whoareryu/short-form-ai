@@ -39,6 +39,7 @@ def _short_from_dict(d: dict[str, Any]) -> Short:
 def to_orm(project: Project) -> ProjectOrm:
     return ProjectOrm(
         id=project.id,
+        owner_id=project.owner_id,
         filename=project.filename,
         content_type=project.content_type,
         size_bytes=project.size_bytes,
@@ -64,6 +65,7 @@ def to_orm(project: Project) -> ProjectOrm:
 def to_entity(row: ProjectOrm) -> Project:
     return Project(
         id=row.id,
+        owner_id=row.owner_id,
         filename=row.filename,
         content_type=row.content_type,
         size_bytes=row.size_bytes,

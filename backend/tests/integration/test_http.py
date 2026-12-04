@@ -112,7 +112,7 @@ def test_preflight_allows_configured_origins(client, origin):
         "Origin": origin, "Access-Control-Request-Method": "POST", "Access-Control-Request-Headers": "content-type"})
     assert res.status_code == 200
     assert res.headers["access-control-allow-origin"] == origin
-    assert "access-control-allow-credentials" not in res.headers
+    assert res.headers["access-control-allow-credentials"] == "true"  # 로그인 세션 쿠키
 
 
 def test_preflight_rejects_other_origins(client):

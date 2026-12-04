@@ -1,18 +1,32 @@
 """실제 get_session commit 확인."""
 
-from datetime import datetime
+from datetime import UTC, datetime
+
+import pytest
 
 from fastapi.testclient import TestClient
 from sqlalchemy import text
 
 from apps.editing.domain.errors import StorageUnavailable
 from core.matrix.grid_oracle_database_manager import get_session_factory
+from core.matrix.grid_zion_session_manager import SESSION_COOKIE, create_session, revoke_session
 from main import app
-from tests.integration.editing.conftest import AUTH, JOBS, PROJECTS, claim, create_uploaded_project
+from tests.integration.editing.conftest import AUTH, JOBS, OWNER, PROJECTS, claim, create_uploaded_project
 
 
-def test_created_project_is_committed(migrated_database, overrides):
+@pytest.fixture
+def client(migrated_database, overrides):
+    """실제 get_session을 쓰고, commit한 세션으로 로그인한 클라이언트."""
+    with get_session_factory().begin() as session:
+        token = create_session(session, OWNER, datetime.now(UTC))
     client = TestClient(app)
+    client.cookies.set(SESSION_COOKIE, token)
+    yield client
+    with get_session_factory().begin() as session:
+        revoke_session(session, token)
+
+
+def test_created_project_is_committed(client):
     res = client.post(PROJECTS, json={"filename": "a.mp4", "content_type": "video/mp4", "size_bytes": 100})
     assert res.status_code == 201
     project_id = res.json()["project"]["id"]
@@ -25,9 +39,8 @@ def test_created_project_is_committed(migrated_database, overrides):
             session.execute(text("DELETE FROM editing_projects WHERE id = :id"), {"id": project_id})
 
 
-def test_heartbeat_lease_is_committed_when_storage_unavailable(migrated_database, overrides, storage, clock):
+def test_heartbeat_lease_is_committed_when_storage_unavailable(client, storage, clock):
     """URL 발급이 실패해도 연장한 리스는 롤백되지 않는다."""
-    client = TestClient(app)
     project_id = create_uploaded_project(client, storage)
     try:
         job = claim(client)

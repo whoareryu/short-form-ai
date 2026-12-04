@@ -1,4 +1,6 @@
+import { AuthMenu } from "@/components/AuthMenu";
 import { Logo } from "@/components/Logo";
+import { NicknameGate } from "@/components/NicknameGate";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import type { StepperState } from "@/lib/flow";
 
@@ -29,9 +31,9 @@ function kindOf(i: number, { step, skipped, failedAt }: StepperState): Kind {
 const glyph = (k: Kind, i: number) => (k === "done" ? "✓" : k === "skip" ? "–" : k === "fail" ? "!" : String(i + 1));
 const SR = "absolute h-px w-px overflow-hidden whitespace-nowrap [clip-path:inset(50%)]";
 
-function ProjectChip({ project }: { project: string }) {
+function ProjectChip({ project, className = "" }: { project: string; className?: string }) {
   return (
-    <span className="whitespace-nowrap rounded-lg border border-line bg-surface/70 px-3 py-2 font-mono text-xs text-fg-muted">
+    <span className={`${className} whitespace-nowrap rounded-lg border border-line bg-surface/70 px-3 py-2 font-mono text-xs text-fg-muted`}>
       <span className={SR}>프로젝트 번호 </span>#{project}
     </span>
   );
@@ -53,7 +55,7 @@ export function AppHeader({ stepper, project }: { stepper?: StepperState; projec
       </a>
 
       {/* 데스크톱 */}
-      <div className="hidden min-h-10 grid-cols-[200px_minmax(0,1fr)_200px] items-center gap-6 px-10 py-3.5 md:grid">
+      <div className="hidden min-h-10 grid-cols-[1fr_auto_1fr] items-center gap-6 px-10 py-3.5 md:grid">
         <Logo />
         <nav aria-label="진행 단계" className="flex justify-center">
           {stepper && (
@@ -85,17 +87,20 @@ export function AppHeader({ stepper, project }: { stepper?: StepperState; projec
           )}
         </nav>
         <div className="flex items-center justify-end gap-2">
-          {project && <ProjectChip project={project} />}
+          {project && <ProjectChip project={project} className="hidden lg:inline" />}
+          <AuthMenu />
           <ThemeToggle />
         </div>
       </div>
 
-      {/* 모바일(≤ 640px) */}
+      {/* 모바일(< 768px, md 미만) */}
       <div className="flex flex-col gap-3.5 px-5 py-3 md:hidden">
         <div className="flex items-center justify-between gap-2">
           <Logo small />
-          <div className="flex items-center gap-2">
-            {project && <ProjectChip project={project} />}
+          <div className="flex min-w-0 items-center gap-2">
+            {/* 아주 좁은 화면(< 400px)에서는 프로젝트 번호를 빼서 넘치지 않게 한다 */}
+            {project && <ProjectChip project={project} className="hidden min-[400px]:inline" />}
+            <AuthMenu />
             <ThemeToggle />
           </div>
         </div>
@@ -116,6 +121,7 @@ export function AppHeader({ stepper, project }: { stepper?: StepperState; projec
           </nav>
         )}
       </div>
+      <NicknameGate />
     </header>
   );
 }

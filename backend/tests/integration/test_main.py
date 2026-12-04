@@ -20,18 +20,18 @@ def test_openapi_hides_internal_routes_and_declares_enums():
     assert "awaiting_upload" in status["enum"]
 
 
-# 공개 API가 실제로 내는 오류 응답(G-2). 422는 모든 경로(경로 UUID·본문 검증), 503은 저장소를 쓰는 경로
+# 공개 API가 실제로 내는 오류 응답(G-2). 401은 모든 경로(로그인 필수), 422는 모든 경로(경로 UUID·본문 검증), 503은 저장소를 쓰는 경로
 _P = "/api/v1/projects"
 _ERRORS = {
-    ("post", _P): {422, 503},
-    ("post", _P + "/{project_id}/upload-url"): {404, 409, 422, 503},
-    ("post", _P + "/{project_id}/upload-complete"): {404, 409, 422, 503},
-    ("get", _P + "/{project_id}"): {404, 422, 503},
-    ("post", _P + "/{project_id}/protagonist"): {404, 409, 422, 503},
-    ("get", _P + "/{project_id}/transcript"): {404, 422},
-    ("post", _P + "/{project_id}/transcript/confirm"): {404, 409, 422, 503},
-    ("get", _P + "/{project_id}/shorts"): {404, 422, 503},
-    ("post", _P + "/{project_id}/retry"): {404, 409, 422, 429, 503},
+    ("post", _P): {401, 422, 503},
+    ("post", _P + "/{project_id}/upload-url"): {401, 404, 409, 422, 503},
+    ("post", _P + "/{project_id}/upload-complete"): {401, 404, 409, 422, 503},
+    ("get", _P + "/{project_id}"): {401, 404, 422, 503},
+    ("post", _P + "/{project_id}/protagonist"): {401, 404, 409, 422, 503},
+    ("get", _P + "/{project_id}/transcript"): {401, 404, 422},
+    ("post", _P + "/{project_id}/transcript/confirm"): {401, 404, 409, 422, 503},
+    ("get", _P + "/{project_id}/shorts"): {401, 404, 422, 503},
+    ("post", _P + "/{project_id}/retry"): {401, 404, 409, 422, 429, 503},
 }
 
 

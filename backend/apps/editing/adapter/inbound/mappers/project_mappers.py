@@ -25,18 +25,18 @@ from apps.editing.app.dtos.project_dtos import (
 )
 
 
-def to_create_command(req: CreateProjectRequest) -> CreateProjectCommand:
-    return CreateProjectCommand(filename=req.filename, content_type=req.content_type, size_bytes=req.size_bytes)
+def to_create_command(req: CreateProjectRequest, owner_id: UUID) -> CreateProjectCommand:
+    return CreateProjectCommand(owner_id=owner_id, filename=req.filename, content_type=req.content_type, size_bytes=req.size_bytes)
 
 
-def to_select_command(project_id: UUID, req: SelectProtagonistRequest) -> SelectProtagonistCommand:
-    return SelectProtagonistCommand(project_id=project_id, person_ids=req.person_ids,
+def to_select_command(project_id: UUID, owner_id: UUID, req: SelectProtagonistRequest) -> SelectProtagonistCommand:
+    return SelectProtagonistCommand(project_id=project_id, owner_id=owner_id, person_ids=req.person_ids,
                                     blur_enabled=req.blur_enabled)
 
 
-def to_confirm_command(project_id: UUID, req: ConfirmTranscriptRequest) -> ConfirmTranscriptCommand:
+def to_confirm_command(project_id: UUID, owner_id: UUID, req: ConfirmTranscriptRequest) -> ConfirmTranscriptCommand:
     edits = [SegmentEdit(segment_id=e.segment_id, text=e.text) for e in req.edits]
-    return ConfirmTranscriptCommand(project_id=project_id, edits=edits)
+    return ConfirmTranscriptCommand(project_id=project_id, owner_id=owner_id, edits=edits)
 
 
 def to_project_response(dto: ProjectDto) -> ProjectResponse:

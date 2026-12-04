@@ -31,6 +31,14 @@ class Settings(BaseSettings):
     retry_backoff_seconds: int = Field(30, gt=0)  # 재시도 대기 = 이 값 * 시도 횟수
     max_shorts: int = Field(5, gt=0)
     max_short_seconds: float = Field(180, gt=0)
+    # 로그인(구글·카카오 OAuth)과 쿠키 세션
+    public_api_base_url: str = "http://localhost:8000"  # OAuth 콜백 주소의 기준
+    google_client_id: str = ""
+    google_client_secret: SecretStr = SecretStr("")
+    kakao_client_id: str = ""  # 카카오 REST API 키
+    kakao_client_secret: SecretStr = SecretStr("")
+    session_cookie_domain: str = ""  # 운영: .whoareryu.cloud(화면·API 공유). 로컬은 비운다
+    session_days: int = Field(30, gt=0)
 
     @field_validator("frontend_base_url")
     @classmethod
@@ -38,6 +46,16 @@ class Settings(BaseSettings):
         if "*" in value:  # 모든 출처가 열린다. 프리뷰 출처는 cors_origin_regex로 적는다
             raise ValueError("FRONTEND_BASE_URL에는 *를 쓸 수 없다")
         return value
+
+    @property
+    def secure_cookies(self) -> bool:
+        """API가 https로 열려 있을 때만 Secure 쿠키를 쓴다(로컬 http 개발 허용)."""
+        return self.public_api_base_url.startswith("https://")
+
+    @property
+    def frontend_url(self) -> str:
+        """로그인 뒤 돌아갈 화면 주소. 허용 출처 목록의 첫 번째."""
+        return self.cors_origins[0] if self.cors_origins else ""
 
     @property
     def cors_origins(self) -> list[str]:

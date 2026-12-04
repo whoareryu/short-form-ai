@@ -7,6 +7,7 @@ from pydantic import BaseModel
 
 
 class CreateProjectCommand(BaseModel):
+    owner_id: UUID
     filename: str
     content_type: str
     size_bytes: int
@@ -46,6 +47,7 @@ class SelectProtagonistCommand(BaseModel):
     """person_ids를 여러 개 고르면 같은 인물로 합친다. 빈 목록이면 주인공 없음."""
 
     project_id: UUID
+    owner_id: UUID
     person_ids: list[str]
     blur_enabled: bool
 
@@ -66,6 +68,7 @@ class SegmentEdit(BaseModel):
 
 class ConfirmTranscriptCommand(BaseModel):
     project_id: UUID
+    owner_id: UUID
     edits: list[SegmentEdit]
 
 

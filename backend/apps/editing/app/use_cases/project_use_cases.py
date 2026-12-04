@@ -35,9 +35,11 @@ from apps.editing.domain.value_objects.statuses import FailureCode, JobKind, Pro
 from apps.editing.domain.value_objects.transcript import TranscriptSegment
 
 
-def load_project(projects: ProjectRepository, project_id: UUID, *, for_update: bool = False) -> Project:
+def load_project(projects: ProjectRepository, project_id: UUID, *, for_update: bool = False,
+                 owner_id: UUID | None = None) -> Project:
+    """owner_id를 주면 그 사용자의 프로젝트만 찾는다. 남의 프로젝트도 '없음'으로 답해 존재를 알리지 않는다."""
     project = projects.get(project_id, for_update=for_update)
-    if project is None:
+    if project is None or (owner_id is not None and project.owner_id != owner_id):
         raise ProjectNotFound("프로젝트 없음")
     return project
 
@@ -130,6 +132,7 @@ class CreateProjectService(CreateProject):
     def execute(self, cmd: CreateProjectCommand) -> CreatedProjectDto:
         project = Project.create(
             project_id=uuid4(),
+            owner_id=cmd.owner_id,
             filename=cmd.filename,
             content_type=cmd.content_type,
             size_bytes=cmd.size_bytes,
@@ -149,8 +152,8 @@ class CompleteUploadService(CompleteUpload):
         self._clock = clock
         self._settings = settings
 
-    def execute(self, project_id: UUID) -> ProjectDto:
-        project = load_project(self._projects, project_id, for_update=True)
+    def execute(self, project_id: UUID, owner_id: UUID) -> ProjectDto:
+        project = load_project(self._projects, project_id, for_update=True, owner_id=owner_id)
         if project.status != ProjectStatus.AWAITING_UPLOAD:
             return _to_project_dto(project, self._storage, self._settings)  # 재전송은 멱등 처리
         actual_size = self._storage.head(project.source_key)
@@ -173,7 +176,8 @@ class GetProjectService(GetProject):
         self._clock = clock
         self._settings = settings
 
-    def execute(self, project_id: UUID) -> ProjectDto:
+    def execute(self, project_id: UUID, owner_id: UUID) -> ProjectDto:
+        load_project(self._projects, project_id, owner_id=owner_id)  # 남의 프로젝트면 정리하기 전에 404
         now = self._clock.now()
         job = self._jobs.expired_exhausted_for_project(project_id, now)
         if job is not None:
@@ -191,7 +195,7 @@ class SelectProtagonistService(SelectProtagonist):
         self._settings = settings
 
     def execute(self, cmd: SelectProtagonistCommand) -> ProjectDto:
-        project = load_project(self._projects, cmd.project_id, for_update=True)
+        project = load_project(self._projects, cmd.project_id, for_update=True, owner_id=cmd.owner_id)
         if not project.select_protagonist(cmd.person_ids, cmd.blur_enabled, self._clock.now()):
             return _to_project_dto(project, self._storage, self._settings)  # 같은 선택의 재전송
         self._projects.save(project)
@@ -208,8 +212,8 @@ class GetTranscriptService(GetTranscript):
     def __init__(self, projects: ProjectRepository) -> None:
         self._projects = projects
 
-    def execute(self, project_id: UUID) -> list[TranscriptSegmentDto]:
-        project = load_project(self._projects, project_id)
+    def execute(self, project_id: UUID, owner_id: UUID) -> list[TranscriptSegmentDto]:
+        project = load_project(self._projects, project_id, owner_id=owner_id)
         return [TranscriptSegmentDto(**item) for item in transcript_payload(project.transcript)]
 
 
@@ -223,7 +227,7 @@ class ConfirmTranscriptService(ConfirmTranscript):
         self._settings = settings
 
     def execute(self, cmd: ConfirmTranscriptCommand) -> ProjectDto:
-        project = load_project(self._projects, cmd.project_id, for_update=True)
+        project = load_project(self._projects, cmd.project_id, for_update=True, owner_id=cmd.owner_id)
         edits = {e.segment_id: e.text for e in cmd.edits}
         if len(edits) != len(cmd.edits):
             raise InvalidValue("같은 segment_id를 여러 번 고칠 수 없다")
@@ -239,8 +243,8 @@ class ListShortsService(ListShorts):
         self._storage = storage
         self._settings = settings
 
-    def execute(self, project_id: UUID) -> list[ShortDto]:
-        project = load_project(self._projects, project_id)
+    def execute(self, project_id: UUID, owner_id: UUID) -> list[ShortDto]:
+        project = load_project(self._projects, project_id, owner_id=owner_id)
         return [
             ShortDto(
                 short_id=s.short_id,
@@ -271,8 +275,8 @@ class RetryProjectService(RetryProject):
         self._clock = clock
         self._settings = settings
 
-    def execute(self, project_id: UUID) -> ProjectDto:
-        project = load_project(self._projects, project_id, for_update=True)
+    def execute(self, project_id: UUID, owner_id: UUID) -> ProjectDto:
+        project = load_project(self._projects, project_id, for_update=True, owner_id=owner_id)
         stage = project.retry(self._clock.now(), self._settings.max_project_retries)
         self._projects.save(project)
         payload = self._jobs.latest_for_project(project.id, stage).payload
@@ -288,8 +292,8 @@ class IssueUploadUrlService(IssueUploadUrl):
         self._storage = storage
         self._settings = settings
 
-    def execute(self, project_id: UUID) -> CreatedProjectDto:
-        project = load_project(self._projects, project_id)
+    def execute(self, project_id: UUID, owner_id: UUID) -> CreatedProjectDto:
+        project = load_project(self._projects, project_id, owner_id=owner_id)
         if project.status != ProjectStatus.AWAITING_UPLOAD:
             raise InvalidStateTransition(f"업로드 대기 상태가 아니다({project.status})")
         return _to_created_dto(project, self._storage, self._settings)

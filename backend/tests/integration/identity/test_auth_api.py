@@ -1,0 +1,153 @@
+"""로그인 API 흐름 테스트. 제공자는 가짜로 바꾸고 DB·쿠키·리다이렉트는 실제로 돈다."""
+
+from urllib.parse import parse_qs, urlparse
+
+import pytest
+from fastapi.testclient import TestClient
+
+from apps.identity.app.dtos.auth_dtos import ProviderProfile
+from apps.identity.dependencies.identity_dependencies import get_frontend_url, get_providers
+from apps.identity.domain.value_objects.provider import Provider
+from core.matrix.grid_oracle_database_manager import get_session
+from core.matrix.grid_zion_session_manager import SESSION_COOKIE
+from main import app
+from tests.pure.identity.fakes import FakeOAuth
+
+FRONT = "https://front.test"
+AUTH = "/api/v1/auth"
+SAME = "same@example.com"
+
+
+@pytest.fixture
+def providers():
+    return {
+        Provider.GOOGLE: FakeOAuth("google", {"g": ProviderProfile(subject="g-sub", email=SAME, name="구글")}),
+        Provider.KAKAO: FakeOAuth("kakao", {"k": ProviderProfile(subject="777", email=SAME, name="카카오")}),
+    }
+
+
+@pytest.fixture
+def client(db_session, providers):
+    app.dependency_overrides.update({
+        get_session: lambda: db_session,
+        get_providers: lambda: providers,
+        get_frontend_url: lambda: FRONT,
+    })
+    yield TestClient(app, follow_redirects=False)
+    app.dependency_overrides.clear()
+
+
+def start(client: TestClient, provider: str, next_path: str = "/") -> str:
+    res = client.get(f"{AUTH}/{provider}/login", params={"next": next_path})
+    assert res.status_code == 302
+    return parse_qs(urlparse(res.headers["location"]).query)["state"][0]
+
+
+def finish(client: TestClient, provider: str, code: str, state: str):
+    return client.get(f"{AUTH}/{provider}/callback", params={"code": code, "state": state})
+
+
+def test_login_flow_sets_session_and_me(client):
+    state = start(client, "google", "/projects/abc")
+    res = finish(client, "google", "g", state)
+    assert res.status_code == 302 and res.headers["location"] == f"{FRONT}/projects/abc"
+    cookie = res.headers["set-cookie"]
+    assert SESSION_COOKIE in cookie and "HttpOnly" in cookie and "SameSite=lax" in cookie
+    me = client.get(f"{AUTH}/me")
+    assert me.status_code == 200
+    assert me.json()["provider"] == "google" and me.json()["name"] == "구글" and me.json()["email"] == SAME
+
+
+def test_logout_ends_session(client):
+    finish(client, "kakao", "k", start(client, "kakao"))
+    token = client.cookies.get(SESSION_COOKIE)
+    assert client.post(f"{AUTH}/logout").status_code == 204
+    client.cookies.set(SESSION_COOKIE, token)  # 지운 쿠키를 다시 보내도 세션은 없다
+    assert client.get(f"{AUTH}/me").status_code == 401
+
+
+def test_me_without_session(client):
+    res = client.get(f"{AUTH}/me")
+    assert res.status_code == 401 and res.json()["error"] == "Unauthenticated"
+
+
+def test_same_email_on_two_providers_are_two_users(client):
+    finish(client, "google", "g", start(client, "google"))
+    google = client.get(f"{AUTH}/me").json()["id"]
+    finish(client, "kakao", "k", start(client, "kakao"))
+    kakao = client.get(f"{AUTH}/me").json()["id"]
+    assert google != kakao
+
+
+@pytest.mark.parametrize("case, expected", [
+    ("state_mismatch", "expired"),
+    ("no_state_cookie", "expired"),
+    ("denied", "cancelled"),
+    ("bad_code", "failed"),
+])
+def test_callback_failures_redirect_to_login(client, case, expected):
+    state = start(client, "google", "/projects/x")
+    if case == "state_mismatch":
+        res = finish(client, "google", "g", "other")
+    elif case == "no_state_cookie":
+        client.cookies.clear()
+        res = finish(client, "google", "g", state)
+    elif case == "denied":
+        res = client.get(f"{AUTH}/google/callback", params={"error": "access_denied", "state": state})
+    else:
+        res = finish(client, "google", "bad", state)
+    assert res.status_code == 302
+    location = res.headers["location"]
+    assert location.startswith(f"{FRONT}/login?error={expected}")
+    assert SESSION_COOKIE not in client.cookies
+    if case != "no_state_cookie":
+        assert "next=/projects/x" in location
+
+
+def test_login_ignores_external_next(client):
+    state = start(client, "google", "//evil.example.com")
+    assert finish(client, "google", "g", state).headers["location"] == f"{FRONT}/"
+
+
+def test_unconfigured_provider_redirects_with_failed(client, providers):
+    del providers[Provider.KAKAO]
+    res = client.get(f"{AUTH}/kakao/login")
+    assert res.status_code == 302 and res.headers["location"].startswith(f"{FRONT}/login?error=failed")
+
+
+def test_unknown_provider_is_rejected(client):
+    assert client.get(f"{AUTH}/naver/login").status_code == 422
+
+
+def login_as(client: TestClient, provider: str, code: str) -> None:
+    client.cookies.clear()
+    finish(client, provider, code, start(client, provider))
+
+
+def test_nickname_flow(client):
+    login_as(client, "google", "g")
+    assert client.get(f"{AUTH}/me").json()["nickname"] is None
+    res = client.put(f"{AUTH}/me/nickname", json={"nickname": "컷픽왕"})
+    assert res.status_code == 200 and res.json()["nickname"] == "컷픽왕"
+    assert client.get(f"{AUTH}/me").json()["nickname"] == "컷픽왕"
+
+
+def test_nickname_errors(client):
+    login_as(client, "google", "g")
+    assert client.put(f"{AUTH}/me/nickname", json={"nickname": "Taken_1"}).status_code == 200
+    bad = client.put(f"{AUTH}/me/nickname", json={"nickname": "a b"})
+    assert bad.status_code == 422 and bad.json()["error"] == "InvalidNickname"
+    login_as(client, "kakao", "k")
+    taken = client.put(f"{AUTH}/me/nickname", json={"nickname": "taken_1"})
+    assert taken.status_code == 409 and taken.json()["error"] == "NicknameTaken"
+    assert client.get(f"{AUTH}/me").json()["nickname"] is None  # 실패해도 세션·사용자는 그대로
+
+
+def test_nickname_requires_login(client):
+    res = client.put(f"{AUTH}/me/nickname", json={"nickname": "누구"})
+    assert res.status_code == 401
+
+
+def test_login_with_non_ascii_next_falls_back_to_root(client):
+    state = start(client, "google", "/프로젝트")  # 쿠키에 담을 수 없는 값이면 500 대신 /로 돌아온다
+    assert finish(client, "google", "g", state).headers["location"] == f"{FRONT}/"

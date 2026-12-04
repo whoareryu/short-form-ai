@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { ConfirmDialog } from "@/components/result/ConfirmDialog";
 import { ShortCard } from "@/components/result/ShortCard";
 import type { ScreenProps } from "@/components/screens/types";
@@ -8,7 +8,8 @@ import type { Short } from "@/contracts/editing";
 import { getShorts } from "@/lib/editing";
 import { minutesKo } from "@/lib/format";
 
-type Pending = { kind: "one"; short: Short } | { kind: "all" } | { kind: "share" };
+// 링크 공유는 두지 않는다: 프로젝트는 만든 계정에서만 열려 받은 사람은 404를 본다.
+type Pending = { kind: "one"; short: Short } | { kind: "all" };
 
 const CARD_STEP = 272 + 14; // 모바일 카드 폭 + 간격
 const DOWNLOAD_GAP_MS = 600;
@@ -23,14 +24,12 @@ function download(url: string) {
   a.remove();
 }
 
-/** 5. 결과(5a, 5c): 숏폼 카드와 다운로드·공유. 다운로드·공유 전에는 항상 5b 확인 창을 거친다. */
+/** 5. 결과(5a, 5c): 숏폼 카드와 다운로드. 다운로드 전에는 항상 5b 확인 창을 거친다. */
 export function ResultScreen({ project }: ScreenProps) {
   const [shorts, setShorts] = useState<Short[] | null>(null);
   const [loadError, setLoadError] = useState(false);
   const [pending, setPending] = useState<Pending | null>(null);
-  const [copied, setCopied] = useState(false);
   const [slide, setSlide] = useState(0);
-  const copyTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   const load = useCallback(async () => {
     setLoadError(false);
@@ -43,7 +42,6 @@ export function ResultScreen({ project }: ScreenProps) {
 
   useEffect(() => {
     load();
-    return () => clearTimeout(copyTimer.current);
   }, [load]);
 
   const list = shorts ?? [];
@@ -51,15 +49,6 @@ export function ResultScreen({ project }: ScreenProps) {
 
   const run = async (p: Pending) => {
     setPending(null);
-    if (p.kind === "share") {
-      try {
-        await navigator.clipboard.writeText(window.location.href);
-        setCopied(true);
-        clearTimeout(copyTimer.current);
-        copyTimer.current = setTimeout(() => setCopied(false), 2000);
-      } catch {}
-      return;
-    }
     const urls = (p.kind === "one" ? [p.short] : list).flatMap((s) => (s.download_url ? [s.download_url] : []));
     for (let i = 0; i < urls.length; i++) {
       if (i > 0) await new Promise((r) => setTimeout(r, DOWNLOAD_GAP_MS));
@@ -67,9 +56,7 @@ export function ResultScreen({ project }: ScreenProps) {
     }
   };
 
-  const shareLabel = copied ? "복사됨 ✓" : "링크 공유";
   const ready = shorts !== null && list.length > 0;
-  const outlineBtn = "flex items-center justify-center rounded-xl border border-line-strong bg-surface font-semibold hover:bg-raised disabled:opacity-40";
   const accentBtn = "flex items-center justify-center rounded-xl bg-accent font-bold text-accent-ink disabled:opacity-40";
 
   return (
@@ -87,17 +74,11 @@ export function ResultScreen({ project }: ScreenProps) {
           <span className="hidden text-[15px] text-fg-muted md:inline">원본 {project.filename}</span>
         </div>
         <div className="hidden gap-2.5 md:flex">
-          <button type="button" disabled={!ready} onClick={() => setPending({ kind: "share" })} className={`${outlineBtn} h-[50px] px-[22px] text-[15px]`}>
-            {shareLabel}
-          </button>
           <button type="button" disabled={!ready} onClick={() => setPending({ kind: "all" })} className={`${accentBtn} h-[50px] px-6 text-[15px]`}>
             모두 다운로드
           </button>
         </div>
       </div>
-      <span role="status" className="sr-only">
-        {copied ? "링크를 복사했어요" : ""}
-      </span>
 
       {loadError ? (
         <div className="px-5 md:px-0">
@@ -136,9 +117,6 @@ export function ResultScreen({ project }: ScreenProps) {
             <button type="button" disabled={!ready} onClick={() => setPending({ kind: "all" })} className={`${accentBtn} h-[52px] text-base`}>
               모두 다운로드
             </button>
-            <button type="button" disabled={!ready} onClick={() => setPending({ kind: "share" })} className={`${outlineBtn} h-[52px] text-base`}>
-              {shareLabel}
-            </button>
           </div>
         </>
       )}
@@ -146,7 +124,8 @@ export function ResultScreen({ project }: ScreenProps) {
       {pending && (
         <ConfirmDialog
           shorts={list}
-          confirmLabel={pending.kind === "share" ? "확인하고 링크 복사" : "확인하고 다운로드"}
+          blurEnabled={project.blur_enabled}
+          confirmLabel="확인하고 다운로드"
           onCancel={() => setPending(null)}
           onConfirm={() => run(pending)}
         />

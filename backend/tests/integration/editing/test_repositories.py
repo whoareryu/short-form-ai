@@ -42,7 +42,7 @@ T0 = datetime(2026, 1, 1, tzinfo=UTC)
 
 def _project() -> Project:
     return Project.create(
-        project_id=uuid4(), filename="a.mp4", content_type="video/mp4", size_bytes=10, max_size_bytes=100, now=T0
+        project_id=uuid4(), owner_id=uuid4(), filename="a.mp4", content_type="video/mp4", size_bytes=10, max_size_bytes=100, now=T0
     )
 
 
@@ -320,11 +320,11 @@ def committed_running_job(migrated_database):
         session.commit()
 
 
-def _get_project_in(conn, project_id, now):
+def _get_project_in(conn, project, now):
     session = Session(conn)
     service = GetProjectService(SqlAlchemyProjectRepository(session), SqlAlchemyJobRepository(session),
                                 FakeObjectStorage(), FixedClock(now), SETTINGS)
-    return service.execute(project_id)
+    return service.execute(project.id, project.owner_id)
 
 
 def _job_row_lockable(conn, job_id) -> bool:
@@ -344,7 +344,7 @@ def test_get_project_does_not_lock_live_running_job(committed_running_job):
     with engine.connect() as conn_a, engine.connect() as conn_b:
         tx_a, tx_b = conn_a.begin(), conn_b.begin()
         try:
-            assert _get_project_in(conn_a, project.id, T0 + timedelta(seconds=1)).status == "preprocessing"
+            assert _get_project_in(conn_a, project, T0 + timedelta(seconds=1)).status == "preprocessing"
             assert _job_row_lockable(conn_b, job.id)
         finally:
             tx_a.rollback()
@@ -357,7 +357,7 @@ def test_get_project_locks_and_reaps_expired_exhausted_job(committed_running_job
     with engine.connect() as conn_a, engine.connect() as conn_b:
         tx_a, tx_b = conn_a.begin(), conn_b.begin()
         try:
-            dto = _get_project_in(conn_a, project.id, T0 + timedelta(seconds=SETTINGS.job_lease_seconds))
+            dto = _get_project_in(conn_a, project, T0 + timedelta(seconds=SETTINGS.job_lease_seconds))
             assert dto.status == "failed" and dto.failure_code == "lease_expired"
             assert not _job_row_lockable(conn_b, job.id)
         finally:

@@ -13,6 +13,7 @@ from starlette.exceptions import HTTPException
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from core.matrix.grid_keymaker_secret_manager import Settings
+from core.matrix.grid_zion_session_manager import Unauthenticated
 
 INTERNAL_PREFIX = "/api/v1/internal/"
 logger = logging.getLogger(__name__)
@@ -28,6 +29,10 @@ async def _validation_error(request: Request, exc: RequestValidationError) -> JS
     errors = [{k: v for k, v in e.items() if k != "input"} for e in exc.errors()]
     detail = jsonable_encoder(errors, custom_encoder={Exception: str})
     return error_response(status.HTTP_422_UNPROCESSABLE_CONTENT, "ValidationError", detail)
+
+
+async def _unauthenticated(request: Request, exc: Unauthenticated) -> JSONResponse:
+    return error_response(status.HTTP_401_UNAUTHORIZED, "Unauthenticated", str(exc))
 
 
 async def _http_error(request: Request, exc: HTTPException) -> JSONResponse:
@@ -102,6 +107,7 @@ def install_http(app: FastAPI, settings: Settings) -> None:
     """나중에 추가한 미들웨어가 바깥쪽이다: CORS → 본문 상한 → 예외 → 라우터."""
     app.add_exception_handler(RequestValidationError, _validation_error)
     app.add_exception_handler(HTTPException, _http_error)
+    app.add_exception_handler(Unauthenticated, _unauthenticated)
     app.add_middleware(CatchAllMiddleware)
     app.add_middleware(
         BodyLimitMiddleware,
@@ -113,7 +119,7 @@ def install_http(app: FastAPI, settings: Settings) -> None:
         CORSMiddleware,
         allow_origins=settings.cors_origins,
         allow_origin_regex=settings.cors_origin_regex or None,
-        allow_credentials=False,
+        allow_credentials=True,  # 로그인 세션 쿠키
         allow_methods=["*"],
         allow_headers=["*"],
     )

@@ -63,7 +63,7 @@ class Env:
 
     def project_preprocessing(self) -> Project:
         """업로드가 끝나 preprocess 작업이 대기 중인 프로젝트."""
-        project = Project.create(project_id=uuid4(), filename="a.mp4", content_type="video/mp4",
+        project = Project.create(project_id=uuid4(), owner_id=uuid4(), filename="a.mp4", content_type="video/mp4",
                                  size_bytes=10, max_size_bytes=100, now=self.clock.now())
         project.mark_uploaded(10, self.clock.now())
         project.start_preprocessing(self.clock.now())

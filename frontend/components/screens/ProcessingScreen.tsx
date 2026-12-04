@@ -14,6 +14,8 @@ const TITLES: [string, string][] = [
   ["숏폼을", "만들고 있어요"], // 렌더링
 ];
 
+const SLOW_SECONDS = 20 * 60;
+
 /** 2a/2b: uploaded·preprocessing·analyzing·planning·rendering. 상태 갱신(5초 폴링)은 ProjectView가 한다. */
 export function ProcessingScreen({ project }: ScreenProps) {
   const stage = Math.max(0, activeStage(project.status));
@@ -25,7 +27,10 @@ export function ProcessingScreen({ project }: ScreenProps) {
     const t = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(t);
   }, []);
-  const elapsed = clock2((now - Date.parse(project.created_at)) / 1000);
+  const seconds = (now - Date.parse(project.created_at)) / 1000;
+  const elapsed = clock2(seconds);
+  // 작업자가 멈추면 서버는 대기 작업을 실패로 바꾸지 않는다. 안내 시간(5~15분)을 넘기면 알려 준다.
+  const slow = seconds > SLOW_SECONDS;
 
   // presigned URL은 폴링마다 새로 발급되므로 처음 받은 값을 유지해 영상이 다시 로드되지 않게 한다.
   const [src, setSrc] = useState(project.source_url);
@@ -93,6 +98,11 @@ export function ProcessingScreen({ project }: ScreenProps) {
             {line2}
           </h1>
         </div>
+        {slow && (
+          <p role="status" className="m-0 rounded-lg border border-line-strong bg-raised px-4 py-3 text-sm leading-[1.6]">
+            평소보다 오래 걸리고 있어요. 처리 서버가 바쁘거나 멈췄을 수 있어요. 이 창을 닫았다가 나중에 다시 들어와도 이어서 볼 수 있어요.
+          </p>
+        )}
         <StageList current={stage} />
         <CopyLinkBox />
       </div>

@@ -15,6 +15,7 @@ class ProjectOrm(Base):
     __tablename__ = "editing_projects"
 
     id: Mapped[UUID] = mapped_column(primary_key=True)
+    owner_id: Mapped[UUID] = mapped_column(index=True)  # identity_users.id (BC 간 FK 없음)
     filename: Mapped[str] = mapped_column(String(255))
     content_type: Mapped[str] = mapped_column(String(255))
     size_bytes: Mapped[int] = mapped_column(BigInteger)

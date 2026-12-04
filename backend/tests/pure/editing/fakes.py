@@ -13,6 +13,8 @@ from apps.editing.domain.entities.job import Job
 from apps.editing.domain.entities.project import Project
 from apps.editing.domain.value_objects.statuses import JobKind, JobStatus
 
+OWNER = UUID("00000000-0000-4000-8000-000000000001")  # 테스트 프로젝트의 소유자
+
 SETTINGS = EditingSettings(
     max_upload_bytes=1000, presign_expires_seconds=600, job_lease_seconds=60, job_max_attempts=2
 )

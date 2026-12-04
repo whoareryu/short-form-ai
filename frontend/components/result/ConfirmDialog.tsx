@@ -3,19 +3,24 @@
 import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
 import type { Short } from "@/contracts/editing";
 
-const CHECKS = ["주인공이 아닌 얼굴이 모두 가려진 걸 확인했어요", "번호판이 모두 가려진 걸 확인했어요"];
+const BLUR_CHECKS = ["주인공이 아닌 얼굴이 모두 가려진 걸 확인했어요", "번호판이 모두 가려진 걸 확인했어요"];
+// 블러를 껐으면 가려졌다는 문장에 동의시키지 않는다
+const NO_BLUR_CHECKS = ["블러 없이 모든 얼굴과 번호판이 보인다는 걸 알고 있어요", "다른 사람에게 보여도 괜찮은 영상인지 확인했어요"];
 const FOCUSABLE = 'button:not([disabled]), [tabindex="0"]';
 
 type Props = {
   /** 블러 결과를 살펴볼 미리보기. 앞의 3개만 첫 장면으로 보여 준다. */
   shorts: Short[];
+  /** 주인공 화면에서 고른 블러 여부. 끄면 확인 문구가 바뀐다. */
+  blurEnabled: boolean;
   confirmLabel: string;
   onCancel: () => void;
   onConfirm: () => void;
 };
 
-/** 5b 개인정보 확인 창: 다운로드·공유 전에 항상 띄운다. 두 항목을 모두 체크해야 진행. 포커스 트랩, Esc 닫기, 닫으면 연 버튼으로 포커스 복귀. */
-export function ConfirmDialog({ shorts, confirmLabel, onCancel, onConfirm }: Props) {
+/** 5b 개인정보 확인 창: 다운로드 전에 항상 띄운다. 두 항목을 모두 체크해야 진행. 포커스 트랩, Esc 닫기, 닫으면 연 버튼으로 포커스 복귀. */
+export function ConfirmDialog({ shorts, blurEnabled, confirmLabel, onCancel, onConfirm }: Props) {
+  const CHECKS = blurEnabled ? BLUR_CHECKS : NO_BLUR_CHECKS;
   const titleId = useId();
   const ref = useRef<HTMLDivElement>(null);
   const [checked, setChecked] = useState([false, false]);
@@ -63,10 +68,12 @@ export function ConfirmDialog({ shorts, confirmLabel, onCancel, onConfirm }: Pro
           <div className="flex flex-col gap-2.5">
             <span className="w-fit rounded-lg bg-accent-soft px-3 py-1.5 text-[13px] font-bold text-accent">다운로드 전 확인</span>
             <h2 id={titleId} className="m-0 font-head text-[28px] tracking-[-0.03em]">
-              블러 결과를 확인했나요?
+              {blurEnabled ? "블러 결과를 확인했나요?" : "블러 없이 내려받을까요?"}
             </h2>
             <p className="m-0 text-[15px] leading-[1.6] text-fg-muted">
-              내려받은 영상은 바로 다른 사람에게 보일 수 있어요. 가려야 할 얼굴과 번호판이 모두 가려졌는지 살펴봐 주세요.
+              {blurEnabled
+                ? "내려받은 영상은 바로 다른 사람에게 보일 수 있어요. 가려야 할 얼굴과 번호판이 모두 가려졌는지 살펴봐 주세요."
+                : "이 프로젝트는 블러를 끄고 만들었어요. 얼굴과 번호판이 그대로 보이니 공유해도 되는지 살펴봐 주세요."}
             </p>
           </div>
 

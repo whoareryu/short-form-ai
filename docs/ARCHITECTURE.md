@@ -22,6 +22,7 @@ CutPick의 구성 요소, 배포, 작업 흐름, 코드 계층을 한곳에 모�
 브라우저 ── presigned 업로드·다운로드 ────┘
 ```
 
+- **로그인은 구글·카카오 OAuth와 쿠키 세션이다.** 프로젝트 API는 모두 로그인이 필요하고 소유자만 볼 수 있다.
 - **백엔드는 가볍게 둔다.** 프로젝트·작업 생성, 상태 조회, presigned URL 발급만 한다. 오래 걸리는 처리는 작업자가 하고, 화면은 상태를 폴링한다(Cloudflare 응답 제한 약 100초).
 - **큐는 Postgres `jobs` 테이블이다.** 작업자는 `FOR UPDATE SKIP LOCKED`로 작업을 받고, 리스를 heartbeat로 연장한다. 리스가 끝나고 시도가 소진되면 조회 시 실패로 정리한다.
 - **작업자는 DB에 직접 붙지 않는다.** 백엔드 내부 API(`/api/v1/internal/jobs`)와 R2로만 만난다. 그래서 작업자 PC에 포트를 열 필요가 없다.
@@ -47,7 +48,7 @@ CutPick의 구성 요소, 배포, 작업 흐름, 코드 계층을 한곳에 모�
 
 ## 4. 백엔드 계층
 
-BC(bounded context)마다 `domain → app → adapter` 계층을 두고, `dependencies`가 조립한다. 지금 BC는 `editing` 하나다.
+BC(bounded context)마다 `domain → app → adapter` 계층을 두고, `dependencies`가 조립한다. 지금 BC는 `editing`(프로젝트·작업)과 `identity`(사용자·로그인) 둘이다. 로그인 세션은 두 BC가 함께 쓰므로 `core`(`grid_zion_session_manager.py`)에 있고, editing은 `CurrentUserIdDep`로 사용자 ID만 받는다. 설계는 `docs/design/identity-auth.md`.
 
 | 위치 | import할 수 있는 것 |
 | --- | --- |

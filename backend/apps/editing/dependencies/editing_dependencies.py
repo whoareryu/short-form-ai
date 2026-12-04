@@ -57,6 +57,7 @@ from apps.editing.app.use_cases.worker_use_cases import (
 )
 from core.matrix.grid_keymaker_secret_manager import get_settings
 from core.matrix.grid_oracle_database_manager import SessionDep
+from core.matrix.grid_zion_session_manager import CurrentUserIdDep  # noqa: F401  inbound가 쓰도록 다시 내보낸다
 
 
 def get_editing_settings() -> EditingSettings:

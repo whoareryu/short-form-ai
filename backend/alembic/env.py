@@ -8,6 +8,7 @@ from sqlalchemy import create_engine, pool
 import apps
 from core.matrix.grid_keymaker_secret_manager import get_settings
 from core.matrix.grid_oracle_database_manager import Base
+from core.matrix import grid_zion_session_manager  # noqa: F401  auth_sessions 테이블 등록
 
 
 def fail(name: str) -> None:

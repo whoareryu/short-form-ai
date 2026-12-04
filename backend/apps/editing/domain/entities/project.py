@@ -51,6 +51,7 @@ class Project:
         self,
         *,
         id: UUID,
+        owner_id: UUID,
         filename: str,
         content_type: str,
         size_bytes: int,
@@ -69,6 +70,7 @@ class Project:
         updated_at: datetime,
     ) -> None:
         self._id = id
+        self._owner_id = owner_id
         self._filename = filename
         self._content_type = content_type
         self._size_bytes = size_bytes
@@ -91,6 +93,7 @@ class Project:
         cls,
         *,
         project_id: UUID,
+        owner_id: UUID,
         filename: str,
         content_type: str,
         size_bytes: int,
@@ -105,6 +108,7 @@ class Project:
             raise InvalidUpload(f"크기는 1~{max_size_bytes}바이트여야 한다")
         return cls(
             id=project_id,
+            owner_id=owner_id,
             filename=filename,
             content_type=content_type,
             size_bytes=size_bytes,
@@ -245,6 +249,11 @@ class Project:
     @property
     def id(self) -> UUID:
         return self._id
+
+    @property
+    def owner_id(self) -> UUID:
+        """만든 사용자(identity_users.id). BC 간 참조라 ID만 둔다."""
+        return self._owner_id
 
     @property
     def filename(self) -> str:

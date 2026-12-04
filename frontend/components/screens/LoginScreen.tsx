@@ -67,7 +67,7 @@ export function LoginScreen({ error, next }: { error?: string; next: string }) {
               {SERVICE_NAME}에 로그인
             </h1>
             <p className="m-0 text-[15px] leading-[1.6] text-fg-muted">
-              로그인하면 만든 숏폼을 내 프로젝트 목록에서 다시 볼 수 있어요.
+              만든 프로젝트는 로그인한 계정에서만 열려요.
             </p>
           </div>
 

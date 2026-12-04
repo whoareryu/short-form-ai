@@ -6,7 +6,9 @@ import { AppHeader } from "@/components/AppHeader";
 import { Logo } from "@/components/Logo";
 import { SERVICE_DESCRIPTION } from "@/lib/brand";
 import { ACCEPT, contentTypeOf, hintOf, issuesOf, readMeta, type Issue, type VideoMeta } from "@/components/upload/check";
+import { LoginRequiredDialog } from "@/components/upload/LoginRequiredDialog";
 import { ApiError } from "@/lib/api";
+import { loadMe } from "@/lib/auth";
 import { completeUpload, createProject, reissueUploadUrl, uploadToStorage } from "@/lib/editing";
 import { bytes, clock2 } from "@/lib/format";
 
@@ -37,6 +39,8 @@ export function UploadScreen() {
   const depth = useRef(0);
   /** 이 파일로 이미 만든 프로젝트. 다시 시도할 때 새로 만들지 않고 업로드 URL만 다시 받는다. */
   const createdRef = useRef<{ file: File; id: string } | null>(null);
+  const [needLogin, setNeedLogin] = useState(false);
+  const [offline, setOffline] = useState(false);
   const [view, setView] = useState<View>({ k: "idle" });
   const [drag, setDrag] = useState<{ name?: string } | null>(null);
   const [progress, setProgress] = useState<Progress>({ loaded: 0, total: 0, start: 0 });
@@ -45,13 +49,12 @@ export function UploadScreen() {
     if (urlRef.current) URL.revokeObjectURL(urlRef.current);
     urlRef.current = null;
   };
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    return () => {
       ctrl.current?.abort();
       dropUrl();
-    },
-    [],
-  );
+    };
+  }, []);
 
   const pick = () => input.current?.click();
 
@@ -86,6 +89,13 @@ export function UploadScreen() {
         router.push(`/projects/${createdRef.current.id}`);
         return;
       }
+      if (e instanceof ApiError && e.status === 401) {
+        // 고른 뒤 세션이 끝났다
+        setView({ k: "idle" });
+        dropUrl();
+        setNeedLogin(true);
+        return;
+      }
       if (e instanceof ApiError && e.status === 422) {
         setView({
           k: "invalid",
@@ -101,6 +111,20 @@ export function UploadScreen() {
   }
 
   async function accept(file: File) {
+    // 고른 순간 로그인 여부를 본다. 아직 읽는 중이면 끝날 때까지 기다린다.
+    let me;
+    try {
+      me = await loadMe();
+    } catch {
+      setOffline(true); // 서버에 닿지 못했다. 로그인 안내가 아니라 연결 안내를 띄운다
+      return;
+    }
+    setOffline(false);
+    if (!me) {
+      setNeedLogin(true);
+      return;
+    }
+    if (!me.nickname) return; // 닉네임 창(헤더의 NicknameGate)이 열려 있다. 정한 뒤 다시 고른다
     dropUrl();
     const type = contentTypeOf(file);
     if (!type) {
@@ -185,7 +209,7 @@ export function UploadScreen() {
             </h1>
             <p className="m-0 text-[16px] leading-[1.7] text-fg-muted [text-wrap:pretty] md:text-[18px]">
               영상을 올리면 AI가 주인공을 찾아 다른 얼굴과 번호판은 가리고, 이야기 흐름에 맞춰 9:16 숏폼 2~5개로 잘라
-              자막·스티커·필터까지 입혀 드려요.
+              자막까지 입혀 드려요.
             </p>
             <ul aria-label="올릴 수 있는 영상" className="m-0 flex list-none flex-wrap gap-2 p-0">
               {["10분 이하 영상", "1080p 이하", "처리 약 5~15분"].map((t) => (
@@ -216,6 +240,11 @@ export function UploadScreen() {
                 if (f) void accept(f);
               }}
             />
+            {offline && (
+              <p role="alert" className="m-0 mb-3 rounded-lg border border-danger bg-danger-soft px-4 py-3 text-sm font-medium text-danger">
+                서버에 연결할 수 없어요. 잠시 뒤 다시 영상을 골라 주세요.
+              </p>
+            )}
             {panel}
           </div>
         </section>
@@ -277,6 +306,7 @@ export function UploadScreen() {
           CutPick
         </span>
       </footer>
+      {needLogin && <LoginRequiredDialog onLogin={() => router.push("/login?next=/")} onClose={() => setNeedLogin(false)} />}
     </>
   );
 }
@@ -284,7 +314,7 @@ export function UploadScreen() {
 const HOW: [string, string][] = [
   ["영상 올리기", "10분 이하 영상을 끌어다 놓으면 길이와 해상도를 확인한 뒤 바로 분석을 시작해요."],
   ["주인공 고르고 자막 확인", "찾은 얼굴 중 주인공을 누르고, 받아 적은 자막에서 틀린 글자만 고쳐요."],
-  ["숏폼 받기", "9:16 숏폼 2~5개가 완성돼요. 바로 받거나 링크로 공유하세요."],
+  ["숏폼 받기", "9:16 숏폼 2~5개가 완성돼요. 내 계정에서 바로 내려받으세요."],
 ];
 
 const FAQ: [string, string][] = [

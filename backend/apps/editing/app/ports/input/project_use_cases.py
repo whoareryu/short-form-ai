@@ -21,12 +21,12 @@ class CreateProject(ABC):
 
 class CompleteUpload(ABC):
     @abstractmethod
-    def execute(self, project_id: UUID) -> ProjectDto: ...
+    def execute(self, project_id: UUID, owner_id: UUID) -> ProjectDto: ...
 
 
 class GetProject(ABC):
     @abstractmethod
-    def execute(self, project_id: UUID) -> ProjectDto: ...
+    def execute(self, project_id: UUID, owner_id: UUID) -> ProjectDto: ...
 
 
 class SelectProtagonist(ABC):
@@ -36,7 +36,7 @@ class SelectProtagonist(ABC):
 
 class GetTranscript(ABC):
     @abstractmethod
-    def execute(self, project_id: UUID) -> list[TranscriptSegmentDto]: ...
+    def execute(self, project_id: UUID, owner_id: UUID) -> list[TranscriptSegmentDto]: ...
 
 
 class ConfirmTranscript(ABC):
@@ -46,14 +46,14 @@ class ConfirmTranscript(ABC):
 
 class ListShorts(ABC):
     @abstractmethod
-    def execute(self, project_id: UUID) -> list[ShortDto]: ...
+    def execute(self, project_id: UUID, owner_id: UUID) -> list[ShortDto]: ...
 
 
 class RetryProject(ABC):
     @abstractmethod
-    def execute(self, project_id: UUID) -> ProjectDto: ...
+    def execute(self, project_id: UUID, owner_id: UUID) -> ProjectDto: ...
 
 
 class IssueUploadUrl(ABC):
     @abstractmethod
-    def execute(self, project_id: UUID) -> CreatedProjectDto: ...
+    def execute(self, project_id: UUID, owner_id: UUID) -> CreatedProjectDto: ...

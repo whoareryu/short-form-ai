@@ -355,3 +355,22 @@ def test_error_detail_does_not_echo_request_values(client, storage):
     project_id = to_awaiting_protagonist(client, storage)
     res = client.post(f"{PROJECTS}/{project_id}/protagonist", json={"person_ids": ["evil-person"]})
     assert res.status_code == 422 and "evil-person" not in res.text
+
+
+def test_projects_require_login(anonymous):
+    res = anonymous.post(PROJECTS, json={"filename": "a.mp4", "content_type": "video/mp4", "size_bytes": 100})
+    assert res.status_code == 401 and res.json()["error"] == "Unauthenticated"
+    assert anonymous.get(f"{PROJECTS}/{uuid4()}").status_code == 401
+
+
+def test_other_users_project_is_not_found(client, storage, db_session):
+    from tests.integration.editing.conftest import login
+
+    project_id = create_uploaded_project(client, storage)
+    login(client, db_session, uuid4())  # 다른 사용자로 바꾼다
+    for res in (
+        client.get(f"{PROJECTS}/{project_id}"),
+        client.get(f"{PROJECTS}/{project_id}/shorts"),
+        client.post(f"{PROJECTS}/{project_id}/retry"),
+    ):
+        assert res.status_code == 404 and res.json()["error"] == "ProjectNotFound"

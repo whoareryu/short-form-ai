@@ -1,6 +1,7 @@
 """editing API 테스트 fixture."""
 
 from datetime import UTC, datetime
+from uuid import UUID
 
 import pytest
 from fastapi.testclient import TestClient
@@ -12,6 +13,7 @@ from apps.editing.dependencies.editing_dependencies import (
     get_worker_token,
 )
 from core.matrix.grid_oracle_database_manager import get_session
+from core.matrix.grid_zion_session_manager import SESSION_COOKIE, create_session
 from main import app
 from tests.pure.editing.fakes import SETTINGS, FakeObjectStorage, FixedClock
 
@@ -44,11 +46,26 @@ def overrides(storage, clock):
     app.dependency_overrides.clear()
 
 
+OWNER = UUID("00000000-0000-4000-8000-0000000000aa")
+
+
+def login(client: TestClient, db_session, user_id: UUID) -> None:
+    """실제 세션을 만들어 쿠키로 붙인다."""
+    client.cookies.set(SESSION_COOKIE, create_session(db_session, user_id, datetime.now(UTC)))
+
+
 @pytest.fixture
-def client(overrides, db_session) -> TestClient:
-    """요청마다 테스트가 끝나면 되돌리는 db_session을 쓴다."""
+def anonymous(overrides, db_session) -> TestClient:
+    """로그인하지 않은 클라이언트. 요청마다 테스트가 끝나면 되돌리는 db_session을 쓴다."""
     overrides[get_session] = lambda: db_session
     return TestClient(app)
+
+
+@pytest.fixture
+def client(anonymous, db_session) -> TestClient:
+    """OWNER로 로그인한 클라이언트."""
+    login(anonymous, db_session, OWNER)
+    return anonymous
 
 
 def create_uploaded_project(client: TestClient, storage: FakeObjectStorage, size: int = 100) -> str:
