@@ -1,4 +1,6 @@
 @import "tailwindcss";
+/* CLAUDE.md는 frontend 밖(docs/)을 가리키는 심볼릭 링크라 Turbopack이 읽지 못한다. 스캔에서 뺀다. */
+@source not "../CLAUDE.md";
 
 /* dark: 변형은 기기 설정이 아니라 <html data-theme="dark">를 따른다(그림자처럼 토큰으로 못 바꾸는 값에 쓴다). */
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
