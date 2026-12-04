@@ -1,6 +1,6 @@
 # 백엔드 코드 리뷰: editing BC 1차 구현과 2차 보완
 
-허브: [루트 CLAUDE.md](../CLAUDE.md)
+허브: [루트 CLAUDE.md](../../CLAUDE.md)
 
 > 작성일: 2026-12-03 · 대상: 1차는 커밋 `56268cc`, 2차는 그 뒤의 작업 트리(`backend/`, `.github/`, `.claude/`, `harness/tools/`) · 기준 문서: `docs/plans/planA.md`, `docs/design/backend-editing.md`
 > 1~7장은 1차 리뷰 기록이고, 2차(후속 과제 반영, QA 2차, 코드 리뷰, CI/CD, 개발 도구)는 8장부터다.
