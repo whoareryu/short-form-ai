@@ -37,7 +37,7 @@ class Settings(BaseSettings):
     google_client_secret: SecretStr = SecretStr("")
     kakao_client_id: str = ""  # 카카오 REST API 키
     kakao_client_secret: SecretStr = SecretStr("")
-    session_cookie_domain: str = ""  # 운영: .whoareryu.cloud(화면·API 공유). 로컬은 비운다
+    session_cookie_domain: str = ""  # 비우면 API 호스트 전용 쿠키(운영·로컬 모두 비운다)
     session_days: int = Field(30, gt=0)
 
     @field_validator("frontend_base_url")

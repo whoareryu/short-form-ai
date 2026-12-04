@@ -40,7 +40,7 @@
 
 ## 4. 쿠키와 CORS
 
-- `cutpick_session`: `HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=30일`, 운영은 `Domain=.whoareryu.cloud`(화면·API가 같은 사이트). 로컬은 Domain 없음, Secure 끔.
+- `cutpick_session`: `HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=30일`, Domain은 두지 않는다(운영·로컬 모두, 결정 2026-12-04). 쿠키는 API 호스트에만 묶이고, 화면은 쿠키를 읽지 않고 `credentials: "include"`로 API에 실어 보내기만 한다. 화면·API가 같은 사이트(`whoareryu.cloud`)라 SameSite=Lax로도 실린다. 다른 하위 도메인으로 세션이 새지 않는다. 로컬은 Secure 끔.
 - CORS `allow_credentials=True`. 허용 출처는 지금처럼 목록·정규식으로만 연다(`*` 금지는 이미 검사).
 - 화면 `lib/api.ts`는 `credentials: "include"`로 보낸다.
 - CSRF: `SameSite=Lax`가 다른 사이트의 POST에 쿠키를 싣지 않는다. 같은 사이트(`*.whoareryu.cloud`)는 운영자 소유라 추가 Origin 검사는 두지 않는다.
@@ -64,7 +64,7 @@
 
 ## 7. 설정(`backend/.env`)
 
-`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `KAKAO_CLIENT_ID`(REST API 키), `KAKAO_CLIENT_SECRET`, `PUBLIC_API_BASE_URL`(콜백 주소 기준, 예 `https://cutpick-api.whoareryu.cloud`), `SESSION_COOKIE_DOMAIN`(운영 `.whoareryu.cloud`, 로컬 빈 값), `SESSION_DAYS`(30).
+`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `KAKAO_CLIENT_ID`(REST API 키), `KAKAO_CLIENT_SECRET`, `PUBLIC_API_BASE_URL`(콜백 주소 기준, 예 `https://cutpick-api.whoareryu.cloud`), `SESSION_COOKIE_DOMAIN`(운영·로컬 모두 빈 값), `SESSION_DAYS`(30).
 
 ## 8. 이번에 하지 않는 것
 
