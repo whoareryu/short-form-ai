@@ -1,4 +1,4 @@
-# 프로젝트 이름
+# CutPick
 
 허브: [루트 CLAUDE.md](CLAUDE.md)
 
