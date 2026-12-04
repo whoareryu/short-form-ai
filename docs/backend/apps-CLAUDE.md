@@ -18,8 +18,4 @@
 - `dependencies/`: 구현을 port에 연결하는 조립 지점. 반환 타입은 `ports/input`이다.
 
 ## 설계 규칙
-- Entity의 상태는 자기 메서드로만 바꾸고, 불변 조건은 Entity가 지킨다(은닉).
-- Aggregate는 루트로만 접근한다. repository는 루트마다 하나이고, 다른 Aggregate는 ID로 참조한다.
-- port는 ABC와 `@abstractmethod`로 쓴다(추상화). 유스케이스는 구현이 아닌 port를 생성자로 받는다.
-- port는 유스케이스가 쓰는 만큼 작게 나눈다. 구현마다 달라지는 동작은 타입 분기가 아니라 구현 교체로 푼다(다형성).
-- 상속은 port와 ORM Base에만 쓰고, 재사용은 조합으로 한다. 하위 구현은 port의 약속을 바꾸지 않는다.
+- Entity·Aggregate·port·조합 규칙은 `docs/ARCHITECTURE.md` 4절에 있다. 새 코드는 그 규칙을 따른다.

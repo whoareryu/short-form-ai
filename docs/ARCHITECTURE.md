@@ -1,0 +1,76 @@
+# 아키텍처
+
+허브: [루트 CLAUDE.md](../CLAUDE.md)
+
+CutPick의 구성 요소, 배포, 작업 흐름, 코드 계층을 한곳에 모은다. 엔드포인트·스키마 같은 세부는 `docs/design/`과 `docs/spec/`에 있다.
+
+## 1. 구성 요소
+
+```
+[Vercel: Next.js 화면]  cutpick.whoareryu.cloud
+      │ HTTPS (CORS)
+      ▼
+[Cloudflare Tunnel]  cutpick-api.whoareryu.cloud
+      ▼
+[Mac 온프레미스: FastAPI 백엔드] ── [PostgreSQL (jobs 테이블 = 작업 큐)]
+      ▲
+      │ HTTPS 폴링(서비스 토큰): claim → heartbeat → complete | fail
+[GPU 작업자 worker/]
+      │
+      └── presigned URL로 읽기·쓰기 ──> [Cloudflare R2: 원본·분석 JSON·결과 영상]
+                                         ▲
+브라우저 ── presigned 업로드·다운로드 ────┘
+```
+
+- **백엔드는 가볍게 둔다.** 프로젝트·작업 생성, 상태 조회, presigned URL 발급만 한다. 오래 걸리는 처리는 작업자가 하고, 화면은 상태를 폴링한다(Cloudflare 응답 제한 약 100초).
+- **큐는 Postgres `jobs` 테이블이다.** 작업자는 `FOR UPDATE SKIP LOCKED`로 작업을 받고, 리스를 heartbeat로 연장한다. 리스가 끝나고 시도가 소진되면 조회 시 실패로 정리한다.
+- **작업자는 DB에 직접 붙지 않는다.** 백엔드 내부 API(`/api/v1/internal/jobs`)와 R2로만 만난다. 그래서 작업자 PC에 포트를 열 필요가 없다.
+- **LLM 단계**는 작업자가 `claude -p --bare`(API 키, MCP·도구 없음)로 부른다. 설계는 `docs/design/worker-llm.md`.
+
+## 2. 배포
+
+| 대상 | 방식 |
+| --- | --- |
+| 화면 | Vercel이 `main` 푸시마다 `frontend/`를 빌드·배포 |
+| 백엔드 | `backend/docker-compose.prod.yml`(postgres, backend, cloudflared, watchtower). CI가 GHCR에 arm64·amd64 이미지를 올리면 Watchtower가 5분 안에 받아 다시 띄우고, 백엔드는 시작할 때 `alembic upgrade head`를 적용한다 |
+| 저장소 | R2 버킷 `cutpick-media`. `projects/` 아래 객체는 14일 뒤 수명 주기 규칙으로 지운다 |
+| 검사 | `.github/workflows/ci.yml`이 `scripts/check.sh`를 돌린다(문서 그래프, 백엔드·작업자 테스트, 프론트 타입) |
+
+## 3. 작업 흐름
+
+프로젝트 상태: `awaiting_upload → uploaded → preprocessing → awaiting_protagonist → analyzing → awaiting_transcript_review(음성만) → planning → rendering → done | failed`
+
+- 상태 전이는 도메인 엔티티 메서드로만 일어난다.
+- 사용자 대기 단계(주인공 선택, 자막 검토)는 화면이 요청을 보내야 다음 작업이 큐에 들어간다.
+- 실패하면 사용자는 실패한 단계부터 다시 시도할 수 있다(프로젝트당 3번).
+- 작업자가 내는 편집 결정서(EDL)는 AI 단계가 만들고 렌더러가 읽기만 한다. 계약은 `docs/spec/edl.schema.json`, `docs/spec/editing-worker-contract.md`.
+
+## 4. 백엔드 계층
+
+BC(bounded context)마다 `domain → app → adapter` 계층을 두고, `dependencies`가 조립한다. 지금 BC는 `editing` 하나다.
+
+| 위치 | import할 수 있는 것 |
+| --- | --- |
+| `domain` | 표준 라이브러리, 자기 `domain` |
+| `app` | 표준 라이브러리, pydantic, 자기 `domain`·`app`. `ports`는 `use_cases`를 모른다 |
+| `adapter/inbound` | DB 라이브러리를 뺀 외부 라이브러리, 자기 `ports/input`·`dtos`·`dependencies`·`domain/errors.py` |
+| `adapter/outbound` | 웹 프레임워크를 뺀 외부 라이브러리, `core`, 자기 `ports/output`·`dtos`·`domain` |
+| `dependencies` | 외부 라이브러리, 자기 BC 전체(`adapter/inbound` 제외), `core` |
+| `core` | 외부 라이브러리. `apps`는 모른다 |
+
+- 이 표는 `backend/tests/architecture`가 검사한다.
+- **트랜잭션**: 요청 하나가 트랜잭션 하나다. `core`의 `get_session`이 commit과 rollback을 맡고, repository와 유스케이스는 commit하지 않는다.
+- **경계 변환**: `mappers`는 schema ↔ dto, `orm_mappers`는 entity ↔ ORM, 유스케이스는 entity ↔ dto를 맡는다. 도메인 오류는 `domain/errors.py`에 두고 HTTP 상태로 바꾸는 일은 `adapter/inbound`가 한다.
+- **설계 규칙**
+  - Entity의 상태는 자기 메서드로만 바꾸고, 불변 조건은 Entity가 지킨다.
+  - Aggregate는 루트로만 접근한다. repository는 루트마다 하나이고, 다른 Aggregate는 ID로 참조한다.
+  - port는 ABC와 `@abstractmethod`로 쓰고, 유스케이스는 구현이 아닌 port를 생성자로 받는다. port는 유스케이스가 쓰는 만큼 작게 나눈다.
+  - 구현마다 달라지는 동작은 타입 분기가 아니라 구현 교체로 푼다.
+  - 상속은 port와 ORM Base에만 쓰고, 재사용은 조합으로 한다.
+  - BC끼리는 import하지 않고 ID로만 참조한다. 다른 BC의 데이터는 자기 `ports/output`으로 선언하고 HTTP나 이벤트 어댑터로 구현한다.
+
+## 5. 화면과 작업자의 경계
+
+- **화면**(`frontend/`)은 백엔드와 HTTP와 `frontend/contracts/` 타입으로만 만난다. 화면은 프로젝트 `status`로 보여 줄 화면을 고른다(`frontend/lib/flow.ts`의 `screenOf`).
+- **작업자**(`worker/`)는 `backend/` 코드를 import하지 않는다. 의존성·가상환경·테스트를 따로 둔다.
+- **계약은 손으로 맞춘다.** `docs/spec/`의 스키마가 원본이고, 백엔드 pydantic, `frontend/contracts/`, 작업자가 각각 맞춘다. 바꿀 때는 세 곳을 함께 고친다.

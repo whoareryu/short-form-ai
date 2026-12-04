@@ -1,4 +1,4 @@
-"""옵시디언 스타 토폴로지 검사: 모든 .md가 루트 CLAUDE.md 하나에만 연결되는지 확인한다."""
+"""옵시디언 스타 토폴로지 검사: 모든 .md가 루트 AGENTS.md(허브) 하나에만 연결되는지 확인한다."""
 
 import re
 import sys
@@ -6,7 +6,7 @@ from pathlib import Path
 from urllib.parse import unquote
 
 ROOT = Path(sys.argv[1] if len(sys.argv) > 1 else Path(__file__).parents[2]).resolve()
-HUB = ROOT / "CLAUDE.md"
+HUB = ROOT / "AGENTS.md"  # 루트 CLAUDE.md는 이 파일의 심볼릭 링크
 SKIP = {"node_modules", "venv"}
 CODE = re.compile(r"```.*?```|~~~.*?~~~|`[^`\n]*`", re.S)
 LINK = re.compile(r"\[[^\]\n]*\]\(([^)\s]+)[^)]*\)")
@@ -18,7 +18,7 @@ def included(path: Path) -> bool:
     return not (
         any(p.startswith(".") or p in SKIP for p in parts)
         or parts[:2] == ("knowledge", "raw")
-        or path.name == "AGENTS.md"
+        or (path.name == "AGENTS.md" and path.parent != ROOT)
     )
 
 
@@ -37,7 +37,7 @@ for page in pages:
     for t in targets:
         if not t.exists():
             errors.append(f"{name}: 깨진 링크 {t}")
-    if page == HUB:
+    if page.resolve() == HUB:
         if len(targets) != len(set(targets)):
             errors.append(f"{name}: 중복 링크")
     elif targets != [HUB]:
