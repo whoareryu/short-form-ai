@@ -79,12 +79,19 @@ class SqlAlchemyJobRepository(JobRepository):
         row = self._session.scalars(stmt).one_or_none()
         return mapper.to_entity(row) if row else None
 
-    def active_for_project(self, project_id: UUID) -> Job | None:
-        stmt = (
-            select(JobOrm)
+    def expired_exhausted_for_project(self, project_id: UUID, now: datetime) -> Job | None:
+        # 최신 running 작업은 잠그지 않고 고른 뒤, 정리 조건에 맞을 때만 그 행을 잠근다.
+        # 잠긴 행은 다시 검사한 최신 값으로 조건을 본다(heartbeat가 먼저 commit했으면 빠진다).
+        latest_running = (
+            select(JobOrm.id)
             .where(JobOrm.project_id == project_id, JobOrm.status == JobStatus.RUNNING.value)
             .order_by(JobOrm.created_at.desc())
             .limit(1)
+            .scalar_subquery()
+        )
+        stmt = (
+            select(JobOrm)
+            .where(JobOrm.id == latest_running, _lease_expired(now), JobOrm.attempts >= JobOrm.max_attempts)
             .with_for_update(skip_locked=True)
             .execution_options(populate_existing=True)
         )

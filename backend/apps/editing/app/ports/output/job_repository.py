@@ -32,5 +32,6 @@ class JobRepository(ABC):
         """프로젝트의 해당 종류 작업 중 created_at이 가장 늦은 것."""
 
     @abstractmethod
-    def active_for_project(self, project_id: UUID) -> Job | None:
-        """프로젝트의 running 작업 중 created_at이 가장 늦은 것. 잠금 + SKIP LOCKED."""
+    def expired_exhausted_for_project(self, project_id: UUID, now: datetime) -> Job | None:
+        """프로젝트의 running 작업 중 created_at이 가장 늦은 것이 is_expired_and_exhausted이면 그것.
+        그 행만 잠근다(SKIP LOCKED). 리스가 남은 작업은 잠그지 않는다."""

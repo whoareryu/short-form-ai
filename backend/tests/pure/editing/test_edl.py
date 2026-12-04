@@ -63,11 +63,25 @@ def _with(**kw):
         _with(reframe=[{"t": -1, "cx": 0.5, "cy": 0.5}]),
         _with(reframe=[{"t": 0, "cx": 1.5, "cy": 0.5}]),
         _with(reframe=[{"t": 0, "cx": 0.5, "cy": 0.5}] * 5001),
+        _with(subtitles=[{"start": 4, "end": 5.5, "text": "a"}]),  # 출력 길이(5초)를 넘음
+        _with(subtitles=[{"start": 6, "end": 7, "text": "a"}]),
+        _with(reframe=[{"t": 5.5, "cx": 0.5, "cy": 0.5}]),
+        _with(stickers=[{"tag": "a", "start": 4, "end": 5.5, "x": 0, "y": 0}]),  # 스티커도 출력 길이 안
     ],
 )
 def test_invalid_edl(data):
     with pytest.raises(ValidationError):
         Edl.model_validate(data)
+
+
+def test_output_times_may_reach_output_duration():
+    """출력 길이는 cut 길이의 합(SAMPLE은 2 + 3 = 5초)이고, 끝 시각이 그와 같아도 된다."""
+    edl = Edl.model_validate(_with(subtitles=[{"start": 4, "end": 5, "text": "a"}],
+                                   reframe=[{"t": 5, "cx": 0.5, "cy": 0.5}]))
+    assert edl.subtitles[0].end == 5 and edl.reframe[0].t == 5
+    # 0.3 - 0.1 = 0.19999999999999998 같은 부동소수 오차로 거부하지 않는다
+    Edl.model_validate({"version": 1, "cuts": [{"start": 0.1, "end": 0.3}],
+                        "subtitles": [{"start": 0, "end": 0.2, "text": "a"}]})
 
 
 @pytest.mark.parametrize("patch", [

@@ -2,21 +2,24 @@
 # requires-python = ">=3.12"
 # dependencies = ["mcp>=1.20,<2", "psycopg[binary]>=3.2"]
 # ///
-"""읽기 전용 PostgreSQL MCP 서버. 로컬 개발 DB를 조회만 한다(쓰기는 DB가 거부한다)."""
+"""읽기 전용 PostgreSQL MCP 서버. 로컬 개발 DB를 조회만 한다(쓰기는 DB가 거부한다).
+
+SELECT 권한만 있는 역할 app_readonly로 접속한다(backend/docker/initdb/02-create-readonly-role.sql).
+"""
 
 import os
 
 import psycopg
 from mcp.server.fastmcp import FastMCP
 
-DSN = os.environ.get("DATABASE_URI", "postgresql://app:change-me@localhost:5432/app")
+DSN = os.environ.get("DATABASE_URI", "postgresql://app_readonly:readonly@localhost:5432/app")
 MAX_ROWS = 200
 mcp = FastMCP("postgres-readonly")
 
 
 def _run(sql: str, params: tuple = ()) -> list[dict]:
     # prepare=True: 확장 프로토콜이라 문장 하나만 받는다("COMMIT; DELETE ..."로 읽기 전용을 벗어나지 못한다).
-    # 세션 기본값도 읽기 전용으로 둔다. 더 확실히 하려면 SELECT 권한만 있는 역할로 접속한다.
+    # 세션 기본값도 읽기 전용으로 둔다. 역할 권한이 1차 방어이고 이 옵션들은 2차 방어다.
     options = "-c default_transaction_read_only=on -c statement_timeout=5000"
     with psycopg.connect(DSN, autocommit=False, options=options) as conn:
         conn.read_only = True

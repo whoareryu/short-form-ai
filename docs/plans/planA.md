@@ -77,7 +77,7 @@
 
 - **API 서버는 가볍게 둔다.** 작업 생성, 상태 조회, presigned URL 발급만 한다. 오래 걸리는 처리를 API 요청 안에서 기다리지 않는다. Cloudflare 응답 타임아웃이 약 100초이기 때문이다. 상태는 폴링으로 확인한다.
 - **큐는 Redis 없이 Postgres `jobs` 테이블로 만든다** (`SELECT … FOR UPDATE SKIP LOCKED`). 작업 상태가 이미 DB에 있으니 기준이 하나로 모이고, 관리할 서비스도 하나 준다. 처리량이 늘면 Redis를 붙인다.
-- **GPU 작업자는 DB와 큐에 직접 붙지 않는다.** Tunnel을 거쳐 API를 호출한다: `POST /internal/jobs/claim`으로 작업을 받고 `POST /internal/jobs/{id}/result`로 결과를 보낸다. 미디어는 presigned URL로 주고받는다. 그래서 AI 담당 PC가 집에 있어도 포트를 열거나 VPN을 깔 필요가 없다.
+- **GPU 작업자는 DB와 큐에 직접 붙지 않는다.** Tunnel을 거쳐 API를 호출한다: `POST /internal/jobs/claim`으로 작업을 받고, 성공은 `POST /internal/jobs/{id}/complete`, 실패는 `POST /internal/jobs/{id}/fail`로 알린다(자세한 형식은 `docs/spec/editing-worker-contract.md`). 미디어는 presigned URL로 주고받는다. 그래서 AI 담당 PC가 집에 있어도 포트를 열거나 VPN을 깔 필요가 없다.
 - **분석 결과는 캐시한다.** 각 AI 단계의 결과를 `영상 해시 → 결과 JSON`으로 R2에 저장한다. 이러면 GPU가 없는 팀원도 그 뒤 단계(EDL 생성, 렌더)를 돌려 볼 수 있다.
 
 ### 5.1 핵심 계약 (1주차 3일차까지 동결)
@@ -85,7 +85,7 @@
 계약 파일의 원본은 JSON Schema로 `docs/spec/` 아래에 둔다. 백엔드 pydantic, `frontend/contracts/`, 작업자는 이 스키마에 손으로 맞춘다. 바꿀 때는 별도 PR을 올리고 PM과 관련 담당자의 승인을 받는다.
 
 1. **작업 상태**
-   `uploaded → preprocessing → awaiting_protagonist → analyzing → awaiting_transcript_review(음성만) → planning → rendering → done | failed`
+   `awaiting_upload → uploaded → preprocessing → awaiting_protagonist → analyzing → awaiting_transcript_review(음성만) → planning → rendering → done | failed`
    상태 전이는 도메인 엔티티 메서드로만 일어난다.
 2. **분석 결과**
    - 인물 트랙: track_id, person_id, 프레임 구간, 프레임별 bbox, 대표 썸네일 키
@@ -106,8 +106,7 @@
 
 | 위치 | 내용 |
 | --- | --- |
-| `backend/apps/media` | `_template`을 복사해 만든다. 업로드, presigned URL 발급, 영상 자산 키 |
-| `backend/apps/editing` | `_template`을 복사해 만든다. 작업 상태 머신, jobs 큐, EDL 저장, 작업자용 내부 API |
+| `backend/apps/editing` | `_template`을 복사해 만든다. 업로드·presigned URL 발급·영상 자산 키, 작업 상태 머신, jobs 큐, EDL 저장, 작업자용 내부 API. 업로드 완료가 곧 첫 작업 생성이라 하나의 BC로 시작하고, 업로드를 따로 쓰는 두 번째 사용처가 생기면 `media` BC로 나눈다. |
 | `ports/output` | 저장소 포트(presign, 구현은 `adapter/outbound/storage/`에 boto3로), 작업 큐 포트(구현은 repository) |
 | `backend/alembic/versions/` | 테이블 마이그레이션 |
 | `worker/` (새 최상위 폴더) | GPU 작업자: 비전·오디오·언어 파이프라인과 렌더러. 의존성 파일, Dockerfile, `CLAUDE.md`를 따로 둔다. 백엔드와는 HTTP와 R2로만 만난다. |
@@ -175,7 +174,7 @@
 | --- | --- | --- | --- |
 | **P1. PM·통합·QA** | 일정, 계약 동결 진행, CI, Cloudflare Tunnel·도메인, 샘플 영상과 평가 세트 관리, 통합 QA, 계약·인프라 PR 최종 승인, 데모 | `pm/` | P3 |
 | **P2. 프론트엔드·스타일** | 업로드·인물 선택·자막 검토·결과 화면, **스타일 자산**(ASS 자막 템플릿 2종, 스티커 라이브러리와 태그, LUT 프리셋) | `fe/` | P3 |
-| **P3. 백엔드·렌더 엔진** | `media`·`editing` BC, DB·R2·jobs 큐, 작업자용 내부 API, **EDL 렌더 엔진**(블러 프레임 파이프, 크롭, 자막·스티커·LUT 합성) | `be/` | P2 |
+| **P3. 백엔드·렌더 엔진** | `editing` BC, DB·R2·jobs 큐, 작업자용 내부 API, **EDL 렌더 엔진**(블러 프레임 파이프, 크롭, 자막·스티커·LUT 합성) | `be/` | P2 |
 | **P4. AI 비전 (고사양 PC)** | 전처리 정규화, 얼굴 검출·추적·트랙 군집, 번호판, 블러 대상 트랙 산출, 리프레이밍 키프레임, **GPU 작업자 운영**과 모델 레지스트리 | `ai-vision/` | P5 |
 | **P5. AI 오디오·언어** | VAD·음성 영상 판정, STT, 장면·위치 분할, LLM 맥락 분석·분위기 판정, 하이라이트·스티커·필터 결정, **EDL 생성** | `ai-nlp/` | P4 |
 
@@ -192,7 +191,7 @@
 | --- | --- |
 | P1 | 계약 3종 동결 회의 진행(3일차까지), CI에서 `scripts/check.sh` 실행, 이름 있는 Tunnel, **공용 샘플 영상 3종**(말하는 영상, 번호판이 나오는 무음 영상, 여러 인물이 나오는 영상, 각 1~2분)과 정답 JSON, DB 선택 회의 |
 | P2 | 화면 흐름 와이어프레임, presigned 업로드 화면, 계약 기반 목(mock) API로 개발 환경 구성 |
-| P3 | `media`·`editing` BC 뼈대, jobs 테이블·마이그레이션, R2 presign 어댑터, **손으로 쓴 EDL로 컷만 렌더** |
+| P3 | `editing` BC 뼈대, jobs 테이블·마이그레이션, R2 presign 어댑터, **손으로 쓴 EDL로 컷만 렌더** |
 | P4 | 전처리 정규화 CLI, 얼굴 검출+추적 CLI(`영상 → JSON`), 샘플 영상의 분석 결과 JSON 제출 |
 | P5 | VAD·음성 판정, faster-whisper CLI(단어 타임스탬프), 한국어 STT 샘플 품질 확인 |
 

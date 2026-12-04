@@ -38,7 +38,7 @@ from apps.editing.domain.value_objects.transcript import TranscriptSegment
 def load_project(projects: ProjectRepository, project_id: UUID, *, for_update: bool = False) -> Project:
     project = projects.get(project_id, for_update=for_update)
     if project is None:
-        raise ProjectNotFound(f"프로젝트 없음: {project_id}")
+        raise ProjectNotFound("프로젝트 없음")
     return project
 
 
@@ -97,6 +97,7 @@ def _to_project_dto(project: Project, storage: ObjectStorage, settings: EditingS
         failure_code=project.failure_code.value if project.failure_code else None,
         failed_stage=project.failed_stage.value if project.failed_stage else None,
         failure_reason=project.failure_reason,
+        retries_left=max(0, settings.max_project_retries - project.retry_count),
         source_url=source_url,
         created_at=project.created_at,
         updated_at=project.updated_at,
@@ -174,8 +175,8 @@ class GetProjectService(GetProject):
 
     def execute(self, project_id: UUID) -> ProjectDto:
         now = self._clock.now()
-        job = self._jobs.active_for_project(project_id)
-        if job is not None and job.is_expired_and_exhausted(now):
+        job = self._jobs.expired_exhausted_for_project(project_id, now)
+        if job is not None:
             reap_expired_job(self._projects, self._jobs, job, now)
         return _to_project_dto(load_project(self._projects, project_id), self._storage, self._settings)
 
@@ -272,7 +273,7 @@ class RetryProjectService(RetryProject):
 
     def execute(self, project_id: UUID) -> ProjectDto:
         project = load_project(self._projects, project_id, for_update=True)
-        stage = project.retry(self._clock.now())
+        stage = project.retry(self._clock.now(), self._settings.max_project_retries)
         self._projects.save(project)
         payload = self._jobs.latest_for_project(project.id, stage).payload
         enqueue_job(self._jobs, project, stage, payload, self._clock, self._settings)

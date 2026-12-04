@@ -36,13 +36,20 @@ class R2ObjectStorage(ObjectStorage):
             params["ContentType"] = content_type
         if content_length is not None:
             params["ContentLength"] = content_length
-        return self._client.generate_presigned_url("put_object", Params=params, ExpiresIn=expires_seconds)
+        return self._presign("put_object", params, expires_seconds)
 
     def presign_get(self, key: str, *, expires_seconds: int, download_filename: str | None = None) -> str:
         params = {"Bucket": self._bucket, "Key": key}
         if download_filename:
             params["ResponseContentDisposition"] = f'attachment; filename="{download_filename}"'
-        return self._client.generate_presigned_url("get_object", Params=params, ExpiresIn=expires_seconds)
+        return self._presign("get_object", params, expires_seconds)
+
+    def _presign(self, operation: str, params: dict, expires_seconds: int) -> str:
+        # 서명은 로컬 계산이지만 설정·자격 증명 오류는 저장소 장애로 알린다(503, heartbeat는 source_url null)
+        try:
+            return self._client.generate_presigned_url(operation, Params=params, ExpiresIn=expires_seconds)
+        except (ClientError, BotoCoreError) as error:
+            raise StorageUnavailable("저장소 URL을 만들 수 없다") from error
 
     def head(self, key: str) -> int | None:
         try:

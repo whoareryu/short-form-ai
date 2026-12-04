@@ -30,6 +30,7 @@ from apps.editing.domain.errors import (
     InvalidValue,
     JobNotFound,
     LeaseLost,
+    StorageUnavailable,
 )
 from apps.editing.domain.value_objects.statuses import FailureCode, JobKind, JobStatus, ProjectStatus
 from tests.pure.editing.fakes import (
@@ -161,6 +162,22 @@ def test_heartbeat_extends_lease_and_returns_fresh_source_url(env):
         env.heartbeat(claimed.job_id, worker_id="w2")
     with pytest.raises(JobNotFound):
         env.heartbeat(uuid4())
+
+
+def test_heartbeat_extends_lease_without_source_url_when_storage_unavailable(env):
+    """URL 발급이 실패해도 리스는 연장하고 source_url만 비운다."""
+    env.project_preprocessing()
+    claimed = env.claim()
+    env.clock.advance(30)
+
+    def broken_presign_get(key, *, expires_seconds, download_filename=None):
+        raise StorageUnavailable("저장소 오류")
+
+    env.storage.presign_get = broken_presign_get
+    lease = env.heartbeat(claimed.job_id)
+    assert lease.source_url is None
+    assert lease.lease_expires_at == env.clock.now() + timedelta(seconds=LEASE)
+    assert env.jobs.get(claimed.job_id).lease_expires_at == lease.lease_expires_at
 
 
 def test_heartbeat_after_lease_expired_but_not_reclaimed(env):
@@ -358,7 +375,7 @@ def test_plan_limits_come_from_settings(env):
 def test_plan_limit_defaults():
     defaults = EditingSettings(max_upload_bytes=1, presign_expires_seconds=1, job_lease_seconds=1,
                                job_max_attempts=1)
-    assert (defaults.max_shorts, defaults.max_short_seconds, defaults.retry_backoff_seconds) == (20, 180, 30)
+    assert (defaults.max_shorts, defaults.max_short_seconds, defaults.retry_backoff_seconds) == (5, 180, 30)
 
 
 def test_complete_render_requires_uploaded_outputs(env):

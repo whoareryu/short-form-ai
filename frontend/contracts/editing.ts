@@ -35,6 +35,7 @@ export type Project = {
   failure_code: FailureCode | null;
   failed_stage: JobKind | null;
   failure_reason: string | null;
+  retries_left: number; // 사용자가 더 할 수 있는 다시 시도 횟수. 0이면 영상을 다시 올려야 한다
   source_url: string | null; // 원본 presigned GET. 업로드 전에는 null
   created_at: string;
   updated_at: string;
@@ -47,6 +48,7 @@ export type CreatedProject = { project: Project; upload_url: string; upload_head
 export type SelectProtagonistRequest = { person_ids: string[]; blur_enabled: boolean };
 
 export type TranscriptSegment = { segment_id: string; start: number; end: number; text: string };
+/** 준비 전 상태에서도 200 + 빈 목록이다. status(awaiting_transcript_review 이후)를 먼저 보고 읽는다. */
 export type Transcript = { segments: TranscriptSegment[] };
 /** 텍스트만 바꾼다. 빈 문자열 = 그 문장의 자막을 지운다. */
 export type ConfirmTranscriptRequest = { edits: { segment_id: string; text: string }[] };
@@ -60,7 +62,8 @@ export type Short = {
   end: number;
   download_url: string | null;
 };
+/** 준비 전 상태에서도 200 + 빈 목록이다. status가 done일 때만 읽는다. */
 export type Shorts = { shorts: Short[] };
 
-/** 모든 오류 응답 본문. 검증 오류(422 ValidationError)는 detail이 배열이다. */
+/** 모든 오류 응답 본문. 검증 오류(422 ValidationError)는 detail이 배열이다. 재시도 초과(429 RetryLimitExceeded)는 detail이 사용자에게 보여 줄 문구다. */
 export type ErrorBody = { error: string; detail: unknown };

@@ -54,12 +54,12 @@
       }
     },
     "plan": {
-      "description": "숏폼 1~max_shorts개(기본 20). 배열 순서가 index가 된다.",
+      "description": "숏폼 1~max_shorts개(기본 5). 배열 순서가 index가 된다.",
       "type": "object",
       "additionalProperties": false,
       "required": ["shorts"],
       "properties": {
-        "shorts": {"type": "array", "minItems": 1, "maxItems": 20, "items": {"$ref": "#/$defs/short"}}
+        "shorts": {"type": "array", "minItems": 1, "maxItems": 5, "items": {"$ref": "#/$defs/short"}}
       }
     },
     "short": {

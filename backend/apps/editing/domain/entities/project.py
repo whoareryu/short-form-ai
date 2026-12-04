@@ -9,6 +9,7 @@ from apps.editing.domain.errors import (
     InvalidStateTransition,
     InvalidUpload,
     InvalidValue,
+    RetryLimitExceeded,
     UnknownPerson,
     UnknownSegment,
     UploadIncomplete,
@@ -63,6 +64,7 @@ class Project:
         failure_code: FailureCode | None,
         failure_reason: str | None,
         failed_stage: JobKind | None,
+        retry_count: int,
         created_at: datetime,
         updated_at: datetime,
     ) -> None:
@@ -80,6 +82,7 @@ class Project:
         self._failure_code = failure_code
         self._failure_reason = failure_reason
         self._failed_stage = failed_stage
+        self._retry_count = retry_count
         self._created_at = created_at
         self._updated_at = updated_at
 
@@ -97,7 +100,7 @@ class Project:
         if not 1 <= len(filename) <= MAX_FILENAME_LENGTH:
             raise InvalidUpload("파일 이름은 1~255자여야 한다")
         if not _VIDEO_CONTENT_TYPE.fullmatch(content_type):
-            raise InvalidUpload(f"영상이 아니다: {content_type}")
+            raise InvalidUpload("영상 형식(video/*)이 아니다")
         if not 0 < size_bytes <= max_size_bytes:
             raise InvalidUpload(f"크기는 1~{max_size_bytes}바이트여야 한다")
         return cls(
@@ -115,6 +118,7 @@ class Project:
             failure_code=None,
             failure_reason=None,
             failed_stage=None,
+            retry_count=0,
             created_at=now,
             updated_at=now,
         )
@@ -139,7 +143,7 @@ class Project:
     def mark_uploaded(self, actual_size: int | None, now: datetime) -> None:
         self._require(S.AWAITING_UPLOAD)
         if actual_size is None or actual_size != self._size_bytes:
-            raise UploadIncomplete(f"업로드 크기 불일치: {actual_size} != {self._size_bytes}")
+            raise UploadIncomplete("올린 파일 크기가 선언한 크기와 다르다")
         self._move(S.UPLOADED, now)
 
     def start_preprocessing(self, now: datetime) -> None:
@@ -165,7 +169,7 @@ class Project:
         _unique(list(person_ids), "person_id")
         unknown = set(person_ids) - {p.person_id for p in self._persons}
         if unknown:
-            raise UnknownPerson(f"없는 인물: {sorted(unknown)}")
+            raise UnknownPerson("없는 인물 id가 있다")
         self._protagonist_person_ids = tuple(person_ids)
         self._blur_enabled = blur_enabled
         self._move(S.ANALYZING, now)
@@ -186,7 +190,7 @@ class Project:
         self._require(S.AWAITING_TRANSCRIPT_REVIEW)
         unknown = set(edits) - {s.segment_id for s in self._transcript}
         if unknown:
-            raise UnknownSegment(f"없는 세그먼트: {sorted(unknown)}")
+            raise UnknownSegment("없는 세그먼트 id가 있다")
         self._transcript = tuple(
             TranscriptSegment(s.segment_id, s.start, s.end, edits.get(s.segment_id, s.text))
             for s in self._transcript
@@ -222,12 +226,15 @@ class Project:
         self._failed_stage = stage
         self._move(S.FAILED, now)
 
-    def retry(self, now: datetime) -> JobKind:
-        """실패한 단계의 상태로 되돌리고 그 단계를 돌려준다."""
+    def retry(self, now: datetime, max_retries: int) -> JobKind:
+        """실패한 단계의 상태로 되돌리고 그 단계를 돌려준다. 프로젝트마다 max_retries번까지다."""
         self._require(S.FAILED)
         stage = self._failed_stage
         if stage is None:  # 마이그레이션 전부터 실패였던 행
             raise InvalidStateTransition("실패한 단계를 알 수 없어 재시도할 수 없다")
+        if self._retry_count >= max_retries:  # 사용자에게 그대로 보여 주는 문구
+            raise RetryLimitExceeded(f"다시 시도는 {max_retries}번까지 할 수 있어요. 영상을 다시 올려 주세요.")
+        self._retry_count += 1
         self._failure_code = None
         self._failure_reason = None
         self._failed_stage = None
@@ -290,6 +297,10 @@ class Project:
     @property
     def failed_stage(self) -> JobKind | None:
         return self._failed_stage
+
+    @property
+    def retry_count(self) -> int:
+        return self._retry_count
 
     @property
     def created_at(self) -> datetime:

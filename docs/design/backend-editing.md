@@ -101,7 +101,7 @@ Project.create(*, project_id: UUID, filename: str, content_type: str, size_bytes
 .record_plan(shorts: Sequence[Short], now)           # planning → rendering, 1개 이상, short_id 중복 금지, index는 순서대로 0..n-1
 .record_render(outputs: Mapping[str, str], now)      # rendering → done, 모든 short에 출력이 있어야 함, 없는 short_id면 InvalidValue
 .fail(code: FailureCode, stage: JobKind, now)         # done·failed가 아니면 → failed. failure_reason은 code·stage로 만든 사용자용 문구
-.retry(now) -> JobKind                                # failed → failed_stage의 상태, 실패 필드를 비우고 그 단계를 돌려준다. failed_stage가 없으면(마이그레이션 전 행) InvalidStateTransition
+.retry(now, max_retries) -> JobKind                   # failed → failed_stage의 상태, 실패 필드를 비우고 그 단계를 돌려준다. failed_stage가 없으면(마이그레이션 전 행) InvalidStateTransition. retry_count가 max_retries 이상이면 RetryLimitExceeded, 아니면 retry_count += 1
 읽기 전용: id, filename, content_type, size_bytes, status, media_kind, persons, protagonist_person_ids(tuple),
            blur_enabled, transcript, shorts, failure_code, failure_reason, failed_stage, created_at, updated_at
 ```
@@ -134,8 +134,8 @@ Job.enqueue(*, job_id: UUID, project_id: UUID, kind: JobKind, payload: Mapping[s
 - `clock.py`: `Clock(ABC)` — `now() -> datetime`
 
 ### app/dtos (pydantic BaseModel)
-- `settings.py`: `EditingSettings(max_upload_bytes: int, presign_expires_seconds: int, job_lease_seconds: int, job_max_attempts: int, retry_backoff_seconds: int = 30, max_shorts: int = 20, max_short_seconds: float = 180)`
-- `project_dtos.py`: `CreateProjectCommand(filename, content_type, size_bytes)`, `PersonDto(person_id, thumbnail_url)`, `ProjectDto(id, filename, content_type, size_bytes, status, media_kind | None, persons, protagonist_person_ids: list[str], blur_enabled, failure_code | None, failed_stage | None, failure_reason | None, source_url | None, created_at, updated_at)`, `CreatedProjectDto(project: ProjectDto, upload_url: str, upload_headers: dict[str, str])`, `SelectProtagonistCommand(project_id, person_ids: list[str], blur_enabled)`, `TranscriptSegmentDto(segment_id, start, end, text)`, `SegmentEdit(segment_id, text)`, `ConfirmTranscriptCommand(project_id, edits: list[SegmentEdit])`, `ShortDto(short_id, index, title, style, start, end, download_url | None)`
+- `settings.py`: `EditingSettings(max_upload_bytes: int, presign_expires_seconds: int, job_lease_seconds: int, job_max_attempts: int, retry_backoff_seconds: int = 30, max_shorts: int = 5, max_short_seconds: float = 180, max_project_retries: int = 3)`
+- `project_dtos.py`: `CreateProjectCommand(filename, content_type, size_bytes)`, `PersonDto(person_id, thumbnail_url)`, `ProjectDto(id, filename, content_type, size_bytes, status, media_kind | None, persons, protagonist_person_ids: list[str], blur_enabled, failure_code | None, failed_stage | None, failure_reason | None, retries_left: int, source_url | None, created_at, updated_at)`, `CreatedProjectDto(project: ProjectDto, upload_url: str, upload_headers: dict[str, str])`, `SelectProtagonistCommand(project_id, person_ids: list[str], blur_enabled)`, `TranscriptSegmentDto(segment_id, start, end, text)`, `SegmentEdit(segment_id, text)`, `ConfirmTranscriptCommand(project_id, edits: list[SegmentEdit])`, `ShortDto(short_id, index, title, style, start, end, download_url | None)`
 - `job_dtos.py`: `ClaimJobCommand(worker_id: str(1~100자), kinds: list[str] | None)`, `ClaimedJobDto(job_id, project_id, kind, attempt, payload: dict, source_url, lease_expires_at)`, `JobWorkerCommand(job_id, worker_id)`, `JobLeaseDto(job_id, lease_expires_at, source_url)`, `CompleteJobCommand(job_id, worker_id, result: dict)`, `FailJobCommand(job_id, worker_id, error: str(1~2000자), retryable: bool)`, `ArtifactUrlsCommand(job_id, worker_id, put: list[str], get: list[str])`(합계 50개 이하), `ArtifactUrlsDto(put: dict[str, str], get: dict[str, str])`
 - `text.py`: `Text` — NUL(`\x00`)을 거부하는 문자열 타입. 요청 schema의 filename, 자막 수정 text, worker_id, error와 작업 결과 문자열에 쓴다.
 - `edl.py`: `Edl`(EDL v0, `docs/spec/edl.schema.json`과 같은 키). `Cut`, `SubtitleCue`, `StickerCue`, `ReframeKey`. `extra="forbid"`, `allow_inf_nan=False`. cuts는 1개 이상, 시간순, 겹치지 않음. 모든 구간 `0 <= start < end`.
@@ -181,7 +181,9 @@ Job.enqueue(*, job_id: UUID, project_id: UUID, kind: JobKind, payload: Mapping[s
   - `GET "/{project_id}"` → 200 `ProjectResponse`
   - `POST "/{project_id}/protagonist"` body `{person_ids: [str(1~100자)](20개 이하, 필수), blur_enabled: bool = true}` → 200
   - `ProjectResponse`는 `protagonist_person_ids: [str]`, `failure_code`, `failed_stage`(`JobKind` 값 또는 null), `source_url`(원본 presigned GET, `awaiting_upload`에서는 null. 자막 검토 플레이어용)을 포함한다.
-  - `POST "/{project_id}/retry"` → 200 `ProjectResponse`. failed가 아니면 409
+  - `POST "/{project_id}/retry"` → 200 `ProjectResponse`. failed가 아니면 409, 프로젝트마다 `max_project_retries`(기본 3)번을 넘으면 429 `RetryLimitExceeded`(영상을 다시 올리라는 문구). 프로젝트 응답의 `retries_left`가 남은 횟수다
+  - 공개 요청 모델은 모르는 키를 422로 거부한다(`extra="forbid"`). 오류 문구는 고정 문구이고 요청 값을 되돌려 주지 않는다.
+  - 라우트마다 실제 오류 응답을 `responses=`로 선언한다(`api/schemas/error_schemas.py`): `ErrorResponse{error, detail: str}`, 422는 `ValidationErrorResponse{error, detail: 검증 오류 배열 | str}`
   - `GET "/{project_id}/transcript"` → 200 `{segments: [...]}`
   - `POST "/{project_id}/transcript/confirm"` body `{edits: [{segment_id, text}]}`(5000개 이하) → 200 `ProjectResponse`
   - `GET "/{project_id}/shorts"` → 200 `{shorts: [...]}`
@@ -191,7 +193,7 @@ Job.enqueue(*, job_id: UUID, project_id: UUID, kind: JobKind, payload: Mapping[s
   - `POST "/{job_id}/complete"` body `{worker_id, result}` → 204
   - `POST "/{job_id}/fail"` body `{worker_id, error, retryable=false}` → 204
   - `POST "/{job_id}/artifact-urls"` body `{worker_id, put: [], get: []}` → 200 `{put: {}, get: {}}`
-- `api/v1/error_handlers.py`: `register_error_handlers(app)`. 매핑: `ProjectNotFound`·`JobNotFound` 404, `InvalidStateTransition`·`UploadIncomplete`·`LeaseLost` 409, `StorageUnavailable` 503, 나머지 `EditingError` 422. 본문 `{"error": 클래스명, "detail": 메시지}`.
+- `api/v1/error_handlers.py`: `register_error_handlers(app)`. 매핑: `ProjectNotFound`·`JobNotFound` 404, `InvalidStateTransition`·`UploadIncomplete`·`LeaseLost` 409, `RetryLimitExceeded` 429, `StorageUnavailable` 503, 나머지 `EditingError` 422. 본문 `{"error": 클래스명, "detail": 메시지}`.
 - `api/schemas/`: 요청·응답 pydantic 모델. `mappers/`: schema ↔ dto 함수. 상태값은 `Literal`로 선언해 OpenAPI에 enum으로 나온다: `ProjectStatusName`, `MediaKindName`, `SubtitleStyleName`, `FailureCodeName`(`project_schemas.py`), `JobKindName`(`job_schemas.py`). inbound는 domain 열거형을 import할 수 없어 값을 복사하고, `tests/pure/editing/test_schema_literals.py`가 열거형과 같은지 검사한다.
 
 ### dependencies/editing_dependencies.py
@@ -203,7 +205,7 @@ Job.enqueue(*, job_id: UUID, project_id: UUID, kind: JobKind, payload: Mapping[s
 
 ### core / main
 - `core/matrix/grid_keymaker_secret_manager.py`의 `Settings`에 추가: `r2_endpoint_url: str = ""`, `r2_access_key_id: str = ""`, `r2_secret_access_key: SecretStr = ""`, `r2_bucket: str = ""`, `worker_token: SecretStr = ""`, `max_upload_bytes: int = 2 * 1024**3`, `presign_expires_seconds: int = 3600`, `job_lease_seconds: int = 1800`, `job_max_attempts: int = 3`, `cors_origin_regex: str = ""`, `expose_docs: bool = True`, `max_request_bytes: int = 1_048_576`, `max_internal_request_bytes: int = 16_777_216`. `backend/.env.example`에도 같은 키. 비밀값은 `.get_secret_value()`로만 읽는다. `database_url`은 비밀번호가 들어 있어 `repr`에서 뺀다.
-  - `cors_origins`(property): `frontend_base_url`을 쉼표로 나누고 끝의 `/`를 뗀 목록.
+  - `cors_origins`(property): `frontend_base_url`을 쉼표로 나누고 끝의 `/`를 뗀 목록. `frontend_base_url`에 `*`가 있으면 설정 오류(프리뷰 출처는 `cors_origin_regex`).
 - `core/matrix/grid_sentinel_http_manager.py`: `install_http(app, settings)`가 BC와 무관한 HTTP 처리를 붙인다. 바깥쪽부터 `ServerErrorMiddleware`(Starlette) → `CORSMiddleware` → `BodyLimitMiddleware` → `CatchAllMiddleware` → 라우터.
   - 모든 오류 본문은 `{"error": str, "detail": ...}`이다. 요청 검증 실패는 422 `ValidationError`(detail은 pydantic 오류 목록에서 `input`을 뺀 것), Starlette `HTTPException`(401·404·405·413 등)은 `HTTPError`(detail은 예외의 detail), 처리되지 않은 예외는 500 `InternalError`(detail `"서버 오류"`, `logging.exception`으로 기록). 500도 CORS 안쪽에서 만들어져 허용 출처면 CORS 헤더가 붙는다.
   - 본문 상한: `Content-Length`가 상한을 넘으면 바로 413, 없으면(chunked) 읽으면서 세어 넘는 순간 413. `/api/v1/internal/`로 시작하고 `X-Worker-Token`이 `worker_token`과 맞는(`hmac.compare_digest`) 요청만 `max_internal_request_bytes`, 나머지는 `max_request_bytes`. FastAPI는 인증 의존성보다 본문 파싱을 먼저 하므로, 인증되지 않은 요청이 큰 본문을 끝까지 읽게 하지 않는다.
@@ -224,7 +226,7 @@ Job.enqueue(*, job_id: UUID, project_id: UUID, kind: JobKind, payload: Mapping[s
 
 모두 `backend/`에서 실행한다.
 
-1. DB: `docker compose up -d`. `backend/docker-compose.yml`이 postgres:16(사용자 `app`, 비밀번호 `change-me`, `127.0.0.1:5432`에만 연다)을 띄우고 `backend/docker/initdb/01-create-test-db.sql`이 처음 한 번 `app_test`를 만든다.
+1. DB: `docker compose up -d`. `backend/docker-compose.yml`이 postgres:16(사용자 `app`, 비밀번호 `change-me`, `127.0.0.1:5432`에만 연다)을 띄우고 `backend/docker/initdb/01-create-test-db.sql`이 처음 한 번 `app_test`를 만들고, `backend/docker/initdb/02-create-readonly-role.sql`이 Postgres MCP용 조회 전용 역할 `app_readonly`(비밀번호 `readonly`)를 만든다. 이미 있는 볼륨에는 `backend/scripts/apply_readonly_role.sh`로 역할을 적용한다.
 2. 설정: `backend/.env.example`을 `backend/.env`로 복사해 값을 채운다.
 3. 마이그레이션: `.venv/bin/alembic upgrade head`
 4. 서버: `.venv/bin/uvicorn main:app --reload`

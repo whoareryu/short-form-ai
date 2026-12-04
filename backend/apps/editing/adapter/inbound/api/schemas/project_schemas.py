@@ -4,7 +4,7 @@ from datetime import datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from apps.editing.adapter.inbound.api.schemas.job_schemas import JobKindName
 from apps.editing.app.dtos.text import Text
@@ -18,9 +18,12 @@ MediaKindName = Literal["speech", "silent"]
 SubtitleStyleName = Literal["full_subtitle", "highlight"]
 FailureCodeName = Literal["job_failed", "lease_expired"]
 MAX_SEGMENT_EDITS = 5000
+_FORBID = ConfigDict(extra="forbid")  # 공개 요청은 모르는 키를 422로 거부한다
 
 
 class CreateProjectRequest(BaseModel):
+    model_config = _FORBID
+
     filename: Text = Field(min_length=1, max_length=255)
     content_type: str = Field(min_length=1, max_length=255)
     size_bytes: int = Field(gt=0)
@@ -44,6 +47,7 @@ class ProjectResponse(BaseModel):
     failure_code: FailureCodeName | None
     failed_stage: JobKindName | None
     failure_reason: str | None
+    retries_left: int  # 사용자가 더 할 수 있는 재시도 횟수. 0이면 다시 올려야 한다
     source_url: str | None  # 원본 영상 presigned GET. 업로드 전에는 null
     created_at: datetime
     updated_at: datetime
@@ -57,6 +61,8 @@ class CreatedProjectResponse(BaseModel):
 
 class SelectProtagonistRequest(BaseModel):
     """여러 id를 고르면 같은 인물로 합친다. 빈 목록이면 주인공 없음."""
+
+    model_config = _FORBID
 
     person_ids: list[Annotated[str, Field(min_length=1, max_length=100)]] = Field(max_length=20)
     blur_enabled: bool = True
@@ -74,11 +80,15 @@ class TranscriptResponse(BaseModel):
 
 
 class SegmentEditRequest(BaseModel):
+    model_config = _FORBID
+
     segment_id: str = Field(min_length=1, max_length=100)
     text: Text = Field(max_length=2000)
 
 
 class ConfirmTranscriptRequest(BaseModel):
+    model_config = _FORBID
+
     edits: list[SegmentEditRequest] = Field(default=[], max_length=MAX_SEGMENT_EDITS)
 
 

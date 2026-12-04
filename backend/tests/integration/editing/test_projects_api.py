@@ -292,3 +292,66 @@ def test_r2_unconfigured_returns_404_for_missing_and_503_when_storage_needed(cli
         assert res.status_code == 503 and res.json()["error"] == "StorageUnavailable"
     finally:
         deps.get_object_storage.cache_clear()
+
+
+def test_retry_is_limited_per_project_with_429(client, storage):
+    """사용자 재시도는 프로젝트마다 3번까지다. 넘으면 429와 다시 올리라는 문구(G-1)."""
+    project_id = create_uploaded_project(client, storage)
+    assert client.get(f"{PROJECTS}/{project_id}").json()["retries_left"] == 3
+    for left in (2, 1, 0):
+        job = claim(client)
+        client.post(f"{JOBS}/{job['job_id']}/fail", json={"worker_id": "w1", "error": "x"}, headers=AUTH)
+        res = client.post(f"{PROJECTS}/{project_id}/retry")
+        assert res.status_code == 200 and res.json()["retries_left"] == left
+    job = claim(client)
+    client.post(f"{JOBS}/{job['job_id']}/fail", json={"worker_id": "w1", "error": "x"}, headers=AUTH)
+    res = client.post(f"{PROJECTS}/{project_id}/retry")
+    assert res.status_code == 429
+    assert set(res.json()) == {"error", "detail"} and res.json()["error"] == "RetryLimitExceeded"
+    assert "영상" in res.json()["detail"]
+    assert client.get(f"{PROJECTS}/{project_id}").json()["status"] == "failed"
+
+
+def test_public_requests_reject_unknown_fields(client, storage):
+    """공개 요청 모델은 모르는 키를 거부한다(G-11)."""
+    body = {"filename": "a.mp4", "content_type": "video/mp4", "size_bytes": 1, "status": "done"}
+    res = client.post(PROJECTS, json=body)
+    assert res.status_code == 422 and res.json()["error"] == "ValidationError"
+    project_id = to_awaiting_protagonist(client, storage)
+    url = f"{PROJECTS}/{project_id}/protagonist"
+    assert client.post(url, json={"person_ids": ["p1"], "extra": 1}).status_code == 422
+    assert client.post(url, json={"person_ids": ["p1"]}).status_code == 200
+    complete(client, storage, claim(client), {"transcript": [{"segment_id": "s1", "start": 0, "end": 1, "text": "x"}]})
+    url = f"{PROJECTS}/{project_id}/transcript/confirm"
+    assert client.post(url, json={"edits": [], "extra": 1}).status_code == 422
+    assert client.post(url, json={"edits": [{"segment_id": "s1", "text": "a", "start": 0}]}).status_code == 422
+    assert client.post(url, json={"edits": [{"segment_id": "s1", "text": "a"}]}).status_code == 200
+
+
+def test_actual_422_bodies_match_declared_schema(client):
+    """OpenAPI에 선언한 422 스키마가 실제 본문과 맞는지 모델로 확인한다(G-2)."""
+    from apps.editing.adapter.inbound.api.schemas.error_schemas import ErrorResponse, ValidationErrorResponse
+
+    for res in (
+        client.get(f"{PROJECTS}/not-a-uuid"),
+        client.post(PROJECTS, json={"filename": "", "content_type": "video/mp4", "size_bytes": 0}),
+        client.post(PROJECTS, content=b"{bad json", headers={"Content-Type": "application/json"}),
+    ):
+        assert res.status_code == 422
+        body = ValidationErrorResponse.model_validate(res.json())
+        assert body.error == "ValidationError" and isinstance(body.detail, list)
+    res = client.post(PROJECTS, json={"filename": "a.txt", "content_type": "text/plain", "size_bytes": 1})
+    assert res.status_code == 422 and isinstance(ValidationErrorResponse.model_validate(res.json()).detail, str)
+    ErrorResponse.model_validate(client.get(f"{PROJECTS}/{uuid4()}").json())
+
+
+def test_error_detail_does_not_echo_request_values(client, storage):
+    """오류 문구에 요청 값(id, MIME, 인물·세그먼트 id)을 되돌려 주지 않는다(G-11)."""
+    missing = str(uuid4())
+    res = client.get(f"{PROJECTS}/{missing}")
+    assert res.status_code == 404 and missing not in res.text
+    res = client.post(PROJECTS, json={"filename": "a.mp4", "content_type": "text/evil-mime", "size_bytes": 1})
+    assert res.status_code == 422 and "evil-mime" not in res.text
+    project_id = to_awaiting_protagonist(client, storage)
+    res = client.post(f"{PROJECTS}/{project_id}/protagonist", json={"person_ids": ["evil-person"]})
+    assert res.status_code == 422 and "evil-person" not in res.text

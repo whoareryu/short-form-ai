@@ -5,18 +5,22 @@ from urllib.parse import parse_qs, urlparse
 from uuid import uuid4
 
 import pytest
-from botocore.exceptions import EndpointConnectionError
+from botocore.exceptions import ClientError, EndpointConnectionError
 from botocore.stub import Stubber
-from sqlalchemy import delete
+from psycopg.errors import LockNotAvailable
+from sqlalchemy import delete, select
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from apps.editing.adapter.outbound.clock.system_clock import SystemClock
 from apps.editing.adapter.outbound.orms.job_orm import JobOrm
+from apps.editing.adapter.outbound.orms.project_orm import ProjectOrm
 from apps.editing.adapter.outbound.repositories.sqlalchemy_job_repository import SqlAlchemyJobRepository
 from apps.editing.adapter.outbound.repositories.sqlalchemy_project_repository import (
     SqlAlchemyProjectRepository,
 )
 from apps.editing.adapter.outbound.storage.r2_object_storage import R2ObjectStorage, create_r2_client
+from apps.editing.app.use_cases.project_use_cases import GetProjectService
 from apps.editing.domain.entities.job import Job
 from apps.editing.domain.entities.project import Project
 from apps.editing.domain.errors import StorageUnavailable
@@ -31,6 +35,7 @@ from apps.editing.domain.value_objects.statuses import (
     SubtitleStyle,
 )
 from apps.editing.domain.value_objects.transcript import TranscriptSegment
+from tests.pure.editing.fakes import SETTINGS, FakeObjectStorage, FixedClock
 
 T0 = datetime(2026, 1, 1, tzinfo=UTC)
 
@@ -53,7 +58,7 @@ def _fields(entity, names):
 
 PROJECT_FIELDS = (
     "id filename content_type size_bytes status media_kind persons protagonist_person_ids blur_enabled "
-    "transcript shorts failure_code failure_reason failed_stage created_at updated_at"
+    "transcript shorts failure_code failure_reason failed_stage retry_count created_at updated_at"
 ).split()
 JOB_FIELDS = (
     "id project_id kind status payload attempts max_attempts worker_id lease_expires_at last_error "
@@ -103,6 +108,8 @@ def test_project_save_after_get_for_update_and_failure(db_session):
     locked = repo.get(project.id, for_update=True)
     locked.mark_uploaded(10, T0)
     locked.start_preprocessing(T0)
+    locked.fail(FailureCode.LEASE_EXPIRED, JobKind.PREPROCESS, T0)
+    locked.retry(T0, max_retries=3)
     locked.fail(FailureCode.LEASE_EXPIRED, JobKind.PREPROCESS, T0 + timedelta(minutes=1))
     repo.save(locked)
     db_session.expunge_all()
@@ -110,7 +117,7 @@ def test_project_save_after_get_for_update_and_failure(db_session):
     loaded = repo.get(project.id)
     assert _fields(loaded, PROJECT_FIELDS) == _fields(locked, PROJECT_FIELDS)
     assert loaded.failure_code is FailureCode.LEASE_EXPIRED and loaded.failed_stage is JobKind.PREPROCESS
-    assert loaded.status == ProjectStatus.FAILED
+    assert loaded.status == ProjectStatus.FAILED and loaded.retry_count == 1
     assert loaded.updated_at == T0 + timedelta(minutes=1)
 
 
@@ -158,10 +165,10 @@ def test_next_claimable_waits_for_available_at_and_orders_by_it(db_session):
     assert repo.next_claimable(T0 + timedelta(seconds=30), None).id == fresh.id
 
 
-def test_latest_and_active_for_project(db_session):
+def test_latest_and_expired_exhausted_for_project(db_session):
     repo = SqlAlchemyJobRepository(db_session)
     pid = uuid4()
-    old = _job(JobKind.ANALYZE, created=T0, project_id=pid)
+    old = _job(JobKind.ANALYZE, created=T0, project_id=pid, max_attempts=1)
     new = _job(JobKind.ANALYZE, created=T0 + timedelta(seconds=1), project_id=pid)
     other_kind = _job(JobKind.PLAN, created=T0 + timedelta(seconds=2), project_id=pid)
     for job in (old, new, other_kind, _job(JobKind.ANALYZE, created=T0 + timedelta(seconds=3))):
@@ -169,11 +176,17 @@ def test_latest_and_active_for_project(db_session):
     assert repo.latest_for_project(pid, JobKind.ANALYZE).id == new.id
     assert repo.latest_for_project(pid, JobKind.RENDER) is None
 
-    assert repo.active_for_project(pid) is None
+    expired = T0 + timedelta(seconds=60)
+    assert repo.expired_exhausted_for_project(pid, expired) is None  # running 작업이 없다
     old.claim("w", T0, 60)
     repo.save(old)
-    assert repo.active_for_project(pid).id == old.id
-    assert repo.active_for_project(uuid4()) is None
+    assert repo.expired_exhausted_for_project(pid, T0 + timedelta(seconds=59)) is None  # 리스가 남았다
+    assert repo.expired_exhausted_for_project(pid, expired).id == old.id
+    assert repo.expired_exhausted_for_project(uuid4(), expired) is None
+
+    new.claim("w", T0 + timedelta(seconds=1), 60)  # 시도가 남은 더 최근 running 작업이 있으면 그것만 본다
+    repo.save(new)
+    assert repo.expired_exhausted_for_project(pid, expired) is None
 
 
 def test_next_claimable_orders_by_created_at_and_filters_kind(db_session):
@@ -252,13 +265,14 @@ def test_concurrent_sessions_skip_locked_job(repo_committed_jobs):
 
 
 
-def test_active_for_project_skips_job_locked_by_other_session(migrated_database):
+def test_expired_exhausted_for_project_skips_job_locked_by_other_session(migrated_database):
     """GET 정리가 complete 중인 작업을 덮어쓰지 않도록, 다른 세션이 잠근 작업은 건너뛴다."""
     from core.matrix.grid_oracle_database_manager import get_engine
 
     engine = get_engine()
-    job = _job()
+    job = _job(max_attempts=1)
     job.claim("w1", T0, 60)
+    expired = T0 + timedelta(seconds=60)
     with Session(engine) as session:
         SqlAlchemyJobRepository(session).add(job)
         session.commit()
@@ -267,16 +281,88 @@ def test_active_for_project_skips_job_locked_by_other_session(migrated_database)
             tx_a, tx_b = conn_a.begin(), conn_b.begin()
             try:
                 assert SqlAlchemyJobRepository(Session(conn_a)).get(job.id, for_update=True).id == job.id
-                assert SqlAlchemyJobRepository(Session(conn_b)).active_for_project(job.project_id) is None
+                assert SqlAlchemyJobRepository(Session(conn_b)).expired_exhausted_for_project(
+                    job.project_id, expired) is None
             finally:
                 tx_a.rollback()
                 tx_b.rollback()
         with engine.connect() as conn_c, conn_c.begin():
-            assert SqlAlchemyJobRepository(Session(conn_c)).active_for_project(job.project_id).id == job.id
+            assert SqlAlchemyJobRepository(Session(conn_c)).expired_exhausted_for_project(
+                job.project_id, expired).id == job.id
     finally:
         with Session(engine) as session:
             session.execute(delete(JobOrm).where(JobOrm.id == job.id))
             session.commit()
+
+
+# 프로젝트 조회(폴링)는 정리할 작업 행만 잠근다(G-6)
+
+
+@pytest.fixture
+def committed_running_job(migrated_database):
+    """다른 연결에서도 보이도록 commit한 preprocessing 프로젝트와 running 작업(max_attempts=1). 끝나면 지운다."""
+    from core.matrix.grid_oracle_database_manager import get_engine
+
+    engine = get_engine()
+    project = _project()
+    project.mark_uploaded(10, T0)
+    project.start_preprocessing(T0)
+    job = _job(max_attempts=1, project_id=project.id)
+    job.claim("w1", T0, SETTINGS.job_lease_seconds)
+    with Session(engine) as session:
+        SqlAlchemyProjectRepository(session).add(project)
+        SqlAlchemyJobRepository(session).add(job)
+        session.commit()
+    yield engine, project, job
+    with Session(engine) as session:
+        session.execute(delete(JobOrm).where(JobOrm.id == job.id))
+        session.execute(delete(ProjectOrm).where(ProjectOrm.id == project.id))
+        session.commit()
+
+
+def _get_project_in(conn, project_id, now):
+    session = Session(conn)
+    service = GetProjectService(SqlAlchemyProjectRepository(session), SqlAlchemyJobRepository(session),
+                                FakeObjectStorage(), FixedClock(now), SETTINGS)
+    return service.execute(project_id)
+
+
+def _job_row_lockable(conn, job_id) -> bool:
+    """다른 연결에서 작업 행을 NOWAIT로 잠글 수 있는지."""
+    try:
+        with conn.begin_nested():
+            conn.execute(select(JobOrm.id).where(JobOrm.id == job_id).with_for_update(nowait=True))
+        return True
+    except OperationalError as exc:
+        assert isinstance(exc.orig, LockNotAvailable)
+        return False
+
+
+def test_get_project_does_not_lock_live_running_job(committed_running_job):
+    """리스가 남은 작업은 조회 트랜잭션이 열려 있어도 heartbeat·complete가 기다리지 않는다."""
+    engine, project, job = committed_running_job
+    with engine.connect() as conn_a, engine.connect() as conn_b:
+        tx_a, tx_b = conn_a.begin(), conn_b.begin()
+        try:
+            assert _get_project_in(conn_a, project.id, T0 + timedelta(seconds=1)).status == "preprocessing"
+            assert _job_row_lockable(conn_b, job.id)
+        finally:
+            tx_a.rollback()
+            tx_b.rollback()
+
+
+def test_get_project_locks_and_reaps_expired_exhausted_job(committed_running_job):
+    """정리 대상은 그대로 잠그고 실패로 정리한다."""
+    engine, project, job = committed_running_job
+    with engine.connect() as conn_a, engine.connect() as conn_b:
+        tx_a, tx_b = conn_a.begin(), conn_b.begin()
+        try:
+            dto = _get_project_in(conn_a, project.id, T0 + timedelta(seconds=SETTINGS.job_lease_seconds))
+            assert dto.status == "failed" and dto.failure_code == "lease_expired"
+            assert not _job_row_lockable(conn_b, job.id)
+        finally:
+            tx_a.rollback()
+            tx_b.rollback()
 
 # 객체 저장소·시계(네트워크 없음)
 
@@ -341,6 +427,23 @@ def test_head_connection_failure_is_storage_unavailable():
 
     with pytest.raises(StorageUnavailable):
         R2ObjectStorage(Unreachable(), "bucket").head("k")
+
+
+@pytest.mark.parametrize("error", [
+    EndpointConnectionError(endpoint_url="https://acc.r2.cloudflarestorage.com"),
+    ClientError({"Error": {"Code": "InvalidAccessKeyId"}}, "GetObject"),
+])
+def test_presign_failure_is_storage_unavailable(error):
+    """presign에서 나는 boto 오류도 저장소 장애(503, heartbeat는 source_url null)로 바꾼다."""
+    class Broken:
+        def generate_presigned_url(self, *args, **kwargs):
+            raise error
+
+    storage = R2ObjectStorage(Broken(), "bucket")
+    with pytest.raises(StorageUnavailable):
+        storage.presign_get("k", expires_seconds=60)
+    with pytest.raises(StorageUnavailable):
+        storage.presign_put("k", content_type=None, content_length=None, expires_seconds=60)
 
 
 def test_system_clock_is_utc_aware():

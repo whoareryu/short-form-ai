@@ -65,11 +65,12 @@ class InMemoryJobRepository(JobRepository):
         jobs = [j for j in self.for_project(project_id) if j.kind == kind]
         return jobs[-1] if jobs else None
 
-    def active_for_project(self, project_id: UUID) -> Job | None:
+    def expired_exhausted_for_project(self, project_id: UUID, now: datetime) -> Job | None:
         running = [j for j in self.for_project(project_id) if j.status == JobStatus.RUNNING]
-        if running:
-            self.locked.add(running[-1].id)
-        return running[-1] if running else None
+        if not running or not running[-1].is_expired_and_exhausted(now):
+            return None
+        self.locked.add(running[-1].id)
+        return running[-1]
 
     def for_project(self, project_id: UUID) -> list[Job]:
         """테스트 확인용: 생성 순서대로."""

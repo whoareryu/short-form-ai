@@ -11,6 +11,7 @@ from apps.editing.domain.errors import (
     InvalidStateTransition,
     InvalidUpload,
     InvalidValue,
+    RetryLimitExceeded,
     UnknownPerson,
     UnknownSegment,
     UploadIncomplete,
@@ -279,7 +280,7 @@ def test_retry_restores_stage_status(status, stage):
     p = at(status)
     p.fail(FailureCode.JOB_FAILED, stage, T1)
     later = T1 + timedelta(minutes=1)
-    assert p.retry(later) == stage
+    assert p.retry(later, max_retries=3) == stage
     assert p.status == status and p.updated_at == later
     assert p.failure_code is None and p.failure_reason is None and p.failed_stage is None
 
@@ -287,7 +288,7 @@ def test_retry_restores_stage_status(status, stage):
 @pytest.mark.parametrize("status", [s for s in S if s != S.FAILED])
 def test_retry_requires_failed(status):
     with pytest.raises(InvalidStateTransition):
-        at(status).retry(T1)
+        at(status).retry(T1, max_retries=3)
 
 
 def test_state_is_read_only():
@@ -302,7 +303,7 @@ def test_retry_without_failed_stage_rejected():
     p.fail(FailureCode.JOB_FAILED, JobKind.PREPROCESS, T1)
     legacy = Project(**{**{k.lstrip("_"): v for k, v in vars(p).items()}, "failed_stage": None})
     with pytest.raises(InvalidStateTransition):
-        legacy.retry(T1)
+        legacy.retry(T1, max_retries=3)
 
 
 def test_select_protagonist_repeat_in_other_order_is_idempotent():
@@ -310,3 +311,37 @@ def test_select_protagonist_repeat_in_other_order_is_idempotent():
     p.select_protagonist(["p1", "p2"], True, T1)
     assert p.select_protagonist(["p2", "p1"], True, T1 + timedelta(minutes=5)) is False
     assert p.status == S.ANALYZING
+
+
+def test_retry_limit_per_project():
+    """사용자 재시도는 프로젝트마다 max_retries번까지다(G-1)."""
+    p = at(S.PREPROCESSING)
+    assert p.retry_count == 0
+    for n in range(1, 4):
+        p.fail(FailureCode.JOB_FAILED, JobKind.PREPROCESS, T1)
+        p.retry(T1, max_retries=3)
+        assert p.retry_count == n
+    p.fail(FailureCode.JOB_FAILED, JobKind.PREPROCESS, T1)
+    with pytest.raises(RetryLimitExceeded) as e:
+        p.retry(T1, max_retries=3)
+    assert "영상" in str(e.value)
+    assert p.status == S.FAILED and p.failed_stage == JobKind.PREPROCESS and p.retry_count == 3
+
+
+def test_error_messages_do_not_echo_input():
+    """오류 문구는 고정 문구다. 요청에 들어온 값을 되돌려 주지 않는다(G-11)."""
+    with pytest.raises(InvalidUpload) as e:
+        new_project(content_type="text/<script>")
+    assert "<script>" not in str(e.value)
+    p = at(S.AWAITING_PROTAGONIST)
+    with pytest.raises(UnknownPerson) as e:
+        p.select_protagonist(["<evil>"], True, T1)
+    assert "<evil>" not in str(e.value)
+    p = at(S.AWAITING_TRANSCRIPT_REVIEW)
+    with pytest.raises(UnknownSegment) as e:
+        p.confirm_transcript({"<evil>": "x"}, T1)
+    assert "<evil>" not in str(e.value)
+    p = new_project(size_bytes=999)
+    with pytest.raises(UploadIncomplete) as e:
+        p.mark_uploaded(777, T1)
+    assert "999" not in str(e.value) and "777" not in str(e.value)

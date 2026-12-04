@@ -5,6 +5,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, status
 
+from apps.editing.adapter.inbound.api.schemas.error_schemas import ErrorResponse, ValidationErrorResponse
 from apps.editing.adapter.inbound.api.schemas.project_schemas import (
     ConfirmTranscriptRequest,
     CreatedProjectResponse,
@@ -40,34 +41,51 @@ from apps.editing.dependencies.editing_dependencies import (
 
 router = APIRouter(prefix="/api/v1/projects", tags=["projects"])
 
+_ERROR_DESCRIPTIONS = {
+    404: "프로젝트 없음",
+    409: "현재 상태에서 할 수 없는 요청",
+    422: "요청 검증 실패",
+    429: "재시도 횟수를 모두 씀",
+    503: "저장소 일시 장애",
+}
 
-@router.post("", status_code=status.HTTP_201_CREATED)
+
+def _errors(*codes: int) -> dict:
+    """라우트가 실제로 내는 오류 응답. 본문은 모두 {error, detail}이다."""
+    return {
+        code: {"model": ValidationErrorResponse if code == 422 else ErrorResponse,
+               "description": _ERROR_DESCRIPTIONS[code]}
+        for code in codes
+    }
+
+
+@router.post("", status_code=status.HTTP_201_CREATED, responses=_errors(422, 503))
 def create_project(
     req: CreateProjectRequest, use_case: Annotated[CreateProject, Depends(get_create_project)]
 ) -> CreatedProjectResponse:
     return m.to_created_response(use_case.execute(m.to_create_command(req)))
 
 
-@router.post("/{project_id}/upload-url")
+@router.post("/{project_id}/upload-url", responses=_errors(404, 409, 422, 503))
 def issue_upload_url(
     project_id: UUID, use_case: Annotated[IssueUploadUrl, Depends(get_issue_upload_url)]
 ) -> CreatedProjectResponse:
     return m.to_created_response(use_case.execute(project_id))
 
 
-@router.post("/{project_id}/upload-complete")
+@router.post("/{project_id}/upload-complete", responses=_errors(404, 409, 422, 503))
 def complete_upload(
     project_id: UUID, use_case: Annotated[CompleteUpload, Depends(get_complete_upload)]
 ) -> ProjectResponse:
     return m.to_project_response(use_case.execute(project_id))
 
 
-@router.get("/{project_id}")
+@router.get("/{project_id}", responses=_errors(404, 422, 503))
 def get_project(project_id: UUID, use_case: Annotated[GetProject, Depends(get_get_project)]) -> ProjectResponse:
     return m.to_project_response(use_case.execute(project_id))
 
 
-@router.post("/{project_id}/protagonist")
+@router.post("/{project_id}/protagonist", responses=_errors(404, 409, 422, 503))
 def select_protagonist(
     project_id: UUID,
     req: SelectProtagonistRequest,
@@ -76,14 +94,14 @@ def select_protagonist(
     return m.to_project_response(use_case.execute(m.to_select_command(project_id, req)))
 
 
-@router.get("/{project_id}/transcript")
+@router.get("/{project_id}/transcript", responses=_errors(404, 422))
 def get_transcript(
     project_id: UUID, use_case: Annotated[GetTranscript, Depends(get_get_transcript)]
 ) -> TranscriptResponse:
     return m.to_transcript_response(use_case.execute(project_id))
 
 
-@router.post("/{project_id}/transcript/confirm")
+@router.post("/{project_id}/transcript/confirm", responses=_errors(404, 409, 422, 503))
 def confirm_transcript(
     project_id: UUID,
     req: ConfirmTranscriptRequest,
@@ -92,12 +110,12 @@ def confirm_transcript(
     return m.to_project_response(use_case.execute(m.to_confirm_command(project_id, req)))
 
 
-@router.get("/{project_id}/shorts")
+@router.get("/{project_id}/shorts", responses=_errors(404, 422, 503))
 def list_shorts(project_id: UUID, use_case: Annotated[ListShorts, Depends(get_list_shorts)]) -> ShortsResponse:
     return m.to_shorts_response(use_case.execute(project_id))
 
 
-@router.post("/{project_id}/retry")
+@router.post("/{project_id}/retry", responses=_errors(404, 409, 422, 429, 503))
 def retry_project(
     project_id: UUID, use_case: Annotated[RetryProject, Depends(get_retry_project)]
 ) -> ProjectResponse:

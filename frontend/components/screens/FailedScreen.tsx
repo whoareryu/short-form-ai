@@ -14,16 +14,20 @@ function stamp(iso: string): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
+const RETRY_LIMIT_FALLBACK = "다시 시도 횟수를 모두 썼어요. 영상을 다시 올려 주세요.";
+
 /**
  * 6a/6b: failed. 실패한 단계(failed_stage)를 알면 그 단계부터 다시 시도할 수 있다.
  * 단계를 모르면(6b) 다시 시도를 막고, 단계 목록도 보여 줄 위치가 없어 숨긴다.
+ * 다시 시도는 프로젝트마다 횟수 제한이 있다. 남은 횟수(retries_left)가 0이거나 429를 받으면 다시 시도를 더 권하지 않는다.
  */
 export function FailedScreen({ project, onChange }: ScreenProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
+  const [limitMessage, setLimitMessage] = useState<string | null>(project.retries_left === 0 ? RETRY_LIMIT_FALLBACK : null);
   const stage = project.failed_stage;
   const name = stage ? STAGE_INFO[stage].name : null;
-  const retryable = stage !== null;
+  const retryable = stage !== null && limitMessage === null;
 
   const retry = async () => {
     if (busy) return;
@@ -38,6 +42,11 @@ export function FailedScreen({ project, onChange }: ScreenProps) {
           onChange(await getProject(project.id));
           return;
         } catch {}
+      }
+      // 429: 재시도 횟수를 모두 썼다. 영상을 다시 올려야 한다.
+      if (e instanceof ApiError && e.status === 429) {
+        setLimitMessage(typeof e.detail === "string" ? e.detail : RETRY_LIMIT_FALLBACK);
+        return;
       }
       setError(true);
     } finally {
@@ -73,8 +82,19 @@ export function FailedScreen({ project, onChange }: ScreenProps) {
           </div>
         )}
 
+        {limitMessage && (
+          <div role="alert" className="flex flex-col gap-1 rounded-xl bg-danger-soft px-4 py-3.5 text-sm leading-[1.55]">
+            <strong className="font-bold text-danger">더 이상 다시 시도할 수 없어요</strong>
+            <span className="text-fg-muted">{limitMessage}</span>
+          </div>
+        )}
+
         <div className="flex flex-wrap items-center gap-2.5">
-          {retryable ? (
+          {limitMessage ? (
+            <a href="/" className="flex h-[54px] items-center rounded-xl bg-accent px-[26px] text-base font-bold text-accent-ink no-underline">
+              새 영상 올리기
+            </a>
+          ) : retryable ? (
             <>
               <button
                 type="button"
@@ -105,11 +125,13 @@ export function FailedScreen({ project, onChange }: ScreenProps) {
             </>
           )}
         </div>
-        <span className="text-sm leading-[1.6] text-fg-muted">
-          {retryable
-            ? `다시 시도하면 ${name}부터 이어서 진행해요. 고른 주인공과 고친 자막은 그대로 남아 있어요.`
-            : "지금은 이어서 다시 시도할 수 없어요. 영상을 MP4(AAC 음성)로 내보내 처음부터 올려 주세요."}
-        </span>
+        {!limitMessage && (
+          <span className="text-sm leading-[1.6] text-fg-muted">
+            {retryable
+              ? `다시 시도하면 ${name}부터 이어서 진행해요. 고른 주인공과 고친 자막은 그대로 남아 있어요.`
+              : "지금은 이어서 다시 시도할 수 없어요. 영상을 MP4(AAC 음성)로 내보내 처음부터 올려 주세요."}
+          </span>
+        )}
       </div>
 
       {stage && <StageList failed={STAGES.indexOf(stage)} />}

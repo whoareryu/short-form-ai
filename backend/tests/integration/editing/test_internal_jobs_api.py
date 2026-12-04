@@ -96,6 +96,20 @@ def test_non_finite_number_in_raw_json_is_422(client, storage):
     assert res.status_code == 422 and res.json()["error"] == "InvalidJobResult"
 
 
+def test_plan_with_subtitle_beyond_output_is_422(client, storage):
+    project_id = create_uploaded_project(client, storage)
+    complete(client, storage, claim(client), {"media_kind": "silent", "persons": []})
+    client.post(f"{PROJECTS}/{project_id}/protagonist", json={"person_ids": []})
+    complete(client, storage, claim(client), {"transcript": []})
+    job = claim(client)
+    assert job["kind"] == "plan"
+    edl = {"version": 1, "cuts": [{"start": 0, "end": 2}], "subtitles": [{"start": 1, "end": 3, "text": "x"}]}
+    res = client.post(f"{JOBS}/{job['job_id']}/complete", json={"worker_id": "w1", "result": {"shorts": [
+        {"short_id": "sh1", "title": "t", "style": "full_subtitle", "start": 0, "end": 2, "edl": edl}]}},
+        headers=AUTH)
+    assert res.status_code == 422 and res.json()["error"] == "InvalidJobResult"
+
+
 def test_retryable_fail_requeues_then_final_fail_fails_project(client, storage, clock):
     project_id = create_uploaded_project(client, storage)
     job = claim(client)

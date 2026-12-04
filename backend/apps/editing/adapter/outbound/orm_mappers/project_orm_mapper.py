@@ -55,6 +55,7 @@ def to_orm(project: Project) -> ProjectOrm:
         failure_code=project.failure_code.value if project.failure_code else None,
         failure_reason=project.failure_reason,
         failed_stage=project.failed_stage.value if project.failed_stage else None,
+        retry_count=project.retry_count,
         created_at=project.created_at,
         updated_at=project.updated_at,
     )
@@ -76,6 +77,7 @@ def to_entity(row: ProjectOrm) -> Project:
         failure_code=FailureCode(row.failure_code) if row.failure_code else None,
         failure_reason=row.failure_reason,
         failed_stage=JobKind(row.failed_stage) if row.failed_stage else None,
+        retry_count=row.retry_count,
         created_at=row.created_at,
         updated_at=row.updated_at,
     )

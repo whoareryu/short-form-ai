@@ -1,5 +1,6 @@
 """편집 결정서(EDL) v0. 원본 계약은 `docs/spec/edl.schema.json`이다."""
 
+import math
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -8,6 +9,8 @@ from apps.editing.app.dtos.text import Text
 
 # 알 수 없는 키(오타)와 inf·nan을 거부한다. inf·nan은 JSONB에 저장할 수 없다.
 STRICT = ConfigDict(extra="forbid", allow_inf_nan=False)
+# 출력 길이와 비교할 때 허용하는 부동소수 오차(초). cut 길이를 더하는 순서에 따라 생기는 차이만 덮는다.
+OUTPUT_EPSILON = 1e-6
 # strict: "10"·true를 숫자로 바꾸지 않는다(JSON Schema와 같게). 정수는 실수로 받는다.
 Seconds = Annotated[float, Field(ge=0, strict=True)]
 Unit = Annotated[float, Field(ge=0, le=1, strict=True)]
@@ -83,4 +86,16 @@ class Edl(BaseModel):
         for prev, cur in zip(self.cuts, self.cuts[1:]):
             if cur.start < prev.end:
                 raise ValueError("cuts는 시간순이고 겹치지 않아야 한다")
+        return self
+
+    @model_validator(mode="after")
+    def _output_times_within_duration(self):
+        # 출력 길이는 cut 길이의 합이다. 끝 시각이 출력 길이와 같은 것은 허용한다.
+        limit = math.fsum(c.end - c.start for c in self.cuts) + OUTPUT_EPSILON
+        if any(s.end > limit for s in self.subtitles):
+            raise ValueError("subtitles는 출력 길이(cut 길이의 합) 안에 있어야 한다")
+        if any(s.end > limit for s in self.stickers):
+            raise ValueError("stickers는 출력 길이(cut 길이의 합) 안에 있어야 한다")
+        if any(k.t > limit for k in self.reframe):
+            raise ValueError("reframe의 t는 출력 길이(cut 길이의 합) 이하여야 한다")
         return self

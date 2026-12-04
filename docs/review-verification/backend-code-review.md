@@ -202,7 +202,7 @@ critical·major 0건. 고친 것은 모두 실패하는 테스트를 먼저 썼�
 
 - 훅(`.claude/settings.json`): 편집 전에 `backend/apps/_template/`과 커밋된 마이그레이션 수정을 막는다. 편집 후에는 백엔드 `.py`면 `pytest tests/architecture`, `.md`면 문서 링크 검사를 돌리고 실패하면 알린다.
 - 스킬(`.claude/skills/`): `backend-dev`(로컬 실행·테스트), `db-migration`(마이그레이션 작성·검증), `new-bc`(BC 추가).
-- MCP(`.mcp.json`, 팀 공유): `postgres`(`harness/tools/postgres_readonly_mcp.py`, 조회 전용), `context7`(라이브러리 문서), `cloudflare-bindings`. 각자 `/mcp`에서 승인해야 쓸 수 있다.
+- MCP(`.mcp.json`, 팀 공유): `postgres`(`harness/tools/postgres_readonly_mcp.py`, 조회 전용, SELECT 권한만 있는 역할 `app_readonly`로 접속), `context7`(라이브러리 문서), `cloudflare-bindings`. 각자 `/mcp`에서 승인해야 쓸 수 있다.
 
 ## 10. 남은 과제 (2차)
 
@@ -232,3 +232,29 @@ critical·major 0건. 고친 것은 모두 실패하는 테스트를 먼저 썼�
 | QA 2차 프로브 | 저장소에 남긴 파일 없음(`git status`), 프로브는 세션 임시 폴더에만 |
 
 **미검증**: GitHub Actions 실제 실행(이 문서를 커밋하면서 처음 돈다), 실제 R2와 브라우저 업로드, 부하 테스트.
+
+## 12. 3차 반영 (2026-12-04)
+
+10장의 G-1~G-11을 모두 반영했다. G-3(프로젝트 목록 API)은 로그인과 함께 다음 작업으로 미뤘다. 결정은 사용자가 내렸고, 각 항목은 서브에이전트가 별도 작업 공간에서 테스트를 먼저 쓰고(실패 확인) 구현했다.
+
+| ID | 반영 내용 |
+| --- | --- |
+| G-1 | 사용자 재시도는 프로젝트마다 3번(`max_project_retries`). 넘으면 429 `RetryLimitExceeded`. 마이그레이션 `99917b27a5e2`(`retry_count`). 프로젝트 응답에 `retries_left`를 넣어 실패 화면이 처음부터 다시 시도 버튼을 숨긴다 |
+| G-2 | `ErrorResponse`·`ValidationErrorResponse`를 두고 공개 라우트마다 실제 오류 코드를 `responses=`로 선언했다 |
+| G-4 | 자막·스티커의 `end`와 리프레임 `t`가 출력 길이(cut 합)를 넘으면 422. 같은 값과 1e-6초 오차는 허용 |
+| G-5 | 프론트가 상태를 바꾸는 요청 중 버튼을 잠그고 409면 프로젝트를 다시 읽는다. 업로드 재시도는 프로젝트를 새로 만들지 않고 업로드 URL만 다시 받는다 |
+| G-6 | 프로젝트 조회는 리스가 만료되고 시도가 소진된 작업 행만 잠근다 |
+| G-7 | `RETRY_BACKOFF_SECONDS`, `MAX_SHORTS`, `MAX_SHORT_SECONDS`를 환경 변수로 연결했다. `max_shorts` 기본값은 기획서(2~5개)에 맞춰 20에서 5로 낮췄다 |
+| G-8 | 준비 전 자막·숏폼 조회는 200 빈 목록 그대로 두고, 클라이언트가 `status`를 먼저 본다고 `docs/design/frontend-screens.md`와 `frontend/contracts/editing.ts`에 적었다 |
+| G-9 | heartbeat에서 원본 URL 발급이 저장소 장애로 실패해도 리스는 연장하고 `source_url`은 null. R2 어댑터는 presign의 boto 오류도 `StorageUnavailable`로 바꾼다 |
+| G-10 | 개발 DB에 SELECT만 가능한 `app_readonly` 역할을 만들고(`backend/docker/initdb/02-create-readonly-role.sql`, 기존 볼륨은 `backend/scripts/apply_readonly_role.sh`) Postgres MCP가 이 역할로 접속한다 |
+| G-11 | 공개 경로 오류 문구에서 입력값을 뺐고, 공개 요청 모델은 모르는 키를 거부하며, `FRONTEND_BASE_URL`에 `*`를 넣으면 설정 오류다. 작업자 내부 API 문구는 디버깅용으로 그대로 둔다 |
+
+함께 반영한 것: 기획서 문구 3건(BC를 `editing` 하나로, 작업자 결과 API `/complete`·`/fail`, 상태 `awaiting_upload`)을 `docs/plans/planA.md`에 맞췄다. 작업자 LLM 단계(`worker/llm/`, Claude Code 헤드리스, MCP·도구 없음)를 새로 만들었다(`docs/design/worker-llm.md`).
+
+| 명령 / 절차 | 결과 |
+| --- | --- |
+| 통합 후 `TEST_DATABASE_URL=…/app_integ_test scripts/check.sh` | exit 0. 문서 27개 통과, 백엔드 361 passed, 작업자 31 passed·1 skipped(실제 API를 부르는 live 테스트), 프론트 타입 통과 |
+| `app_readonly`로 쓰기 시도(G-10 에이전트) | INSERT·UPDATE·DELETE·TRUNCATE·CREATE·DROP 모두 거부, SELECT는 성공 |
+
+**미검증**: 실제 Claude API를 부르는 작업자 live 테스트(API 키 없음, 비용 발생), 브라우저에서 실패 화면의 `retries_left` 표시.

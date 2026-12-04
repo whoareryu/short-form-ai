@@ -40,7 +40,12 @@ failed ─retry→ 실패한 단계의 상태
 | `POST "/{id}/transcript/confirm"` | body `{edits: [{segment_id, text}]}`. 텍스트만 바꾼다 |
 | `GET "/{id}/shorts"` | `{shorts: [{short_id, index, title, style, start, end, download_url}]}` |
 
-상태가 맞지 않는 요청은 HTTP 409다. 재시도·업로드 URL 재발급은 포트만 있고 HTTP 경로는 아직 없다.
+상태가 맞지 않는 요청은 HTTP 409다. 재시도는 `POST /{id}/retry`(프로젝트마다 3번, 넘으면 429, 남은 횟수는 `retries_left`), 업로드 URL 재발급은 `POST /{id}/upload-url`이다.
+
+클라이언트 계약(백엔드 리뷰 G-5, G-8):
+
+- 상태를 바꾸는 요청(POST)은 응답이 올 때까지 버튼을 잠가 두 번 보내지 않는다. 409가 오면 오류로 보여 주지 않고 `GET "/{id}"`로 다시 읽어 그 상태의 화면으로 옮긴다(다른 창이나 재전송으로 이미 넘어간 경우).
+- 자막·숏폼 조회는 준비 전 상태에서도 200과 빈 목록을 준다. 빈 목록을 "결과 없음"으로 읽지 말고 프로젝트 `status`를 먼저 본다. 자막은 `awaiting_transcript_review` 이후, 숏폼은 `done`일 때만 읽는다.
 
 ## 4. 화면 후보
 

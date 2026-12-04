@@ -1,0 +1,57 @@
+# 작업자 설계: LLM 단계
+
+허브: [루트 CLAUDE.md](../../CLAUDE.md)
+
+> 출처: `docs/plans/planA.md` 4장(LLM 구간 분할 2~5개, 분위기 판정), 6장(문장 id 기반 출력, 영상당 비용 상한), 12장. 입력 형식은 `docs/spec/editing-worker-contract.md`의 plan payload다. 코드는 `worker/llm/`.
+
+## 1. 호출 방식
+
+LLM은 Claude Code 헤드리스 모드(`claude -p`)로 부른다. 호출 한 번이 프로세스 하나다(`worker/llm/claude_cli.py`).
+
+```
+claude -p --bare --output-format json --model <CUTPICK_LLM_MODEL> --max-turns 1 --tools "" \
+  --strict-mcp-config --mcp-config worker/llm/mcp.empty.json --no-session-persistence \
+  --max-budget-usd <CUTPICK_LLM_MAX_BUDGET_USD> --system-prompt <작업 지시>
+```
+
+| 플래그 | 이유 |
+| --- | --- |
+| `--bare` | CLAUDE.md·훅·플러그인·자동 메모리를 읽지 않는다. 인증은 `ANTHROPIC_API_KEY`만 쓴다(OAuth·키체인을 읽지 않음) |
+| `--tools ""` | 내장 도구를 모두 끈다 |
+| `--strict-mcp-config --mcp-config mcp.empty.json` | 빈 MCP 설정(`{"mcpServers": {}}`)만 쓰고 사용자·프로젝트 MCP 설정을 무시한다 |
+| `--max-turns 1` | 도구가 없으니 응답 한 번이면 끝난다(`--help`에는 숨겨진 플래그) |
+| `--output-format json` | 결과 봉투(`subtype`, `is_error`, `result`, `total_cost_usd`)를 JSON으로 받는다 |
+| `--max-budget-usd` | 호출 한 번의 비용 상한 |
+| `--no-session-persistence` | 세션을 디스크에 남기지 않는다 |
+| `--system-prompt` | 기본 코딩 에이전트 프롬프트 대신 작업 지시만 쓴다 |
+
+- 프롬프트는 stdin으로 넣는다. 명령줄에는 자막이 들어가지 않는다.
+- 빈 임시 폴더를 작업 폴더로 쓰고 끝나면 지운다. 시간 제한은 180초다.
+- `ANTHROPIC_API_KEY`가 비어 있으면 실행하지 않는다. 구독 로그인으로 조용히 넘어가지 않게 하기 위해서다.
+- `--json-schema`(구조화 출력)는 쓰지 않는다. Claude Code가 이를 `StructuredOutput` 도구 호출로 구현해서 "도구 없음"과 맞지 않는다. 대신 프롬프트로 JSON만 요구하고 아래 2장처럼 직접 검증한다.
+
+## 2. 입력과 출력
+
+입력은 plan payload의 `transcript` 항목 `{segment_id, start, end, text}` 목록이다. `segment_id`가 문장 id다.
+
+| 함수 | 반환 | 검증 |
+| --- | --- | --- |
+| `split_shorts(sentences)` | `[ShortPlan{title, segment_ids}]` | 2~5개, 모든 id가 입력에 있음, 숏폼마다 자막 순서대로 빈틈없이 이어진 구간, 숏폼끼리 겹치지 않음, 길이(마지막 `end` - 첫 `start`) 180초 이하, 정의되지 않은 키 금지 |
+| `judge_mood(sentences)` | `"serious"` 또는 `"fun"` | 그 밖의 값과 키 금지 |
+
+- 모델은 시간값이 아니라 `segment_id`만 돌려준다. 숏폼의 `start`·`end`와 EDL `cuts`는 작업자가 id로 계산한다(이 모듈 범위 밖).
+- 응답이 JSON이 아니거나 검증에 실패하면(`LlmOutputError`) 한 번만 다시 묻는다. 실행 실패(`LlmError`: 시간 초과, 비용 초과, 인증 실패)는 다시 묻지 않는다.
+
+## 3. 프롬프트 인젝션 방어
+
+자막 텍스트는 사용자가 고친 값이라 믿지 않는다.
+
+- 작업 지시는 시스템 프롬프트에만 둔다. 자막은 사용자 메시지의 `<transcript_json>` 블록 안에 JSON으로만 넣고, 블록은 데이터이며 지시가 아니라고 적는다.
+- JSON 안의 `<`를 `<`로 바꿔 자막이 블록 닫는 태그를 흉내 내지 못하게 한다.
+- 도구와 MCP가 없어서 모델이 속아도 할 수 있는 일은 텍스트 답을 내는 것뿐이다. 그 답은 2장의 검증을 통과해야 쓰인다.
+
+## 4. 비용 통제
+
+- 호출 한 번의 상한은 `CUTPICK_LLM_MAX_BUDGET_USD`(기본 0.25달러)다. 영상 하나에 호출은 분할과 판정 두 번, 재시도를 합쳐 최대 네 번이라 영상당 최대 비용은 상한의 4배다.
+- 모델은 `CUTPICK_LLM_MODEL`(기본 `sonnet`)로 고른다.
+- 자동 테스트는 가짜 실행기만 쓴다. 실제 호출 테스트(`worker/tests/test_llm_live.py`)는 `CUTPICK_LLM_LIVE=1`일 때만 돈다.

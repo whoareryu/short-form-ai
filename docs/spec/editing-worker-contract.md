@@ -25,6 +25,7 @@
 | 실패 | `POST /{job_id}/fail` `{worker_id, error(1~2000자), retryable=false}` | 204 |
 
 - `source_url`은 원본 영상의 presigned GET URL이다. 만료되기 전에 heartbeat로 새 URL을 받는다.
+- heartbeat 중 저장소 장애로 URL을 발급하지 못해도 리스는 연장되고 `source_url`은 `null`이다. 이때 작업자는 이전 URL을 계속 쓴다.
 - 리스: heartbeat·complete·fail·artifact-urls는 작업이 running이고 `worker_id`가 같으면 허용한다. 리스가 만료됐어도 다른 작업자가 아직 가져가지 않았다면 허용한다. 그 밖에는 409 `LeaseLost`이고 `detail`에 현재 작업 상태가 들어간다.
 - 같은 작업자가 이미 성공한 작업에 complete를 다시 보내면 아무것도 바꾸지 않고 204다(응답을 못 받았을 때 재전송해도 안전하다). 본문은 비교하지 않으며 첫 결과만 반영된다.
 - 재시도: `retryable=true`이고 시도가 남았으면 작업은 `retry_backoff_seconds(기본 30) × 시도 횟수`초 뒤에 다시 받을 수 있다. 아니면 작업과 프로젝트가 실패한다. 오류 원문은 작업에만 남고 사용자에게는 보이지 않는다.
@@ -54,7 +55,7 @@ payload는 작업을 만들 때의 스냅숏이다. 같은 작업을 다시 받�
 | --- | --- | --- |
 | `preprocess` | `{media_kind, persons: [{person_id, thumbnail_name}]}` | person_id 중복 금지. 모든 `thumbnail_name`이 저장소에 있어야 한다 |
 | `analyze` | `{transcript: [{segment_id, start, end, text}]}`(기본 빈 목록) | silent면 빈 목록. segment_id 중복 금지. `0 <= start < end` |
-| `plan` | `{shorts: [{short_id, title, style, start, end, edl}]}` | 1~20개(`max_shorts`), 숏폼마다 `end - start <= 180`초(`max_short_seconds`). short_id 중복 금지. 배열 순서가 index다 |
+| `plan` | `{shorts: [{short_id, title, style, start, end, edl}]}` | 1~5개(`max_shorts`), 숏폼마다 `end - start <= 180`초(`max_short_seconds`). short_id 중복 금지. 배열 순서가 index다 |
 | `render` | `{outputs: [{short_id, output_name}]}` | plan의 모든 short_id에 정확히 하나씩. 모든 `output_name`이 저장소에 있어야 한다 |
 
 규칙을 어기거나 산출물이 없으면 422 `InvalidJobResult`이고 작업은 running으로 남는다(고쳐서 다시 complete하거나 fail한다).
@@ -98,3 +99,5 @@ payload는 작업을 만들 때의 스냅숏이다. 같은 작업을 다시 받�
 | `reframe` | 5000개 이하 `{t, cx, cy}` | 출력 영상 기준 t초의 9:16 크롭 중심(0~1). 비어 있으면 중앙 크롭 |
 
 모든 구간은 `0 <= start < end`이다. 생략한 키는 기본값으로 채워져 render payload에 들어간다.
+
+출력 길이는 `cuts`의 `end - start`를 모두 더한 값이다. `subtitles`·`stickers`의 `end`와 `reframe`의 `t`는 출력 길이 이하여야 한다(같은 값은 허용, 부동소수 오차 1e-6초까지 허용). 넘으면 plan complete가 422 `InvalidJobResult`다.

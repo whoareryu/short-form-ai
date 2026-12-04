@@ -49,5 +49,9 @@ class InvalidValue(EditingError):
     pass
 
 
+class RetryLimitExceeded(EditingError):
+    """사용자 재시도 횟수를 모두 썼다."""
+
+
 class StorageUnavailable(EditingError):
     """객체 저장소에 접근할 수 없다(일시 장애)."""

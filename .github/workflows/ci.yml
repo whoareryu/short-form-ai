@@ -38,12 +38,19 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
-          cache-dependency-path: backend/requirements*.txt
+          cache-dependency-path: |
+            backend/requirements*.txt
+            worker/requirements*.txt
 
       - name: 백엔드 가상환경
         run: |
           python -m venv backend/.venv
           backend/.venv/bin/pip install -q -r backend/requirements-dev.txt
+
+      - name: 작업자 가상환경
+        run: |
+          python -m venv worker/.venv
+          worker/.venv/bin/pip install -q -r worker/requirements-dev.txt
 
       - uses: actions/setup-node@v4
         with:
@@ -54,5 +61,5 @@ jobs:
       - name: 프론트엔드 의존성
         run: npm ci --prefix frontend
 
-      - name: 전체 검사 (문서 그래프, 백엔드 테스트, 프론트 타입)
+      - name: 전체 검사 (문서 그래프, 백엔드 테스트, 작업자 테스트, 프론트 타입)
         run: ./scripts/check.sh

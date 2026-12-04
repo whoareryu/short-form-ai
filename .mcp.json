@@ -9,7 +9,7 @@
         "harness/tools/postgres_readonly_mcp.py"
       ],
       "env": {
-        "DATABASE_URI": "${DATABASE_URI:-postgresql://app:change-me@localhost:5432/app}"
+        "DATABASE_URI": "${DATABASE_URI:-postgresql://app_readonly:readonly@localhost:5432/app}"
       }
     },
     "context7": {

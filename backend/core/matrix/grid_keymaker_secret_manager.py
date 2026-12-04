@@ -3,7 +3,7 @@
 from functools import lru_cache
 from pathlib import Path
 
-from pydantic import Field, SecretStr
+from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -28,6 +28,16 @@ class Settings(BaseSettings):
     presign_expires_seconds: int = 3600
     job_lease_seconds: int = 1800
     job_max_attempts: int = 3
+    retry_backoff_seconds: int = Field(30, gt=0)  # 재시도 대기 = 이 값 * 시도 횟수
+    max_shorts: int = Field(5, gt=0)
+    max_short_seconds: float = Field(180, gt=0)
+
+    @field_validator("frontend_base_url")
+    @classmethod
+    def _reject_wildcard(cls, value: str) -> str:
+        if "*" in value:  # 모든 출처가 열린다. 프리뷰 출처는 cors_origin_regex로 적는다
+            raise ValueError("FRONTEND_BASE_URL에는 *를 쓸 수 없다")
+        return value
 
     @property
     def cors_origins(self) -> list[str]:

@@ -35,7 +35,7 @@ class WorkerRequest(BaseModel):
 class JobLeaseResponse(BaseModel):
     job_id: UUID
     lease_expires_at: datetime
-    source_url: str
+    source_url: str | None  # 저장소 장애로 발급하지 못하면 null
 
 
 class CompleteJobRequest(BaseModel):

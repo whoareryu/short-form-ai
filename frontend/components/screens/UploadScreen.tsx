@@ -7,7 +7,7 @@ import { Logo } from "@/components/Logo";
 import { SERVICE_DESCRIPTION } from "@/lib/brand";
 import { ACCEPT, contentTypeOf, hintOf, issuesOf, readMeta, type Issue, type VideoMeta } from "@/components/upload/check";
 import { ApiError } from "@/lib/api";
-import { completeUpload, createProject, uploadToStorage } from "@/lib/editing";
+import { completeUpload, createProject, reissueUploadUrl, uploadToStorage } from "@/lib/editing";
 import { bytes, clock2 } from "@/lib/format";
 
 type Picked = { file: File; type: string; url: string; meta: VideoMeta };
@@ -35,6 +35,8 @@ export function UploadScreen() {
   const ctrl = useRef<AbortController | null>(null);
   const urlRef = useRef<string | null>(null);
   const depth = useRef(0);
+  /** 이 파일로 이미 만든 프로젝트. 다시 시도할 때 새로 만들지 않고 업로드 URL만 다시 받는다. */
+  const createdRef = useRef<{ file: File; id: string } | null>(null);
   const [view, setView] = useState<View>({ k: "idle" });
   const [drag, setDrag] = useState<{ name?: string } | null>(null);
   const [progress, setProgress] = useState<Progress>({ loaded: 0, total: 0, start: 0 });
@@ -59,7 +61,11 @@ export function UploadScreen() {
     setProgress({ loaded: 0, total: p.file.size, start: performance.now() });
     setView({ k: "uploading", p });
     try {
-      const created = await createProject({ filename: p.file.name, content_type: p.type, size_bytes: p.file.size });
+      const prev = createdRef.current?.file === p.file ? createdRef.current : null;
+      const created = prev
+        ? await reissueUploadUrl(prev.id)
+        : await createProject({ filename: p.file.name, content_type: p.type, size_bytes: p.file.size });
+      createdRef.current = { file: p.file, id: created.project.id };
       if (c.signal.aborted) return;
       const start = performance.now();
       await uploadToStorage(
@@ -75,6 +81,11 @@ export function UploadScreen() {
       router.push(`/projects/${created.project.id}`);
     } catch (e) {
       if (c.signal.aborted) return;
+      // 409: 프로젝트가 이미 업로드 대기를 지났다. 프로젝트 화면이 서버 상태를 다시 읽어 맞는 화면을 보여 준다.
+      if (e instanceof ApiError && e.status === 409 && createdRef.current?.file === p.file) {
+        router.push(`/projects/${createdRef.current.id}`);
+        return;
+      }
       if (e instanceof ApiError && e.status === 422) {
         setView({
           k: "invalid",

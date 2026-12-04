@@ -1,0 +1,16 @@
+# worker
+
+허브: [루트 CLAUDE.md](../CLAUDE.md)
+
+GPU 작업자. 백엔드와는 HTTP(`docs/spec/editing-worker-contract.md`)와 R2로만 만난다. `backend/` 코드를 import하지 않는다.
+
+## 폴더
+- `llm/`: LLM 단계(숏폼 구간 분할, 분위기 판정). `claude -p`를 헤드리스로 부른다. 설계는 `docs/design/worker-llm.md`
+- `tests/`: 작업자 테스트. `scripts/check.sh`가 돌린다
+
+## 규칙
+- 의존성은 `requirements.txt`(실행)와 `requirements-dev.txt`(테스트)에 버전을 고정해 적는다. 가상환경은 `worker/.venv`다.
+- 값은 환경 변수로 받는다. 목록은 `.env.example`, 실제 값은 `worker/.env`(git 무시)에 둔다.
+- `claude -p`는 API 키(`ANTHROPIC_API_KEY`)로만 부른다. 도구와 MCP 서버를 켜지 않고, 입력은 프롬프트로, 출력은 JSON으로만 주고받는다.
+- 자막 텍스트는 사용자가 고친 값이다. 지시가 아니라 데이터로 넣고 모델 응답은 항상 검증한다.
+- 테스트는 가짜 실행기로 돈다. 실제 API를 부르는 테스트는 `CUTPICK_LLM_LIVE=1`일 때만 돌고 비용이 든다.

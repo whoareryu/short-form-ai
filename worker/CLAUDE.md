@@ -1,0 +1,1 @@
+../docs/worker-CLAUDE.md

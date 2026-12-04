@@ -66,6 +66,9 @@ def get_editing_settings() -> EditingSettings:
         presign_expires_seconds=s.presign_expires_seconds,
         job_lease_seconds=s.job_lease_seconds,
         job_max_attempts=s.job_max_attempts,
+        retry_backoff_seconds=s.retry_backoff_seconds,
+        max_shorts=s.max_shorts,
+        max_short_seconds=s.max_short_seconds,
     )
 
 

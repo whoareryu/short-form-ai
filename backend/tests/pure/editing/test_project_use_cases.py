@@ -27,6 +27,7 @@ from apps.editing.domain.errors import (
     InvalidUpload,
     InvalidValue,
     ProjectNotFound,
+    RetryLimitExceeded,
     UnknownPerson,
     UploadIncomplete,
 )
@@ -333,6 +334,25 @@ def test_retry_requires_failed_project(env):
         retry(env, project.id)
     with pytest.raises(ProjectNotFound):
         retry(env, uuid4())
+
+
+def test_retry_limit_comes_from_settings(env):
+    assert SETTINGS.max_project_retries == 3  # 기본값
+    settings = SETTINGS.model_copy(update={"max_project_retries": 1})
+    project = env.uploaded()
+    project.fail(FailureCode.JOB_FAILED, JobKind.PREPROCESS, env.clock.now())
+    service = RetryProjectService(env.projects, env.jobs, env.storage, env.clock, settings)
+    service.execute(project.id)
+    project.fail(FailureCode.JOB_FAILED, JobKind.PREPROCESS, env.clock.now())
+    with pytest.raises(RetryLimitExceeded):
+        service.execute(project.id)
+
+
+def test_project_not_found_does_not_echo_id(env):
+    missing = uuid4()
+    with pytest.raises(ProjectNotFound) as e:
+        retry(env, missing)
+    assert str(missing) not in str(e.value)
 
 
 # 업로드 URL 재발급(F-5)

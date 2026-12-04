@@ -1,6 +1,7 @@
 """전역 설정 테스트."""
 
-from pydantic import SecretStr
+import pytest
+from pydantic import SecretStr, ValidationError
 
 from core.matrix.grid_keymaker_secret_manager import Settings
 
@@ -31,3 +32,10 @@ def test_database_password_not_in_repr():
     settings = Settings(database_url="postgresql+psycopg://app:pw-secret@db/app")
     assert "pw-secret" not in repr(settings)
     assert settings.database_url.endswith("@db/app")
+
+
+@pytest.mark.parametrize("value", ["*", "https://app.example.com,*", "https://*.example.com"])
+def test_frontend_base_url_rejects_wildcard(value):
+    """CORS 허용 출처에 *를 쓰면 모든 출처가 열린다. 프리뷰 출처는 cors_origin_regex로 적는다(G-11)."""
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None, frontend_base_url=value)

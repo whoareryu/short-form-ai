@@ -38,7 +38,13 @@ from apps.editing.app.use_cases.project_use_cases import (
 )
 from apps.editing.domain.entities.job import Job
 from apps.editing.domain.entities.project import Project
-from apps.editing.domain.errors import InvalidArtifactName, InvalidJobResult, InvalidValue, JobNotFound
+from apps.editing.domain.errors import (
+    InvalidArtifactName,
+    InvalidJobResult,
+    InvalidValue,
+    JobNotFound,
+    StorageUnavailable,
+)
 from apps.editing.domain.value_objects.person import Person
 from apps.editing.domain.value_objects.short import Short
 from apps.editing.domain.value_objects.statuses import FailureCode, JobKind, MediaKind, ProjectStatus
@@ -105,13 +111,14 @@ class HeartbeatJobService(HeartbeatJob):
         job.heartbeat(cmd.worker_id, self._clock.now(), self._settings.job_lease_seconds)
         self._jobs.save(job)
         project = load_project(self._projects, job.project_id)
-        return JobLeaseDto(
-            job_id=job.id,
-            lease_expires_at=job.lease_expires_at,
-            source_url=self._storage.presign_get(
+        # 저장소 장애로 URL을 못 받아도 리스 연장은 살린다. 작업자는 이전 URL을 계속 쓴다
+        try:
+            source_url = self._storage.presign_get(
                 project.source_key, expires_seconds=self._settings.presign_expires_seconds
-            ),
-        )
+            )
+        except StorageUnavailable:
+            source_url = None
+        return JobLeaseDto(job_id=job.id, lease_expires_at=job.lease_expires_at, source_url=source_url)
 
 
 class CompleteJobService(CompleteJob):
