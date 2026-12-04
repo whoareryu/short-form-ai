@@ -62,7 +62,7 @@ export function ProtagonistScreen({ project, onChange }: ScreenProps) {
           type="button"
           aria-disabled={busy}
           onClick={() => submit([])}
-          className="flex h-[52px] items-center rounded-2xl bg-accent px-7 text-[15px] font-bold text-accent-ink"
+          className="flex h-[52px] items-center rounded-xl bg-accent px-7 text-[15px] font-bold text-accent-ink"
         >
           다음 단계로
         </button>
@@ -129,7 +129,7 @@ export function ProtagonistScreen({ project, onChange }: ScreenProps) {
                 </div>
                 <span className="whitespace-nowrap text-sm font-semibold">{label(i)}</span>
                 {on && (
-                  <span aria-hidden="true" className="rounded-full bg-accent px-2 py-0.5 text-[11px] font-bold text-accent-ink">
+                  <span aria-hidden="true" className="rounded-lg bg-accent px-2 py-0.5 text-[11px] font-bold text-accent-ink">
                     {n > 1 ? "→ A" : "주인공"}
                   </span>
                 )}
@@ -203,7 +203,7 @@ export function ProtagonistScreen({ project, onChange }: ScreenProps) {
           type="button"
           aria-disabled={!ready || busy}
           onClick={() => ready && submit(sel)}
-          className={`flex h-[54px] items-center justify-center rounded-2xl text-base font-bold ${ready ? "bg-accent text-accent-ink" : "bg-raised text-fg-subtle"}`}
+          className={`flex h-[54px] items-center justify-center rounded-xl text-base font-bold ${ready ? "bg-accent text-accent-ink" : "bg-raised text-fg-subtle"}`}
         >
           {!ready ? "주인공을 한 명 이상 골라 주세요" : project.media_kind === "speech" ? "다음 · 자막 검토" : "다음 · 숏폼 만들기"}
         </button>

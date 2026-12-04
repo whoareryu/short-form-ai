@@ -17,7 +17,7 @@ type View =
   | { k: "invalid"; name: string; issues: Issue[]; hint: string };
 type Progress = { loaded: number; total: number; start: number };
 
-const PRIMARY = "flex h-[52px] items-center justify-center rounded-2xl bg-accent px-7 text-base font-bold text-accent-ink hover:opacity-90";
+const PRIMARY = "flex h-[52px] items-center justify-center rounded-xl bg-accent px-7 text-base font-bold text-accent-ink hover:opacity-90";
 
 function eta(p: Progress): string {
   const pct = p.total ? Math.floor((p.loaded / p.total) * 100) : 0;
@@ -163,7 +163,7 @@ export function UploadScreen() {
       <main id="main" className="mx-auto flex max-w-[1200px] flex-col gap-16 px-5 pb-16 pt-9 md:gap-24 md:px-10 md:pb-24 md:pt-16">
         <section className="flex flex-col gap-7 lg:grid lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:items-center lg:gap-14">
           <div className="flex flex-col gap-5 md:gap-6">
-            <span className="w-fit rounded-full bg-accent-soft px-3 py-1.5 text-[13px] font-bold text-accent">AI 숏폼 편집 · 9:16 세로 영상</span>
+            <span className="w-fit rounded-lg bg-accent-soft px-3 py-1.5 text-[13px] font-bold text-accent">AI 숏폼 편집 · 9:16 세로 영상</span>
             <h1 className="m-0 font-head text-[40px] leading-[1.12] tracking-[-0.04em] md:text-[56px] md:leading-[1.1]">
               긴 영상 하나로
               <br />
@@ -175,7 +175,7 @@ export function UploadScreen() {
             </p>
             <ul aria-label="올릴 수 있는 영상" className="m-0 flex list-none flex-wrap gap-2 p-0">
               {["10분 이하 영상", "1080p 이하", "처리 약 5~15분"].map((t) => (
-                <li key={t} className="rounded-full border border-line bg-surface px-3.5 py-2 text-[14px] text-fg-muted">
+                <li key={t} className="rounded-lg border border-line bg-surface px-3.5 py-2 text-[14px] text-fg-muted">
                   {t}
                 </li>
               ))}
@@ -333,7 +333,7 @@ function Uploading(props: {
       </div>
       <ul className="m-0 flex list-none flex-wrap gap-2 p-0">
         {["길이 10분 이하", "해상도 1080p"].map((t) => (
-          <li key={t} className="rounded-full bg-accent-soft px-3 py-[7px] text-[13px] font-semibold text-accent">
+          <li key={t} className="rounded-lg bg-accent-soft px-3 py-[7px] text-[13px] font-semibold text-accent">
             <span aria-hidden="true">✓ </span>
             {t}
           </li>
@@ -406,7 +406,7 @@ function Invalid({ name, issues, hint, onPick }: { name: string; issues: Issue[]
       </ul>
       <span className="text-[14px] leading-[1.55] text-fg-muted">{hint}</span>
       <div className="flex-1" />
-      <button type="button" onClick={onPick} className="flex h-12 items-center justify-center rounded-2xl bg-fg text-[15px] font-bold text-bg">
+      <button type="button" onClick={onPick} className="flex h-12 items-center justify-center rounded-xl bg-fg text-[15px] font-bold text-bg">
         다른 파일 선택
       </button>
     </div>

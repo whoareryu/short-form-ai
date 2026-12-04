@@ -61,7 +61,7 @@ export function ConfirmDialog({ shorts, confirmLabel, onCancel, onConfirm }: Pro
           className="flex w-full max-w-[560px] flex-col gap-[22px] rounded-[24px] border border-line bg-surface p-6 shadow-modal md:p-8"
         >
           <div className="flex flex-col gap-2.5">
-            <span className="w-fit rounded-full bg-accent-soft px-3 py-1.5 text-[13px] font-bold text-accent">다운로드 전 확인</span>
+            <span className="w-fit rounded-lg bg-accent-soft px-3 py-1.5 text-[13px] font-bold text-accent">다운로드 전 확인</span>
             <h2 id={titleId} className="m-0 font-head text-[28px] tracking-[-0.03em]">
               블러 결과를 확인했나요?
             </h2>
@@ -119,7 +119,7 @@ export function ConfirmDialog({ shorts, confirmLabel, onCancel, onConfirm }: Pro
             <button
               type="button"
               onClick={onCancel}
-              className="flex h-[50px] items-center rounded-2xl border border-line-strong px-[22px] text-[15px] font-semibold hover:bg-raised"
+              className="flex h-[50px] items-center rounded-xl border border-line-strong px-[22px] text-[15px] font-semibold hover:bg-raised"
             >
               취소
             </button>
@@ -127,7 +127,7 @@ export function ConfirmDialog({ shorts, confirmLabel, onCancel, onConfirm }: Pro
               type="button"
               onClick={onConfirm}
               disabled={!both}
-              className={`flex h-[50px] items-center rounded-2xl px-6 text-[15px] font-bold ${both ? "bg-accent text-accent-ink" : "bg-raised text-fg-subtle"}`}
+              className={`flex h-[50px] items-center rounded-xl px-6 text-[15px] font-bold ${both ? "bg-accent text-accent-ink" : "bg-raised text-fg-subtle"}`}
             >
               {confirmLabel}
             </button>

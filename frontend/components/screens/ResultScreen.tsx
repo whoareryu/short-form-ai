@@ -69,14 +69,14 @@ export function ResultScreen({ project }: ScreenProps) {
 
   const shareLabel = copied ? "복사됨 ✓" : "링크 공유";
   const ready = shorts !== null && list.length > 0;
-  const outlineBtn = "flex items-center justify-center rounded-2xl border border-line-strong bg-surface font-semibold hover:bg-raised disabled:opacity-40";
-  const accentBtn = "flex items-center justify-center rounded-2xl bg-accent font-bold text-accent-ink disabled:opacity-40";
+  const outlineBtn = "flex items-center justify-center rounded-xl border border-line-strong bg-surface font-semibold hover:bg-raised disabled:opacity-40";
+  const accentBtn = "flex items-center justify-center rounded-xl bg-accent font-bold text-accent-ink disabled:opacity-40";
 
   return (
     <main id="main" className="mx-auto flex w-full max-w-[1440px] flex-col gap-6 py-7 md:gap-12 md:px-16 md:pb-20 md:pt-16">
       <div className="flex flex-col gap-8 px-5 md:flex-row md:items-end md:justify-between md:px-0">
         <div className="flex flex-col gap-2 md:gap-3.5">
-          <span className="w-fit rounded-full bg-accent-soft px-3 py-1.5 text-[13px] font-bold text-accent">
+          <span className="w-fit rounded-lg bg-accent-soft px-3 py-1.5 text-[13px] font-bold text-accent">
             완료 · <span className="hidden md:inline">처리 </span>
             {minutesKo(elapsed)}
           </span>

@@ -30,7 +30,7 @@ export function ThemeToggle() {
       aria-pressed={theme === null ? undefined : dark}
       aria-label="나이트 모드"
       title={dark ? "밝은 화면으로" : "나이트 모드로"}
-      className="grid size-11 flex-none place-items-center rounded-full border border-line bg-surface text-fg-muted hover:text-fg"
+      className="grid size-11 flex-none place-items-center rounded-lg border border-line bg-surface text-fg-muted hover:text-fg"
     >
       {dark ? (
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">

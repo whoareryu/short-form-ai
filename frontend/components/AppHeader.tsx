@@ -31,7 +31,7 @@ const SR = "absolute h-px w-px overflow-hidden whitespace-nowrap [clip-path:inse
 
 function ProjectChip({ project }: { project: string }) {
   return (
-    <span className="whitespace-nowrap rounded-full border border-line bg-surface px-3 py-2 font-mono text-xs text-fg-muted">
+    <span className="whitespace-nowrap rounded-lg border border-line bg-surface px-3 py-2 font-mono text-xs text-fg-muted">
       <span className={SR}>프로젝트 번호 </span>#{project}
     </span>
   );
@@ -64,7 +64,7 @@ export function AppHeader({ stepper, project }: { stepper?: StepperState; projec
                   <li
                     key={i}
                     aria-current={k === "cur" || k === "fail" ? "step" : undefined}
-                    className={`flex items-center gap-2 rounded-full border py-1.5 pl-1.5 pr-3.5 text-sm font-bold ${s.pill}`}
+                    className={`flex items-center gap-2 rounded-lg border py-1.5 pl-1.5 pr-3.5 text-sm font-bold ${s.pill}`}
                   >
                     <span aria-hidden="true" className={`grid size-6 flex-none place-items-center rounded-full text-xs ${s.dot}`}>
                       {glyph(k, i)}

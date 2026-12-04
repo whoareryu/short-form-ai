@@ -12,7 +12,7 @@ export function UploadIncomplete({ project }: { project: Project }) {
         <p className="m-0 text-base leading-[1.6] text-fg-muted">
           {project.filename} 파일을 올리는 도중에 멈췄어요. 처음 화면에서 영상을 다시 올려 주세요.
         </p>
-        <a href="/" className="flex h-[52px] items-center rounded-2xl bg-accent px-[26px] text-[15px] font-bold text-accent-ink no-underline">
+        <a href="/" className="flex h-[52px] items-center rounded-xl bg-accent px-[26px] text-[15px] font-bold text-accent-ink no-underline">
           새 영상 올리기
         </a>
       </main>

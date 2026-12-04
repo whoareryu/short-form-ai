@@ -73,7 +73,7 @@ export function ProcessingScreen({ project }: ScreenProps) {
           )}
           {/* 시안은 "얼굴 14 · 번호판 3 찾는 중"이지만 백엔드가 탐지 개수를 주지 않아 개수 없이 표시한다. 전처리·분석 단계에만 보인다. */}
           {stage <= 1 && (
-            <span className="absolute right-5 top-5 hidden items-center gap-2 rounded-full bg-black/55 px-3 py-[7px] text-[13px] font-semibold text-white md:flex">
+            <span className="absolute right-5 top-5 hidden items-center gap-2 rounded-lg bg-black/55 px-3 py-[7px] text-[13px] font-semibold text-white md:flex">
               <span aria-hidden="true" className="inline-block size-2 animate-pulse-sq rounded-full bg-accent" />
               분석 중
             </span>
@@ -84,7 +84,7 @@ export function ProcessingScreen({ project }: ScreenProps) {
 
       <div className="flex flex-col gap-7 md:gap-9">
         <div className="flex flex-col gap-2.5 md:gap-4">
-          <span className="w-fit rounded-full bg-accent-soft px-3 py-1.5 text-[13px] font-bold text-accent">
+          <span className="w-fit rounded-lg bg-accent-soft px-3 py-1.5 text-[13px] font-bold text-accent">
             <span className="hidden md:inline">처리 중 · </span>경과 {elapsed}
           </span>
           <h1 className="m-0 font-head text-[32px] leading-[1.15] tracking-[-0.04em] md:text-[48px] md:leading-[1.1]">

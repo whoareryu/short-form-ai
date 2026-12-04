@@ -172,7 +172,7 @@ export function TranscriptScreen({ project, onChange }: ScreenProps) {
                         <span className={`font-mono text-xs ${active ? "text-accent" : "text-fg-subtle"}`}>{range}</span>
                         {isEdited(s) && (
                           <div className="flex items-center gap-2.5">
-                            <span className="rounded-full bg-accent-soft px-2 py-0.5 text-[11px] font-bold text-accent">수정됨</span>
+                            <span className="rounded-lg bg-accent-soft px-2 py-0.5 text-[11px] font-bold text-accent">수정됨</span>
                             <button
                               type="button"
                               aria-label={`문장 ${no(i)} 원래 문장으로 되돌리기`}
@@ -226,7 +226,7 @@ export function TranscriptScreen({ project, onChange }: ScreenProps) {
                 type="button"
                 onClick={confirm}
                 disabled={saving}
-                className="flex h-[52px] items-center justify-center rounded-2xl bg-accent text-base font-bold text-accent-ink disabled:opacity-60"
+                className="flex h-[52px] items-center justify-center rounded-xl bg-accent text-base font-bold text-accent-ink disabled:opacity-60"
               >
                 {saving ? "확정하는 중…" : "자막 확정"}
               </button>

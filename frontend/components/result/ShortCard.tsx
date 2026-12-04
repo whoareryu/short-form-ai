@@ -47,7 +47,7 @@ export function ShortCard({ short, onDownload }: { short: Short; onDownload: () 
         )}
         <div className="absolute inset-x-3 top-3 flex items-center justify-between md:inset-x-3.5 md:top-3.5">
           <span
-            className={`rounded-full border px-2.5 py-[5px] text-xs font-bold ${full ? "border-accent bg-accent text-accent-ink" : "border-white/60 bg-[rgba(18,17,16,0.6)] text-white"}`}
+            className={`rounded-lg border px-2.5 py-[5px] text-xs font-bold ${full ? "border-accent bg-accent text-accent-ink" : "border-white/60 bg-[rgba(18,17,16,0.6)] text-white"}`}
           >
             {full ? "풀자막" : "하이라이트"}
           </span>

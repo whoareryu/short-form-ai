@@ -76,7 +76,7 @@ export function TranscriptPlayer({ videoRef, src, currentTime, duration, playing
             onClick={toggle}
             disabled={!src}
             aria-label={playing ? "일시정지" : "재생"}
-            className="grid size-10 place-items-center rounded-full bg-accent text-[13px] text-accent-ink disabled:opacity-40"
+            className="grid size-10 place-items-center rounded-lg bg-accent text-[13px] text-accent-ink disabled:opacity-40"
           >
             <span aria-hidden="true">{playing ? "❚❚" : "▶"}</span>
           </button>
