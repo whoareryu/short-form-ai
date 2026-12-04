@@ -36,3 +36,6 @@ next-env.d.ts
 # Claude Code 개인 설정
 CLAUDE.local.md
 .claude/settings.local.json
+
+# 루트에 붙여 넣은 스크린샷
+/image.png
