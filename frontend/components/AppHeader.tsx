@@ -31,7 +31,7 @@ const SR = "absolute h-px w-px overflow-hidden whitespace-nowrap [clip-path:inse
 
 function ProjectChip({ project }: { project: string }) {
   return (
-    <span className="whitespace-nowrap rounded-lg border border-line bg-surface px-3 py-2 font-mono text-xs text-fg-muted">
+    <span className="whitespace-nowrap rounded-lg border border-line bg-surface/70 px-3 py-2 font-mono text-xs text-fg-muted">
       <span className={SR}>프로젝트 번호 </span>#{project}
     </span>
   );
@@ -44,7 +44,7 @@ export function AppHeader({ stepper, project }: { stepper?: StepperState; projec
   const cur = stepper ? (failed ? stepper.failedAt : stepper.step) : 0;
 
   return (
-    <header className="sticky top-0 z-10 flex flex-col border-b border-line bg-surface/90 backdrop-blur">
+    <header className="sticky top-0 z-10 flex flex-col border-b border-glass-line glass">
       <a
         href="#main"
         className={`left-4 top-2 z-[2] rounded-lg bg-fg px-3.5 py-2 text-sm font-bold text-bg no-underline ${SR} focus:h-auto focus:w-auto focus:[clip-path:none]`}

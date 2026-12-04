@@ -139,7 +139,7 @@ export function ProtagonistScreen({ project, onChange }: ScreenProps) {
         </div>
       </div>
 
-      <div className="flex flex-col gap-5 rounded-card border border-line bg-surface p-6 lg:sticky lg:top-24">
+      <div className="flex flex-col gap-5 rounded-card border border-glass-line glass p-6 lg:sticky lg:top-24">
         <div className="flex items-baseline justify-between">
           <strong className="text-[17px] font-bold">주인공</strong>
           <button type="button" onClick={() => setSel([])} className="text-[13px] text-fg-muted underline underline-offset-[3px]">

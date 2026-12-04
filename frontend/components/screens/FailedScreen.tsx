@@ -60,7 +60,7 @@ export function FailedScreen({ project, onChange }: ScreenProps) {
           <br />
           멈췄어요
         </h1>
-        <div className="flex flex-col gap-2 rounded-card border border-line bg-surface p-5">
+        <div className="flex flex-col gap-2 rounded-card border border-glass-line glass p-5">
           <span className="font-mono text-[11px] text-fg-subtle">사유</span>
           <span className="text-base leading-[1.6]">{reasonText(project.failure_code, name)}</span>
           <span className="font-mono text-[11px] text-fg-subtle">{code}</span>

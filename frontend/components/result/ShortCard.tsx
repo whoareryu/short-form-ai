@@ -22,7 +22,7 @@ export function ShortCard({ short, onDownload }: { short: Short; onDownload: () 
   };
 
   return (
-    <div className="flex w-[272px] flex-none snap-start flex-col gap-3 rounded-card border border-line bg-surface p-2.5 md:w-[266px] md:gap-4">
+    <div className="flex w-[272px] flex-none snap-start flex-col gap-3 rounded-card border border-glass-line glass p-2.5 md:w-[266px] md:gap-4">
       <div
         className="relative aspect-[9/16] overflow-hidden rounded-2xl"
         style={{

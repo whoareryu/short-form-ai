@@ -17,7 +17,7 @@ type View =
   | { k: "invalid"; name: string; issues: Issue[]; hint: string };
 type Progress = { loaded: number; total: number; start: number };
 
-const PRIMARY = "flex h-[52px] items-center justify-center rounded-xl bg-accent px-7 text-base font-bold text-accent-ink hover:opacity-90";
+const PRIMARY = "flex h-[52px] items-center justify-center rounded-xl bg-accent px-7 text-base font-bold text-accent-ink shadow-[0_10px_28px_-10px_var(--color-accent)] transition hover:-translate-y-px hover:opacity-90";
 
 function eta(p: Progress): string {
   const pct = p.total ? Math.floor((p.loaded / p.total) * 100) : 0;
@@ -167,7 +167,7 @@ export function UploadScreen() {
             <h1 className="m-0 font-head text-[40px] leading-[1.12] tracking-[-0.04em] md:text-[56px] md:leading-[1.1]">
               긴 영상 하나로
               <br />
-              숏폼 다섯 개까지
+              <span className="bg-gradient-to-r from-accent to-[#0e7490] bg-clip-text text-transparent dark:to-[#a5b4fc]">숏폼 다섯 개까지</span>
             </h1>
             <p className="m-0 text-[16px] leading-[1.7] text-fg-muted [text-wrap:pretty] md:text-[18px]">
               영상을 올리면 AI가 주인공을 찾아 다른 얼굴과 번호판은 가리고, 이야기 흐름에 맞춰 9:16 숏폼 2~5개로 잘라
@@ -175,7 +175,7 @@ export function UploadScreen() {
             </p>
             <ul aria-label="올릴 수 있는 영상" className="m-0 flex list-none flex-wrap gap-2 p-0">
               {["10분 이하 영상", "1080p 이하", "처리 약 5~15분"].map((t) => (
-                <li key={t} className="rounded-lg border border-line bg-surface px-3.5 py-2 text-[14px] text-fg-muted">
+                <li key={t} className="rounded-lg border border-glass-line glass px-3.5 py-2 text-[14px] text-fg-muted">
                   {t}
                 </li>
               ))}
@@ -215,7 +215,7 @@ export function UploadScreen() {
           </div>
           <ol className="m-0 grid list-none grid-cols-1 gap-4 p-0 md:grid-cols-3 md:gap-5">
             {HOW.map(([t, d], i) => (
-              <li key={t} className="flex flex-col gap-3 rounded-card border border-line bg-surface p-6 md:p-7">
+              <li key={t} className="flex flex-col gap-3 rounded-card border border-glass-line glass p-6 md:p-7">
                 <span aria-hidden="true" className="grid size-10 place-items-center rounded-xl bg-accent-soft font-black text-accent">
                   {i + 1}
                 </span>
@@ -232,7 +232,7 @@ export function UploadScreen() {
           </h2>
           <div className="flex flex-col gap-2.5">
             {FAQ.map(([q, a]) => (
-              <details key={q} className="group rounded-2xl border border-line bg-surface px-5 py-4 md:px-6">
+              <details key={q} className="group rounded-2xl border border-glass-line glass px-5 py-4 md:px-6">
                 <summary className="flex min-h-7 cursor-pointer list-none items-center justify-between gap-4 font-bold [&::-webkit-details-marker]:hidden">
                   {q}
                   <span aria-hidden="true" className="text-fg-subtle transition-transform group-open:rotate-45">
@@ -265,7 +265,7 @@ const FAQ: [string, string][] = [
 function Idle({ onPick, disabled }: { onPick: () => void; disabled: boolean }) {
   return (
     <div
-      className="flex flex-1 flex-col items-center justify-center gap-4 rounded-[24px] border-2 border-dashed border-accent/40 bg-surface px-5 py-10 text-center shadow-card dark:shadow-none md:gap-5"
+      className="flex flex-1 flex-col items-center justify-center gap-4 rounded-[24px] border-2 border-dashed border-accent/40 glass px-5 py-10 text-center md:gap-5"
     >
       <span
         aria-hidden="true"
@@ -311,7 +311,7 @@ function Uploading(props: {
 }) {
   const { p, pct, text, failed, onCancel, onRetry } = props;
   return (
-    <div className="flex flex-1 flex-col gap-6 rounded-[24px] border border-line bg-surface p-5 shadow-card dark:shadow-none md:p-7">
+    <div className="flex flex-1 flex-col gap-6 rounded-[24px] border border-glass-line glass p-5 md:p-7">
       <div className="flex items-center gap-[18px]">
         <div className="relative aspect-video w-32 flex-none overflow-hidden rounded-xl bg-media">
           <video

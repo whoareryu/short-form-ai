@@ -121,7 +121,7 @@ function CopyLinkBox() {
   };
 
   return (
-    <div className="flex flex-col gap-3 rounded-card border border-line bg-surface p-4 md:gap-3.5 md:p-5">
+    <div className="flex flex-col gap-3 rounded-card border border-glass-line glass p-4 md:gap-3.5 md:p-5">
       <span className="text-sm leading-[1.55] md:text-[15px]">약 5~15분 걸려요. 창을 닫아도 이 링크로 다시 들어오면 됩니다</span>
       <div className="flex gap-2">
         <span className="hidden h-11 min-w-0 flex-1 items-center overflow-hidden whitespace-nowrap rounded-xl border border-line bg-bg px-3.5 font-mono text-[13px] text-fg-muted md:flex">
