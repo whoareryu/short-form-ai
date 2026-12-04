@@ -1,0 +1,62 @@
+# 컷픽 운영 스택(온프레미스 한 대): Postgres + 백엔드 + Cloudflare Tunnel + Watchtower.
+# 실행: cd backend && docker compose -f docker-compose.prod.yml up -d
+# 값은 backend/.env에서 읽는다(compose 변수 치환과 env_file 모두). 개발용 docker-compose.yml과 DB·볼륨이 따로다.
+# 터널 라우트의 Service URL은 http://backend:8000 이어야 한다(cloudflared가 같은 compose 네트워크에 있다).
+name: cutpick
+
+services:
+  postgres:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: app
+      POSTGRES_PASSWORD: ${CUTPICK_DB_PASSWORD:?backend/.env에 CUTPICK_DB_PASSWORD를 채운다}
+      POSTGRES_DB: app
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U app -d app"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  backend:
+    image: ghcr.io/whoareryu/short-form-ai-backend:latest
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      # .env의 DATABASE_URL(로컬 개발용)을 덮어써 compose 안의 postgres를 쓴다
+      DATABASE_URL: postgresql+psycopg://app:${CUTPICK_DB_PASSWORD}@postgres:5432/app
+    # 시작할 때마다 마이그레이션을 적용한 뒤 서버를 띄운다
+    command: ["sh", "-c", "alembic upgrade head && exec uvicorn main:app --host 0.0.0.0 --port 8000"]
+    ports:
+      - "127.0.0.1:8000:8000"  # 로컬 확인용. 외부 공개는 터널로만
+    depends_on:
+      postgres:
+        condition: service_healthy
+    labels:
+      - com.centurylinklabs.watchtower.enable=true
+
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    command: ["tunnel", "--no-autoupdate", "run"]
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:?backend/.env에 TUNNEL_TOKEN을 채운다}
+    depends_on:
+      - backend
+
+  # main에 푸시 → CI가 새 이미지를 올리면 backend만 받아 다시 띄운다(라벨이 붙은 컨테이너만)
+  watchtower:
+    image: containrrr/watchtower:latest
+    restart: unless-stopped
+    command: ["--label-enable", "--cleanup", "--interval", "300"]
+    environment:
+      DOCKER_API_VERSION: "1.44"  # Docker 29 이상은 watchtower 기본 API 버전(1.25)을 거부한다
+      REPO_USER: ${GHCR_USER:?backend/.env에 GHCR_USER를 채운다}
+      REPO_PASS: ${GHCR_TOKEN:?backend/.env에 GHCR_TOKEN(read:packages)을 채운다}
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+
+volumes:
+  pgdata:

@@ -1,0 +1,83 @@
+# 프론트엔드 화면 브레인스토밍 (이어서 작업용)
+
+허브: [루트 CLAUDE.md](../../CLAUDE.md)
+
+> 상태: 브레인스토밍 결과. 아직 결정 전이다. 2026-12-03 Claude Code 대화를 정리했다.
+> 용도: 브라우저(claude.ai) 대화에 이 파일을 붙여 넣고 이어서 논의한다.
+
+## 1. 서비스 요약
+
+사용자가 올린 롱폼 영상(최대 10분, 1080p)을 AI가 분석해 비주인공 얼굴·번호판을 블러하고, 맥락에 따라 숏폼 2~5개(9:16)로 자르고, 분위기에 맞게 자막·스티커·필터를 입혀 주는 서비스다.
+
+- 프론트엔드: Next.js(App Router), TypeScript, Tailwind CSS. Vercel에 올린다. 백엔드와는 HTTP와 `frontend/contracts/` 타입으로만 만나고, 호출은 `frontend/lib/api.ts`를 거친다.
+- 백엔드: FastAPI(온프레미스, Cloudflare Tunnel로 노출). 영상은 브라우저가 Cloudflare R2에 presigned URL로 직접 올린다(Vercel·Tunnel을 거치지 않는다).
+- 오래 걸리는 처리(5~15분)는 GPU 작업자가 하고, 프론트는 프로젝트 상태를 폴링한다.
+- 현재 프론트엔드는 빈 시작 페이지(`frontend/app/page.tsx`) 하나뿐이다.
+- 근거 문서: `docs/plans/planA.md`(기획), `docs/design/backend-editing.md`(백엔드 설계).
+
+## 2. 프로젝트 상태 머신 (백엔드 기준)
+
+```
+awaiting_upload ─업로드 완료→ uploaded → preprocessing
+preprocessing → awaiting_protagonist
+awaiting_protagonist ─주인공 선택→ analyzing
+analyzing ─┬─ 음성 영상 → awaiting_transcript_review ─자막 확정→ planning
+           └─ 무음 영상 → planning
+planning → rendering → done
+(done·failed 제외 모든 상태) → failed
+failed ─retry→ 실패한 단계의 상태
+```
+
+## 3. 공개 API (prefix `/api/v1/projects`)
+
+| 메서드·경로 | 용도 |
+| --- | --- |
+| `POST ""` | 프로젝트 생성. 응답에 `upload_url`, `upload_headers` |
+| `POST "/{id}/upload-complete"` | 업로드 완료 알림 → 전처리 시작 |
+| `GET "/{id}"` | 프로젝트 조회(폴링용). `status`, `media_kind`, `persons[{person_id, thumbnail_url}]`, `protagonist_person_ids`, `blur_enabled`, `failure_code`, `failure_reason` |
+| `POST "/{id}/protagonist"` | body `{person_ids: [str](0~20개), blur_enabled: bool = true}`. 여러 id = 같은 인물로 합치기 |
+| `GET "/{id}/transcript"` | `{segments: [{segment_id, start, end, text}]}` |
+| `POST "/{id}/transcript/confirm"` | body `{edits: [{segment_id, text}]}`. 텍스트만 바꾼다 |
+| `GET "/{id}/shorts"` | `{shorts: [{short_id, index, title, style, start, end, download_url}]}` |
+
+상태가 맞지 않는 요청은 HTTP 409다. 재시도·업로드 URL 재발급은 포트만 있고 HTTP 경로는 아직 없다.
+
+## 4. 화면 후보
+
+### 4.1 핵심 흐름 (프로젝트 하나를 처음부터 끝까지)
+
+| # | 화면 | 대응 상태 | 쓰는 API | 핵심 요소 |
+| --- | --- | --- | --- | --- |
+| 1 | 업로드 (`/`) | 생성 전 → `awaiting_upload` | `POST ""` → R2 PUT → `upload-complete` | 파일 선택·끌어다 놓기, 10분·1080p 제한 사전 검사, 진행률, 블러 기본값 안내 |
+| 2 | 처리 대기 (공용) | `uploaded`, `preprocessing`, `analyzing`, `planning`, `rendering` | `GET "/{id}"` 폴링 | 현재 단계 표시, 예상 5~15분 안내, 창을 닫아도 된다는 안내 |
+| 3 | 인물 리스트·주인공 선택 | `awaiting_protagonist` | `POST "/{id}/protagonist"` | 인물 썸네일 그리드, 여러 명 선택 = 합치기, 블러 켜기/끄기, "주인공이 아닌 얼굴은 모두 블러" 안내 |
+| 4 | 자막 검토·수정 (음성 영상만) | `awaiting_transcript_review` | `GET`·`POST transcript` | 문장별 시간·텍스트 목록, 텍스트만 수정, 원본 영상 함께 보기(문장 클릭 시 해당 시간으로 이동) |
+| 5 | 결과: 숏폼 목록 | `done` | `GET "/{id}/shorts"` | 9:16 카드 2~5개, 미리보기 재생, 제목·스타일(풀자막/하이라이트)·구간, 개별 다운로드 |
+| 6 | 실패 | `failed` | (재시도 API 없음) | `failure_reason` 문구, 실패 단계, 재시도 버튼 |
+
+무음 영상은 3 → 2(처리 대기) → 5로 가고 4를 건너뛴다.
+
+### 4.2 주변 화면
+
+| 화면 | 필요성 | 메모 |
+| --- | --- | --- |
+| 내 프로젝트 목록 | 중간 | 사용자 계정이 없어 목록 API도 없다. MVP는 localStorage에 프로젝트 id만 저장하는 안 |
+| 숏폼 상세·스타일 변경 | 4주차 | 기획서 4주차 항목이지만 백엔드는 "스타일 재선택 후 재렌더"를 범위에서 뺐다 |
+| 404·잘못된 링크 | 낮음 | 없는 프로젝트 id로 들어온 경우 |
+| 공통 레이아웃 | 필수 | 헤더, 단계 진행 표시(업로드 → 인물 → 자막 → 결과) |
+
+## 5. 기획서와 백엔드가 어긋나는 부분
+
+1. 인물 나누기: 기획서는 합치기·나누기를 둘 다 말하지만 백엔드는 합치기만 있다. 나누기는 트랙 단위 데이터가 필요해 현재 API로는 불가능하다.
+2. 재시도·업로드 URL 재발급: HTTP 경로가 없어 실패 화면의 재시도, 이어서 업로드하기는 백엔드 작업이 먼저 필요하다.
+3. 결과 공유 전 확인: 기획서 12장(개인정보)의 "결과 공유 전 사용자 확인"을 결과 화면에 넣을지, 별도 단계로 둘지 정해야 한다.
+4. 원본 미리보기: 자막 검토에서 영상을 같이 보려면 원본(또는 프록시) 읽기 URL이 필요한데 현재 응답에 없다.
+
+## 6. 정해야 할 것 (다음 논의 시작점)
+
+1. 첫 구현 범위를 핵심 흐름 1~6으로 잡을지. (제안: 그렇게 한다)
+2. 프로젝트 목록을 localStorage로 만들지, 뺄지.
+3. 라우팅 구조
+   - A안(제안): `/projects/[id]` 주소 하나에서 `status`에 따라 화면을 바꾼다. 새로고침이나 링크 재방문에도 올바른 화면이 나온다.
+   - B안: 단계마다 주소를 둔다(`/projects/[id]/protagonist` 등).
+4. 위 결정 뒤 다음 작업: 와이어프레임, 또는 `frontend/contracts/` 타입 정의.
