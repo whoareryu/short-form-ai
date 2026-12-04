@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState, type DragEvent, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { AppHeader } from "@/components/AppHeader";
+import { Logo } from "@/components/Logo";
+import { SERVICE_DESCRIPTION } from "@/lib/brand";
 import { ACCEPT, contentTypeOf, hintOf, issuesOf, readMeta, type Issue, type VideoMeta } from "@/components/upload/check";
 import { ApiError } from "@/lib/api";
 import { completeUpload, createProject, uploadToStorage } from "@/lib/editing";
@@ -17,7 +19,7 @@ type View =
   | { k: "invalid"; name: string; issues: Issue[]; hint: string };
 type Progress = { loaded: number; total: number; start: number };
 
-const PRIMARY = "flex h-[52px] items-center justify-center rounded-xl bg-accent px-7 text-base font-bold text-accent-ink shadow-[0_10px_28px_-10px_var(--color-accent)] transition hover:-translate-y-px hover:opacity-90";
+const PRIMARY = "flex h-[52px] items-center justify-center rounded-xl bg-fg px-7 text-base font-bold text-bg transition hover:-translate-y-px hover:opacity-90";
 
 function eta(p: Progress): string {
   const pct = p.total ? Math.floor((p.loaded / p.total) * 100) : 0;
@@ -160,14 +162,15 @@ export function UploadScreen() {
   return (
     <>
       <AppHeader stepper={{ step: 0, skipped: false, failedAt: -1 }} />
-      <main id="main" className="mx-auto flex max-w-[1200px] flex-col gap-16 px-5 pb-16 pt-9 md:gap-24 md:px-10 md:pb-24 md:pt-16">
-        <section className="flex flex-col gap-7 lg:grid lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:items-center lg:gap-14">
+      <main id="main" className="flex flex-col">
+        <div className="hero-band">
+        <section className="mx-auto flex max-w-[1200px] flex-col gap-7 px-5 py-10 md:px-10 md:py-20 lg:grid lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:items-center lg:gap-14">
           <div className="flex flex-col gap-5 md:gap-6">
-            <span className="w-fit rounded-lg bg-accent-soft px-3 py-1.5 text-[13px] font-bold text-accent">AI 숏폼 편집 · 9:16 세로 영상</span>
-            <h1 className="m-0 font-head text-[40px] leading-[1.12] tracking-[-0.04em] md:text-[56px] md:leading-[1.1]">
+            <span className="w-fit rounded-lg bg-surface/75 px-3 py-1.5 text-[13px] font-bold text-accent">AI 숏폼 편집 · 9:16 세로 영상</span>
+            <h1 className="m-0 font-head text-[42px] font-black leading-[1.1] tracking-[-0.045em] md:text-[64px] md:leading-[1.06]">
               긴 영상 하나로
               <br />
-              <span className="bg-gradient-to-r from-accent to-[#0e7490] bg-clip-text text-transparent dark:to-[#a5b4fc]">숏폼 다섯 개까지</span>
+              숏폼 다섯 개까지
             </h1>
             <p className="m-0 text-[16px] leading-[1.7] text-fg-muted [text-wrap:pretty] md:text-[18px]">
               영상을 올리면 AI가 주인공을 찾아 다른 얼굴과 번호판은 가리고, 이야기 흐름에 맞춰 9:16 숏폼 2~5개로 잘라
@@ -205,6 +208,9 @@ export function UploadScreen() {
             {panel}
           </div>
         </section>
+        </div>
+
+        <div className="mx-auto flex w-full max-w-[1200px] flex-col gap-16 px-5 py-16 md:gap-24 md:px-10 md:py-24">
 
         <section aria-labelledby="how" className="flex flex-col gap-8">
           <div className="flex flex-col gap-2 text-center">
@@ -215,7 +221,7 @@ export function UploadScreen() {
           </div>
           <ol className="m-0 grid list-none grid-cols-1 gap-4 p-0 md:grid-cols-3 md:gap-5">
             {HOW.map(([t, d], i) => (
-              <li key={t} className="flex flex-col gap-3 rounded-card border border-glass-line glass p-6 md:p-7">
+              <li key={t} className="flex flex-col gap-3 rounded-card border border-line bg-surface p-6 transition hover:-translate-y-0.5 hover:border-line-strong md:p-7">
                 <span aria-hidden="true" className="grid size-10 place-items-center rounded-xl bg-accent-soft font-black text-accent">
                   {i + 1}
                 </span>
@@ -232,7 +238,7 @@ export function UploadScreen() {
           </h2>
           <div className="flex flex-col gap-2.5">
             {FAQ.map(([q, a]) => (
-              <details key={q} className="group rounded-2xl border border-glass-line glass px-5 py-4 md:px-6">
+              <details key={q} className="group rounded-2xl border border-line bg-surface px-5 py-4 md:px-6">
                 <summary className="flex min-h-7 cursor-pointer list-none items-center justify-between gap-4 font-bold [&::-webkit-details-marker]:hidden">
                   {q}
                   <span aria-hidden="true" className="text-fg-subtle transition-transform group-open:rotate-45">
@@ -244,7 +250,22 @@ export function UploadScreen() {
             ))}
           </div>
         </section>
+        </div>
       </main>
+
+      {/* 맺음 띠: 아래로 갈수록 하늘색이 짙어지고, 큰 서비스 이름이 옅게 깔린다 */}
+      <footer className="relative overflow-hidden bg-[linear-gradient(180deg,var(--color-bg)_0%,var(--hero-mid)_55%,var(--hero-to)_100%)]">
+        <div className="mx-auto flex max-w-[1200px] flex-col gap-2 px-5 pb-[15vw] pt-10 md:px-10">
+          <Logo />
+          <p className="m-0 text-sm text-fg-muted">{SERVICE_DESCRIPTION}</p>
+        </div>
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 -bottom-[0.3em] select-none text-center font-head text-[22vw] font-black leading-none tracking-[-0.06em] text-white/50 dark:text-white/[0.06]"
+        >
+          CutPick
+        </span>
+      </footer>
     </>
   );
 }

@@ -4,13 +4,13 @@
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
 /* 디자인 토큰. 강조색은 스카이 하나(디자인 핸드오프 "Design Tokens"). 나이트 모드([data-theme="dark"])는 핸드오프 값 그대로이고,
-   밝은 화면은 크림 대신 푸른 기가 도는 차가운 무채색 바탕에 글자 대비(4.5:1)를 맞춘 값이다.
+   밝은 화면은 흰 바탕에 차가운 무채색 글자로 대비(4.5:1)를 맞춘 값이다. 색 띠는 hero-band 하나에만 쓴다.
    컴포넌트는 이 토큰만 쓴다(영상 위 오버레이 제외). 반투명 패널은 아래 glass 유틸리티를 쓴다. */
 @theme {
-  --color-bg: #eef3f8;
+  --color-bg: #ffffff;
   --color-surface: #ffffff;
-  --color-raised: #e3e9f0;
-  --color-sunken: #e9eef4;
+  --color-raised: #e9eef3;
+  --color-sunken: #f3f6f9;
   --color-line: rgb(15 23 32 / 0.12);
   --color-line-strong: rgb(15 23 32 / 0.4);
   --color-fg: #0f1720;
@@ -56,14 +56,19 @@
   --animate-bar: dcBar 1.6s ease-in-out infinite;
 }
 
-/* 유리 패널과 배경 빛번짐 값(밝은 화면). 나이트 모드는 아래에서 덮어쓴다. */
+/* 유리 패널과 첫 화면 색 띠 값(밝은 화면). 나이트 모드는 아래에서 덮어쓴다. */
 :root {
-  --glass-bg: rgb(255 255 255 / 0.6);
+  --glass-bg: rgb(255 255 255 / 0.72);
   --glass-hi: rgb(255 255 255 / 0.9);
-  --glass-shadow: 0 16px 48px rgb(15 40 80 / 0.08);
-  --glow-1: rgb(56 170 240 / 0.45);
-  --glow-2: rgb(110 140 255 / 0.38);
-  --glow-3: rgb(80 215 225 / 0.32);
+  --glass-shadow: 0 12px 32px rgb(15 40 80 / 0.08);
+  --hero-from: #e2f8fd;
+  --hero-mid: #c6ecfb;
+  --hero-to: #a8cef6;
+}
+
+/* 첫 화면 색 띠: 옅은 청록에서 하늘색으로 비스듬히 넘어간다 */
+@utility hero-band {
+  background: linear-gradient(100deg, var(--hero-from) 0%, var(--hero-mid) 55%, var(--hero-to) 100%);
 }
 
 /* 반투명 유리 패널: 뒤 배경을 흐리게 비추고 위쪽에 얇은 빛을 둔다. 테두리 색은 border-glass-line으로 따로 준다. */
@@ -96,9 +101,9 @@
   --glass-bg: rgb(28 27 25 / 0.55);
   --glass-hi: rgb(255 255 255 / 0.06);
   --glass-shadow: 0 16px 48px rgb(0 0 0 / 0.35);
-  --glow-1: rgb(124 195 245 / 0.2);
-  --glow-2: rgb(96 140 255 / 0.18);
-  --glow-3: rgb(94 224 230 / 0.1);
+  --hero-from: #0f1a22;
+  --hero-mid: #11243a;
+  --hero-to: #182f52;
   color-scheme: dark;
 }
 
@@ -117,13 +122,7 @@
 
 @layer base {
   html {
-    /* 바탕에 스카이 계열 빛번짐을 깔아 유리 패널이 비쳐 보이게 한다 */
-    background:
-      radial-gradient(45rem 35rem at 5% 0%, var(--glow-1), transparent 60%),
-      radial-gradient(45rem 40rem at 85% 30%, var(--glow-2), transparent 60%),
-      radial-gradient(55rem 40rem at 30% 110%, var(--glow-3), transparent 60%),
-      var(--color-bg);
-    background-attachment: fixed;
+    background: var(--color-bg);
     color: var(--color-fg);
     font-family: var(--font-sans);
     word-break: keep-all;
