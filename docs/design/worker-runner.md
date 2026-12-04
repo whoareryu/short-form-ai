@@ -1,0 +1,88 @@
+# 작업자 설계: 폴링 루프와 GPU PC 실행
+
+허브: [루트 CLAUDE.md](../../CLAUDE.md)
+
+> 결정(사용자, 2026-12-04): 이번에는 뼈대만 만든다. 폴링 루프, 작업 종류별 처리기 자리, 이미 있는 LLM으로 `plan` 처리기, `.env.example`, 실행 안내. 전처리·분석·렌더 처리기는 팀원(P4·P5)이 채운다. 맥북 → GPU PC 접속은 같은 공유기(LAN) SSH만 쓴다. GPU PC 운영체제는 미정이라 Ubuntu와 Windows(WSL2)를 모두 적는다. 계약은 `docs/spec/editing-worker-contract.md`, LLM은 `docs/design/worker-llm.md`.
+
+## 1. 구성 (`worker/runner/`)
+
+| 파일 | 맡는 일 |
+| --- | --- |
+| `config.py` | 환경 변수 읽기(2장). 필수 값이 없으면 시작하지 않는다 |
+| `client.py` | 계약의 HTTP 다섯 개(claim, heartbeat, artifact-urls, complete, fail). `X-Worker-Token`을 붙이고, 409 `LeaseLost`는 `LeaseLost` 예외로 바꾼다 |
+| `loop.py` | 받기 → 처리 → 보고를 반복한다(3장) |
+| `handlers/__init__.py` | `{kind: 처리기}` 목록. 처리기는 `(job, ctx) -> result`이고 `ctx`로 산출물 URL과 원본 URL을 얻는다 |
+| `handlers/plan.py` | `plan` 처리기(4장) |
+| `__main__.py` | `python -m runner`로 실행 |
+
+새 의존성은 `httpx`(고정 버전) 하나다.
+
+## 2. 설정 (`worker/.env`)
+
+| 키 | 기본값 | 뜻 |
+| --- | --- | --- |
+| `CUTPICK_API_BASE` | 없음(필수) | 예 `https://cutpick-api.whoareryu.cloud`. 끝에 `/api`를 붙이지 않는다 |
+| `WORKER_TOKEN` | 없음(필수) | 백엔드 `.env`의 `WORKER_TOKEN`과 같은 값 |
+| `WORKER_NAME` | 호스트 이름 | `worker_id` = `{WORKER_NAME}-{pid}-{시작 시각}`. 계약대로 프로세스마다 다르다 |
+| `WORKER_KINDS` | 처리기가 있는 종류 전부 | 쉼표 목록. 처리기가 없는 종류는 받지 않는다(큐에 그대로 남는다) |
+| `POLL_SECONDS` | 5 | 받을 작업이 없을 때(204) 기다리는 시간 |
+| `HEARTBEAT_SECONDS` | 300 | 처리 중 리스 연장 간격. 서버 리스(기본 1800초)보다 충분히 짧게 둔다 |
+
+## 3. 루프 동작
+
+1. `claim`. 204면 `POLL_SECONDS` 쉬고 다시. 네트워크 오류·5xx는 5초부터 두 배씩 최대 60초까지 늘려 쉬고 다시.
+2. 작업을 받으면 별도 스레드가 `HEARTBEAT_SECONDS`마다 heartbeat를 보내고, 새 `source_url`이 오면 바꿔 둔다.
+3. 처리기를 부른다.
+   - 성공: `complete`. 응답을 못 받으면 같은 본문으로 다시 보낸다(계약상 안전).
+   - `complete`가 422 `InvalidJobResult`: 처리기 버그다. `fail(retryable=false)`.
+   - 처리기가 `Retryable` 예외를 내면 `fail(retryable=true)`, 그 밖의 예외는 `fail(retryable=false)`. 오류 문구는 2000자로 자른다.
+   - 어느 단계든 `LeaseLost`면 그 작업을 버리고 다음 claim으로 간다(이미 다른 작업자 몫).
+4. SIGINT·SIGTERM을 받으면 새 작업을 받지 않고, 처리 중인 작업은 끝내 보고한 뒤 종료한다.
+5. 한 번에 작업 하나만 처리한다(GPU 동시 실행 1, `docs/plans/planA.md` 6장).
+
+## 4. `plan` 처리기
+
+입력은 plan payload `{media_kind, transcript}`.
+
+- `speech`: 텍스트가 빈 세그먼트(사용자가 지운 자막)를 빼고 `split_shorts`로 구간을, `judge_mood`로 분위기를 얻는다. 분위기는 영상 전체에 하나이고 `serious → full_subtitle`, `fun → highlight` 자막 템플릿으로 바꾼다.
+- 숏폼마다 `start`·`end` = 고른 첫 세그먼트의 `start`·마지막 세그먼트의 `end`. EDL은 `cuts` 한 구간(`[start, end]`), `subtitles`는 고른 세그먼트를 출력 기준 초(`세그먼트 시각 - start`)로 옮긴 것. `stickers`·`blur_track_ids`·`reframe`는 비우고 `filter`는 `null`(비전 단계가 생기면 채운다).
+- `short_id`는 `short-1`부터 순서대로.
+- `silent`: 무음 영상의 구간 나누기는 아직 정의되지 않았다(장면 분할은 비전 담당). `fail(retryable=false, "무음 영상 plan 미구현")`.
+- LLM 실행 실패(`LlmError`: 시간·비용 초과, 인증)는 `Retryable`로 본다. 출력 검증 실패는 LLM 모듈이 한 번 다시 묻고, 그래도 실패하면 재시도하지 않는다.
+
+## 5. 테스트
+
+- `worker/tests/test_runner.py`: `httpx.MockTransport`로 가짜 서버를 두고 204 대기, 성공 complete, 처리기 예외 → fail(retryable 구분), 422 → fail, `LeaseLost` → 버림, heartbeat의 `source_url` 교체, 종료 신호를 시험한다.
+- `worker/tests/test_plan_handler.py`: 가짜 LLM 실행기로 EDL·시각 계산, 빈 자막 제외, 무음 거부를 시험한다.
+- `scripts/check.sh`가 이미 `worker/tests`를 돌린다.
+
+## 6. GPU PC 실행 안내
+
+### 6.1 처음 한 번 (GPU PC)
+- Ubuntu: `sudo apt install openssh-server git python3.12-venv ffmpeg`, `sudo systemctl enable --now ssh`.
+- Windows: 관리자 PowerShell에서 `wsl --install -d Ubuntu`로 WSL2를 깔고, 그 안에서는 위 Ubuntu 순서를 따른다. 맥북에서 접속은 Windows의 OpenSSH 서버(설정 → 시스템 → 선택적 기능 → OpenSSH 서버)로 받고, 접속 뒤 `wsl`로 들어간다. NVIDIA 드라이버는 Windows 쪽에만 깔면 WSL 안에서 GPU가 보인다(`nvidia-smi`로 확인).
+- GPU 확인: `nvidia-smi`.
+- 저장소: `git clone`(비공개 저장소라 GPU PC에 GitHub 배포 키나 `gh auth login` 필요) → `cd worker && python3 -m venv .venv && .venv/bin/pip install -r requirements.txt`.
+- `worker/.env`를 2장대로 채운다. `ANTHROPIC_API_KEY`도 넣는다. `claude` CLI가 필요하다(`npm i -g @anthropic-ai/claude-code`).
+
+### 6.2 맥북에서 접속 (같은 공유기)
+- GPU PC IP 확인: Ubuntu `ip -4 addr`, Windows `ipconfig`. 공유기 설정에서 이 PC에 고정 IP(DHCP 예약)를 주면 바뀌지 않는다.
+- 맥북에서 키 만들기·등록: `ssh-keygen -t ed25519` → `ssh-copy-id <사용자>@<IP>`(Windows는 `C:\Users\<사용자>\.ssh\authorized_keys`, 관리자 계정이면 `C:\ProgramData\ssh\administrators_authorized_keys`에 공개키를 붙인다).
+- `~/.ssh/config`에 별칭을 둔다:
+  ```
+  Host gpu
+    HostName <GPU PC IP>
+    User <사용자>
+  ```
+  이후 `ssh gpu`. VS Code는 Remote-SSH 확장으로 `gpu`에 붙으면 GPU PC의 코드를 바로 편집·실행할 수 있다.
+- 키 접속이 되면 GPU PC의 비밀번호 로그인을 끈다(`PasswordAuthentication no`).
+
+### 6.3 작업자 실행
+- 시험: `ssh gpu` → `cd short-form/worker && .venv/bin/python -m runner`.
+- 상시 실행: `tmux new -s worker`에서 위 명령을 띄우고 `Ctrl-b d`로 떼어 둔다(`tmux attach -t worker`로 다시 본다). 재부팅 뒤에도 자동으로 뜨게 하려면 Ubuntu는 systemd 서비스로 둔다(예시 파일을 `worker/deploy/cutpick-worker.service`에 둔다).
+- 학습·실험은 같은 SSH 세션에서 돌린다. 작업자와 같은 GPU를 쓰므로 학습 중에는 작업자를 멈춰 둔다(`tmux attach` 후 Ctrl-C, 처리 중인 작업은 끝내고 멈춘다). 실험 절차는 `loop/CLAUDE.md`를 따른다.
+
+## 7. 이번에 하지 않는 것
+
+- `preprocess`·`analyze`·`render` 처리기(팀원 담당). 처리기 자리와 `ctx`(원본 URL, 산출물 URL 발급)만 만들어 둔다.
+- 무음 영상의 plan, 대기 작업 시간 제한(백엔드 과제), Docker 이미지(기획 7.1).

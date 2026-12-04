@@ -33,7 +33,8 @@ def client(db_session, providers):
         get_providers: lambda: providers,
         get_frontend_url: lambda: FRONT,
     })
-    yield TestClient(app, follow_redirects=False)
+    # https로 요청한다: .env의 PUBLIC_API_BASE_URL이 https면 쿠키가 Secure라 http 클라이언트는 다시 보내지 않는다
+    yield TestClient(app, base_url="https://testserver", follow_redirects=False)
     app.dependency_overrides.clear()
 
 

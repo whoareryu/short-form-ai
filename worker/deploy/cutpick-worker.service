@@ -1,0 +1,19 @@
+# Ubuntu(systemd) 상시 실행 예시. <사용자>와 경로를 바꿔 /etc/systemd/system/에 복사한 뒤:
+#   sudo systemctl daemon-reload && sudo systemctl enable --now cutpick-worker
+#   로그: journalctl -u cutpick-worker -f
+# 종료할 때 SIGTERM을 받으면 처리 중인 작업을 끝내고 멈추므로 TimeoutStopSec를 넉넉히 둔다.
+[Unit]
+Description=CutPick GPU worker
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=<사용자>
+WorkingDirectory=/home/<사용자>/short-form/worker
+ExecStart=/home/<사용자>/short-form/worker/.venv/bin/python -m runner
+Restart=on-failure
+RestartSec=10
+TimeoutStopSec=1800
+
+[Install]
+WantedBy=multi-user.target
