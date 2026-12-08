@@ -84,8 +84,6 @@ export function TranscriptPlayer({ videoRef, src, currentTime, duration, playing
             <span className="text-accent">{timecode(currentTime)}</span>
             <span className="text-fg-subtle"> / {timecode(duration)}</span>
           </span>
-          <span className="flex-1" />
-          <span className="font-mono text-[11px] text-fg-subtle">1.0×</span>
         </div>
 
         <div

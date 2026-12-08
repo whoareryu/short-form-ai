@@ -110,10 +110,12 @@ export function NicknameDialog({ current, required, onClose }: Props) {
                   setError(null);
                 }}
                 maxLength={12}
+                name="nickname"
                 autoComplete="nickname"
+                spellCheck={false}
                 aria-invalid={error ? true : undefined}
                 aria-describedby={hintId}
-                className="h-[50px] rounded-xl border border-line-strong bg-surface px-4 text-[15px] text-fg outline-none focus:border-accent"
+                className="h-[50px] rounded-xl border border-line-strong bg-surface px-4 text-[15px] text-fg focus:border-accent"
               />
               <span id={hintId} role={error ? "alert" : undefined} className={`text-sm ${error ? "text-danger" : "text-fg-subtle"}`}>
                 {error ?? RULE}

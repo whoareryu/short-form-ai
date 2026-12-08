@@ -109,20 +109,9 @@ export function FailedScreen({ project, onChange }: ScreenProps) {
               </a>
             </>
           ) : (
-            <>
-              <button
-                type="button"
-                disabled
-                aria-disabled="true"
-                className="flex h-[54px] items-center gap-2.5 rounded-xl bg-raised px-6 text-base font-bold text-fg-subtle"
-              >
-                다시 시도
-                <span className="rounded-lg border border-line px-2 py-[3px] text-[11px] font-semibold text-fg-muted">곧 지원</span>
-              </button>
-              <a href="/" className="flex h-[54px] items-center rounded-xl bg-accent px-[26px] text-base font-bold text-accent-ink no-underline">
-                새 영상 올리기
-              </a>
-            </>
+            <a href="/" className="flex h-[54px] items-center rounded-xl bg-accent px-[26px] text-base font-bold text-accent-ink no-underline">
+              새 영상 올리기
+            </a>
           )}
         </div>
         {!limitMessage && (

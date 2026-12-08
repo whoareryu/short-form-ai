@@ -6,7 +6,7 @@ import type { Short } from "@/contracts/editing";
 const BLUR_CHECKS = ["주인공이 아닌 얼굴이 모두 가려진 걸 확인했어요", "번호판이 모두 가려진 걸 확인했어요"];
 // 블러를 껐으면 가려졌다는 문장에 동의시키지 않는다
 const NO_BLUR_CHECKS = ["블러 없이 모든 얼굴과 번호판이 보인다는 걸 알고 있어요", "다른 사람에게 보여도 괜찮은 영상인지 확인했어요"];
-const FOCUSABLE = 'button:not([disabled]), [tabindex="0"]';
+const FOCUSABLE = "button:not([disabled]), input";
 
 type Props = {
   /** 블러 결과를 살펴볼 미리보기. 앞의 3개만 첫 장면으로 보여 준다. */
@@ -97,28 +97,16 @@ export function ConfirmDialog({ shorts, blurEnabled, confirmLabel, onCancel, onC
 
           <div className="flex flex-col gap-1">
             {CHECKS.map((label, k) => (
-              <div
-                key={label}
-                role="checkbox"
-                tabIndex={0}
-                aria-checked={checked[k]}
-                onClick={() => toggle(k)}
-                onKeyDown={(e) => {
-                  if (e.key === " " || e.key === "Enter") {
-                    e.preventDefault();
-                    toggle(k);
-                  }
-                }}
-                className="flex cursor-pointer items-center gap-3 py-3"
-              >
+              <label key={label} className="flex cursor-pointer items-center gap-3 py-3">
+                <input type="checkbox" checked={checked[k]} onChange={() => toggle(k)} className="peer sr-only" />
                 <span
                   aria-hidden="true"
-                  className={`grid size-[22px] flex-none place-items-center rounded-md border-[1.5px] text-xs font-bold text-accent-ink ${checked[k] ? "border-accent bg-accent" : "border-line-strong"}`}
+                  className={`grid size-[22px] flex-none place-items-center rounded-md border-[1.5px] text-xs font-bold text-accent-ink peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent ${checked[k] ? "border-accent bg-accent" : "border-line-strong"}`}
                 >
                   {checked[k] ? "✓" : ""}
                 </span>
                 <span className="text-[15px]">{label}</span>
-              </div>
+              </label>
             ))}
           </div>
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useRef, useState } from "react";
 import type { ScreenProps } from "@/components/screens/types";
 import { TranscriptPlayer } from "@/components/transcript/TranscriptPlayer";
 import type { TranscriptSegment } from "@/contracts/editing";
@@ -44,12 +44,23 @@ export function TranscriptScreen({ project, onChange }: ScreenProps) {
   const edited = all.filter(isEdited);
   const activeIdx = all.findIndex((s) => currentTime >= s.start && currentTime < s.end);
   const duration = mediaDuration || (all.length ? all[all.length - 1].end : 0);
-  const visible = filter === "mod" ? edited : all;
+  const visible = all.map((s, i) => ({ s, i })).filter(({ s }) => filter === "all" || isEdited(s));
+  const dirty = edited.length > 0;
 
-  const seekTo = (t: number) => {
+  // 고친 문장이 있는데 창을 닫거나 새로고침하면 브라우저가 한 번 묻는다
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty]);
+
+  // 문장 행은 memo로 감싸 다른 행을 고칠 때 다시 그리지 않는다. 그래서 넘기는 함수는 바뀌지 않아야 한다.
+  const seekTo = useCallback((t: number) => {
     if (videoRef.current) videoRef.current.currentTime = t;
     setCurrentTime(t);
-  };
+  }, []);
+  const setText = useCallback((id: string, text: string) => setTexts((t) => ({ ...t, [id]: text })), []);
 
   const confirm = async () => {
     setSaving(true);
@@ -104,7 +115,7 @@ export function TranscriptScreen({ project, onChange }: ScreenProps) {
         {segments === null ? (
           <>
             <div className="border-b border-line p-5 font-mono text-[11px] text-fg-subtle">
-              {loadError ? "불러오지 못함" : "불러오는 중"}
+              {loadError ? "불러오지 못함" : "불러오는 중…"}
             </div>
             {loadError ? (
               <div className="p-5">
@@ -156,49 +167,17 @@ export function TranscriptScreen({ project, onChange }: ScreenProps) {
             </div>
 
             <div className="min-h-0 flex-1 overflow-auto">
-              {visible.map((s) => {
-                const i = all.indexOf(s);
-                const active = i === activeIdx;
-                const range = `${timecode(s.start)} – ${timecode(s.end)}`;
-                return (
-                  <div
-                    key={s.segment_id}
-                    onClick={() => seekTo(s.start)}
-                    className={`grid cursor-pointer grid-cols-[30px_minmax(0,1fr)] gap-2.5 border-b border-line px-5 py-3.5 ${active ? "bg-accent-soft" : ""}`}
-                  >
-                    <span className={`pt-0.5 font-mono text-[11px] ${active ? "text-accent" : "text-fg-subtle"}`}>{no(i)}</span>
-                    <div className="flex min-w-0 flex-col gap-1.5">
-                      <div className="flex min-h-5 items-center justify-between gap-2">
-                        <span className={`font-mono text-xs ${active ? "text-accent" : "text-fg-subtle"}`}>{range}</span>
-                        {isEdited(s) && (
-                          <div className="flex items-center gap-2.5">
-                            <span className="rounded-lg bg-accent-soft px-2 py-0.5 text-[11px] font-bold text-accent">수정됨</span>
-                            <button
-                              type="button"
-                              aria-label={`문장 ${no(i)} 원래 문장으로 되돌리기`}
-                              onClick={() => setTexts((t) => ({ ...t, [s.segment_id]: s.text }))}
-                              className="text-xs text-fg-muted underline underline-offset-[3px]"
-                            >
-                              되돌리기
-                            </button>
-                          </div>
-                        )}
-                      </div>
-                      <textarea
-                        rows={1}
-                        aria-label={`문장 ${no(i)} 자막 (${timecode(s.start)}부터 ${timecode(s.end)}까지)`}
-                        value={textOf(s)}
-                        onChange={(e) => {
-                          const v = e.target.value;
-                          setTexts((t) => ({ ...t, [s.segment_id]: v }));
-                        }}
-                        onFocus={() => seekTo(s.start)}
-                        className="w-full resize-none border-0 bg-transparent p-0 text-[15px] leading-[1.55] text-fg outline-none [field-sizing:content]"
-                      />
-                    </div>
-                  </div>
-                );
-              })}
+              {visible.map(({ s, i }) => (
+                <SegmentRow
+                  key={s.segment_id}
+                  segment={s}
+                  index={i}
+                  text={textOf(s)}
+                  active={i === activeIdx}
+                  onText={setText}
+                  onSeek={seekTo}
+                />
+              ))}
               {filter === "mod" && edited.length === 0 && (
                 <div className="px-5 py-10 text-center text-sm text-fg-subtle">아직 수정한 문장이 없어요</div>
               )}
@@ -238,3 +217,56 @@ export function TranscriptScreen({ project, onChange }: ScreenProps) {
     </main>
   );
 }
+
+type RowProps = {
+  segment: TranscriptSegment;
+  index: number;
+  text: string;
+  active: boolean;
+  onText: (id: string, text: string) => void;
+  onSeek: (t: number) => void;
+};
+
+/**
+ * 문장 한 줄. 값이 바뀐 줄만 다시 그린다(10분 영상이면 150줄 안팎이라 글자마다 전체를 그리면 느려진다).
+ * 화면 밖 줄은 content-visibility로 그리기를 미룬다. 키보드 포커스는 줄 테두리(focus-within)로 보여 준다.
+ */
+const SegmentRow = memo(function SegmentRow({ segment: s, index: i, text, active, onText, onSeek }: RowProps) {
+  const edited = text !== s.text;
+  return (
+    <div
+      onClick={() => onSeek(s.start)}
+      className={`grid cursor-pointer grid-cols-[30px_minmax(0,1fr)] gap-2.5 border-b border-line px-5 py-3.5 [contain-intrinsic-size:auto_84px] [content-visibility:auto] focus-within:shadow-[inset_0_0_0_2px_var(--color-accent)] ${active ? "bg-accent-soft" : ""}`}
+    >
+      <span className={`pt-0.5 font-mono text-[11px] ${active ? "text-accent" : "text-fg-subtle"}`}>{no(i)}</span>
+      <div className="flex min-w-0 flex-col gap-1.5">
+        <div className="flex min-h-5 items-center justify-between gap-2">
+          <span className={`font-mono text-xs ${active ? "text-accent" : "text-fg-subtle"}`}>
+            {timecode(s.start)} – {timecode(s.end)}
+          </span>
+          {edited && (
+            <div className="flex items-center gap-2.5">
+              <span className="rounded-lg bg-accent-soft px-2 py-0.5 text-[11px] font-bold text-accent">수정됨</span>
+              <button
+                type="button"
+                aria-label={`문장 ${no(i)} 원래 문장으로 되돌리기`}
+                onClick={() => onText(s.segment_id, s.text)}
+                className="text-xs text-fg-muted underline underline-offset-[3px]"
+              >
+                되돌리기
+              </button>
+            </div>
+          )}
+        </div>
+        <textarea
+          rows={1}
+          aria-label={`문장 ${no(i)} 자막 (${timecode(s.start)}부터 ${timecode(s.end)}까지)`}
+          value={text}
+          onChange={(e) => onText(s.segment_id, e.target.value)}
+          onFocus={() => onSeek(s.start)}
+          className="w-full resize-none border-0 bg-transparent p-0 text-[15px] leading-[1.55] text-fg outline-none [field-sizing:content]"
+        />
+      </div>
+    </div>
+  );
+});

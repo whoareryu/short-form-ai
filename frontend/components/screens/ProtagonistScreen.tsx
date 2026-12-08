@@ -95,45 +95,35 @@ export function ProtagonistScreen({ project, onChange }: ScreenProps) {
           {project.persons.map((p, i) => {
             const on = sel.includes(p.person_id);
             return (
-              <div
+              <button
+                type="button"
                 key={p.person_id}
-                role="button"
-                tabIndex={0}
                 aria-pressed={on}
                 aria-label={label(i)}
                 onClick={() => toggle(p.person_id)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" || e.key === " ") {
-                    e.preventDefault();
-                    toggle(p.person_id);
-                  }
-                }}
                 className={`flex cursor-pointer flex-col items-center gap-2.5 rounded-card border-2 p-3 transition-colors ${on ? "border-accent bg-accent-soft" : "border-line bg-surface hover:border-line-strong"}`}
               >
-                <div
-                  className="relative aspect-square w-full overflow-hidden rounded-full bg-media"
+                <span
+                  className="relative block aspect-square w-full overflow-hidden rounded-full bg-media"
                   style={{ opacity: n && !on ? 0.72 : 1 }}
                 >
-                  <img src={p.thumbnail_url} alt={`${label(i)} 얼굴`} className="absolute inset-0 size-full object-cover" />
+                  <img src={p.thumbnail_url} alt="" loading="lazy" className="absolute inset-0 size-full object-cover" />
                   {on && (
-                    <>
-                      <span
-                        aria-hidden="true"
-                        className="absolute bottom-1 right-1 grid size-[26px] place-items-center rounded-full bg-accent text-[13px] font-bold text-accent-ink"
-                      >
-                        ✓
-                      </span>
-                      
-                    </>
+                    <span
+                      aria-hidden="true"
+                      className="absolute bottom-1 right-1 grid size-[26px] place-items-center rounded-full bg-accent text-[13px] font-bold text-accent-ink"
+                    >
+                      ✓
+                    </span>
                   )}
-                </div>
+                </span>
                 <span className="whitespace-nowrap text-sm font-semibold">{label(i)}</span>
                 {on && (
                   <span aria-hidden="true" className="rounded-lg bg-accent px-2 py-0.5 text-[11px] font-bold text-accent-ink">
                     {n > 1 ? "→ A" : "주인공"}
                   </span>
                 )}
-              </div>
+              </button>
             );
           })}
         </div>
