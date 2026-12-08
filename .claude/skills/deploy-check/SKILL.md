@@ -1,0 +1,46 @@
+---
+name: deploy-check
+description: main에 푸시한 뒤 운영(백엔드 cutpick-api.whoareryu.cloud, 화면 cutpick.whoareryu.cloud)에 반영됐는지 확인할 때, 운영 .env를 바꾼 뒤 재시작이 필요할 때 쓴다. CI·이미지 빌드 확인, Watchtower 반영, 운영 상태 점검 절차.
+---
+
+# 배포 확인
+
+배포 구조는 `docs/ARCHITECTURE.md`. main 푸시가 곧 배포다.
+
+## 흐름
+1. main 푸시 → GitHub Actions `CI`(`./scripts/check.sh`)
+2. CI 성공 → `Backend image`가 GHCR에 `latest`와 커밋 SHA 태그로 올린다
+3. 맥의 Watchtower가 5분 안에 새 이미지를 받아 백엔드를 다시 띄운다. 백엔드는 시작할 때 `alembic upgrade head`를 적용한다
+4. 화면은 Vercel이 main을 받아 따로 배포한다
+
+## 1. CI와 이미지
+```bash
+gh run list --branch main --limit 4
+gh run watch <run-id>            # 진행 중이면
+gh run view <run-id> --log-failed  # 실패하면
+```
+실패하면 고치고 다시 푸시한다. 검사를 약하게 하거나 건너뛰지 않는다.
+
+## 2. 운영 백엔드
+```bash
+docker ps --format '{{.Names}} {{.Image}} {{.Status}}' | grep -E 'backend|watchtower|cloudflared|postgres'
+docker logs --since 15m $(docker ps -qf name=backend) 2>&1 | tail -40
+curl -s -o /dev/null -w '%{http_code}\n' https://cutpick-api.whoareryu.cloud/api/v1/auth/me   # 401이면 정상(로그인 안 함)
+curl -s -o /dev/null -w '%{http_code}\n' https://cutpick-api.whoareryu.cloud/docs              # 404면 정상(문서 닫힘)
+```
+- 새 이미지가 아직 안 떴으면 Watchtower 주기(5분)를 기다린다.
+- 마이그레이션 실패는 백엔드 로그 첫 부분에 나온다.
+
+## 3. 운영 `.env`를 바꾼 경우
+Watchtower는 새 이미지만 바꾸고 예전 환경 값을 그대로 쓴다. `.env`를 바꿨으면 사람이 직접 다시 띄운다.
+```bash
+cd backend && docker compose -f docker-compose.prod.yml up -d
+```
+- 운영 컨테이너를 멈추거나 다시 띄우는 명령은 직접 실행하지 않고 사람에게 안내한다.
+- `.env` 파일은 읽지 않는다. 값 확인이 필요하면 사람이 직접 보는 명령을 안내한다.
+
+## 4. 화면
+```bash
+curl -s -o /dev/null -w '%{http_code}\n' https://cutpick.whoareryu.cloud/
+```
+로그인·업로드처럼 사람 계정이 필요한 확인은 사람에게 요청한다. 운영 DB에 시험으로 만든 데이터는 확인 뒤 지운다(사람에게 먼저 묻는다).
