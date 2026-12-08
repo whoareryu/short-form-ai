@@ -1,6 +1,6 @@
 import type { JobKind, Project, ProjectStatus } from "@/contracts/editing";
 
-/** 헤더 단계: 0 업로드 · 1 인물 선택 · 2 자막 검토 · 3 결과. step -1이면 단계 표시를 숨긴다. */
+/** 헤더 단계: 0 업로드 · 1 인물 선택 · 2 자막 검토 · 3 결과. */
 export type StepperState = { step: number; skipped: boolean; failedAt: number };
 
 export type Screen = "upload_incomplete" | "processing" | "protagonist" | "transcript" | "result" | "failed";
@@ -30,7 +30,8 @@ export function activeStage(status: ProjectStatus): number {
   return ({ uploaded: 0, preprocessing: 0, analyzing: 1, planning: 2, rendering: 3 } as Partial<Record<ProjectStatus, number>>)[status] ?? -1;
 }
 
-export function stepperOf(p: Project): StepperState {
+/** 실패했는데 실패 단계를 모르면 undefined: 틀린 단계에 실패를 찍지 않도록 단계 표시를 숨긴다. */
+export function stepperOf(p: Project): StepperState | undefined {
   const skipped = p.media_kind === "silent";
   const analyzeStep = skipped ? 3 : 2; // 무음 영상은 자막 검토를 건너뛴다
   const step: Record<ProjectStatus, number> = {
@@ -46,7 +47,8 @@ export function stepperOf(p: Project): StepperState {
     failed: 0,
   };
   if (p.status === "failed") {
-    const failedAt = { preprocess: 1, analyze: analyzeStep, plan: 3, render: 3 }[p.failed_stage ?? "preprocess"];
+    if (p.failed_stage === null) return undefined;
+    const failedAt = { preprocess: 1, analyze: analyzeStep, plan: 3, render: 3 }[p.failed_stage];
     return { step: failedAt, skipped, failedAt };
   }
   return { step: step[p.status], skipped, failedAt: -1 };
