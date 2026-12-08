@@ -1,0 +1,54 @@
+"""editing 유스케이스들이 함께 쓰는 단계: 프로젝트 찾기, 작업 넣기, 실패 정리, 작업 payload 만들기.
+
+프로젝트 유스케이스와 작업자 유스케이스가 모두 쓴다. 유스케이스 모듈끼리 서로 import하지 않도록 여기에 둔다.
+"""
+
+from uuid import UUID, uuid4
+
+from apps.editing.app.dtos.settings import EditingSettings
+from apps.editing.app.ports.output.clock import Clock
+from apps.editing.app.ports.output.job_repository import JobRepository
+from apps.editing.app.ports.output.project_repository import ProjectRepository
+from apps.editing.domain.entities.job import Job
+from apps.editing.domain.entities.project import Project
+from apps.editing.domain.errors import ProjectNotFound
+from apps.editing.domain.value_objects.statuses import FailureCode, JobKind, ProjectStatus
+from apps.editing.domain.value_objects.transcript import TranscriptSegment
+
+
+def load_project(projects: ProjectRepository, project_id: UUID, *, for_update: bool = False,
+                 owner_id: UUID | None = None) -> Project:
+    """owner_id를 주면 그 사용자의 프로젝트만 찾는다. 남의 프로젝트도 '없음'으로 답해 존재를 알리지 않는다."""
+    project = projects.get(project_id, for_update=for_update)
+    if project is None or (owner_id is not None and project.owner_id != owner_id):
+        raise ProjectNotFound("프로젝트 없음")
+    return project
+
+
+def enqueue_job(jobs: JobRepository, project: Project, kind: JobKind, payload: dict,
+                clock: Clock, settings: EditingSettings) -> None:
+    jobs.add(Job.enqueue(job_id=uuid4(), project_id=project.id, kind=kind, payload=payload,
+                         max_attempts=settings.job_max_attempts, now=clock.now()))
+
+
+def fail_project(projects: ProjectRepository, job: Job, code: FailureCode, now) -> None:
+    project = load_project(projects, job.project_id, for_update=True)
+    if project.status in (ProjectStatus.DONE, ProjectStatus.FAILED):
+        return  # 이미 끝난 프로젝트는 그대로 둔다(작업 정리가 막히지 않게)
+    project.fail(code, job.kind, now)
+    projects.save(project)
+
+
+def reap_expired_job(projects: ProjectRepository, jobs: JobRepository, job: Job, now) -> None:
+    """리스가 만료되고 시도가 소진된 작업을 실패로 정리하고 프로젝트도 실패시킨다."""
+    job.expire(now)
+    jobs.save(job)
+    fail_project(projects, job, FailureCode.LEASE_EXPIRED, now)
+
+
+def transcript_payload(segments: tuple[TranscriptSegment, ...]) -> list[dict]:
+    return [{"segment_id": s.segment_id, "start": s.start, "end": s.end, "text": s.text} for s in segments]
+
+
+def plan_payload(project: Project) -> dict:
+    return {"media_kind": project.media_kind.value, "transcript": transcript_payload(project.transcript)}

@@ -13,11 +13,11 @@ from apps.identity.adapter.outbound.repositories.sqlalchemy_user_repository impo
 from apps.identity.adapter.outbound.session.core_session_store import CoreSessionStore
 from apps.identity.app.ports.input.auth_use_cases import CompleteLogin, GetMe, Logout, SetNickname, StartLogin
 from apps.identity.app.ports.output.clock import Clock
+from apps.identity.app.ports.output.oauth_provider import OAuthProvider, Providers
 from apps.identity.app.use_cases.auth_use_cases import (
     CompleteLoginService,
     GetMeService,
     LogoutService,
-    Providers,
     SetNicknameService,
     StartLoginService,
 )
@@ -43,7 +43,7 @@ def get_providers() -> Providers:
     """client id·secret이 설정된 제공자만 켠다."""
     s = get_settings()
     base = s.public_api_base_url.rstrip("/")
-    providers: dict[Provider, object] = {}
+    providers: dict[Provider, OAuthProvider] = {}
     if s.google_client_id and s.google_client_secret.get_secret_value():
         providers[Provider.GOOGLE] = GoogleOAuth(
             s.google_client_id, s.google_client_secret.get_secret_value(),

@@ -60,6 +60,8 @@ BC(bounded context)마다 `domain → app → adapter` 계층을 두고, `depend
 | `core` | 외부 라이브러리. `apps`는 모른다 |
 
 - 이 표는 `backend/tests/architecture`가 검사한다.
+- inbound가 쓰는 core의 HTTP 도구(로그인 사용자 `CurrentUserIdDep`, 세션 쿠키 함수)는 자기 BC의 `dependencies`가 다시 내보낸 것으로만 쓴다(결정 2026-12-08). inbound가 `core`를 직접 import하지 않으므로 무엇을 꺼내 쓰는지가 `dependencies` 한 곳에 모인다. 다시 내보내는 것은 HTTP 도구에 한하고, 설정값·DB 세션은 provider 함수로만 넘긴다.
+- HTTP 인증 검사(헤더 읽기, 401)는 inbound에 둔다(`require_worker_token`은 `adapter/inbound/api/v1/worker_auth.py`). `dependencies`는 비교할 값만 준다.
 - **트랜잭션**: 요청 하나가 트랜잭션 하나다. `core`의 `get_session`이 commit과 rollback을 맡고, repository와 유스케이스는 commit하지 않는다.
 - **경계 변환**: `mappers`는 schema ↔ dto, `orm_mappers`는 entity ↔ ORM, 유스케이스는 entity ↔ dto를 맡는다. 도메인 오류는 `domain/errors.py`에 두고 HTTP 상태로 바꾸는 일은 `adapter/inbound`가 한다.
 - **설계 규칙**

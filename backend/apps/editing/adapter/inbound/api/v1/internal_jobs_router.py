@@ -15,6 +15,7 @@ from apps.editing.adapter.inbound.api.schemas.job_schemas import (
     JobLeaseResponse,
     WorkerRequest,
 )
+from apps.editing.adapter.inbound.api.v1.worker_auth import require_worker_token
 from apps.editing.adapter.inbound.mappers import job_mappers as m
 from apps.editing.app.ports.input.worker_use_cases import (
     ClaimJob,
@@ -29,7 +30,6 @@ from apps.editing.dependencies.editing_dependencies import (
     get_fail_job,
     get_heartbeat_job,
     get_issue_artifact_urls,
-    require_worker_token,
 )
 
 router = APIRouter(

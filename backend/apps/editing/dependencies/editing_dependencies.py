@@ -1,10 +1,9 @@
 """editing BC 조립."""
 
-import hmac
 from functools import lru_cache
 from typing import Annotated
 
-from fastapi import Depends, Header, HTTPException, status
+from fastapi import Depends
 
 from apps.editing.adapter.outbound.clock.system_clock import SystemClock
 from apps.editing.adapter.outbound.repositories.sqlalchemy_job_repository import SqlAlchemyJobRepository
@@ -87,18 +86,8 @@ def get_clock() -> Clock:
 
 
 def get_worker_token() -> str:
+    """작업자가 보내야 하는 토큰(설정값). 검사는 inbound의 `require_worker_token`이 한다."""
     return get_settings().worker_token.get_secret_value()
-
-
-def require_worker_token(
-    expected: Annotated[str, Depends(get_worker_token)],
-    x_worker_token: Annotated[str | None, Header()] = None,
-) -> None:
-    """설정된 토큰이 비어 있거나 헤더와 다르면 401."""
-    if not expected or x_worker_token is None or not hmac.compare_digest(
-        x_worker_token.encode(), expected.encode()
-    ):
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "작업자 토큰이 올바르지 않다")
 
 
 SettingsDep = Annotated[EditingSettings, Depends(get_editing_settings)]

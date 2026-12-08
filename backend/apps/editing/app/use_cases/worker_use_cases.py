@@ -29,7 +29,7 @@ from apps.editing.app.ports.output.clock import Clock
 from apps.editing.app.ports.output.job_repository import JobRepository
 from apps.editing.app.ports.output.object_storage import ObjectStorage
 from apps.editing.app.ports.output.project_repository import ProjectRepository
-from apps.editing.app.use_cases.project_use_cases import (
+from apps.editing.app.use_cases._shared import (
     enqueue_job,
     fail_project,
     load_project,

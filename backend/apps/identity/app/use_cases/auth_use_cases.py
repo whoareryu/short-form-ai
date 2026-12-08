@@ -1,12 +1,11 @@
 """로그인 유스케이스 구현."""
 
-from collections.abc import Mapping
 from uuid import UUID, uuid4
 
 from apps.identity.app.dtos.auth_dtos import UserDto
 from apps.identity.app.ports.input.auth_use_cases import CompleteLogin, GetMe, Logout, SetNickname, StartLogin
 from apps.identity.app.ports.output.clock import Clock
-from apps.identity.app.ports.output.oauth_provider import OAuthProvider
+from apps.identity.app.ports.output.oauth_provider import OAuthProvider, Providers
 from apps.identity.app.ports.output.session_store import SessionStore
 from apps.identity.app.ports.output.user_repository import UserRepository
 from apps.identity.domain.entities.user import User
@@ -19,8 +18,6 @@ from apps.identity.domain.errors import (
 )
 from apps.identity.domain.value_objects.nickname import Nickname
 from apps.identity.domain.value_objects.provider import Provider
-
-Providers = Mapping[Provider, OAuthProvider]
 
 
 def _provider(providers: Providers, name: str) -> tuple[Provider, OAuthProvider]:
