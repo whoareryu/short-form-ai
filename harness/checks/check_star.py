@@ -17,7 +17,6 @@ def included(path: Path) -> bool:
     parts = path.relative_to(ROOT).parts
     return not (
         any(p.startswith(".") or p in SKIP for p in parts)
-        or parts[:2] == ("knowledge", "raw")
         or (path.name == "AGENTS.md" and path.parent != ROOT)
     )
 

@@ -1,6 +1,6 @@
 {
   "collapse-filter": true,
-  "search": "-path:knowledge/raw -path:node_modules -path:venv -path:frontend/AGENTS.md",
+  "search": "-path:node_modules -path:venv -path:frontend/AGENTS.md",
   "showTags": false,
   "showAttachments": false,
   "hideUnresolved": true,
@@ -61,13 +61,6 @@
       "color": {
         "a": 1,
         "rgb": 16347926
-      }
-    },
-    {
-      "query": "path:/^knowledge\\//",
-      "color": {
-        "a": 1,
-        "rgb": 11032055
       }
     },
     {

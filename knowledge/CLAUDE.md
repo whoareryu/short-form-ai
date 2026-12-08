@@ -1,1 +1,0 @@
-../docs/knowledge-CLAUDE.md
