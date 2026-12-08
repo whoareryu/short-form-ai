@@ -1,7 +1,7 @@
 """작업 종류별 처리기 목록. 처리기는 (job, ctx) -> result(dict)이다.
 
 결과 형식은 docs/spec/job-results.schema.json의 같은 이름 $defs를 따른다.
-처리기가 없는 종류는 받지 않는다. 팀원이 preprocess·analyze·render 처리기를 만들면 여기에 넣는다.
+처리기가 없는 종류는 받지 않는다. preprocess·analyze·render 처리기를 만들면 여기에 넣는다.
 """
 
 from collections.abc import Callable

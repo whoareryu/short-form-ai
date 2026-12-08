@@ -2,7 +2,7 @@
 
 허브: [루트 CLAUDE.md](../../CLAUDE.md)
 
-> 결정(사용자, 2026-12-04): 이번에는 뼈대만 만든다. 폴링 루프, 작업 종류별 처리기 자리, 이미 있는 LLM으로 `plan` 처리기, `.env.example`, 실행 안내. 전처리·분석·렌더 처리기는 팀원(P4·P5)이 채운다. 맥북 → GPU PC 접속은 같은 공유기(LAN) SSH만 쓴다. GPU PC 운영체제는 미정이라 Ubuntu와 Windows(WSL2)를 모두 적는다. 계약은 `docs/spec/editing-worker-contract.md`, LLM은 `docs/design/worker-llm.md`.
+> 결정(사용자, 2026-12-04): 이번에는 뼈대만 만든다. 폴링 루프, 작업 종류별 처리기 자리, 이미 있는 LLM으로 `plan` 처리기, `.env.example`, 실행 안내. 전처리·분석·렌더 처리기는 다음 작업으로 만든다(`docs/plans/planA.md` 9장). 2026-12-08부터 개인 프로젝트다. 맥북 → GPU PC 접속은 같은 공유기(LAN) SSH만 쓴다. GPU PC 운영체제는 미정이라 Ubuntu와 Windows(WSL2)를 모두 적는다. 계약은 `docs/spec/editing-worker-contract.md`, LLM은 `docs/design/worker-llm.md`.
 
 ## 1. 구성 (`worker/runner/`)
 
@@ -47,7 +47,7 @@
 - `speech`: 텍스트가 빈 세그먼트(사용자가 지운 자막)를 빼고 `split_shorts`로 구간을, `judge_mood`로 분위기를 얻는다. 분위기는 영상 전체에 하나이고 `serious → full_subtitle`, `fun → highlight` 자막 템플릿으로 바꾼다.
 - 숏폼마다 `start`·`end` = 고른 첫 세그먼트의 `start`·마지막 세그먼트의 `end`. EDL은 `cuts` 한 구간(`[start, end]`), `subtitles`는 고른 세그먼트를 출력 기준 초(`세그먼트 시각 - start`)로 옮긴 것. `stickers`·`blur_track_ids`·`reframe`는 비우고 `filter`는 `null`(비전 단계가 생기면 채운다).
 - `short_id`는 `short-1`부터 순서대로.
-- `silent`: 무음 영상의 구간 나누기는 아직 정의되지 않았다(장면 분할은 비전 담당). `fail(retryable=false, "무음 영상 plan 미구현")`.
+- `silent`: 무음 영상의 구간 나누기는 아직 정의되지 않았다(장면 분할은 아직 없다). `fail(retryable=false, "무음 영상 plan 미구현")`.
 - LLM 실행 실패(`LlmError`: 시간·비용 초과, 인증)는 `Retryable`로 본다. 출력 검증 실패는 LLM 모듈이 한 번 다시 묻고, 그래도 실패하면 재시도하지 않는다.
 
 ## 5. 테스트
@@ -84,5 +84,5 @@
 
 ## 7. 이번에 하지 않는 것
 
-- `preprocess`·`analyze`·`render` 처리기(팀원 담당). 처리기 자리와 `ctx`(원본 URL, 산출물 URL 발급)만 만들어 둔다.
+- `preprocess`·`analyze`·`render` 처리기(다음 작업, `docs/plans/planA.md` 9장). 처리기 자리와 `ctx`(원본 URL, 산출물 URL 발급)만 만들어 둔다.
 - 무음 영상의 plan, 대기 작업 시간 제한(백엔드 과제), Docker 이미지(기획 7.1).
