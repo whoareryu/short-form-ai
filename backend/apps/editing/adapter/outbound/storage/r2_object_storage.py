@@ -1,6 +1,6 @@
 """Cloudflare R2 객체 저장소 구현."""
 
-from typing import Any
+from typing import Any, NoReturn
 
 import boto3
 from botocore.config import Config
@@ -31,7 +31,7 @@ class R2ObjectStorage(ObjectStorage):
 
     def presign_put(self, key: str, *, content_type: str | None, content_length: int | None,
                     expires_seconds: int) -> str:
-        params = {"Bucket": self._bucket, "Key": key}
+        params: dict[str, Any] = {"Bucket": self._bucket, "Key": key}
         if content_type:
             params["ContentType"] = content_type
         if content_length is not None:
@@ -39,7 +39,7 @@ class R2ObjectStorage(ObjectStorage):
         return self._presign("put_object", params, expires_seconds)
 
     def presign_get(self, key: str, *, expires_seconds: int, download_filename: str | None = None) -> str:
-        params = {"Bucket": self._bucket, "Key": key}
+        params: dict[str, Any] = {"Bucket": self._bucket, "Key": key}
         if download_filename:
             params["ResponseContentDisposition"] = f'attachment; filename="{download_filename}"'
         return self._presign("get_object", params, expires_seconds)
@@ -67,7 +67,7 @@ class R2ObjectStorage(ObjectStorage):
 class UnconfiguredObjectStorage(ObjectStorage):
     """R2 설정이 비었을 때 쓴다. 저장소가 실제로 필요할 때만 503이 되게 한다."""
 
-    def _fail(self) -> None:
+    def _fail(self) -> NoReturn:
         raise StorageUnavailable("R2 설정이 비어 있다")
 
     def presign_put(self, key: str, *, content_type: str | None, content_length: int | None,

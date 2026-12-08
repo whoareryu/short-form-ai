@@ -2,6 +2,7 @@
 
 import hmac
 import logging
+from collections.abc import Mapping
 
 from fastapi import FastAPI, Request, status
 from fastapi.encoders import jsonable_encoder
@@ -19,23 +20,25 @@ INTERNAL_PREFIX = "/api/v1/internal/"
 logger = logging.getLogger(__name__)
 
 
-def error_response(status_code: int, error: str, detail: object, headers: dict | None = None) -> JSONResponse:
+def error_response(status_code: int, error: str, detail: object, headers: Mapping[str, str] | None = None) -> JSONResponse:
     """모든 오류 응답의 본문은 {"error", "detail"}이다."""
     return JSONResponse(status_code=status_code, content={"error": error, "detail": detail}, headers=headers)
 
 
-async def _validation_error(request: Request, exc: RequestValidationError) -> JSONResponse:
+async def _validation_error(request: Request, exc: Exception) -> JSONResponse:
+    assert isinstance(exc, RequestValidationError)
     # input은 큰 요청을 그대로 되돌려 줄 수 있어 뺀다
     errors = [{k: v for k, v in e.items() if k != "input"} for e in exc.errors()]
     detail = jsonable_encoder(errors, custom_encoder={Exception: str})
     return error_response(status.HTTP_422_UNPROCESSABLE_CONTENT, "ValidationError", detail)
 
 
-async def _unauthenticated(request: Request, exc: Unauthenticated) -> JSONResponse:
+async def _unauthenticated(request: Request, exc: Exception) -> JSONResponse:
     return error_response(status.HTTP_401_UNAUTHORIZED, "Unauthenticated", str(exc))
 
 
-async def _http_error(request: Request, exc: HTTPException) -> JSONResponse:
+async def _http_error(request: Request, exc: Exception) -> JSONResponse:
+    assert isinstance(exc, HTTPException)
     return error_response(exc.status_code, "HTTPError", exc.detail, exc.headers)
 
 

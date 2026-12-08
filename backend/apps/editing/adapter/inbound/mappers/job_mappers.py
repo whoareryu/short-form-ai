@@ -25,7 +25,8 @@ from apps.editing.app.dtos.job_dtos import (
 
 
 def to_claim_command(req: ClaimJobRequest) -> ClaimJobCommand:
-    return ClaimJobCommand(worker_id=req.worker_id, kinds=req.kinds)
+    kinds = None if req.kinds is None else [str(k) for k in req.kinds]
+    return ClaimJobCommand(worker_id=req.worker_id, kinds=kinds)
 
 
 def to_worker_command(job_id: UUID, req: WorkerRequest) -> JobWorkerCommand:

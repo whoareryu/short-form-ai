@@ -25,7 +25,7 @@ _STATUS = {
 }
 
 
-async def _handle_editing_error(request: Request, exc: EditingError) -> JSONResponse:
+async def _handle_editing_error(request: Request, exc: Exception) -> JSONResponse:
     code = _STATUS.get(type(exc), status.HTTP_422_UNPROCESSABLE_CONTENT)
     return JSONResponse(status_code=code, content={"error": type(exc).__name__, "detail": str(exc)})
 

@@ -2,6 +2,7 @@
 
 import os
 import socket
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -34,7 +35,7 @@ def load_env_file(path: Path = ENV_FILE) -> None:
         os.environ.setdefault(key.strip(), value.strip().strip('"').strip("'"))
 
 
-def from_env(env: dict[str, str] | None = None) -> Config:
+def from_env(env: Mapping[str, str] | None = None) -> Config:
     env = os.environ if env is None else env
     api_base = env.get("CUTPICK_API_BASE", "").strip().rstrip("/")
     token = env.get("WORKER_TOKEN", "").strip()

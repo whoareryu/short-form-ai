@@ -11,8 +11,8 @@ from apps.editing.app.ports.output.job_repository import JobRepository
 from apps.editing.app.ports.output.project_repository import ProjectRepository
 from apps.editing.domain.entities.job import Job
 from apps.editing.domain.entities.project import Project
-from apps.editing.domain.errors import ProjectNotFound
-from apps.editing.domain.value_objects.statuses import FailureCode, JobKind, ProjectStatus
+from apps.editing.domain.errors import InvalidStateTransition, ProjectNotFound
+from apps.editing.domain.value_objects.statuses import FailureCode, JobKind, MediaKind, ProjectStatus
 from apps.editing.domain.value_objects.transcript import TranscriptSegment
 
 
@@ -50,5 +50,12 @@ def transcript_payload(segments: tuple[TranscriptSegment, ...]) -> list[dict]:
     return [{"segment_id": s.segment_id, "start": s.start, "end": s.end, "text": s.text} for s in segments]
 
 
+def media_kind_of(project: Project) -> MediaKind:
+    """전처리가 끝나야 영상 종류가 정해진다. 그 전에 부르면 상태가 꼬인 것이다."""
+    if project.media_kind is None:
+        raise InvalidStateTransition(f"영상 종류가 아직 없다({project.status})")
+    return project.media_kind
+
+
 def plan_payload(project: Project) -> dict:
-    return {"media_kind": project.media_kind.value, "transcript": transcript_payload(project.transcript)}
+    return {"media_kind": media_kind_of(project).value, "transcript": transcript_payload(project.transcript)}

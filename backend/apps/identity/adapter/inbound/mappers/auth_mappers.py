@@ -5,4 +5,4 @@ from apps.identity.app.dtos.auth_dtos import UserDto
 
 
 def to_me_response(dto: UserDto) -> MeResponse:
-    return MeResponse(id=dto.id, provider=dto.provider, name=dto.name, nickname=dto.nickname, email=dto.email)
+    return MeResponse.model_validate(dto, from_attributes=True)

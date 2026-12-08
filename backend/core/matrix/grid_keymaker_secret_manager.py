@@ -65,4 +65,5 @@ class Settings(BaseSettings):
 
 @lru_cache(maxsize=1)
 def get_settings() -> Settings:
-    return Settings()
+    # 필수 값은 환경 변수(.env)에서 채워진다. 타입 검사기는 이를 몰라 '인수 없음'으로 오판한다.
+    return Settings()  # pyright: ignore[reportCallIssue]

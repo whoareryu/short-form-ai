@@ -7,11 +7,13 @@
 import json
 import subprocess
 from collections.abc import Iterable
-from typing import Any, Literal
+from typing import Any, Literal, TypeVar
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from llm.claude_cli import LlmOutputError, Runner, run_claude
+
+M = TypeVar("M", bound=BaseModel)
 
 MIN_SHORTS = 2
 MAX_SHORTS = 5
@@ -110,7 +112,7 @@ def _ask(system: str, prompt: str, parse, run: Runner):
         return parse(run_claude(prompt, system, run=run))
 
 
-def _validate(model: type[BaseModel], raw: Any):
+def _validate(model: type[M], raw: Any) -> M:
     try:
         return model.model_validate(raw)
     except ValidationError as e:

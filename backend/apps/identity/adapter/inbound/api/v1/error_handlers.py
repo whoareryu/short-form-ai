@@ -12,7 +12,7 @@ _STATUS = {
 }
 
 
-async def _handle_identity_error(request: Request, exc: IdentityError) -> JSONResponse:
+async def _handle_identity_error(request: Request, exc: Exception) -> JSONResponse:
     code = _STATUS.get(type(exc), status.HTTP_400_BAD_REQUEST)
     return JSONResponse(status_code=code, content={"error": type(exc).__name__, "detail": str(exc)})
 

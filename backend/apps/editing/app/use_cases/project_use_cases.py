@@ -31,12 +31,13 @@ from apps.editing.app.ports.output.project_repository import ProjectRepository
 from apps.editing.app.use_cases._shared import (
     enqueue_job,
     load_project,
+    media_kind_of,
     plan_payload,
     reap_expired_job,
     transcript_payload,
 )
 from apps.editing.domain.entities.project import Project
-from apps.editing.domain.errors import InvalidStateTransition, InvalidValue
+from apps.editing.domain.errors import InvalidStateTransition, InvalidValue, JobNotFound
 from apps.editing.domain.value_objects.statuses import JobKind, ProjectStatus
 
 
@@ -167,7 +168,7 @@ class SelectProtagonistService(SelectProtagonist):
             return _to_project_dto(project, self._storage, self._settings)  # 같은 선택의 재전송
         self._projects.save(project)
         payload = {
-            "media_kind": project.media_kind.value,
+            "media_kind": media_kind_of(project).value,
             "protagonist_person_ids": list(project.protagonist_person_ids),
             "blur_enabled": project.blur_enabled,
         }
@@ -246,8 +247,10 @@ class RetryProjectService(RetryProject):
         project = load_project(self._projects, project_id, for_update=True, owner_id=owner_id)
         stage = project.retry(self._clock.now(), self._settings.max_project_retries)
         self._projects.save(project)
-        payload = self._jobs.latest_for_project(project.id, stage).payload
-        enqueue_job(self._jobs, project, stage, payload, self._clock, self._settings)
+        last = self._jobs.latest_for_project(project.id, stage)
+        if last is None:
+            raise JobNotFound(f"다시 시도할 이전 작업이 없다({stage})")
+        enqueue_job(self._jobs, project, stage, last.payload, self._clock, self._settings)
         return _to_project_dto(project, self._storage, self._settings)
 
 

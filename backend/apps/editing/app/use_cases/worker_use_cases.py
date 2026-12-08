@@ -1,5 +1,7 @@
 """작업자 유스케이스 구현."""
 
+from datetime import datetime
+
 from apps.editing.app.dtos.job_dtos import (
     ArtifactUrlsCommand,
     ArtifactUrlsDto,
@@ -41,6 +43,7 @@ from apps.editing.domain.entities.project import Project
 from apps.editing.domain.errors import (
     InvalidArtifactName,
     InvalidJobResult,
+    InvalidStateTransition,
     InvalidValue,
     JobNotFound,
     StorageUnavailable,
@@ -56,6 +59,13 @@ def _load_job(jobs: JobRepository, job_id, *, for_update: bool = False) -> Job:
     if job is None:
         raise JobNotFound(f"작업 없음: {job_id}")
     return job
+
+
+def _lease_of(job: Job) -> datetime:
+    """claim·heartbeat 직후라 리스가 있다. 없으면 상태가 꼬인 것이다."""
+    if job.lease_expires_at is None:
+        raise InvalidStateTransition(f"리스가 없는 작업이다: {job.id}")
+    return job.lease_expires_at
 
 
 class ClaimJobService(ClaimJob):
@@ -91,7 +101,7 @@ class ClaimJobService(ClaimJob):
             source_url=self._storage.presign_get(
                 project.source_key, expires_seconds=self._settings.presign_expires_seconds
             ),
-            lease_expires_at=job.lease_expires_at,
+            lease_expires_at=_lease_of(job),
         )
 
 
@@ -118,7 +128,7 @@ class HeartbeatJobService(HeartbeatJob):
             )
         except StorageUnavailable:
             source_url = None
-        return JobLeaseDto(job_id=job.id, lease_expires_at=job.lease_expires_at, source_url=source_url)
+        return JobLeaseDto(job_id=job.id, lease_expires_at=_lease_of(job), source_url=source_url)
 
 
 class CompleteJobService(CompleteJob):
