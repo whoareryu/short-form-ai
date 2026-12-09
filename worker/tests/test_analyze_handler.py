@@ -70,5 +70,14 @@ def test_drop_non_speech_uses_whisper_confidence():
     assert [r["text"] for r in drop_non_speech(raw)] == ["조용한 진짜 말", "또렷한 말", "값 없음"]
 
 
+def test_drop_non_speech_drops_very_low_logprob_alone_but_not_nan():
+    raw = [
+        {"text": "아주 낮음", "no_speech_prob": 0.0, "avg_logprob": -4.06, "compression_ratio": 0.9},
+        {"text": "조금 낮음", "no_speech_prob": 0.0, "avg_logprob": -1.5, "compression_ratio": 0.9},
+        {"text": "값 nan", "no_speech_prob": 0.0, "avg_logprob": float("nan"), "compression_ratio": 0.9},
+    ]
+    assert [r["text"] for r in drop_non_speech(raw)] == ["조금 낮음", "값 nan"]
+
+
 def test_registered():
     assert "analyze" in HANDLERS

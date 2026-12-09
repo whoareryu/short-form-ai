@@ -30,6 +30,7 @@ def drop_non_speech(raw: list[dict]) -> list[dict]:
     """whisper 자체 신뢰값으로 말이 아닌 구간(음악 등에서 지어낸 문장)을 버린다."""
     return [r for r in raw
             if not (r.get("no_speech_prob", 0.0) > 0.6 and r.get("avg_logprob", 0.0) < -1.0)
+            and not r.get("avg_logprob", 0.0) < -2.0
             and not r.get("compression_ratio", 0.0) > 2.4]
 
 
