@@ -1,0 +1,81 @@
+"""render 처리기 테스트. 작은 합성 영상으로 9:16 결과와 세로 원본 처리를 확인한다."""
+
+import shutil
+import subprocess
+import tempfile
+
+import pytest
+
+from media.probe import probe
+from runner.handlers import HANDLERS
+from runner.handlers.render import handle_render
+from runner.jobs import Context, Job
+
+pytestmark = pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="ffmpeg 없음")
+
+
+def run(video, out, edl):
+    payload = {"protagonist_person_ids": [], "blur_enabled": False,
+               "shorts": [{"short_id": "short-1", "index": 0, "title": "t", "style": "highlight",
+                           "start": 0, "end": 1, "edl": edl}]}
+    job = Job(job_id="j1", project_id="p1", kind="render", attempt=1, payload=payload, source_url=video.as_uri())
+    urls = lambda put, get: {"put": {n: (out / n).as_uri() for n in put}, "get": {}}  # noqa: E731
+    return handle_render(job, Context(job=job, artifact_urls=urls))
+
+
+def test_render_handler_outputs_9x16(make_video, tmp_path):
+    out = tmp_path / "out"
+    edl = {"version": 1, "cuts": [{"start": 1, "end": 5}],
+           "subtitles": [{"start": 0, "end": 2, "text": "그래서 제가\n사표를", "emphasis_words": ["사표"]},
+                         {"start": 2, "end": 4, "text": "냈어요", "emphasis_words": []}],
+           "hook_title": "퇴사하고 첫 달에 생긴 일", "end_card": "전체 영상이 궁금하다면"}
+    result = run(make_video(6), out, edl)
+    assert result == {"outputs": [{"short_id": "short-1", "output_name": "shorts/short-1.mp4"}]}
+    info = probe(out / "shorts/short-1.mp4")
+    assert (info.width, info.height) == (1080, 1920)
+    assert info.duration == pytest.approx(4.0, abs=0.15)
+    assert info.has_audio
+
+
+def middle_gray(path, seconds):
+    """가운데 프레임을 9×16 회색으로 줄인 밝기 값(행 우선)."""
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-ss", str(seconds / 2), "-i", str(path), "-frames:v", "1",
+                          "-vf", "scale=9:16,format=gray", "-f", "rawvideo", "-"],
+                         check=True, capture_output=True).stdout
+    return [list(raw[r * 9:(r + 1) * 9]) for r in range(16)]
+
+
+def test_render_portrait_rotated_source(tmp_path):
+    # 저장된 화소는 가로(왼쪽 절반 흰색), 회전 메타데이터 90° → 화면에서는 세로이고 흰색이 위나 아래 절반
+    flat = tmp_path / "flat.mp4"
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi",
+                    "-i", "color=c=black:s=320x180:r=10:d=3,drawbox=x=0:y=0:w=160:h=180:color=white:t=fill",
+                    "-f", "lavfi", "-i", "sine=frequency=440:duration=3", "-c:v", "libx264", "-preset", "ultrafast",
+                    "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", str(flat)], check=True, capture_output=True)
+    src = tmp_path / "rot.mp4"
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-display_rotation", "90", "-i", str(flat), "-c", "copy",
+                    str(src)], check=True, capture_output=True)
+    assert (probe(src).width, probe(src).height) == (180, 320)
+
+    out = tmp_path / "out"
+    run(src, out, {"version": 1, "cuts": [{"start": 0, "end": 3}]})
+    dst = out / "shorts/short-1.mp4"
+    assert (probe(dst).width, probe(dst).height) == (1080, 1920)
+    g = middle_gray(dst, 3)
+    top, bottom = sum(map(sum, g[:7])) / 63, sum(map(sum, g[9:])) / 63
+    left, right = sum(r[c] for r in g for c in range(4)) / 64, sum(r[c] for r in g for c in range(5, 9)) / 64
+    assert abs(top - bottom) > 150 and abs(left - right) < 30  # 눕지 않았다
+
+
+def test_registered():
+    assert "render" in HANDLERS
+
+
+def test_temp_dir_removed(make_video, tmp_path, monkeypatch):
+    video = make_video(2)
+    work = tmp_path / "work"
+    work.mkdir()
+    monkeypatch.setattr(tempfile, "tempdir", str(work))
+    run(video, tmp_path / "out", {"version": 1, "cuts": [{"start": 0, "end": 1.5}], "subtitles": [
+        {"start": 0, "end": 1, "text": "안녕", "emphasis_words": []}], "hook_title": None, "end_card": "끝"})
+    assert list(work.iterdir()) == []

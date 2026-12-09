@@ -1,0 +1,50 @@
+"""render 처리기: EDL대로 컷을 잇고 9:16 1080×1920에 훅 제목·자막·안내 화면을 덧씌워 숏폼을 만든다.
+
+훅 제목은 영상 내내, 자막은 조각마다, 안내 화면은 마지막 2초. 숏폼 하나가 끝나면 그 PNG와 영상을 지운다.
+"""
+
+import shutil
+import subprocess
+import tempfile
+from pathlib import Path
+
+from media.probe import probe
+from render.compose import build_command
+from render.overlays import end_card_png, hook_title_png, subtitle_png
+from runner.io import download_source, put_artifact
+from runner.jobs import Context, Job
+
+END_CARD_SECONDS = 2.0
+
+
+def render_short(src: Path, info, edl: dict, work: Path) -> Path:
+    """숏폼 한 편을 work 안에 만든다."""
+    work.mkdir(parents=True)
+    length = sum(c["end"] - c["start"] for c in edl["cuts"])
+    overlays = []
+    if edl.get("hook_title"):
+        overlays.append((hook_title_png(edl["hook_title"], work / "hook.png"), 0.0, length))
+    for i, sub in enumerate(edl.get("subtitles") or []):
+        if sub["text"].strip():
+            png = subtitle_png(sub["text"], sub.get("emphasis_words") or [], work / f"sub-{i}.png")
+            overlays.append((png, sub["start"], sub["end"]))
+    if edl.get("end_card"):
+        overlays.append((end_card_png(edl["end_card"], work / "end.png"), max(0.0, length - END_CARD_SECONDS), length))
+    out = work / "out.mp4"
+    subprocess.run(build_command(src, info, edl, overlays, out), check=True, capture_output=True)
+    return out
+
+
+def handle_render(job: Job, ctx: Context) -> dict:
+    outputs = []
+    with tempfile.TemporaryDirectory(prefix="cutpick-render-") as tmp:
+        src = download_source(ctx, Path(tmp) / "source")
+        info = probe(src)
+        for short in job.payload["shorts"]:
+            short_id = short["short_id"]
+            work = Path(tmp) / short_id
+            name = f"shorts/{short_id}.mp4"
+            put_artifact(ctx, name, render_short(src, info, short["edl"], work), "video/mp4")
+            shutil.rmtree(work)
+            outputs.append({"short_id": short_id, "output_name": name})
+    return {"outputs": outputs}
