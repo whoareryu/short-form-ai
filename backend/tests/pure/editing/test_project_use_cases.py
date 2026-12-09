@@ -8,6 +8,7 @@ import pytest
 from apps.editing.app.dtos.project_dtos import (
     ConfirmTranscriptCommand,
     CreateProjectCommand,
+    EditHookTitleCommand,
     EndCardInput,
     SegmentEdit,
     SelectProtagonistCommand,
@@ -16,6 +17,7 @@ from apps.editing.app.use_cases.project_use_cases import (
     CompleteUploadService,
     ConfirmTranscriptService,
     CreateProjectService,
+    EditHookTitleService,
     GetProjectService,
     GetTranscriptService,
     IssueUploadUrlService,
@@ -30,6 +32,7 @@ from apps.editing.domain.errors import (
     ProjectNotFound,
     RetryLimitExceeded,
     UnknownPerson,
+    UnknownShort,
     UploadIncomplete,
 )
 from apps.editing.domain.value_objects.person import Person
@@ -287,8 +290,8 @@ def test_list_shorts_with_download_urls(env):
     assert [s.download_url for s in service.execute(project.id, OWNER)] == [None, None]
     project.record_render({"a": "out/a.mp4", "b": "out/b.mp4"}, T0)
     shorts = service.execute(project.id, OWNER)
-    assert [(s.short_id, s.index, s.title, s.style) for s in shorts] == [
-        ("a", 0, "A", "highlight"), ("b", 1, "B", "full_subtitle")]
+    assert [(s.short_id, s.index, s.title, s.style, s.hook_title) for s in shorts] == [
+        ("a", 0, "A", "highlight", None), ("b", 1, "B", "full_subtitle", None)]
     assert shorts[0].download_url == f"https://fake/get/projects/{project.id}/artifacts/out/a.mp4"
     assert env.storage.get_filenames[f"projects/{project.id}/artifacts/out/b.mp4"] == "short-2.mp4"
 
@@ -420,3 +423,65 @@ def test_issue_upload_url_after_upload_rejected(env):
         issue_upload_url(env, project.id)
     with pytest.raises(ProjectNotFound):
         issue_upload_url(env, uuid4())
+
+
+# 훅 제목 고치기
+
+
+def done_project(env):
+    project = reviewing(env)
+    project.confirm_transcript({}, T0)
+    edl = {"version": 1, "cuts": [{"start": 0, "end": 5}], "hook_title": "때렸으면"}
+    project.record_plan([Short("a", 0, "A", SubtitleStyle.HIGHLIGHT, 0, 5, edl),
+                         Short("b", 1, "B", SubtitleStyle.FULL_SUBTITLE, 5, 9, edl)], T0)
+    project.record_render({"a": "out/a.mp4", "b": "out/b.mp4"}, T0)
+    return project
+
+
+def edit_hook(env, project_id, short_id="b", hook_title="떼쓰면"):
+    service = EditHookTitleService(env.projects, env.jobs, env.storage, env.clock, SETTINGS)
+    return service.execute(EditHookTitleCommand(project_id=project_id, owner_id=OWNER, short_id=short_id,
+                                                hook_title=hook_title))
+
+
+def test_edit_hook_title_enqueues_render_of_that_short(env):
+    project = done_project(env)
+    before = len(env.jobs.for_project(project.id))
+    env.projects.locked.clear()
+    dto = edit_hook(env, project.id)
+    assert dto.status == "rendering" and env.projects.locked == {project.id}
+    jobs = env.jobs.for_project(project.id)
+    assert len(jobs) == before + 1
+    job = jobs[-1]
+    assert job.kind == JobKind.RENDER
+    assert set(job.payload) == {"protagonist_person_ids", "blur_enabled", "shorts"}
+    assert job.payload["protagonist_person_ids"] == ["p1"] and job.payload["blur_enabled"] is True
+    [short] = job.payload["shorts"]
+    assert short == {"short_id": "b", "index": 1, "title": "B", "style": "full_subtitle", "start": 5, "end": 9,
+                     "edl": {"version": 1, "cuts": [{"start": 0, "end": 5}], "hook_title": "떼쓰면"}}
+
+
+def test_edit_hook_title_same_value_creates_no_job(env):
+    project = done_project(env)
+    before = len(env.jobs.for_project(project.id))
+    dto = edit_hook(env, project.id, hook_title="때렸으면")
+    assert dto.status == "done" and len(env.jobs.for_project(project.id)) == before
+
+
+def test_edit_hook_title_errors(env):
+    project = done_project(env)
+    with pytest.raises(UnknownShort):
+        edit_hook(env, project.id, short_id="zz")
+    edit_hook(env, project.id)
+    with pytest.raises(InvalidStateTransition):  # 다시 만드는 중
+        edit_hook(env, project.id, hook_title="다른 제목")
+    service = EditHookTitleService(env.projects, env.jobs, env.storage, env.clock, SETTINGS)
+    with pytest.raises(ProjectNotFound):
+        service.execute(EditHookTitleCommand(project_id=project.id, owner_id=uuid4(), short_id="b",
+                                             hook_title="x"))
+
+
+def test_list_shorts_includes_hook_title(env):
+    project = done_project(env)
+    shorts = ListShortsService(env.projects, env.storage, SETTINGS).execute(project.id, OWNER)
+    assert [s.hook_title for s in shorts] == ["때렸으면", "때렸으면"]

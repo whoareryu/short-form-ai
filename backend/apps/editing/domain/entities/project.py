@@ -2,6 +2,7 @@
 
 import re
 from collections.abc import Mapping, Sequence
+from dataclasses import replace
 from datetime import datetime
 from uuid import UUID
 
@@ -12,6 +13,7 @@ from apps.editing.domain.errors import (
     RetryLimitExceeded,
     UnknownPerson,
     UnknownSegment,
+    UnknownShort,
     UploadIncomplete,
 )
 from apps.editing.domain.value_objects.artifact_name import validate_artifact_name
@@ -217,14 +219,30 @@ class Project:
         self._move(S.RENDERING, now)
 
     def record_render(self, outputs: Mapping[str, str], now: datetime) -> None:
+        """일부 숏폼만 다시 만든 결과도 받는다. 반영한 뒤 모든 숏폼에 출력이 있어야 한다."""
         self._require(S.RENDERING)
         ids = {s.short_id for s in self._shorts}
-        if set(outputs) != ids:
-            raise InvalidValue(f"출력이 숏폼과 맞지 않는다: {sorted(set(outputs) ^ ids)}")
+        missing = {s.short_id for s in self._shorts if s.output_name is None} - set(outputs)
+        if set(outputs) - ids or missing:
+            raise InvalidValue(f"출력이 숏폼과 맞지 않는다: {sorted((set(outputs) - ids) | missing)}")
         for name in outputs.values():
             validate_artifact_name(name)
-        self._shorts = tuple(s.with_output(outputs[s.short_id]) for s in self._shorts)
+        self._shorts = tuple(s.with_output(outputs[s.short_id]) if s.short_id in outputs else s
+                             for s in self._shorts)
         self._move(S.DONE, now)
+
+    def edit_hook_title(self, short_id: str, hook_title: str, now: datetime) -> bool:
+        """완성된 숏폼 하나의 훅 제목을 바꾸고 다시 만들기로 간다. 같은 값이면 바꾸지 않고 False."""
+        self._require(S.DONE)
+        target = next((s for s in self._shorts if s.short_id == short_id), None)
+        if target is None:
+            raise UnknownShort("없는 숏폼 id다")
+        if target.edl.get("hook_title") == hook_title:
+            return False
+        edited = replace(target, edl={**target.edl, "hook_title": hook_title})
+        self._shorts = tuple(edited if s is target else s for s in self._shorts)
+        self._move(S.RENDERING, now)
+        return True
 
     def fail(self, code: FailureCode, stage: JobKind, now: datetime) -> None:
         """사용자에게 보여 줄 문구만 남긴다. 작업자 오류 원문은 Job.last_error에 있다."""

@@ -33,6 +33,10 @@ class UnknownSegment(EditingError):
     pass
 
 
+class UnknownShort(EditingError):
+    pass
+
+
 class InvalidJobResult(EditingError):
     pass
 

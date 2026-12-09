@@ -6,6 +6,7 @@ from apps.editing.app.dtos.project_dtos import (
     ConfirmTranscriptCommand,
     CreatedProjectDto,
     CreateProjectCommand,
+    EditHookTitleCommand,
     PersonDto,
     ProjectDto,
     SelectProtagonistCommand,
@@ -17,6 +18,7 @@ from apps.editing.app.ports.input.project_use_cases import (
     CompleteUpload,
     ConfirmTranscript,
     CreateProject,
+    EditHookTitle,
     GetProject,
     GetTranscript,
     IssueUploadUrl,
@@ -34,6 +36,7 @@ from apps.editing.app.use_cases._shared import (
     media_kind_of,
     plan_payload,
     reap_expired_job,
+    render_payload,
     transcript_payload,
 )
 from apps.editing.domain.entities.project import Project
@@ -223,6 +226,7 @@ class ListShortsService(ListShorts):
                 style=s.style.value,
                 start=s.start,
                 end=s.end,
+                hook_title=s.edl.get("hook_title"),
                 download_url=self._storage.presign_get(
                     project.artifact_key(s.output_name), expires_seconds=self._settings.presign_expires_seconds,
                     download_filename=f"short-{s.index + 1}.mp4",
@@ -232,6 +236,28 @@ class ListShortsService(ListShorts):
             )
             for s in project.shorts
         ]
+
+
+class EditHookTitleService(EditHookTitle):
+    """숏폼 하나의 훅 제목을 고치고 그 숏폼만 다시 렌더한다."""
+
+    def __init__(self, projects: ProjectRepository, jobs: JobRepository, storage: ObjectStorage,
+                 clock: Clock, settings: EditingSettings) -> None:
+        self._projects = projects
+        self._jobs = jobs
+        self._storage = storage
+        self._clock = clock
+        self._settings = settings
+
+    def execute(self, cmd: EditHookTitleCommand) -> ProjectDto:
+        project = load_project(self._projects, cmd.project_id, for_update=True, owner_id=cmd.owner_id)
+        if not project.edit_hook_title(cmd.short_id, cmd.hook_title, self._clock.now()):
+            return _to_project_dto(project, self._storage, self._settings)  # 같은 값
+        self._projects.save(project)
+        edited = tuple(s for s in project.shorts if s.short_id == cmd.short_id)
+        enqueue_job(self._jobs, project, JobKind.RENDER, render_payload(project, edited), self._clock,
+                    self._settings)
+        return _to_project_dto(project, self._storage, self._settings)
 
 
 class RetryProjectService(RetryProject):

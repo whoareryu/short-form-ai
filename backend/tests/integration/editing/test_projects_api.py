@@ -420,3 +420,80 @@ def test_end_card_channel_with_emoji_or_control_chars_rejected(client, storage):
     project_id = _awaiting_review(client, storage)
     for bad in ["채널😀", "a\nb", "a\x00b"]:
         assert _confirm(client, project_id, {"channel_name": bad}).status_code == 422, bad
+
+
+# 훅 제목 고치기
+
+
+def _done_with_two_shorts(client, storage) -> str:
+    project_id = create_uploaded_project(client, storage)
+    complete(client, storage, claim(client), {"media_kind": "silent", "persons": []})
+    client.post(f"{PROJECTS}/{project_id}/protagonist", json={"person_ids": [], "blur_enabled": False})
+    complete(client, storage, claim(client), {"transcript": []})
+    def edl(start, end):
+        return {"version": 1, "cuts": [{"start": start, "end": end}], "hook_title": "때렸으면"}
+
+    complete(client, storage, claim(client), {"shorts": [
+        {"short_id": "sh1", "title": "t1", "style": "full_subtitle", "start": 0, "end": 2, "edl": edl(0, 2)},
+        {"short_id": "sh2", "title": "t2", "style": "highlight", "start": 2, "end": 4, "edl": edl(2, 4)},
+    ]})
+    complete(client, storage, claim(client), {"outputs": [
+        {"short_id": "sh1", "output_name": "shorts/sh1.mp4"}, {"short_id": "sh2", "output_name": "shorts/sh2.mp4"},
+    ]})
+    assert client.get(f"{PROJECTS}/{project_id}").json()["status"] == "done"
+    return project_id
+
+
+def _no_job(client) -> bool:
+    return client.post(f"{JOBS}/claim", json={"worker_id": "w1"}, headers=AUTH).status_code == 204
+
+
+def _hook(client, project_id, short_id="sh2", **body):
+    return client.post(f"{PROJECTS}/{project_id}/shorts/{short_id}/hook-title", json=body)
+
+
+def test_edit_hook_title_rerenders_that_short_only(client, storage):
+    project_id = _done_with_two_shorts(client, storage)
+    shorts = client.get(f"{PROJECTS}/{project_id}/shorts").json()["shorts"]
+    assert [s["hook_title"] for s in shorts] == ["때렸으면", "때렸으면"]
+
+    res = _hook(client, project_id, hook_title="  떼쓰면 ")
+    assert res.status_code == 200 and res.json()["status"] == "rendering"
+    job = claim(client)
+    assert job["kind"] == "render"
+    assert set(job["payload"]) == {"protagonist_person_ids", "blur_enabled", "shorts"}
+    [short] = job["payload"]["shorts"]
+    assert short["short_id"] == "sh2" and short["edl"]["hook_title"] == "떼쓰면"
+    assert _no_job(client)
+
+    complete(client, storage, job, {"outputs": [{"short_id": "sh2", "output_name": "shorts/sh2.mp4"}]})
+    assert client.get(f"{PROJECTS}/{project_id}").json()["status"] == "done"
+    shorts = client.get(f"{PROJECTS}/{project_id}/shorts").json()["shorts"]
+    assert [s["hook_title"] for s in shorts] == ["때렸으면", "떼쓰면"]
+
+
+def test_edit_hook_title_same_value_creates_no_job(client, storage):
+    project_id = _done_with_two_shorts(client, storage)
+    res = _hook(client, project_id, hook_title="때렸으면")
+    assert res.status_code == 200 and res.json()["status"] == "done"
+    assert _no_job(client)
+
+
+def test_edit_hook_title_validation_and_state(client, storage, db_session):
+    other = _done_with_two_shorts(client, storage)
+    project_id = _done_with_two_shorts(client, storage)
+    for body in ({"hook_title": "가" * 41}, {"hook_title": "   "}, {"hook_title": ""}, {"hook_title": "a\x00"},
+                 {"hook_title": "x", "extra": 1}, {}):
+        assert _hook(client, project_id, **body).status_code == 422, body
+    assert _hook(client, project_id, hook_title=" " + "가" * 40 + " ").status_code == 200
+    res = _hook(client, project_id, hook_title="다시")
+    assert res.status_code == 409 and res.json()["error"] == "InvalidStateTransition"
+
+    res = _hook(client, other, short_id="zz", hook_title="x")
+    assert res.status_code == 422 and res.json()["error"] == "UnknownShort"
+
+    from tests.integration.editing.conftest import login
+
+    login(client, db_session, uuid4())
+    res = _hook(client, other, hook_title="x")
+    assert res.status_code == 404 and res.json()["error"] == "ProjectNotFound"

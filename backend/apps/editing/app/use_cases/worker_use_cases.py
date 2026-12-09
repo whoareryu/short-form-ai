@@ -37,6 +37,7 @@ from apps.editing.app.use_cases._shared import (
     load_project,
     plan_payload,
     reap_expired_job,
+    render_payload,
 )
 from apps.editing.domain.entities.job import Job
 from apps.editing.domain.entities.project import Project
@@ -191,15 +192,7 @@ class CompleteJobService(CompleteJob):
         shorts = [Short(s.short_id, i, s.title, s.style, s.start, s.end, s.edl.model_dump())
                   for i, s in enumerate(result.shorts)]
         project.record_plan(shorts, now)
-        self._enqueue(project, JobKind.RENDER, {
-            "protagonist_person_ids": list(project.protagonist_person_ids),
-            "blur_enabled": project.blur_enabled,
-            "shorts": [
-                {"short_id": s.short_id, "index": s.index, "title": s.title, "style": s.style.value,
-                 "start": s.start, "end": s.end, "edl": dict(s.edl)}
-                for s in project.shorts
-            ],
-        })
+        self._enqueue(project, JobKind.RENDER, render_payload(project, project.shorts))
 
     def _record_render(self, project: Project, data: dict, now) -> None:
         result = parse_job_result(RenderResult, data)

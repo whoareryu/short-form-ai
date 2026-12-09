@@ -7,6 +7,7 @@ from apps.editing.app.dtos.project_dtos import (
     ConfirmTranscriptCommand,
     CreatedProjectDto,
     CreateProjectCommand,
+    EditHookTitleCommand,
     ProjectDto,
     SelectProtagonistCommand,
     ShortDto,
@@ -57,3 +58,8 @@ class RetryProject(ABC):
 class IssueUploadUrl(ABC):
     @abstractmethod
     def execute(self, project_id: UUID, owner_id: UUID) -> CreatedProjectDto: ...
+
+
+class EditHookTitle(ABC):
+    @abstractmethod
+    def execute(self, cmd: EditHookTitleCommand) -> ProjectDto: ...

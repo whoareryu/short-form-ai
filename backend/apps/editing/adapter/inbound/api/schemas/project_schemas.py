@@ -4,7 +4,7 @@ from datetime import datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field
 
 from apps.editing.adapter.inbound.api.schemas.job_schemas import JobKindName
 from apps.editing.app.dtos.text import Text
@@ -109,8 +109,24 @@ class ShortResponse(BaseModel):
     style: SubtitleStyleName
     start: float
     end: float
+    hook_title: str | None
     download_url: str | None
 
 
 class ShortsResponse(BaseModel):
     shorts: list[ShortResponse]
+
+
+def _hook_title(value: str) -> str:
+    value = value.strip()
+    if not 1 <= len(value) <= 40:
+        raise ValueError("훅 제목은 앞뒤 공백을 뺀 1~40자여야 한다")
+    return value
+
+
+class EditHookTitleRequest(BaseModel):
+    """앞뒤 공백을 뗀 뒤 1~40자."""
+
+    model_config = _FORBID
+
+    hook_title: Annotated[Text, Field(max_length=1000), AfterValidator(_hook_title)]

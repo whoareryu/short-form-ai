@@ -11,6 +11,7 @@ from apps.editing.app.ports.output.job_repository import JobRepository
 from apps.editing.app.ports.output.project_repository import ProjectRepository
 from apps.editing.domain.entities.job import Job
 from apps.editing.domain.entities.project import Project
+from apps.editing.domain.value_objects.short import Short
 from apps.editing.domain.errors import InvalidStateTransition, ProjectNotFound
 from apps.editing.domain.value_objects.statuses import FailureCode, JobKind, MediaKind, ProjectStatus
 from apps.editing.domain.value_objects.transcript import TranscriptSegment
@@ -63,4 +64,17 @@ def plan_payload(project: Project) -> dict:
         "media_kind": media_kind_of(project).value,
         "transcript": transcript_payload(project.transcript),
         "end_card": {"channel_name": card.channel_name if card else None, "video_url": card.video_url if card else None},
+    }
+
+
+def render_payload(project: Project, shorts: tuple[Short, ...]) -> dict:
+    """처음 렌더는 모든 숏폼을, 훅 제목을 고친 재렌더는 그 숏폼 하나만 담는다."""
+    return {
+        "protagonist_person_ids": list(project.protagonist_person_ids),
+        "blur_enabled": project.blur_enabled,
+        "shorts": [
+            {"short_id": s.short_id, "index": s.index, "title": s.title, "style": s.style.value,
+             "start": s.start, "end": s.end, "edl": dict(s.edl)}
+            for s in shorts
+        ],
     }

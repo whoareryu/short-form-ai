@@ -10,6 +10,7 @@ from apps.editing.adapter.inbound.api.schemas.project_schemas import (
     ConfirmTranscriptRequest,
     CreatedProjectResponse,
     CreateProjectRequest,
+    EditHookTitleRequest,
     ProjectResponse,
     SelectProtagonistRequest,
     ShortsResponse,
@@ -20,6 +21,7 @@ from apps.editing.app.ports.input.project_use_cases import (
     CompleteUpload,
     ConfirmTranscript,
     CreateProject,
+    EditHookTitle,
     GetProject,
     GetTranscript,
     IssueUploadUrl,
@@ -32,6 +34,7 @@ from apps.editing.dependencies.editing_dependencies import (
     get_complete_upload,
     get_confirm_transcript,
     get_create_project,
+    get_edit_hook_title,
     get_get_project,
     get_get_transcript,
     get_issue_upload_url,
@@ -121,6 +124,15 @@ def list_shorts(
     project_id: UUID, user_id: CurrentUserIdDep, use_case: Annotated[ListShorts, Depends(get_list_shorts)]
 ) -> ShortsResponse:
     return m.to_shorts_response(use_case.execute(project_id, user_id))
+
+
+@router.post("/{project_id}/shorts/{short_id}/hook-title", responses=_errors(404, 409, 422, 503))
+def edit_hook_title(
+    project_id: UUID, short_id: str, user_id: CurrentUserIdDep,
+    req: EditHookTitleRequest,
+    use_case: Annotated[EditHookTitle, Depends(get_edit_hook_title)],
+) -> ProjectResponse:
+    return m.to_project_response(use_case.execute(m.to_hook_title_command(project_id, short_id, user_id, req)))
 
 
 @router.post("/{project_id}/retry", responses=_errors(404, 409, 422, 429, 503))

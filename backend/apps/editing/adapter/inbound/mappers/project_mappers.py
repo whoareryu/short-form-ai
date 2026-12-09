@@ -6,6 +6,7 @@ from apps.editing.adapter.inbound.api.schemas.project_schemas import (
     ConfirmTranscriptRequest,
     CreatedProjectResponse,
     CreateProjectRequest,
+    EditHookTitleRequest,
     ProjectResponse,
     SelectProtagonistRequest,
     ShortResponse,
@@ -17,6 +18,7 @@ from apps.editing.app.dtos.project_dtos import (
     ConfirmTranscriptCommand,
     CreatedProjectDto,
     CreateProjectCommand,
+    EditHookTitleCommand,
     EndCardInput,
     ProjectDto,
     SegmentEdit,
@@ -39,6 +41,12 @@ def to_confirm_command(project_id: UUID, owner_id: UUID, req: ConfirmTranscriptR
     edits = [SegmentEdit(segment_id=e.segment_id, text=e.text) for e in req.edits]
     end_card = EndCardInput(**req.end_card.model_dump()) if req.end_card else None
     return ConfirmTranscriptCommand(project_id=project_id, owner_id=owner_id, edits=edits, end_card=end_card)
+
+
+def to_hook_title_command(project_id: UUID, short_id: str, owner_id: UUID,
+                          req: EditHookTitleRequest) -> EditHookTitleCommand:
+    return EditHookTitleCommand(project_id=project_id, owner_id=owner_id, short_id=short_id,
+                                hook_title=req.hook_title)
 
 
 def to_project_response(dto: ProjectDto) -> ProjectResponse:

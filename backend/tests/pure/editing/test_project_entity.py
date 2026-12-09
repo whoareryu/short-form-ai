@@ -14,6 +14,7 @@ from apps.editing.domain.errors import (
     RetryLimitExceeded,
     UnknownPerson,
     UnknownSegment,
+    UnknownShort,
     UploadIncomplete,
 )
 from apps.editing.domain.value_objects.end_card import EndCard
@@ -246,6 +247,22 @@ def test_record_render():
     assert [s.output_name for s in p.shorts] == ["out/0.mp4", "out/1.mp4"]
 
 
+def test_record_render_partial_outputs_after_hook_edit():
+    p = at(S.DONE)
+    p.edit_hook_title("sh1", "새 제목", T1)
+    p.record_render({"sh1": "out/1b.mp4"}, T1)
+    assert p.status == S.DONE
+    assert [s.output_name for s in p.shorts] == ["out/0.mp4", "out/1b.mp4"]
+
+
+def test_record_render_rejects_unknown_short_in_partial_outputs():
+    p = at(S.DONE)
+    p.edit_hook_title("sh1", "새 제목", T1)
+    with pytest.raises(InvalidValue):
+        p.record_render({"zz": "out/z.mp4"}, T1)
+    assert p.status == S.RENDERING
+
+
 def test_record_render_requires_rendering():
     with pytest.raises(InvalidStateTransition):
         at(S.PLANNING).record_render({}, T1)
@@ -354,3 +371,52 @@ def test_error_messages_do_not_echo_input():
     with pytest.raises(UploadIncomplete) as e:
         p.mark_uploaded(777, T1)
     assert "999" not in str(e.value) and "777" not in str(e.value)
+
+
+# 훅 제목 고치기
+
+
+def done_with_hook(title: str = "때렸으면") -> Project:
+    p = at(S.PLANNING)
+    p.record_plan([Short(f"sh{i}", i, f"t{i}", SubtitleStyle.FULL_SUBTITLE, 0, 5,
+                         {"version": 1, "hook_title": title}) for i in range(2)], T1)
+    p.record_render({"sh0": "out/0.mp4", "sh1": "out/1.mp4"}, T1)
+    return p
+
+
+def test_edit_hook_title_changes_edl_and_moves_to_rendering():
+    p = done_with_hook()
+    T2 = T1 + timedelta(minutes=1)
+    assert p.edit_hook_title("sh1", "떼쓰면", T2) is True
+    assert p.status == S.RENDERING and p.updated_at == T2
+    assert p.shorts[1].edl == {"version": 1, "hook_title": "떼쓰면"}
+    assert p.shorts[0].edl == {"version": 1, "hook_title": "때렸으면"}
+    assert p.shorts[1].output_name == "out/1.mp4"  # 다시 만드는 동안 이전 영상은 남는다
+
+
+def test_edit_hook_title_same_value_does_nothing():
+    p = done_with_hook()
+    assert p.edit_hook_title("sh0", "때렸으면", T1 + timedelta(minutes=1)) is False
+    assert p.status == S.DONE and p.updated_at == T1
+
+
+def test_edit_hook_title_unknown_short():
+    with pytest.raises(UnknownShort):
+        done_with_hook().edit_hook_title("zz", "제목", T1)
+
+
+@pytest.mark.parametrize("status", [s for s in S if s != S.DONE])
+def test_edit_hook_title_only_when_done(status):
+    if status == S.FAILED:
+        p = at(S.RENDERING)
+        p.fail(FailureCode.JOB_FAILED, JobKind.RENDER, T1)
+    else:
+        p = at(status)
+    with pytest.raises(InvalidStateTransition):
+        p.edit_hook_title("sh0", "제목", T1)
+
+
+def test_edit_hook_title_without_previous_title():
+    p = at(S.DONE)  # EDL에 hook_title이 없다
+    assert p.edit_hook_title("sh0", "제목", T1) is True
+    assert p.shorts[0].edl == {"hook_title": "제목"}

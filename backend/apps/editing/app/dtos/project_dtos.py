@@ -87,4 +87,12 @@ class ShortDto(BaseModel):
     style: str
     start: float
     end: float
+    hook_title: str | None  # EDL의 훅 제목
     download_url: str | None
+
+
+class EditHookTitleCommand(BaseModel):
+    project_id: UUID
+    owner_id: UUID
+    short_id: str
+    hook_title: str

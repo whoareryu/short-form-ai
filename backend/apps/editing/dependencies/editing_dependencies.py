@@ -20,6 +20,7 @@ from apps.editing.app.ports.input.project_use_cases import (
     CompleteUpload,
     ConfirmTranscript,
     CreateProject,
+    EditHookTitle,
     GetProject,
     GetTranscript,
     IssueUploadUrl,
@@ -40,6 +41,7 @@ from apps.editing.app.use_cases.project_use_cases import (
     CompleteUploadService,
     ConfirmTranscriptService,
     CreateProjectService,
+    EditHookTitleService,
     GetProjectService,
     GetTranscriptService,
     IssueUploadUrlService,
@@ -136,6 +138,12 @@ def get_retry_project(session: SessionDep, storage: StorageDep, clock: ClockDep,
                       settings: SettingsDep) -> RetryProject:
     return RetryProjectService(SqlAlchemyProjectRepository(session), SqlAlchemyJobRepository(session),
                                storage, clock, settings)
+
+
+def get_edit_hook_title(session: SessionDep, storage: StorageDep, clock: ClockDep,
+                        settings: SettingsDep) -> EditHookTitle:
+    return EditHookTitleService(SqlAlchemyProjectRepository(session), SqlAlchemyJobRepository(session),
+                                storage, clock, settings)
 
 
 def get_issue_upload_url(session: SessionDep, storage: StorageDep, settings: SettingsDep) -> IssueUploadUrl:
