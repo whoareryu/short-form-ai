@@ -47,6 +47,9 @@ jobs:
           python -m venv backend/.venv
           backend/.venv/bin/pip install -q -r backend/requirements-dev.txt
 
+      - name: ffmpeg 설치 (작업자 미디어 테스트)
+        run: sudo apt-get install -y ffmpeg
+
       - name: 작업자 가상환경
         run: |
           python -m venv worker/.venv

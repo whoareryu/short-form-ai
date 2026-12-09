@@ -1,0 +1,35 @@
+"""작업자 테스트 공용 픽스처. 합성 영상은 ffmpeg lavfi로 짧고 작게 만든다."""
+
+import subprocess
+from pathlib import Path
+
+import pytest
+
+
+@pytest.fixture
+def make_video(tmp_path):
+    counter = {"n": 0}
+
+    def make(seconds: float, *, audio: str | None = "tone", size: str = "640x360", rotate: int = 0,
+             dir: Path | None = None) -> Path:
+        """audio: "tone"(소리), "silence"(무음 트랙), None(오디오 없음). rotate: 회전 메타데이터(도)."""
+        counter["n"] += 1
+        out = (dir or tmp_path) / f"v{counter['n']}.mp4"
+        cmd = ["ffmpeg", "-v", "error", "-y"]
+        cmd += ["-f", "lavfi", "-i", f"testsrc2=size={size}:rate=10:duration={seconds}"]
+        if audio == "tone":
+            cmd += ["-f", "lavfi", "-i", f"sine=frequency=440:duration={seconds}"]
+        elif audio == "silence":
+            cmd += ["-f", "lavfi", "-i", f"anullsrc=r=44100:cl=mono:d={seconds}"]
+        cmd += ["-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-threads", "2"]
+        if audio:
+            cmd += ["-c:a", "aac", "-shortest"]
+        subprocess.run(cmd + [str(out)], check=True, capture_output=True)
+        if rotate:  # 화소는 그대로 두고 회전 메타데이터만 단다(휴대폰 영상처럼)
+            rotated = out.with_name(out.stem + "-rot.mp4")
+            subprocess.run(["ffmpeg", "-v", "error", "-y", "-display_rotation", str(rotate), "-i", str(out),
+                            "-c", "copy", str(rotated)], check=True, capture_output=True)
+            return rotated
+        return out
+
+    return make
