@@ -28,6 +28,7 @@ claude -p --bare --output-format json --model <CUTPICK_LLM_MODEL> --max-turns 1 
 - 프롬프트는 stdin으로 넣는다. 명령줄에는 자막이 들어가지 않는다.
 - 빈 임시 폴더를 작업 폴더로 쓰고 끝나면 지운다. 시간 제한은 180초다.
 - `ANTHROPIC_API_KEY`가 비어 있으면 실행하지 않는다. 구독 로그인으로 조용히 넘어가지 않게 하기 위해서다.
+- 로컬 개발 전용 선택지: `CUTPICK_LLM_AUTH=login`이면 내 Claude 로그인으로 호출한다. 키 없이 실행하고, 자식 프로세스 환경에서 `ANTHROPIC_API_KEY`·`ANTHROPIC_AUTH_TOKEN`을 지우며, `--bare`(키 인증 강제) 대신 `--setting-sources ""`로 사용자·프로젝트·로컬 설정(훅·플러그인)을 읽지 않게 한다. 도구·MCP·세션 저장 끄기는 그대로다. 비우거나 `api_key`면 위 운영 동작이고, 다른 값은 오류다.
 - `--json-schema`(구조화 출력)는 쓰지 않는다. Claude Code가 이를 `StructuredOutput` 도구 호출로 구현해서 "도구 없음"과 맞지 않는다. 대신 프롬프트로 JSON만 요구하고 아래 2장처럼 직접 검증한다.
 
 ## 2. 입력과 출력

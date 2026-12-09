@@ -1,4 +1,9 @@
-"""claude -p(헤드리스)를 한 번 호출한다. 도구·MCP 없이 프롬프트를 넣고 모델이 낸 JSON을 돌려받는다."""
+"""claude -p(헤드리스)를 한 번 호출한다. 도구·MCP 없이 프롬프트를 넣고 모델이 낸 JSON을 돌려받는다.
+
+인증: 기본(CUTPICK_LLM_AUTH 비움 또는 api_key)은 ANTHROPIC_API_KEY만 쓰고 --bare로 돈다(운영).
+CUTPICK_LLM_AUTH=login은 로컬 개발용으로 내 Claude 로그인을 쓴다. --bare는 키 인증을 강제하므로 빼고,
+--setting-sources ""로 사용자·프로젝트·로컬 설정(훅·플러그인 포함)을 읽지 않게 막는다.
+"""
 
 import json
 import os
@@ -24,10 +29,13 @@ class LlmOutputError(LlmError):
     """모델 응답이 JSON이 아니거나 형식·규칙을 어겼다."""
 
 
-def build_command(system_prompt: str, model: str, max_budget_usd: str) -> list[str]:
+def build_command(system_prompt: str, model: str, max_budget_usd: str, login: bool = False) -> list[str]:
+    # 기본: --bare가 CLAUDE.md·훅·플러그인을 읽지 않고 인증은 ANTHROPIC_API_KEY만 쓴다.
+    # login: --bare 대신 설정 출처를 비워 같은 격리를 맞춘다(인증은 로그인).
+    isolation = ["--setting-sources", ""] if login else ["--bare"]
     return [
         "claude", "-p",
-        "--bare",  # CLAUDE.md·훅·플러그인을 읽지 않고, 인증은 ANTHROPIC_API_KEY만 쓴다
+        *isolation,
         "--output-format", "json",
         "--model", model,
         "--max-turns", "1",
@@ -42,17 +50,27 @@ def build_command(system_prompt: str, model: str, max_budget_usd: str) -> list[s
 def run_claude(prompt: str, system_prompt: str, *, run: Runner = subprocess.run,
                timeout: float = TIMEOUT_SECONDS) -> Any:
     """프롬프트는 stdin으로 넣는다. 모델이 답한 JSON 값을 돌려준다."""
-    api_key = os.environ.get("ANTHROPIC_API_KEY", "").strip()
-    if not api_key:
-        raise LlmError("ANTHROPIC_API_KEY가 없어 claude -p를 실행하지 않는다(구독 로그인으로 넘어가지 않게 막는다)")
+    auth = (os.environ.get("CUTPICK_LLM_AUTH") or "api_key").strip()
+    if auth not in ("api_key", "login"):
+        raise LlmError(f"CUTPICK_LLM_AUTH는 비우거나 api_key 또는 login이어야 한다(받은 값: {auth})")
+    login = auth == "login"
+    env = dict(os.environ)
+    if login:  # 키로 몰래 넘어가지 않게 자식 프로세스에서 지운다
+        env.pop("ANTHROPIC_API_KEY", None)
+        env.pop("ANTHROPIC_AUTH_TOKEN", None)
+    else:
+        api_key = env.get("ANTHROPIC_API_KEY", "").strip()
+        if not api_key:
+            raise LlmError("ANTHROPIC_API_KEY가 없어 claude -p를 실행하지 않는다(구독 로그인으로 넘어가지 않게 막는다)")
+        env["ANTHROPIC_API_KEY"] = api_key
     model = os.environ.get("CUTPICK_LLM_MODEL") or DEFAULT_MODEL
     budget = os.environ.get("CUTPICK_LLM_MAX_BUDGET_USD") or DEFAULT_MAX_BUDGET_USD
-    command = build_command(system_prompt, model, budget)
+    command = build_command(system_prompt, model, budget, login)
 
     with tempfile.TemporaryDirectory(prefix="cutpick-llm-") as cwd:
         try:
             proc = run(command, input=prompt, capture_output=True, text=True, timeout=timeout,
-                       cwd=cwd, env={**os.environ, "ANTHROPIC_API_KEY": api_key})
+                       cwd=cwd, env=env)
         except subprocess.TimeoutExpired as e:
             raise LlmError(f"claude -p가 {timeout}초 안에 끝나지 않았다") from e
         except FileNotFoundError as e:

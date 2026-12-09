@@ -304,3 +304,52 @@ def test_split_rejects_bad_emphasis_word(word):
 def test_split_accepts_emphasis_at_word_start(word):
     answer = {"shorts": [short(["s0", "s1"], emphasis={"s0": [word]}), short(["s4", "s5"])]}
     assert split_shorts(WORD_SEGMENTS, run=FakeRun(answer))[0].emphasis == {"s0": [word]}
+
+
+def test_api_key_mode_command_keeps_bare(monkeypatch):
+    monkeypatch.setenv("CUTPICK_LLM_AUTH", "api_key")
+    run = FakeRun({"mood": "fun"})
+    judge_mood(SEGMENTS, run=run)
+    command, _ = run.calls[0]
+    assert "--bare" in command
+    assert "--setting-sources" not in command
+
+
+def test_login_mode_drops_bare_but_stays_isolated(monkeypatch):
+    monkeypatch.setenv("CUTPICK_LLM_AUTH", "login")
+    run = FakeRun({"mood": "fun"})
+    judge_mood(SEGMENTS, run=run)
+    command, _ = run.calls[0]
+    assert "--bare" not in command
+    assert _flag(command, "--setting-sources") == ""
+    assert _flag(command, "--tools") == ""
+    assert "--strict-mcp-config" in command
+    assert Path(_flag(command, "--mcp-config")) == MCP_CONFIG
+    assert "--no-session-persistence" in command
+    assert _flag(command, "--max-turns") == "1"
+
+
+def test_login_mode_removes_api_credentials_from_env(monkeypatch):
+    monkeypatch.setenv("CUTPICK_LLM_AUTH", "login")
+    monkeypatch.setenv("ANTHROPIC_AUTH_TOKEN", "tok")
+    run = FakeRun({"mood": "fun"})
+    judge_mood(SEGMENTS, run=run)
+    env = run.calls[0][1]["env"]
+    assert "ANTHROPIC_API_KEY" not in env
+    assert "ANTHROPIC_AUTH_TOKEN" not in env
+
+
+def test_login_mode_runs_without_api_key(monkeypatch):
+    monkeypatch.setenv("CUTPICK_LLM_AUTH", "login")
+    monkeypatch.delenv("ANTHROPIC_API_KEY")
+    run = FakeRun({"mood": "fun"})
+    judge_mood(SEGMENTS, run=run)
+    assert len(run.calls) == 1
+
+
+def test_unknown_auth_mode_raises(monkeypatch):
+    monkeypatch.setenv("CUTPICK_LLM_AUTH", "oauth")
+    run = FakeRun({"mood": "fun"})
+    with pytest.raises(LlmError, match="CUTPICK_LLM_AUTH"):
+        judge_mood(SEGMENTS, run=run)
+    assert run.calls == []
