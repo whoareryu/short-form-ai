@@ -1,6 +1,7 @@
 """옵시디언 스타 토폴로지 검사: 모든 .md가 루트 AGENTS.md(허브) 하나에만 연결되는지 확인한다."""
 
 import re
+import subprocess
 import sys
 from pathlib import Path
 from urllib.parse import unquote
@@ -11,6 +12,14 @@ SKIP = {"node_modules", "venv"}
 CODE = re.compile(r"```.*?```|~~~.*?~~~|`[^`\n]*`", re.S)
 LINK = re.compile(r"\[[^\]\n]*\]\(([^)\s]+)[^)]*\)")
 WIKI = re.compile(r"\[\[([^\]]+)\]\]")
+# git이 무시하는 파일(실행 결과 보고서 등)은 문서 그래프에 넣지 않는다
+IGNORED = {
+    (ROOT / line).resolve()
+    for line in subprocess.run(
+        ["git", "ls-files", "--others", "--ignored", "--exclude-standard", "--", "*.md"],
+        cwd=ROOT, capture_output=True, text=True,
+    ).stdout.splitlines()
+}
 
 
 def included(path: Path) -> bool:
@@ -18,6 +27,7 @@ def included(path: Path) -> bool:
     return not (
         any(p.startswith(".") or p in SKIP for p in parts)
         or (path.name == "AGENTS.md" and path.parent != ROOT)
+        or path.resolve() in IGNORED
     )
 
 
