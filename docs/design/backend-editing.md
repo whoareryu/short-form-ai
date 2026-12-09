@@ -180,6 +180,9 @@ Job.enqueue(*, job_id: UUID, project_id: UUID, kind: JobKind, payload: Mapping[s
 ### adapter/inbound
 - `api/v1/projects_router.py`: prefix `/api/v1/projects`
   - `POST ""` → 201 `CreatedProjectResponse`
+  - `GET ""?limit=20&offset=0` → 200 `ProjectListResponse{projects: [ProjectSummaryResponse], next_offset: int | null}`. 로그인 사용자 것만, `created_at` 내림차순(같으면 `id` 내림차순). `limit` 1~50(기본 20), `offset` 0 이상, 어기면 422. 항목은 `{id, filename, status, failure_code, created_at, updated_at}`. 다음 쪽이 없으면 `next_offset`은 null. 상태: Claude 결정(사용자가 병렬 진행 지시, 2026-12-11), 앱 첫 화면용(`docs/plans/flutter-app.md` 0단계 3번)
+    - 유스케이스 `ListProjects(owner_id, limit, offset) -> ProjectPageDto(items: list[ProjectSummaryDto], next_offset: int | None)`. 저장소 `ProjectRepository.list_by_owner(owner_id, *, limit, offset) -> list[Project]`로 `limit + 1`개를 읽어 다음 쪽이 있는지 안다.
+    - 목록은 만료 작업 정리(`GetProject`의 부수 효과)를 하지 않는다. 리스가 끝나 실패할 프로젝트도 상세를 열기 전까지는 처리 중으로 보일 수 있다.
   - `POST "/{project_id}/upload-url"` → 200 `CreatedProjectResponse`(생성 응답과 같은 형식). awaiting_upload가 아니면 409
   - `POST "/{project_id}/upload-complete"` → 200 `ProjectResponse`
   - `GET "/{project_id}"` → 200 `ProjectResponse`

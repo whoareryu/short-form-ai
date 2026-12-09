@@ -69,4 +69,37 @@
 ## 8. 이번에 하지 않는 것
 
 - 사용자별 사용량(토큰) 제한. 이번 변경으로 프로젝트마다 `owner_id`가 생기므로 다음 작업에서 이 값으로 센다.
-- 프로젝트 목록 API(G-3). 소유자 필터가 생기면 바로 붙일 수 있다.
+- 프로젝트 목록 API(G-3). 소유자 필터가 생기면 바로 붙일 수 있다. (2026-12-11에 추가: `docs/design/backend-editing.md`의 `GET /api/v1/projects`)
+
+## 9. 앱 로그인: 토큰 로그인과 Bearer
+
+상태: Claude 결정(사용자가 병렬 진행 지시, 2026-12-11). 계획은 `docs/plans/flutter-app.md` 2장 0단계 1·2번.
+
+앱(Flutter)은 구글·카카오 네이티브 SDK로 로그인하고, SDK가 받은 토큰을 서버에 넘겨 세션 토큰을 받는다. 세션은 웹과 같은 `auth_sessions`다. 웹 흐름(쿠키·리다이렉트)은 바뀌지 않는다.
+
+### Bearer
+- `session_token(request)`(core)는 `cutpick_session` 쿠키를 먼저 보고, 없을 때만 `Authorization: Bearer <세션 토큰>`을 본다. `CurrentUserIdDep`과 `POST /logout`이 이 함수 하나를 쓰므로 둘 다 Bearer로도 된다.
+- 쿠키와 헤더가 함께 오면 쿠키가 이긴다(웹 동작 그대로).
+- 위조·만료·폐기된 토큰은 쿠키와 같이 401 `Unauthenticated`.
+- CSRF: 다른 사이트의 페이지는 `Authorization` 헤더를 붙인 요청을 CORS 허용 없이 보낼 수 없다. 헤더 토큰은 브라우저가 자동으로 싣지 않으므로 새 위험이 없다.
+
+### `POST /api/v1/auth/{provider}/token`
+- 요청 `{"token": "<SDK가 받은 토큰>"}`(1~4096자). 구글은 ID 토큰, 카카오는 액세스 토큰.
+- 응답 200 `{session_token, expires_at, user: {id, provider, name, nickname, email}}`. 쿠키는 굽지 않는다. `Cache-Control: no-store`.
+- 사용자 조회·생성·세션 발급은 콜백과 같은 코드(`_login`)를 쓴다. 같은 제공자 계정이면 웹과 앱이 같은 사용자다.
+- 오류: 토큰이 우리 앱 것이 아니거나 무효·만료 401 `InvalidProviderToken`, 제공자와 통신 실패 502 `OAuthFailed`, 그 제공자의 앱 설정이 비었으면 503 `ProviderNotConfigured`, 본문 검증 실패 422.
+- 검증은 identity의 output port `AppTokenVerifier.verify(token) -> ProviderProfile`로 두고 제공자마다 httpx 어댑터로 구현한다. 테스트는 가짜 verifier로 돈다.
+
+구글(`google_app_token.py`):
+- `GET https://oauth2.googleapis.com/tokeninfo?id_token=<토큰>`. 구글이 서명·만료를 검증해 준다(JWT 라이브러리를 들이지 않는다). 200이 아니면 401.
+- 받은 값을 다시 본다: `aud`가 `GOOGLE_APP_CLIENT_IDS` 목록 안, `iss`가 `accounts.google.com` 또는 `https://accounts.google.com`, `exp`가 지금보다 뒤, `sub`가 있음. 하나라도 어긋나면 401.
+- 이메일은 `email_verified`가 참(`"true"` 또는 `true`)일 때만 쓴다.
+
+카카오(`kakao_app_token.py`):
+- `GET https://kapi.kakao.com/v1/user/access_token_info`(Bearer). 401·400이면 무효 토큰 401. 응답의 `app_id`가 `KAKAO_APP_ID`와 다르면 401(다른 앱이 받은 토큰을 거부한다).
+- 그다음 `GET https://kapi.kakao.com/v2/user/me`로 사용자를 얻는다. 해석은 웹 콜백과 같은 함수. `id`가 토큰 정보의 `id`와 다르면 401.
+
+### 설정
+- `GOOGLE_APP_CLIENT_IDS`: 쉼표로 나눈 구글 OAuth 클라이언트 ID 목록(앱 SDK가 받은 ID 토큰의 `aud`). 웹 `GOOGLE_CLIENT_ID`를 자동으로 넣지 않는다. 앱이 서버 클라이언트 ID로 ID 토큰을 받으면 그 값을 이 목록에 적는다.
+- `KAKAO_APP_ID`: 카카오 콘솔의 숫자 앱 ID.
+- 비어 있으면 그 제공자의 토큰 로그인은 503 `ProviderNotConfigured`. 웹 로그인 설정(`*_CLIENT_ID`·`*_CLIENT_SECRET`)과 서로 영향이 없다.
