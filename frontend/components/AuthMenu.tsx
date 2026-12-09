@@ -5,8 +5,8 @@ import Link from "next/link";
 import { NicknameDialog } from "@/components/NicknameDialog";
 import { logoutAndGo, useMe } from "@/lib/auth";
 
-const CHIP = "flex h-11 flex-none items-center whitespace-nowrap rounded-lg border border-line bg-surface/70 px-3 text-sm font-semibold text-fg-muted hover:text-fg";
-const ITEM = "flex h-11 w-full items-center rounded-lg px-3 text-left text-sm font-semibold hover:bg-raised";
+const CHIP = "flex h-11 flex-none items-center whitespace-nowrap rounded-md border border-line px-3 text-sm font-semibold text-fg-muted hover:text-fg";
+const ITEM = "flex h-11 w-full items-center rounded-sm px-3 text-left text-sm font-semibold hover:bg-raised";
 
 /**
  * 헤더 오른쪽 계정 영역. 로그인했으면 닉네임 버튼 하나(누르면 [닉네임 바꾸기]·[로그아웃] 메뉴), 아니면 [로그인].
@@ -62,7 +62,7 @@ export function AuthMenu() {
         <span aria-hidden="true" className="text-xs">▾</span>
       </button>
       {open && (
-        <div role="menu" className="absolute right-0 top-full z-20 mt-2 flex w-44 flex-col rounded-xl border border-line bg-surface p-1.5 shadow-modal">
+        <div role="menu" className="absolute right-0 top-full z-20 mt-2 flex w-44 flex-col rounded-sm border border-line-strong bg-surface p-1">
           {me.nickname && (
             <button
               type="button"

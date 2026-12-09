@@ -7,6 +7,7 @@ import type { ScreenProps } from "@/components/screens/types";
 import type { Short } from "@/contracts/editing";
 import { getShorts } from "@/lib/editing";
 import { minutesKo } from "@/lib/format";
+import { useMediaDuration } from "@/lib/useMediaDuration";
 
 // 링크 공유는 두지 않는다: 프로젝트는 만든 계정에서만 열려 받은 사람은 404를 본다.
 type Pending = { kind: "one"; short: Short } | { kind: "all" };
@@ -30,6 +31,8 @@ export function ResultScreen({ project }: ScreenProps) {
   const [loadError, setLoadError] = useState(false);
   const [pending, setPending] = useState<Pending | null>(null);
   const [slide, setSlide] = useState(0);
+  // 원본 길이는 응답에 없어 원본 주소의 메타데이터에서 읽는다. 못 읽으면 카드의 구간 막대만 숨긴다.
+  const sourceDuration = useMediaDuration(project.source_url);
 
   const load = useCallback(async () => {
     setLoadError(false);
@@ -57,24 +60,25 @@ export function ResultScreen({ project }: ScreenProps) {
   };
 
   const ready = shorts !== null && list.length > 0;
-  const accentBtn = "flex items-center justify-center rounded-xl bg-accent font-bold text-accent-ink disabled:opacity-40";
+  const accentBtn = "flex items-center justify-center rounded-md bg-accent font-bold text-accent-ink transition-transform active:scale-[0.98] disabled:opacity-40";
 
   return (
     <main id="main" className="mx-auto flex w-full max-w-[1440px] flex-col gap-6 py-7 md:gap-12 md:px-16 md:pb-20 md:pt-16">
       <div className="flex flex-col gap-8 px-5 md:flex-row md:items-end md:justify-between md:px-0">
         <div className="flex flex-col gap-2 md:gap-3.5">
-          <span className="w-fit rounded-lg bg-accent-soft px-3 py-1.5 text-[13px] font-bold text-accent">
+          <span className="flex items-center gap-2 text-[13px] font-semibold text-fg-muted">
+            <span aria-hidden="true" className="size-1.5 rounded-full bg-accent-text" />
             완료 · <span className="hidden md:inline">처리 </span>
             {minutesKo(elapsed)}
           </span>
-          <h1 className="m-0 font-head text-[32px] leading-[1.12] tracking-[-0.04em] md:text-[56px] md:leading-[1.05] md:tracking-[-0.045em]">
+          <h1 className="m-0 font-head text-[32px] leading-[1.12] tracking-[-0.04em] md:text-[48px] md:leading-[1.08] md:tracking-[-0.04em]">
             {shorts === null ? "숏폼이" : `숏폼 ${list.length}개가`}
             <br className="md:hidden" /> 준비됐어요
           </h1>
           <span className="hidden text-[15px] text-fg-muted md:inline">원본 {project.filename}</span>
         </div>
         <div className="hidden gap-2.5 md:flex">
-          <button type="button" disabled={!ready} onClick={() => setPending({ kind: "all" })} className={`${accentBtn} h-[50px] px-6 text-[15px]`}>
+          <button type="button" disabled={!ready} onClick={() => setPending({ kind: "all" })} className={`${accentBtn} h-12 px-6 text-[15px]`}>
             모두 다운로드
           </button>
         </div>
@@ -82,7 +86,7 @@ export function ResultScreen({ project }: ScreenProps) {
 
       {loadError ? (
         <div className="px-5 md:px-0">
-          <div role="alert" className="flex max-w-[560px] items-start gap-3 rounded-xl border border-danger/35 bg-danger-soft px-4 py-3.5">
+          <div role="alert" className="flex max-w-[560px] items-start gap-3 rounded-sm border border-danger bg-danger-soft px-4 py-3.5">
             <span aria-hidden="true" className="font-bold text-danger">!</span>
             <div className="flex flex-1 flex-col gap-1">
               <span className="text-sm font-semibold">숏폼 목록을 불러오지 못했어요</span>
@@ -95,26 +99,27 @@ export function ResultScreen({ project }: ScreenProps) {
         </div>
       ) : (
         <>
+          {/* 출력 빈(bin): 만든 숏폼을 나란히 둔 패널 */}
           <div
             aria-busy={shorts === null}
             onScroll={(e) => setSlide(Math.round(e.currentTarget.scrollLeft / CARD_STEP))}
-            className="flex snap-x snap-mandatory scroll-px-5 gap-3.5 overflow-x-auto px-5 [scrollbar-width:none] md:snap-none md:gap-6 md:px-0 md:[scrollbar-width:auto]"
+            className="flex snap-x snap-mandatory scroll-px-5 gap-3.5 overflow-x-auto border-y border-line bg-surface px-5 py-5 [scrollbar-width:none] md:snap-none md:gap-6 md:rounded-sm md:border md:p-6 md:[scrollbar-width:auto]"
           >
             {shorts === null
-              ? [0, 1, 2].map((i) => <div key={i} className="aspect-[9/16] w-[272px] flex-none rounded-card bg-raised md:w-[266px]" />)
-              : list.map((s) => <ShortCard key={s.short_id} short={s} onDownload={() => setPending({ kind: "one", short: s })} />)}
+              ? [0, 1, 2].map((i) => <div key={i} className="aspect-[9/16] w-[272px] flex-none rounded-sm bg-raised md:w-[266px]" />)
+              : list.map((s) => <ShortCard key={s.short_id} short={s} sourceDuration={sourceDuration} onDownload={() => setPending({ kind: "one", short: s })} />)}
           </div>
 
           {list.length > 1 && (
             <div aria-hidden="true" className="flex justify-center gap-1.5 md:hidden">
               {list.map((s, i) => (
-                <span key={s.short_id} className={`h-1.5 rounded-full ${i === slide ? "w-[18px] bg-accent" : "w-1.5 bg-line-strong"}`} />
+                <span key={s.short_id} className={`h-1 ${i === slide ? "w-[18px] bg-accent-text" : "w-1.5 bg-line-strong"}`} />
               ))}
             </div>
           )}
 
           <div className="flex flex-col gap-2.5 px-5 md:hidden">
-            <button type="button" disabled={!ready} onClick={() => setPending({ kind: "all" })} className={`${accentBtn} h-[52px] text-base`}>
+            <button type="button" disabled={!ready} onClick={() => setPending({ kind: "all" })} className={`${accentBtn} h-12 text-base`}>
               모두 다운로드
             </button>
           </div>

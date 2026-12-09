@@ -2,8 +2,9 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { ScreenProps } from "@/components/screens/types";
-import { StageList } from "@/components/StageList";
-import { activeStage } from "@/lib/flow";
+import { STAGE_INFO, StageList } from "@/components/StageList";
+import { TimelineTrack } from "@/components/Timeline";
+import { activeStage, STAGES } from "@/lib/flow";
 import { clock2 } from "@/lib/format";
 
 /** 단계별 제목(줄 단위). 숏폼 구성·렌더링 문구는 확정 전이다(README "문구는 확정 필요"). */
@@ -46,7 +47,7 @@ export function ProcessingScreen({ project }: ScreenProps) {
         <div
           role="img"
           aria-label="업로드한 원본 영상 미리보기"
-          className="relative aspect-video overflow-hidden rounded-[24px] bg-media"
+          className="relative aspect-video overflow-hidden rounded-sm bg-media"
         >
           {src ? (
             // 자동 재생하지 않는 정지 프레임. #t=0.1은 Safari에서 첫 프레임을 그리게 하는 미디어 프래그먼트다.
@@ -65,21 +66,16 @@ export function ProcessingScreen({ project }: ScreenProps) {
               원본 영상 프레임
             </span>
           )}
-          <div
-            aria-hidden="true"
-            className="absolute inset-x-0 h-0.5 animate-scan bg-accent"
-            style={{ boxShadow: "0 0 24px 6px var(--color-accent-soft)" }}
-          />
           {meta && Number.isFinite(meta.duration) && (
-            <span className="absolute bottom-3 left-3 rounded-lg bg-black/55 px-2 py-[5px] font-mono text-[11px] text-white md:bottom-5 md:left-5 md:px-2.5 md:py-1.5 md:text-xs">
+            <span className="absolute bottom-3 left-3 rounded-sm bg-black/55 px-2 py-[5px] font-mono text-[11px] tabular-nums text-white md:bottom-5 md:left-5 md:px-2.5 md:py-1.5 md:text-xs">
               {clock2(meta.duration)}
               {meta.height > 0 && <span className="hidden md:inline"> · {meta.height}p</span>}
             </span>
           )}
           {/* 시안은 "얼굴 14 · 번호판 3 찾는 중"이지만 백엔드가 탐지 개수를 주지 않아 개수 없이 표시한다. 전처리·분석 단계에만 보인다. */}
           {stage <= 1 && (
-            <span className="absolute right-5 top-5 hidden items-center gap-2 rounded-lg bg-black/55 px-3 py-[7px] text-[13px] font-semibold text-white md:flex">
-              <span aria-hidden="true" className="inline-block size-2 animate-pulse-sq rounded-full bg-accent" />
+            <span className="absolute right-5 top-5 hidden items-center gap-2 rounded-sm bg-black/55 px-3 py-[7px] text-[13px] font-semibold text-white md:flex">
+              <span aria-hidden="true" className="inline-block size-1.5 rounded-full bg-accent" />
               분석 중
             </span>
           )}
@@ -89,24 +85,47 @@ export function ProcessingScreen({ project }: ScreenProps) {
 
       <div className="flex flex-col gap-7 md:gap-9">
         <div className="flex flex-col gap-2.5 md:gap-4">
-          <span className="w-fit rounded-lg bg-accent-soft px-3 py-1.5 text-[13px] font-bold text-accent">
-            <span className="hidden md:inline">처리 중 · </span>경과 {elapsed}
+          <span className="flex items-center gap-2 text-[13px] font-semibold text-fg-muted">
+            <span aria-hidden="true" className="size-1.5 rounded-full bg-accent-text" />
+            <span className="hidden md:inline">처리 중 · </span>경과 <span className="font-mono tabular-nums text-fg">{elapsed}</span>
           </span>
-          <h1 className="m-0 font-head text-[32px] leading-[1.15] tracking-[-0.04em] md:text-[48px] md:leading-[1.1]">
+          <h1 className="m-0 font-head text-[32px] leading-[1.15] tracking-[-0.04em] md:text-[44px] md:leading-[1.12]">
             {line1}
             <br />
             {line2}
           </h1>
         </div>
         {slow && (
-          <p role="status" className="m-0 rounded-lg border border-line-strong bg-raised px-4 py-3 text-sm leading-[1.6]">
+          <p role="status" className="m-0 rounded-sm border border-line-strong bg-raised px-4 py-3 text-sm leading-[1.6]">
             평소보다 오래 걸리고 있어요. 처리 서버가 바쁘거나 멈췄을 수 있어요. 이 창을 닫았다가 나중에 다시 들어와도 이어서 볼 수 있어요.
           </p>
         )}
+        <StageTrack current={stage} />
         <StageList current={stage} />
         <CopyLinkBox />
       </div>
     </main>
+  );
+}
+
+/** 처리 단계 넷을 트랙 하나의 네 구간으로. 재생 헤드는 지금 단계 가운데에 서 있고 단계가 바뀔 때만 옮겨진다. */
+function StageTrack({ current }: { current: number }) {
+  return (
+    <div aria-hidden="true" className="flex flex-col gap-2">
+      <TimelineTrack
+        duration={STAGES.length}
+        playhead={current + 0.5}
+        className="h-5"
+        ranges={STAGES.map((_, i) => ({ start: i, end: i + 1, tone: i < current ? "pick" : i === current ? "active" : "plain" }))}
+      />
+      <div className="grid grid-cols-4 text-[12px]">
+        {STAGES.map((s, i) => (
+          <span key={s} className={i === current ? "font-semibold text-fg" : "text-fg-subtle"}>
+            {STAGE_INFO[s].name}
+          </span>
+        ))}
+      </div>
+    </div>
   );
 }
 
@@ -131,17 +150,17 @@ function CopyLinkBox() {
   };
 
   return (
-    <div className="flex flex-col gap-3 rounded-card border border-glass-line glass p-4 md:gap-3.5 md:p-5">
+    <div className="flex flex-col gap-3 rounded-sm border border-line bg-surface p-4 md:gap-3.5 md:p-5">
       <span className="text-sm leading-[1.55] md:text-[15px]">약 5~15분 걸려요. 창을 닫아도 이 링크로 다시 들어오면 됩니다</span>
       <div className="flex gap-2">
-        <span className="hidden h-11 min-w-0 flex-1 items-center overflow-hidden whitespace-nowrap rounded-xl border border-line bg-bg px-3.5 font-mono text-[13px] text-fg-muted md:flex">
+        <span className="hidden h-11 min-w-0 flex-1 items-center overflow-hidden whitespace-nowrap rounded-md border border-line bg-bg px-3.5 font-mono text-[13px] text-fg-muted md:flex">
           {href.replace(/^https?:\/\//, "")}
         </span>
         <button
           type="button"
           aria-live="polite"
           onClick={copy}
-          className="flex h-12 flex-1 items-center justify-center whitespace-nowrap rounded-xl bg-accent px-[18px] text-[15px] font-bold text-accent-ink md:h-11 md:flex-none md:text-sm"
+          className="flex h-12 flex-1 items-center justify-center whitespace-nowrap rounded-md bg-accent px-[18px] text-[15px] font-bold text-accent-ink md:h-11 md:flex-none md:text-sm"
         >
           {copied ? "복사됨 ✓" : "링크 복사"}
         </button>

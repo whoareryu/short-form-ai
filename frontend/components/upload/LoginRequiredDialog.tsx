@@ -46,10 +46,10 @@ export function LoginRequiredDialog({ onLogin, onClose }: { onLogin: () => void;
           aria-describedby={descId}
           onKeyDown={onKeyDown}
           onClick={(e) => e.stopPropagation()}
-          className="flex w-full max-w-[440px] flex-col gap-[22px] rounded-[24px] border border-glass-line glass p-6 shadow-modal md:p-8"
+          className="flex w-full max-w-[440px] flex-col gap-[22px] rounded-lg border border-line bg-surface p-6 shadow-modal md:p-8"
         >
           <div className="flex flex-col gap-2.5">
-            <h2 id={titleId} className="m-0 font-head text-[26px] tracking-[-0.03em]">
+            <h2 id={titleId} className="m-0 font-head text-[24px] tracking-[-0.02em]">
               로그인이 필요해요
             </h2>
             <p id={descId} className="m-0 text-[15px] leading-[1.6] text-fg-muted">
@@ -60,11 +60,11 @@ export function LoginRequiredDialog({ onLogin, onClose }: { onLogin: () => void;
             <button
               type="button"
               onClick={onClose}
-              className="flex h-[50px] items-center rounded-xl border border-line-strong px-[22px] text-[15px] font-semibold hover:bg-raised"
+              className="flex h-12 items-center rounded-md border border-line-strong px-[22px] text-[15px] font-semibold hover:bg-raised"
             >
               닫기
             </button>
-            <button type="button" onClick={onLogin} className="flex h-[50px] items-center rounded-xl bg-accent px-6 text-[15px] font-bold text-accent-ink">
+            <button type="button" onClick={onLogin} className="flex h-12 items-center rounded-md bg-accent px-6 text-[15px] font-bold text-accent-ink transition-transform active:scale-[0.98]">
               로그인하기
             </button>
           </div>

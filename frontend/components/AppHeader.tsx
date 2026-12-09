@@ -7,19 +7,13 @@ import type { StepperState } from "@/lib/flow";
 const LABELS = ["업로드", "인물 선택", "자막 검토", "결과"];
 
 type Kind = "done" | "cur" | "todo" | "skip" | "fail";
-// 색은 토큰 클래스로만 정한다(밝은 화면·나이트 모드 공용).
-const STYLE: Record<Kind, { pill: string; dot: string; seg: string; sr: string; sub?: string }> = {
-  done: { pill: "border-line bg-surface text-fg", dot: "bg-accent text-accent-ink", seg: "bg-accent", sr: ", 완료" },
-  cur: { pill: "border-accent bg-accent-soft text-accent", dot: "bg-accent text-accent-ink", seg: "bg-accent", sr: ", 현재 단계" },
-  todo: { pill: "border-line bg-surface text-fg-subtle", dot: "bg-raised text-fg-subtle", seg: "bg-line", sr: ", 예정" },
-  skip: {
-    pill: "border-dashed border-line-strong bg-surface text-fg-subtle",
-    dot: "bg-raised text-fg-subtle",
-    seg: "bg-line-strong",
-    sr: ", 건너뜀 (음성 없음)",
-    sub: "건너뜀 · 음성 없음",
-  },
-  fail: { pill: "border-danger bg-danger-soft text-danger", dot: "bg-danger text-accent-ink", seg: "bg-danger", sr: ", 실패", sub: "실패" },
+// 색은 토큰 클래스로만 정한다(어두운·밝은 화면 공용). 지금 단계는 노란 밑줄, 실패는 danger 점.
+const STYLE: Record<Kind, { text: string; seg: string; sr: string; sub?: string }> = {
+  done: { text: "text-fg-muted", seg: "bg-accent-text", sr: ", 완료" },
+  cur: { text: "text-fg border-accent-text", seg: "bg-accent-text", sr: ", 현재 단계" },
+  todo: { text: "text-fg-subtle", seg: "bg-line-strong", sr: ", 예정" },
+  skip: { text: "text-fg-subtle", seg: "bg-line", sr: ", 건너뜀 (음성 없음)", sub: "건너뜀" },
+  fail: { text: "text-danger border-danger", seg: "bg-danger", sr: ", 실패", sub: "실패" },
 };
 
 function kindOf(i: number, { step, skipped, failedAt }: StepperState): Kind {
@@ -28,12 +22,11 @@ function kindOf(i: number, { step, skipped, failedAt }: StepperState): Kind {
   return i < step ? "done" : i === step ? "cur" : "todo";
 }
 
-const glyph = (k: Kind, i: number) => (k === "done" ? "✓" : k === "skip" ? "–" : k === "fail" ? "!" : String(i + 1));
 const SR = "absolute h-px w-px overflow-hidden whitespace-nowrap [clip-path:inset(50%)]";
 
 function ProjectChip({ project, className = "" }: { project: string; className?: string }) {
   return (
-    <span className={`${className} whitespace-nowrap rounded-lg border border-line bg-surface/70 px-3 py-2 font-mono text-xs text-fg-muted`}>
+    <span className={`${className} whitespace-nowrap rounded-md border border-line px-3 py-2 font-mono text-xs text-fg-muted`}>
       <span className={SR}>프로젝트 번호 </span>#{project}
     </span>
   );
@@ -46,40 +39,42 @@ export function AppHeader({ stepper, project }: { stepper?: StepperState; projec
   const cur = stepper ? (failed ? stepper.failedAt : stepper.step) : 0;
 
   return (
-    <header className="sticky top-0 z-10 flex flex-col border-b border-glass-line glass">
+    <header className="sticky top-0 z-10 flex flex-col border-b border-line bg-surface">
       <a
         href="#main"
-        className={`left-4 top-2 z-[2] rounded-lg bg-fg px-3.5 py-2 text-sm font-bold text-bg no-underline ${SR} focus:h-auto focus:w-auto focus:[clip-path:none]`}
+        className={`left-4 top-2 z-[2] rounded-md bg-fg px-3.5 py-2 text-sm font-bold text-bg no-underline ${SR} focus:h-auto focus:w-auto focus:[clip-path:none]`}
       >
         본문 바로가기
       </a>
 
       {/* 데스크톱 */}
-      <div className="hidden min-h-10 grid-cols-[1fr_auto_1fr] items-center gap-6 px-10 py-3.5 md:grid">
+      <div className="hidden min-h-10 grid-cols-[1fr_auto_1fr] items-center gap-6 px-10 py-2.5 md:grid">
         <Logo />
         <nav aria-label="진행 단계" className="flex justify-center">
           {stepper && (
-            <ol className="m-0 flex list-none flex-wrap items-center justify-center gap-2 p-0">
+            <ol className="m-0 flex list-none flex-wrap items-center justify-center gap-x-2.5 p-0 text-sm">
               {kinds.map((k, i) => {
                 const s = STYLE[k];
                 return (
-                  <li
-                    key={i}
-                    aria-current={k === "cur" || k === "fail" ? "step" : undefined}
-                    className={`flex items-center gap-2 rounded-lg border py-1.5 pl-1.5 pr-3.5 text-sm font-bold ${s.pill}`}
-                  >
-                    <span aria-hidden="true" className={`grid size-6 flex-none place-items-center rounded-full text-xs ${s.dot}`}>
-                      {glyph(k, i)}
-                    </span>
-                    <span className={`whitespace-nowrap ${k === "skip" ? "line-through" : ""}`}>
-                      {LABELS[i]}
-                      <span className={SR}>{s.sr}</span>
-                    </span>
-                    {s.sub && (
-                      <span aria-hidden="true" className="whitespace-nowrap text-[11px] font-medium">
-                        {s.sub}
+                  <li key={i} className="flex items-center gap-2.5">
+                    {i > 0 && (
+                      <span aria-hidden="true" className="text-fg-subtle">
+                        ›
                       </span>
                     )}
+                    <span
+                      aria-current={k === "cur" || k === "fail" ? "step" : undefined}
+                      className={`flex items-center gap-1.5 whitespace-nowrap border-b-2 py-2 font-semibold ${k === "cur" || k === "fail" ? "" : "border-transparent"} ${s.text}`}
+                    >
+                      {k === "fail" && <span aria-hidden="true" className="size-1.5 rounded-full bg-danger" />}
+                      <span className={k === "skip" ? "line-through" : ""}>{LABELS[i]}</span>
+                      <span className={SR}>{s.sr}</span>
+                      {s.sub && (
+                        <span aria-hidden="true" className="text-[11px] font-medium">
+                          {s.sub}
+                        </span>
+                      )}
+                    </span>
                   </li>
                 );
               })}
@@ -110,11 +105,11 @@ export function AppHeader({ stepper, project }: { stepper?: StepperState; projec
               <span className={`font-bold ${failed ? "text-danger" : "text-fg"}`} aria-current="step">
                 {failed ? `${LABELS[stepper.failedAt]} · 실패` : LABELS[stepper.step]}
               </span>
-              <span className="font-mono text-xs text-fg-subtle">{cur + 1} / 4 단계</span>
+              <span className="font-mono text-xs tabular-nums text-fg-subtle">{cur + 1} / 4 단계</span>
             </div>
             <div aria-hidden="true" className="flex gap-1">
               {kinds.map((k, i) => (
-                <span key={i} className={`h-1.5 flex-1 rounded-full ${STYLE[k].seg}`} />
+                <span key={i} className={`h-1 flex-1 ${STYLE[k].seg}`} />
               ))}
             </div>
             {stepper.skipped && <span className="text-xs text-fg-muted">자막 검토는 음성이 없어 건너뛰었어요</span>}

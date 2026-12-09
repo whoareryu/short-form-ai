@@ -12,9 +12,9 @@ export const STAGE_INFO: Record<JobKind, { name: string; desc: string }> = {
 type Kind = "done" | "cur" | "todo" | "fail";
 const STATUS: Record<Kind, { text: string; color: string }> = {
   done: { text: "✓ 완료", color: "text-fg-muted" },
-  cur: { text: "진행 중", color: "text-accent" },
+  cur: { text: "진행 중", color: "text-accent-text" },
   todo: { text: "대기", color: "text-fg-subtle" },
-  fail: { text: "✕ 실패", color: "text-danger" },
+  fail: { text: "실패", color: "text-danger" },
 };
 
 /**
@@ -33,7 +33,7 @@ export function StageList({ current = -1, failed = -1 }: { current?: number; fai
       {STAGES.map((stage, i) => {
         const k: Kind = i === failed ? "fail" : i < upTo ? "done" : i === current ? "cur" : "todo";
         const { name, desc } = STAGE_INFO[stage];
-        const numColor = k === "fail" ? "text-danger" : k === "cur" ? "text-accent" : "text-fg-subtle";
+        const numColor = k === "fail" ? "text-danger" : k === "cur" ? "text-accent-text" : "text-fg-subtle";
         const nameColor = k === "todo" ? "text-fg-subtle" : k === "fail" ? "text-danger" : "text-fg";
         return (
           <li
@@ -42,21 +42,17 @@ export function StageList({ current = -1, failed = -1 }: { current?: number; fai
             className={`flex flex-col gap-2.5 border-b border-line ${processing ? "py-3.5 md:py-4" : "py-3.5 md:py-[18px]"}`}
           >
             <div className="grid grid-cols-[28px_minmax(0,1fr)_auto] items-center gap-2.5 md:grid-cols-[36px_minmax(0,1fr)_auto] md:gap-3">
-              <span className={`font-mono text-[11px] md:text-xs ${numColor}`}>{String(i + 1).padStart(2, "0")}</span>
+              <span className={`font-mono text-[11px] tabular-nums md:text-xs ${numColor}`}>{String(i + 1).padStart(2, "0")}</span>
               <div className="flex flex-col gap-0.5">
                 <span className={`text-[15px] font-semibold md:text-base ${nameColor}`}>{name}</span>
                 <span className="hidden text-[13px] text-fg-subtle md:block">{desc}</span>
               </div>
               <span className={`flex items-center gap-1.5 text-xs font-semibold md:gap-2 md:text-[13px] ${STATUS[k].color}`}>
-                {k === "cur" && <span aria-hidden="true" className="inline-block size-2 animate-pulse-sq rounded-full bg-accent" />}
+                {k === "cur" && <span aria-hidden="true" className="inline-block size-1.5 rounded-full bg-accent-text" />}
+                {k === "fail" && <span aria-hidden="true" className="inline-block size-1.5 rounded-full bg-danger" />}
                 {STATUS[k].text}
               </span>
             </div>
-            {k === "cur" && (
-              <div aria-hidden="true" className="ml-12 hidden h-1 overflow-hidden rounded-full bg-accent-soft md:block">
-                <div className="h-full w-[40%] animate-bar rounded-full bg-accent" />
-              </div>
-            )}
           </li>
         );
       })}

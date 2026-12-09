@@ -19,7 +19,7 @@ export function Logo({ small = false }: { small?: boolean }) {
       className={`flex items-center text-fg no-underline ${small ? "gap-2" : "gap-2.5"}`}
     >
       <LogoMark small={small} />
-      <span className={`font-head font-black tracking-[-0.03em] ${small ? "text-[17px]" : "text-[19px]"}`}>{SERVICE_NAME}</span>
+      <span className={`font-head font-bold tracking-[-0.03em] ${small ? "text-[17px]" : "text-[19px]"}`}>{SERVICE_NAME}</span>
     </a>
   );
 }

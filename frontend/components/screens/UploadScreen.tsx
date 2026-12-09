@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type DragEvent, type ReactNode } from "rea
 import { useRouter } from "next/navigation";
 import { AppHeader } from "@/components/AppHeader";
 import { Logo } from "@/components/Logo";
+import { HeroTimeline } from "@/components/upload/HeroTimeline";
 import { SERVICE_DESCRIPTION } from "@/lib/brand";
 import { ACCEPT, contentTypeOf, hintOf, issuesOf, readMeta, type Issue, type VideoMeta } from "@/components/upload/check";
 import { LoginRequiredDialog } from "@/components/upload/LoginRequiredDialog";
@@ -21,7 +22,7 @@ type View =
   | { k: "invalid"; name: string; issues: Issue[]; hint: string };
 type Progress = { loaded: number; total: number; start: number };
 
-const PRIMARY = "flex h-[52px] items-center justify-center rounded-xl bg-fg px-7 text-base font-bold text-bg transition hover:-translate-y-px hover:opacity-90";
+const PRIMARY = "flex h-12 items-center justify-center rounded-md bg-accent px-6 text-base font-bold text-accent-ink transition-transform active:scale-[0.98] disabled:opacity-60";
 
 function eta(p: Progress): string {
   const pct = p.total ? Math.floor((p.loaded / p.total) * 100) : 0;
@@ -198,22 +199,21 @@ export function UploadScreen() {
     <>
       <AppHeader stepper={{ step: 0, skipped: false, failedAt: -1 }} />
       <main id="main" className="flex flex-col">
-        <div className="hero-band">
-        <section className="mx-auto flex max-w-[1200px] flex-col gap-7 px-5 py-10 md:px-10 md:py-20 lg:grid lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:items-center lg:gap-14">
-          <div className="flex flex-col gap-5 md:gap-6">
-            <span className="w-fit rounded-lg bg-surface/75 px-3 py-1.5 text-[13px] font-bold text-accent">AI 숏폼 편집 · 9:16 세로 영상</span>
-            <h1 className="m-0 font-head text-[42px] font-black leading-[1.1] tracking-[-0.045em] md:text-[64px] md:leading-[1.06]">
+        <section className="mx-auto flex w-full max-w-[1200px] flex-col gap-8 px-5 py-10 md:px-10 md:py-16 lg:grid lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:items-center lg:gap-14">
+          <div className="flex flex-col gap-5">
+            <h1 className="m-0 font-head text-[38px] leading-[1.12] tracking-[-0.04em] md:text-[54px] md:leading-[1.08]">
               긴 영상 하나로
               <br />
               숏폼 다섯 개까지
             </h1>
-            <p className="m-0 text-[16px] leading-[1.7] text-fg-muted [text-wrap:pretty] md:text-[18px]">
+            <p className="m-0 text-[16px] leading-[1.7] text-fg-muted [text-wrap:pretty] md:text-[17px]">
               영상을 올리면 AI가 주인공을 찾아 다른 얼굴과 번호판은 가리고, 이야기 흐름에 맞춰 9:16 숏폼 2~5개로 잘라
               자막까지 입혀 드려요.
             </p>
-            <ul aria-label="올릴 수 있는 영상" className="m-0 flex list-none flex-wrap gap-2 p-0">
-              {["10분 이하 영상", "1080p 이하", "처리 약 5~15분"].map((t) => (
-                <li key={t} className="rounded-lg border border-glass-line glass px-3.5 py-2 text-[14px] text-fg-muted">
+            <ul aria-label="올릴 수 있는 영상" className="m-0 flex list-none flex-wrap gap-x-4 gap-y-1 p-0 text-[14px] text-fg-subtle">
+              {["10분 이하", "1080p 이하", "처리 약 5~15분"].map((t) => (
+                <li key={t} className="flex items-center gap-2">
+                  <span aria-hidden="true" className="size-1 rounded-full bg-fg-subtle" />
                   {t}
                 </li>
               ))}
@@ -221,7 +221,7 @@ export function UploadScreen() {
           </div>
 
           <div
-            className="flex min-h-[300px] flex-col md:min-h-[460px]"
+            className="flex min-h-[280px] flex-col md:min-h-[400px]"
             onDragEnter={onDragEnter}
             onDragOver={onDragOver}
             onDragLeave={onDragLeave}
@@ -241,45 +241,37 @@ export function UploadScreen() {
               }}
             />
             {offline && (
-              <p role="alert" className="m-0 mb-3 rounded-lg border border-danger bg-danger-soft px-4 py-3 text-sm font-medium text-danger">
+              <p role="alert" className="m-0 mb-3 rounded-sm border border-danger bg-danger-soft px-4 py-3 text-sm font-medium text-danger">
                 서버에 연결할 수 없어요. 잠시 뒤 다시 영상을 골라 주세요.
               </p>
             )}
             {panel}
           </div>
         </section>
-        </div>
 
-        <div className="mx-auto flex w-full max-w-[1200px] flex-col gap-16 px-5 py-16 md:gap-24 md:px-10 md:py-24">
-
-        <section aria-labelledby="how" className="flex flex-col gap-8">
-          <div className="flex flex-col gap-2 text-center">
-            <h2 id="how" className="m-0 text-[26px] tracking-[-0.03em] md:text-[30px]">
-              세 단계면 끝나요
-            </h2>
-            <p className="m-0 text-fg-muted">편집 프로그램을 몰라도 괜찮아요</p>
+        {/* 타임라인 띠: 이 서비스가 하는 일(긴 영상에서 구간 고르기)을 그림으로 */}
+        <section aria-labelledby="how" className="border-y border-line bg-surface">
+          <div className="mx-auto flex max-w-[1200px] flex-col gap-6 px-5 py-8 md:px-10 md:py-10">
+            <div className="flex flex-col gap-1.5 md:flex-row md:items-baseline md:justify-between md:gap-6">
+              <h2 id="how" className="m-0 text-[20px] tracking-[-0.02em] md:text-[22px]">
+                고른 구간 하나가 세로 숏폼 하나가 돼요
+              </h2>
+              <p className="m-0 text-[15px] text-fg-muted">
+                영상 올리기 → 주인공 고르고 자막 확인 → 숏폼 받기. 편집 프로그램을 몰라도 괜찮아요.
+              </p>
+            </div>
+            <HeroTimeline />
           </div>
-          <ol className="m-0 grid list-none grid-cols-1 gap-4 p-0 md:grid-cols-3 md:gap-5">
-            {HOW.map(([t, d], i) => (
-              <li key={t} className="flex flex-col gap-3 rounded-card border border-line bg-surface p-6 transition hover:-translate-y-0.5 hover:border-line-strong md:p-7">
-                <span aria-hidden="true" className="grid size-10 place-items-center rounded-xl bg-accent-soft font-black text-accent">
-                  {i + 1}
-                </span>
-                <strong className="text-[18px]">{t}</strong>
-                <span className="leading-[1.65] text-fg-muted">{d}</span>
-              </li>
-            ))}
-          </ol>
         </section>
 
-        <section aria-labelledby="faq" className="mx-auto flex w-full max-w-[760px] flex-col gap-6">
-          <h2 id="faq" className="m-0 text-center text-[26px] tracking-[-0.03em] md:text-[30px]">
+        <section aria-labelledby="faq" className="mx-auto flex w-full max-w-[1200px] flex-col gap-5 px-5 py-14 md:grid md:grid-cols-[minmax(0,4fr)_minmax(0,7fr)] md:gap-10 md:px-10 md:py-20">
+          <h2 id="faq" className="m-0 text-[22px] tracking-[-0.02em] md:text-[26px]">
             자주 묻는 질문
           </h2>
-          <div className="flex flex-col gap-2.5">
+          <div className="flex flex-col border-t border-line">
             {FAQ.map(([q, a]) => (
-              <details key={q} className="group rounded-2xl border border-line bg-surface px-5 py-4 md:px-6">
-                <summary className="flex min-h-7 cursor-pointer list-none items-center justify-between gap-4 font-bold [&::-webkit-details-marker]:hidden">
+              <details key={q} className="group border-b border-line py-4">
+                <summary className="flex min-h-7 cursor-pointer list-none items-center justify-between gap-4 font-semibold [&::-webkit-details-marker]:hidden">
                   {q}
                   <span aria-hidden="true" className="text-fg-subtle transition-transform group-open:rotate-45">
                     +
@@ -290,32 +282,18 @@ export function UploadScreen() {
             ))}
           </div>
         </section>
-        </div>
       </main>
 
-      {/* 맺음 띠: 아래로 갈수록 하늘색이 짙어지고, 큰 서비스 이름이 옅게 깔린다 */}
-      <footer className="relative overflow-hidden bg-[linear-gradient(180deg,var(--color-bg)_0%,var(--hero-mid)_55%,var(--hero-to)_100%)]">
-        <div className="mx-auto flex max-w-[1200px] flex-col gap-2 px-5 pb-[15vw] pt-10 md:px-10">
-          <Logo />
-          <p className="m-0 text-sm text-fg-muted">{SERVICE_DESCRIPTION}</p>
+      <footer className="border-t border-line">
+        <div className="mx-auto flex max-w-[1200px] flex-col gap-2 px-5 py-8 md:flex-row md:items-center md:justify-between md:px-10">
+          <Logo small />
+          <p className="m-0 text-sm text-fg-subtle">{SERVICE_DESCRIPTION}</p>
         </div>
-        <span
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 -bottom-[0.3em] select-none text-center font-head text-[22vw] font-black leading-none tracking-[-0.06em] text-white/50 dark:text-white/[0.06]"
-        >
-          CutPick
-        </span>
       </footer>
       {needLogin && <LoginRequiredDialog onLogin={() => router.push("/login?next=/")} onClose={() => setNeedLogin(false)} />}
     </>
   );
 }
-
-const HOW: [string, string][] = [
-  ["영상 올리기", "10분 이하 영상을 끌어다 놓으면 길이와 해상도를 확인한 뒤 바로 분석을 시작해요."],
-  ["주인공 고르고 자막 확인", "찾은 얼굴 중 주인공을 누르고, 받아 적은 자막에서 틀린 글자만 고쳐요."],
-  ["숏폼 받기", "9:16 숏폼 2~5개가 완성돼요. 내 계정에서 바로 내려받으세요."],
-];
 
 const FAQ: [string, string][] = [
   ["어떤 영상을 올릴 수 있나요?", "MP4, MOV, WEBM 형식의 10분 이하, 1080p 이하 영상을 하나씩 올릴 수 있어요."],
@@ -327,16 +305,16 @@ const FAQ: [string, string][] = [
 function Idle({ onPick, disabled }: { onPick: () => void; disabled: boolean }) {
   return (
     <div
-      className="flex flex-1 flex-col items-center justify-center gap-4 rounded-[24px] border-2 border-dashed border-accent/40 glass px-5 py-10 text-center md:gap-5"
+      className="flex flex-1 flex-col items-center justify-center gap-4 rounded-sm border border-dashed border-line-strong bg-surface px-5 py-10 text-center md:gap-5"
     >
       <span
         aria-hidden="true"
-        className="grid size-14 place-items-center rounded-2xl bg-accent-soft text-[24px] font-bold text-accent md:size-[72px] md:text-[28px]"
+        className="grid size-12 place-items-center rounded-sm bg-raised text-[22px] font-bold text-fg-muted md:size-14 md:text-[24px]"
       >
         ↑
       </span>
       <div className="hidden flex-col items-center gap-2 text-center md:flex">
-        <strong className="text-[26px] font-bold tracking-[-0.02em]">영상을 여기에 끌어다 놓으세요</strong>
+        <strong className="text-[22px] font-bold tracking-[-0.02em]">영상을 여기에 끌어다 놓으세요</strong>
         <span className="text-[15px] text-fg-muted">MP4 · MOV · WEBM, 파일 하나씩 올릴 수 있어요</span>
       </div>
       <button type="button" className={PRIMARY} onClick={onPick} disabled={disabled} aria-busy={disabled || undefined}>
@@ -353,11 +331,11 @@ function Idle({ onPick, disabled }: { onPick: () => void; disabled: boolean }) {
 
 function DragOver({ name }: { name?: string }) {
   return (
-    <div className="flex flex-1 flex-col items-center justify-center gap-4 rounded-[24px] border-2 border-solid border-accent bg-accent-soft px-5 text-center">
-      <span aria-hidden="true" className="grid size-[72px] place-items-center rounded-2xl bg-accent text-[26px] font-bold text-accent-ink">
+    <div className="flex flex-1 flex-col items-center justify-center gap-4 rounded-sm border-2 border-solid border-accent-text bg-accent-soft px-5 text-center">
+      <span aria-hidden="true" className="grid size-14 place-items-center rounded-sm bg-accent text-[24px] font-bold text-accent-ink">
         ↓
       </span>
-      <strong className="text-[24px] font-bold tracking-[-0.02em]">놓으면 바로 확인을 시작해요</strong>
+      <strong className="text-[22px] font-bold tracking-[-0.02em]">놓으면 바로 확인을 시작해요</strong>
       {name && <span className="text-[14px] text-fg-muted">{name}</span>}
     </div>
   );
@@ -373,9 +351,9 @@ function Uploading(props: {
 }) {
   const { p, pct, text, failed, onCancel, onRetry } = props;
   return (
-    <div className="flex flex-1 flex-col gap-6 rounded-[24px] border border-glass-line glass p-5 md:p-7">
+    <div className="flex flex-1 flex-col gap-6 rounded-sm border border-line bg-surface p-5 md:p-7">
       <div className="flex items-center gap-[18px]">
-        <div className="relative aspect-video w-32 flex-none overflow-hidden rounded-xl bg-media">
+        <div className="relative aspect-video w-32 flex-none overflow-hidden rounded-sm bg-media">
           <video
             src={`${p.url}#t=0.1`}
             muted
@@ -388,15 +366,15 @@ function Uploading(props: {
         </div>
         <div className="flex min-w-0 flex-col gap-1.5">
           <strong className="truncate text-[17px] font-semibold">{p.file.name}</strong>
-          <span className="font-mono text-[12px] text-fg-muted">
+          <span className="font-mono text-[12px] tabular-nums text-fg-muted">
             {clock2(p.meta.duration)} · {p.meta.width}×{p.meta.height} · {bytes(p.file.size)}
           </span>
         </div>
       </div>
-      <ul className="m-0 flex list-none flex-wrap gap-2 p-0">
+      <ul className="m-0 flex list-none flex-wrap gap-x-4 gap-y-1 p-0">
         {["길이 10분 이하", "해상도 1080p"].map((t) => (
-          <li key={t} className="rounded-lg bg-accent-soft px-3 py-[7px] text-[13px] font-semibold text-accent">
-            <span aria-hidden="true">✓ </span>
+          <li key={t} className="text-[13px] font-semibold text-fg-muted">
+            <span aria-hidden="true" className="text-accent-text">✓ </span>
             {t}
           </li>
         ))}
@@ -415,7 +393,7 @@ function Uploading(props: {
         <div className="flex flex-col gap-2.5">
           <div className="flex items-baseline justify-between gap-3">
             <span className="text-[15px] font-semibold">업로드 중</span>
-            <span className="font-mono text-[13px] text-fg-muted" aria-live="polite">
+            <span className="font-mono text-[13px] tabular-nums text-fg-muted" aria-live="polite">
               {text}
             </span>
           </div>
@@ -425,9 +403,9 @@ function Uploading(props: {
             aria-valuenow={pct}
             aria-valuemin={0}
             aria-valuemax={100}
-            className="h-2 overflow-hidden rounded-full bg-accent-soft"
+            className="h-1.5 overflow-hidden bg-sunken"
           >
-            <div className="h-full rounded-full bg-accent" style={{ width: `${pct}%` }} />
+            <div className="h-full bg-accent-text" style={{ width: `${pct}%` }} />
           </div>
         </div>
       )}
@@ -449,10 +427,10 @@ function Invalid({ name, issues, hint, onPick }: { name: string; issues: Issue[]
   return (
     <div
       role="alert"
-      className="flex flex-1 flex-col gap-[22px] rounded-[24px] border-[1.5px] border-danger bg-danger-soft p-5 md:p-7"
+      className="flex flex-1 flex-col gap-[22px] rounded-sm border border-danger bg-danger-soft p-5 md:p-7"
     >
       <div className="flex flex-col gap-1.5">
-        <strong className="text-[22px] font-bold tracking-[-0.02em]">이 영상은 올릴 수 없어요</strong>
+        <strong className="text-[20px] font-bold tracking-[-0.02em]">이 영상은 올릴 수 없어요</strong>
         <span className="break-all text-[14px] text-fg-muted">{name}</span>
       </div>
       <ul className="m-0 flex list-none flex-col border-t border-line p-0">
@@ -468,7 +446,7 @@ function Invalid({ name, issues, hint, onPick }: { name: string; issues: Issue[]
       </ul>
       <span className="text-[14px] leading-[1.55] text-fg-muted">{hint}</span>
       <div className="flex-1" />
-      <button type="button" onClick={onPick} className="flex h-12 items-center justify-center rounded-xl bg-fg text-[15px] font-bold text-bg">
+      <button type="button" onClick={onPick} className="flex h-12 items-center justify-center rounded-md bg-fg text-[15px] font-bold text-bg transition-transform active:scale-[0.98]">
         다른 파일 선택
       </button>
     </div>

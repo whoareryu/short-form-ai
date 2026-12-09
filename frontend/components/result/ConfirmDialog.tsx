@@ -63,11 +63,11 @@ export function ConfirmDialog({ shorts, blurEnabled, confirmLabel, onCancel, onC
           aria-modal="true"
           aria-labelledby={titleId}
           onKeyDown={onKeyDown}
-          className="flex w-full max-w-[560px] flex-col gap-[22px] rounded-[24px] border border-line bg-surface p-6 shadow-modal md:p-8"
+          className="flex w-full max-w-[560px] flex-col gap-[22px] rounded-lg border border-line bg-surface p-6 shadow-modal md:p-8"
         >
           <div className="flex flex-col gap-2.5">
-            <span className="w-fit rounded-lg bg-accent-soft px-3 py-1.5 text-[13px] font-bold text-accent">다운로드 전 확인</span>
-            <h2 id={titleId} className="m-0 font-head text-[28px] tracking-[-0.03em]">
+            <span className="text-[13px] font-semibold text-accent-text">다운로드 전 확인</span>
+            <h2 id={titleId} className="m-0 font-head text-[24px] tracking-[-0.02em]">
               {blurEnabled ? "블러 결과를 확인했나요?" : "블러 없이 내려받을까요?"}
             </h2>
             <p className="m-0 text-[15px] leading-[1.6] text-fg-muted">
@@ -87,7 +87,7 @@ export function ConfirmDialog({ shorts, blurEnabled, confirmLabel, onCancel, onC
                     muted
                     playsInline
                     aria-label={`${s.title} 첫 장면`}
-                    className="aspect-[9/16] w-full rounded-xl bg-media object-cover"
+                    className="aspect-[9/16] w-full rounded-sm bg-media object-cover"
                   />
                   <span className="truncate text-xs text-fg-muted">{s.title}</span>
                 </div>
@@ -101,7 +101,7 @@ export function ConfirmDialog({ shorts, blurEnabled, confirmLabel, onCancel, onC
                 <input type="checkbox" checked={checked[k]} onChange={() => toggle(k)} className="peer sr-only" />
                 <span
                   aria-hidden="true"
-                  className={`grid size-[22px] flex-none place-items-center rounded-md border-[1.5px] text-xs font-bold text-accent-ink peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent ${checked[k] ? "border-accent bg-accent" : "border-line-strong"}`}
+                  className={`grid size-[22px] flex-none place-items-center rounded-sm border-[1.5px] text-xs font-bold text-accent-ink peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent-text ${checked[k] ? "border-accent-text bg-accent" : "border-line-strong"}`}
                 >
                   {checked[k] ? "✓" : ""}
                 </span>
@@ -114,7 +114,7 @@ export function ConfirmDialog({ shorts, blurEnabled, confirmLabel, onCancel, onC
             <button
               type="button"
               onClick={onCancel}
-              className="flex h-[50px] items-center rounded-xl border border-line-strong px-[22px] text-[15px] font-semibold hover:bg-raised"
+              className="flex h-12 items-center rounded-md border border-line-strong px-[22px] text-[15px] font-semibold hover:bg-raised"
             >
               취소
             </button>
@@ -122,7 +122,7 @@ export function ConfirmDialog({ shorts, blurEnabled, confirmLabel, onCancel, onC
               type="button"
               onClick={onConfirm}
               disabled={!both}
-              className={`flex h-[50px] items-center rounded-xl px-6 text-[15px] font-bold ${both ? "bg-accent text-accent-ink" : "bg-raised text-fg-subtle"}`}
+              className={`flex h-12 items-center rounded-md px-6 text-[15px] font-bold transition-transform active:scale-[0.98] ${both ? "bg-accent text-accent-ink" : "bg-raised text-fg-subtle"}`}
             >
               {confirmLabel}
             </button>

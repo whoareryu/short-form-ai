@@ -101,8 +101,9 @@ export function TranscriptScreen({ project, onChange }: ScreenProps) {
           duration={duration}
           playing={playing}
           caption={activeIdx >= 0 ? textOf(all[activeIdx]) || null : null}
-          ticks={all.map((s, i) => ({
+          ranges={all.map((s, i) => ({
             start: s.start,
+            end: s.end,
             tone: i === activeIdx ? "active" : isEdited(s) ? "edited" : "plain",
           }))}
           onTime={setCurrentTime}
@@ -114,12 +115,12 @@ export function TranscriptScreen({ project, onChange }: ScreenProps) {
       <div className="flex min-h-0 flex-col border-t border-line lg:border-t-0">
         {segments === null ? (
           <>
-            <div className="border-b border-line p-5 font-mono text-[11px] text-fg-subtle">
+            <div className="border-b border-line p-5 text-[12px] text-fg-subtle">
               {loadError ? "불러오지 못함" : "불러오는 중…"}
             </div>
             {loadError ? (
               <div className="p-5">
-                <div role="alert" className="flex items-start gap-3 rounded-xl border border-danger/35 bg-danger-soft px-4 py-3.5">
+                <div role="alert" className="flex items-start gap-3 rounded-sm border border-danger bg-danger-soft px-4 py-3.5">
                   <span aria-hidden="true" className="font-bold text-danger">!</span>
                   <div className="flex flex-1 flex-col gap-1">
                     <span className="text-sm font-semibold">자막을 불러오지 못했어요</span>
@@ -134,8 +135,8 @@ export function TranscriptScreen({ project, onChange }: ScreenProps) {
               <div aria-busy="true" className="flex flex-col gap-[18px] p-5">
                 {["90%", "70%", "80%"].map((w) => (
                   <div key={w} className="flex flex-col gap-2">
-                    <div className="h-2.5 w-[140px] rounded-full bg-raised" />
-                    <div className="h-3.5 rounded-full bg-raised" style={{ width: w }} />
+                    <div className="h-2.5 w-[140px] rounded-sm bg-raised" />
+                    <div className="h-3.5 rounded-sm bg-raised" style={{ width: w }} />
                   </div>
                 ))}
               </div>
@@ -147,23 +148,23 @@ export function TranscriptScreen({ project, onChange }: ScreenProps) {
               <div className="flex items-center justify-between">
                 <div className="flex items-baseline gap-2.5">
                   <strong className="text-base">문장 {all.length}개</strong>
-                  <span className="text-[13px] font-semibold text-accent">수정 {edited.length}</span>
+                  <span className="text-[13px] font-semibold text-accent-text">수정 {edited.length}</span>
                 </div>
-                <div role="group" aria-label="문장 필터" className="flex gap-0.5 rounded-xl bg-raised p-[3px]">
+                <div role="group" aria-label="문장 필터" className="flex rounded-md border border-line-strong p-0.5">
                   {(["all", "mod"] as const).map((f) => (
                     <button
                       key={f}
                       type="button"
                       aria-pressed={filter === f}
                       onClick={() => setFilter(f)}
-                      className={`rounded-lg px-3 py-1.5 text-[13px] font-semibold ${filter === f ? "bg-surface text-fg shadow-sm" : "text-fg-subtle"}`}
+                      className={`rounded-sm px-3 py-1.5 text-[13px] font-semibold ${filter === f ? "bg-raised text-fg" : "text-fg-subtle hover:text-fg"}`}
                     >
                       {f === "all" ? "전체" : "수정됨"}
                     </button>
                   ))}
                 </div>
               </div>
-              <span className="font-mono text-[11px] text-fg-subtle">시작 – 끝 시간은 읽기 전용</span>
+              <span className="text-[12px] text-fg-subtle">시작 – 끝 시간은 읽기 전용</span>
             </div>
 
             <div className="min-h-0 flex-1 overflow-auto">
@@ -185,7 +186,7 @@ export function TranscriptScreen({ project, onChange }: ScreenProps) {
 
             <div className="flex flex-col gap-2.5 border-t border-line px-5 pb-5 pt-4">
               {saveError && (
-                <div role="alert" className="flex items-start gap-3 rounded-xl border border-danger/35 bg-danger-soft px-4 py-3.5">
+                <div role="alert" className="flex items-start gap-3 rounded-sm border border-danger bg-danger-soft px-4 py-3.5">
                   <span aria-hidden="true" className="font-bold text-danger">!</span>
                   <div className="flex flex-1 flex-col gap-1">
                     <span className="text-sm font-semibold">수정 내용을 저장하지 못했어요</span>
@@ -205,7 +206,7 @@ export function TranscriptScreen({ project, onChange }: ScreenProps) {
                 type="button"
                 onClick={confirm}
                 disabled={saving}
-                className="flex h-[52px] items-center justify-center rounded-xl bg-accent text-base font-bold text-accent-ink disabled:opacity-60"
+                className="flex h-12 items-center justify-center rounded-md bg-accent text-base font-bold text-accent-ink transition-transform active:scale-[0.98] disabled:opacity-60"
               >
                 {saving ? "확정하는 중…" : "자막 확정"}
               </button>
@@ -236,17 +237,20 @@ const SegmentRow = memo(function SegmentRow({ segment: s, index: i, text, active
   return (
     <div
       onClick={() => onSeek(s.start)}
-      className={`grid cursor-pointer grid-cols-[30px_minmax(0,1fr)] gap-2.5 border-b border-line px-5 py-3.5 [contain-intrinsic-size:auto_84px] [content-visibility:auto] focus-within:shadow-[inset_0_0_0_2px_var(--color-accent)] ${active ? "bg-accent-soft" : ""}`}
+      className={`grid cursor-pointer grid-cols-[30px_minmax(0,1fr)] gap-2.5 border-b border-line px-5 py-3.5 [contain-intrinsic-size:auto_84px] [content-visibility:auto] focus-within:shadow-[inset_0_0_0_2px_var(--color-accent-text)] ${active ? "bg-raised" : ""}`}
     >
-      <span className={`pt-0.5 font-mono text-[11px] ${active ? "text-accent" : "text-fg-subtle"}`}>{no(i)}</span>
+      <span className={`pt-0.5 font-mono text-[11px] tabular-nums ${active ? "text-accent-text" : "text-fg-subtle"}`}>{no(i)}</span>
       <div className="flex min-w-0 flex-col gap-1.5">
         <div className="flex min-h-5 items-center justify-between gap-2">
-          <span className={`font-mono text-xs ${active ? "text-accent" : "text-fg-subtle"}`}>
+          <span className={`font-mono text-xs tabular-nums ${active ? "text-accent-text" : "text-fg-subtle"}`}>
             {timecode(s.start)} – {timecode(s.end)}
           </span>
           {edited && (
             <div className="flex items-center gap-2.5">
-              <span className="rounded-lg bg-accent-soft px-2 py-0.5 text-[11px] font-bold text-accent">수정됨</span>
+              <span className="flex items-center gap-1.5 text-[11px] font-semibold text-accent-text">
+                <span aria-hidden="true" className="size-1.5 rounded-full bg-accent-text" />
+                수정됨
+              </span>
               <button
                 type="button"
                 aria-label={`문장 ${no(i)} 원래 문장으로 되돌리기`}

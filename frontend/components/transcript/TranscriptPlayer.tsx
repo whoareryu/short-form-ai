@@ -1,9 +1,8 @@
 "use client";
 
 import type { RefObject } from "react";
+import { TimelineTrack, type TimelineRange } from "@/components/Timeline";
 import { clock2, timecode } from "@/lib/format";
-
-type Tick = { start: number; tone: "active" | "edited" | "plain" };
 
 type Props = {
   videoRef: RefObject<HTMLVideoElement | null>;
@@ -13,19 +12,17 @@ type Props = {
   playing: boolean;
   /** 지금 시간에 걸린 문장(수정한 텍스트). 없으면 오버레이를 숨긴다. */
   caption: string | null;
-  ticks: Tick[];
+  /** 문장마다 구간 하나(지금 문장 active, 고친 문장 edited, 나머지 plain). */
+  ranges: TimelineRange[];
   onTime: (t: number) => void;
   onDuration: (d: number) => void;
   onPlaying: (p: boolean) => void;
 };
 
-const TICK_BG = { active: "bg-accent", edited: "bg-fg-muted", plain: "bg-line-strong" } as const;
 const SEEK_STEP = 5;
 
-/** 자막 검토 플레이어: 16:9 원본, 현재 문장 오버레이, 재생 버튼·시간, 문장 눈금이 있는 스크러버. 자동 재생하지 않는다. */
-export function TranscriptPlayer({ videoRef, src, currentTime, duration, playing, caption, ticks, onTime, onDuration, onPlaying }: Props) {
-  const pct = (t: number) => (duration > 0 ? `${Math.min(100, (t / duration) * 100).toFixed(2)}%` : "0%");
-
+/** 자막 검토 플레이어: 16:9 원본(모니터), 현재 문장 오버레이, 재생 버튼·시간, 문장 구간이 있는 편집기 타임라인. 자동 재생하지 않는다. */
+export function TranscriptPlayer({ videoRef, src, currentTime, duration, playing, caption, ranges, onTime, onDuration, onPlaying }: Props) {
   const seek = (t: number) => {
     const v = videoRef.current;
     const clamped = Math.max(0, Math.min(duration || t, t));
@@ -43,7 +40,7 @@ export function TranscriptPlayer({ videoRef, src, currentTime, duration, playing
   return (
     <>
       <div
-        className="relative aspect-video overflow-hidden rounded-[20px] bg-media"
+        className="relative aspect-video overflow-hidden rounded-sm bg-media"
       >
         {src ? (
           <video
@@ -64,7 +61,7 @@ export function TranscriptPlayer({ videoRef, src, currentTime, duration, playing
         )}
         {caption && (
           <div className="pointer-events-none absolute inset-x-0 bottom-7 flex justify-center px-10">
-            <span className="rounded-lg bg-black/62 px-3.5 py-2 text-center text-[21px] font-semibold leading-[1.4] text-white">{caption}</span>
+            <span className="rounded-sm bg-black/62 px-3.5 py-2 text-center text-[21px] font-semibold leading-[1.4] text-white">{caption}</span>
           </div>
         )}
       </div>
@@ -76,12 +73,12 @@ export function TranscriptPlayer({ videoRef, src, currentTime, duration, playing
             onClick={toggle}
             disabled={!src}
             aria-label={playing ? "일시정지" : "재생"}
-            className="grid size-10 place-items-center rounded-lg bg-accent text-[13px] text-accent-ink disabled:opacity-40"
+            className="grid size-10 place-items-center rounded-full bg-accent text-[13px] text-accent-ink transition-transform active:scale-95 disabled:opacity-40"
           >
             <span aria-hidden="true">{playing ? "❚❚" : "▶"}</span>
           </button>
-          <span className="font-mono text-sm">
-            <span className="text-accent">{timecode(currentTime)}</span>
+          <span className="font-mono text-sm tabular-nums">
+            <span className="text-accent-text">{timecode(currentTime)}</span>
             <span className="text-fg-subtle"> / {timecode(duration)}</span>
           </span>
         </div>
@@ -104,15 +101,11 @@ export function TranscriptPlayer({ videoRef, src, currentTime, duration, playing
               seek(currentTime + (e.key === "ArrowRight" ? SEEK_STEP : -SEEK_STEP));
             }
           }}
-          className="relative h-8 cursor-pointer overflow-hidden rounded-lg border border-line bg-surface"
+          className="cursor-pointer rounded-sm py-1.5"
         >
-          <div className="absolute inset-y-0 left-0 bg-accent-soft" style={{ width: pct(currentTime) }} />
-          {ticks.map((t, i) => (
-            <span key={i} className={`absolute inset-y-[9px] w-0.5 ${TICK_BG[t.tone]}`} style={{ left: pct(t.start) }} />
-          ))}
-          <span className="absolute inset-y-0 w-0.5 bg-accent" style={{ left: pct(currentTime) }} />
+          <TimelineTrack duration={duration} ranges={ranges} playhead={currentTime} className="h-8" />
         </div>
-        <div aria-hidden="true" className="flex justify-between font-mono text-[11px] text-fg-subtle">
+        <div aria-hidden="true" className="flex justify-between font-mono text-[11px] tabular-nums text-fg-subtle">
           {[0, 0.25, 0.5, 0.75, 1].map((f) => (
             <span key={f}>{clock2(duration * f)}</span>
           ))}

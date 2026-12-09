@@ -8,9 +8,9 @@ export function NotFound({ path }: { path?: string }) {
       <main id="main" className="grid items-center gap-16 px-5 py-16 md:px-16 md:py-24 lg:grid-cols-2">
         <span
           aria-hidden="true"
-          className="font-head text-[120px] leading-[0.9] tracking-[-0.06em] text-transparent [-webkit-text-stroke:1.5px_var(--color-line-strong)] md:text-[220px]"
+          className="font-mono text-[96px] font-medium leading-none tracking-[-0.04em] text-line-strong tabular-nums md:text-[176px]"
         >
-          404
+          --:--
         </span>
         <div className="flex flex-col items-start gap-5">
           <h1 className="m-0 font-head text-[32px] leading-[1.12] tracking-[-0.04em] md:text-[44px]">
@@ -22,7 +22,7 @@ export function NotFound({ path }: { path?: string }) {
             주소가 잘못되었거나 삭제된 프로젝트예요. 프로젝트는 만든 계정에서만 열리니, 다른 계정으로 로그인하지 않았는지도 확인해 주세요.
           </p>
           {path && <span className="break-all font-mono text-xs text-fg-subtle">{path}</span>}
-          <a href="/" className="flex h-[52px] items-center rounded-xl bg-accent px-[26px] text-[15px] font-bold text-accent-ink no-underline">
+          <a href="/" className="flex h-12 items-center rounded-md bg-accent px-[26px] text-[15px] font-bold text-accent-ink no-underline transition-transform active:scale-[0.98]">
             새 영상 올리기
           </a>
         </div>
