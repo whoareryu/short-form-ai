@@ -34,7 +34,7 @@ def test_subtitle_has_thick_outline_and_soft_shadow(tmp_path):
     white = white_bbox(img)
     alpha = img.getchannel("A")
     assert alpha.getbbox()[3] - white[3] >= 16
-    soft = sum(1 for a in alpha.getdata() if 0 < a < 200)
+    soft = sum(1 for a in alpha.tobytes() if 0 < a < 200)
     assert soft > 5000
 
 
@@ -89,10 +89,19 @@ def test_build_command_uses_hw_encoder_and_threads():
     assert "h264_videotoolbox" in cmd or "libx264" in cmd
     assert cmd[cmd.index("-threads") + 1] == "4"
     graph = cmd[cmd.index("-filter_complex") + 1]
-    assert "enable='between(t,0,4)'" in graph and "enable='between(t,2,4)'" in graph
+    assert "enable='between(t,0.000,4.000)'" in graph and "enable='between(t,2.000,4.000)'" in graph
     assert "concat=n=2:v=1:a=1" in graph
     assert "crop=606:1080" not in graph  # 가로 영상의 가운데만 자르지 않는다
     assert "scale=1080:-2" in graph and "overlay=0:(H-h)/2" in graph  # 폭 1080으로 줄여 흐린 배경 가운데에
+
+
+def test_build_command_keeps_millisecond_times_in_long_videos():
+    # 유효 숫자 6자리(:g)면 1234.5678이 1234.57로 뭉개진다
+    info = MediaInfo(duration=2000, width=1920, height=1080, rotation=0, has_audio=True)
+    graph = build_command(Path("in.mp4"), info, {"cuts": [{"start": 1234.5678, "end": 1250.0004}]},
+                          [(Path("a.png"), 0.0, 15.4326)], Path("out.mp4"))
+    graph = graph[graph.index("-filter_complex") + 1]
+    assert "1234.568" in graph and "1250.000" in graph and "between(t,0.000,15.433)" in graph
 
 
 def test_build_command_portrait_still_crops():

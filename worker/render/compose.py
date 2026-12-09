@@ -46,7 +46,7 @@ def _frame(width: int, height: int) -> str:
 
 
 def _num(x: float) -> str:
-    return f"{x:g}"
+    return f"{x:.3f}"  # 밀리초까지. 유효 숫자로 자르면(:g) 긴 영상에서 시각이 뭉개진다
 
 
 def build_command(src: Path, info: MediaInfo, edl: dict, overlays: list[tuple[Path, float, float]],

@@ -12,7 +12,7 @@ from typing import Annotated, Any, Literal, TypeVar
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError
 
 from llm.claude_cli import LlmOutputError, Runner, run_claude
-from plan.subtitles import has_word
+from plan.subtitles import MAX_EMPHASIS_WORDS, has_word
 
 M = TypeVar("M", bound=BaseModel)
 
@@ -21,7 +21,6 @@ MAX_SHORTS = 5
 MIN_SHORT_SECONDS = 15
 MAX_SHORT_SECONDS = 60
 MAX_HOOK_TITLE = 40  # EDL hook_title 최대 길이
-MAX_EMPHASIS_WORDS = 10  # EDL emphasis_words 최대 개수
 
 Mood = Literal["serious", "fun"]
 

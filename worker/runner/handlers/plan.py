@@ -47,6 +47,8 @@ def handle_plan(job: Job, ctx: Context, *, run: Runner = subprocess.run) -> dict
     if payload.get("media_kind") != "speech":
         raise ValueError("무음 영상 plan 미구현")
     segments = [Segment(**s) for s in payload.get("transcript", []) if s.get("text", "").strip()]
+    if not segments:  # 말소리로 판정됐지만 받아쓰기 거르기에서 모두 빠진 경우. 다시 해도 같다
+        raise ValueError("받아쓴 문장이 없다: 숏폼을 고를 대사가 없다")
     by_id = {s.segment_id: s for s in segments}
     stt = load_stt(ctx) or {}  # LLM 비용을 쓰기 전에 받는다
     try:
