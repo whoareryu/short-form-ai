@@ -6,7 +6,10 @@ import tempfile
 
 import pytest
 
-from media.probe import probe
+from pathlib import Path
+
+from media.probe import MediaInfo, probe
+from render.compose import hdr_to_sdr_supported
 from runner.handlers import HANDLERS
 from runner.handlers.render import handle_render
 from runner.jobs import Context, Job
@@ -125,6 +128,39 @@ def test_render_non_16x9_keeps_hook_and_subtitle_areas_clear(tmp_path, w, h):
     for y in (440, 1300):  # 훅 띠·자막 영역에는 원본이 없다(흐린 배경만)
         r, g, b = pixel(raw, 540, y)
         assert not (r > 150 and g < 80) and not (b > 150 and r < 80)
+
+
+@pytest.mark.skipif(not hdr_to_sdr_supported(), reason="HDR→SDR 변환은 FFmpeg 8 이상(맥 작업자)에서만")
+def test_render_hdr_source_is_converted_not_washed_out(tmp_path):
+    # HLG 75% 회색은 HDR 기준 흰색이다. 그대로 8비트로 내리면 회색(Y≈181, RGB≈190)으로 바랜다
+    src = tmp_path / "hlg.mkv"
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "color=c=0xC0C0C0:s=1080x1920:r=10:d=2",
+                    "-vf", "format=yuv420p10le,setparams=color_primaries=bt2020:color_trc=arib-std-b67:colorspace=bt2020nc",
+                    "-c:v", "ffv1", "-pix_fmt", "yuv420p10le",
+                    "-color_primaries", "bt2020", "-color_trc", "arib-std-b67", "-colorspace", "bt2020nc", str(src)],
+                   check=True, capture_output=True)
+    out = tmp_path / "out"
+    run(src, out, {"version": 1, "cuts": [{"start": 0, "end": 2}]})
+    r, g, b = pixel(frame_rgb(out / "shorts/short-1.mp4", 1.0), 540, 960)
+    assert min(r, g, b) > 230
+
+
+def test_build_command_converts_hdr_only_when_supported(monkeypatch):
+    import render.compose as compose
+
+    hdr = MediaInfo(duration=10, width=1080, height=1920, rotation=0, has_audio=False, hdr=True)
+    sdr = MediaInfo(duration=10, width=1080, height=1920, rotation=0, has_audio=False)
+    edl = {"cuts": [{"start": 0, "end": 2}]}
+
+    def graph(info):
+        cmd = compose.build_command(Path("in.mp4"), info, edl, [], Path("o.mp4"))
+        return cmd[cmd.index("-filter_complex") + 1]
+
+    monkeypatch.setattr(compose, "hdr_to_sdr_supported", lambda: True)
+    assert "out_transfer=bt709" in graph(hdr)
+    assert "out_transfer" not in graph(sdr)
+    monkeypatch.setattr(compose, "hdr_to_sdr_supported", lambda: False)
+    assert "out_transfer" not in graph(hdr)  # 옛 FFmpeg는 모르는 옵션이라 실패하므로 변환 없이 만든다
 
 
 def test_registered():

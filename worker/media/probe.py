@@ -7,6 +7,9 @@ from dataclasses import dataclass
 from pathlib import Path
 
 
+HDR_TRANSFERS = {"arib-std-b67", "smpte2084"}
+
+
 @dataclass(frozen=True)
 class MediaInfo:
     duration: float
@@ -14,6 +17,7 @@ class MediaInfo:
     height: int
     rotation: int  # 도(°). 회전 메타데이터가 없으면 0
     has_audio: bool
+    hdr: bool = False  # 전달 특성이 HLG(아이폰 HDR)나 PQ
 
 
 def probe(path: Path) -> MediaInfo:
@@ -35,7 +39,8 @@ def probe(path: Path) -> MediaInfo:
         width, height = height, width
     duration = float(data["format"].get("duration") or video.get("duration") or 0)
     return MediaInfo(duration=duration, width=width, height=height, rotation=rotation,
-                     has_audio=any(s.get("codec_type") == "audio" for s in streams))
+                     has_audio=any(s.get("codec_type") == "audio" for s in streams),
+                     hdr=video.get("color_transfer") in HDR_TRANSFERS)
 
 
 def silences(path: Path, *, noise_db: float = -35, min_s: float = 0.6) -> list[tuple[float, float]]:

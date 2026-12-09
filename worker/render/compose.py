@@ -6,6 +6,7 @@
 FFmpeg는 회전 메타데이터를 보고 화면을 자동으로 세우므로 MediaInfo의 화면 크기(width·height)만 쓴다.
 """
 
+import re
 import subprocess
 from functools import lru_cache
 from pathlib import Path
@@ -25,6 +26,18 @@ def video_encoder() -> list[str]:
     if "h264_videotoolbox" in out:
         return ["-c:v", "h264_videotoolbox"]
     return ["-c:v", "libx264", "-preset", "veryfast"]
+
+
+@lru_cache(maxsize=1)
+def hdr_to_sdr_supported() -> bool:
+    """FFmpeg 8 이상의 scale은 HLG·PQ를 SDR(bt709)로 바꾼다. 옛 버전(CI 리눅스)은 옵션을 몰라 실패한다."""
+    out = subprocess.run(["ffmpeg", "-version"], check=True, capture_output=True, text=True).stdout
+    m = re.match(r"ffmpeg version n?(\d+)\.", out)
+    return bool(m) and int(m.group(1)) >= 8
+
+
+# 아이폰 HDR(HLG) 원본을 그대로 8비트로 내리면 색이 바래 회색빛이 된다. 먼저 SDR(bt709)로 바꾼다
+_TO_SDR = "scale=out_transfer=bt709:out_primaries=bt709:out_color_matrix=bt709:out_range=tv,format=yuv420p"
 
 
 def _crop(width: int, height: int) -> str:
@@ -65,7 +78,11 @@ def build_command(src: Path, info: MediaInfo, edl: dict, overlays: list[tuple[Pa
         if audio:
             graph.append(f"[0:a]atrim=start={a}:end={b},asetpts=PTS-STARTPTS[a{i}]")
     pads = "".join(f"[v{i}]" + (f"[a{i}]" if audio else "") for i in range(len(cuts)))
-    graph.append(f"{pads}concat=n={len(cuts)}:v=1:a={int(audio)}[vc]" + ("[ac]" if audio else ""))
+    to_sdr = info.hdr and hdr_to_sdr_supported()
+    graph.append(f"{pads}concat=n={len(cuts)}:v=1:a={int(audio)}" + ("[vhdr]" if to_sdr else "[vc]")
+                 + ("[ac]" if audio else ""))
+    if to_sdr:
+        graph.append(f"[vhdr]{_TO_SDR}[vc]")
     graph.append(_frame(info.width, info.height))
     for k, (_, start, end) in enumerate(overlays):
         graph.append(f"[o{k}][{k + 1}:v]overlay=0:0:enable='between(t,{_num(start)},{_num(end)})'[o{k + 1}]")
