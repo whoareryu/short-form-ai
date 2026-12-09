@@ -142,8 +142,51 @@ def test_load_stt_treats_404_as_missing_and_other_errors_raise():
     body = json.dumps(STT).encode()
     stt = load_stt(ctx, transport=httpx.MockTransport(lambda r: httpx.Response(200, content=body)))
     assert stt["s0"][1][0] == Word(10.0, 10.6, "그래서")
+    # 403(서명·권한 문제)은 다시 해도 같으므로 그대로 실패한다
     with pytest.raises(httpx.HTTPStatusError):
         load_stt(ctx, transport=httpx.MockTransport(lambda r: httpx.Response(403)))
+
+
+def test_load_stt_transient_errors_are_retryable():
+    j = Job("j1", "p1", "plan", 1, {})
+    ctx = Context(j, lambda put, get: {"put": {}, "get": {n: "https://r2.example/" + n for n in get}})
+    with pytest.raises(Retryable):
+        load_stt(ctx, transport=httpx.MockTransport(lambda r: httpx.Response(503)))
+
+    def broken(request):
+        raise httpx.ConnectError("끊김")
+    with pytest.raises(Retryable):
+        load_stt(ctx, transport=httpx.MockTransport(broken))
+
+
+def test_stt_is_loaded_before_spending_on_llm(store, monkeypatch):
+    def fail(ctx):
+        raise Retryable("저장소 잠깐 안 됨")
+    monkeypatch.setattr("runner.handlers.plan.load_stt", fail)
+    fake = FakeRun(SPLIT, {"mood": "fun"})
+    with pytest.raises(Retryable):
+        run_plan(PAYLOAD, fake, store)
+    assert fake.prompts == []
+
+
+def test_word_running_past_sentence_end_does_not_overlap_next(store):
+    data = json.loads(json.dumps(STT))
+    data["segments"][0]["words"][-1]["end"] = 18.5  # s0(끝 16.0)의 마지막 단어가 s1 시작(16.5)을 넘는다
+    write_stt(store, data)
+    subs = run_plan(PAYLOAD, FakeRun(SPLIT, {"mood": "fun"}), store)["shorts"][0]["edl"]["subtitles"]
+    assert subs[0]["end"] == 6.0
+    assert all(a["end"] <= b["start"] for a, b in zip(subs, subs[1:]))
+
+
+def test_one_short_is_cut_to_60_seconds(store):
+    transcript = [{"segment_id": "a", "start": 5.0, "end": 95.0, "text": "아주 " * 40 + "긴 말"}]
+    result = run_plan({"media_kind": "speech", "transcript": transcript},
+                      FakeRun({"shorts": [{"title": "t", "hook_title": "h", "segment_ids": ["a"]}]},
+                              {"mood": "fun"}), store)
+    (short,) = result["shorts"]
+    assert (short["start"], short["end"]) == (5.0, 65.0)
+    assert short["edl"]["cuts"] == [{"start": 5.0, "end": 65.0}]
+    assert_subtitles_inside(short["edl"])
 
 
 def test_serious_mood_uses_full_subtitles(store):

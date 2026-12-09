@@ -258,3 +258,49 @@ def test_injection_text_stays_inside_data_block():
     outside = prompt.replace(blocks[0], "")
     assert "무시하고" not in outside
     assert "무시하고" not in " ".join(command)
+
+
+def _system(segments, answer):
+    run = FakeRun(answer)
+    split_shorts(segments, run=run)
+    return _flag(run.calls[0][0], "--system-prompt")
+
+
+@pytest.mark.parametrize("segments", [
+    # 30초가 넘어도 긴 침묵 때문에 15~60초 구간 2개를 만들 수 없다
+    [{"segment_id": "a", "start": 0.0, "end": 10.0, "text": "앞 말"},
+     {"segment_id": "b", "start": 32.0, "end": 40.0, "text": "뒤 말"}],
+    # 60초가 넘는 문장 하나
+    [{"segment_id": "a", "start": 0.0, "end": 70.0, "text": "아주 긴 말"},
+     {"segment_id": "b", "start": 70.0, "end": 75.0, "text": "끝"}],
+], ids=["silence_gap", "sentence_over_60s"])
+def test_unsplittable_transcript_uses_one_short(segments):
+    assert "숏폼 1개" in _system(segments, {"shorts": [short(["a", "b"])]})
+
+
+def test_splittable_transcript_uses_normal_split():
+    assert "숏폼 1개" not in _system(SEGMENTS, VALID_SPLIT)
+
+
+def test_emphasis_words_are_stripped():
+    answer = {"shorts": [short(["s0", "s1"], emphasis={"s0": [" 문장 "]}), short(["s4", "s5"])]}
+    assert split_shorts(SEGMENTS, run=FakeRun(answer))[0].emphasis == {"s0": ["문장"]}
+
+
+WORD_SEGMENTS = [{"segment_id": f"s{i}", "start": i * 10.0, "end": i * 10.0 + 9.0, "text": "회사에 사표를 냈다"}
+                 for i in range(6)]
+
+
+@pytest.mark.parametrize("word", ["  ", "다", "표를", "사표를 냈어"], ids=["blank", "one_char", "mid_word", "not_there"])
+def test_split_rejects_bad_emphasis_word(word):
+    answer = {"shorts": [short(["s0", "s1"], emphasis={"s0": [word]}), short(["s4", "s5"])]}
+    run = FakeRun(answer, answer)
+    with pytest.raises(LlmOutputError):
+        split_shorts(WORD_SEGMENTS, run=run)
+    assert len(run.calls) == 2
+
+
+@pytest.mark.parametrize("word", ["사표", "사표를", "회사에 사표를"])
+def test_split_accepts_emphasis_at_word_start(word):
+    answer = {"shorts": [short(["s0", "s1"], emphasis={"s0": [word]}), short(["s4", "s5"])]}
+    assert split_shorts(WORD_SEGMENTS, run=FakeRun(answer))[0].emphasis == {"s0": [word]}

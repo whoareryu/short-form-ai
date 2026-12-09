@@ -9,9 +9,10 @@ import subprocess
 from collections.abc import Iterable
 from typing import Annotated, Any, Literal, TypeVar
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError
 
 from llm.claude_cli import LlmOutputError, Runner, run_claude
+from plan.subtitles import has_word
 
 M = TypeVar("M", bound=BaseModel)
 
@@ -35,7 +36,8 @@ class Segment(BaseModel):
     text: str
 
 
-EmphasisWord = Annotated[str, Field(min_length=1, max_length=50)]
+# 앞뒤 공백을 떼고 2글자 이상: 한 글자("다")는 거의 모든 자막에 걸린다
+EmphasisWord = Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=50)]
 
 
 class ShortPlan(BaseModel):
@@ -91,9 +93,10 @@ SPLIT_SYSTEM = _GUARD + _PURPOSE + (
     "모든 문장을 쓸 필요는 없다. 데이터에 있는 segment_id만 쓴다.\n"
 ) + _SHORT_FIELDS
 
-# 자막 전체가 짧아 15초 숏폼 2개를 못 채울 때: 가장 긴 연속 구간(모든 문장)을 숏폼 1개로 쓴다.
+# 15~60초 구간 2개를 만들 수 없는 자막: 가장 긴 연속 구간(모든 문장)을 숏폼 1개로 쓴다. 60초가 넘으면 처리기가 자른다.
 SPLIT_ONE_SYSTEM = _GUARD + _PURPOSE + (
     "- 자막이 짧아 숏폼 1개만 만든다. segment_ids에는 모든 segment_id를 자막 순서대로 빠짐없이 적는다.\n"
+    f"- 첫 문장 start부터 {MAX_SHORT_SECONDS}초까지만 영상에 쓰인다. hook_title은 그 안의 대사에서 만든다.\n"
 ) + _SHORT_FIELDS
 
 MOOD_SYSTEM = _GUARD + (
@@ -103,12 +106,11 @@ MOOD_SYSTEM = _GUARD + (
 
 
 def split_shorts(sentences: Iterable[Segment | dict], *, run: Runner = subprocess.run) -> list[ShortPlan]:
-    """숏폼 2~5개(각 15~60초)를 고른다. 문장이 적어 15초 숏폼 2개를 못 채우면 모든 문장을 숏폼 1개로 받는다."""
+    """숏폼 2~5개(각 15~60초)를 고른다. 그런 구간 2개를 만들 수 없는 자막이면 모든 문장을 숏폼 1개로 받는다."""
     segments = _segments(sentences)
     if not segments:
         raise ValueError("문장이 없어 숏폼을 만들 수 없다")
-    span = segments[-1].end - segments[0].start
-    one = len(segments) < MIN_SHORTS or span < MIN_SHORTS * MIN_SHORT_SECONDS
+    one = not _can_split(segments)
     system = SPLIT_ONE_SYSTEM if one else SPLIT_SYSTEM
     return _ask(system, _user_prompt(segments), lambda raw: _check_split(raw, segments, one), run)
 
@@ -118,6 +120,21 @@ def judge_mood(sentences: Iterable[Segment | dict], *, run: Runner = subprocess.
     if not segments:
         raise ValueError("문장이 없어 분위기를 판정할 수 없다")
     return _ask(MOOD_SYSTEM, _user_prompt(segments), lambda raw: _validate(_MoodOutput, raw).mood, run)
+
+
+def _can_split(segments: list[Segment]) -> bool:
+    """겹치지 않는 연속 문장 구간 MIN_SHORTS개를 각각 15~60초로 만들 수 있는가.
+
+    문장 순서대로 가장 일찍 끝나는 구간을 고르는 탐욕법이다(구간 일정 문제라 이것으로 충분하다).
+    """
+    found, first = 0, 0
+    for last in range(len(segments)):
+        if any(MIN_SHORT_SECONDS <= segments[last].end - segments[i].start <= MAX_SHORT_SECONDS
+               for i in range(first, last + 1)):
+            found, first = found + 1, last + 1
+            if found == MIN_SHORTS:
+                return True
+    return False
 
 
 def _segments(sentences: Iterable[Segment | dict]) -> list[Segment]:
@@ -184,7 +201,7 @@ def _check_split(raw: Any, segments: list[Segment], one: bool) -> list[ShortPlan
         for sid, words in short.emphasis.items():
             if sid not in short.segment_ids:
                 raise LlmOutputError(f"{n}번째 숏폼의 emphasis에 구간 밖 segment_id가 있다: {sid}")
-            missing = [w for w in words if w not in segments[index[sid]].text]
+            missing = [w for w in words if not has_word(segments[index[sid]].text, w)]
             if missing:
                 raise LlmOutputError(f"{n}번째 숏폼의 강조 단어가 문장에 없다: {missing}")
         used.update(short.segment_ids)

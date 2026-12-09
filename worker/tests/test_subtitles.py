@@ -80,3 +80,29 @@ def test_end_card_text_variants():
     assert end_card_text(None, None) == "전체 영상이 궁금하다면"
     assert end_card_text("", "") == "전체 영상이 궁금하다면"
     assert len(end_card_text(None, "https://example.com/" + "a" * 180)) <= 100
+
+
+def one_line(start, end, words):
+    return chunk_sentence(" ".join(w.text for w in words), start, end, words, max_chars=4, max_lines=1)
+
+
+def test_chunk_zero_length_word_keeps_its_text():
+    middle = one_line(0.5, 3.0, [Word(1.0, 1.0, "그래서요"), Word(1.5, 2.0, "네")])
+    assert [(c.start, c.end, c.text) for c in middle] == [(1.0, 1.5, "그래서요"), (1.5, 2.0, "네")]
+    last = one_line(0.5, 3.0, [Word(1.0, 1.5, "그래서요"), Word(2.0, 2.0, "네")])
+    assert [(c.start, c.end, c.text) for c in last] == [(1.0, 1.5, "그래서요"), (2.0, 3.0, "네")]
+
+
+def test_chunk_clamps_word_times_to_sentence():
+    cues = one_line(1.0, 3.0, [Word(0.5, 1.5, "그래서요"), Word(2.0, 3.8, "네")])
+    assert [(c.start, c.end) for c in cues] == [(1.0, 1.5), (2.0, 3.0)]
+
+
+def test_chunk_emphasis_phrase_across_cues_highlights_each_word():
+    cues = chunk_sentence(TEXT, 1.0, 4.5, WORDS, max_chars=6, emphasis=["회사에 사표를"])
+    assert [c.emphasis_words for c in cues] == [["회사에"], ["사표를"], []]
+
+
+def test_chunk_emphasis_matches_word_start_only():
+    cues = chunk_sentence(TEXT, 1.0, 4.5, WORDS, emphasis=["사표", "표를"])
+    assert cues[0].emphasis_words == ["사표"]
