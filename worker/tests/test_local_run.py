@@ -47,3 +47,8 @@ def test_run_local_end_to_end_with_fakes(make_video, tmp_path, monkeypatch):
     assert report["shorts"][0]["subtitle_count"] >= 3
     assert set(report["stage_seconds"]) == {"preprocess", "analyze", "plan", "render"}
     assert (out / "artifacts" / "analysis" / "stt.json").exists()
+    # 품질 검토용으로 숏폼마다 EDL을 남긴다
+    for short in report["shorts"]:
+        edl = json.loads((out / "artifacts" / "edl" / f"{short['short_id']}.json").read_text(encoding="utf-8"))
+        assert edl["hook_title"] == short["hook_title"]
+        assert len(edl["subtitles"]) == short["subtitle_count"]

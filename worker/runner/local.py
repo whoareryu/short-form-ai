@@ -1,7 +1,7 @@
 """로컬 영상 하나로 숏츠를 뽑는다: python -m runner.local <영상> --out <폴더>.
 
 백엔드 없이 처리기를 preprocess -> analyze -> plan -> render 순서로 실제로 돌린다. 자막 검토는 건너뛴다(받아쓴 그대로).
-산출물은 out/artifacts/, 숏츠는 out/shorts/*.mp4, 요약은 out/report.json이다.
+산출물은 out/artifacts/(숏폼별 EDL은 artifacts/edl/<short_id>.json), 숏츠는 out/shorts/*.mp4, 요약은 out/report.json이다.
 """
 
 import argparse
@@ -57,12 +57,17 @@ def run_local(video: Path, out_dir: Path, *, transcribe: Transcriber | None = No
 
     shorts_dir = out_dir / "shorts"
     shorts_dir.mkdir(parents=True, exist_ok=True)
+    edl_dir = artifacts / "edl"  # 품질 검토용(로컬에서만): 숏폼마다 render에 넘긴 EDL
+    shutil.rmtree(edl_dir, ignore_errors=True)
+    edl_dir.mkdir()
     outputs = []
     report_shorts = []
     for short in plan["shorts"]:
         name = next(o["output_name"] for o in rendered["outputs"] if o["short_id"] == short["short_id"])
         outputs.append(artifacts / name)
         shutil.copyfile(artifacts / name, shorts_dir / Path(name).name)
+        (edl_dir / f"{short['short_id']}.json").write_text(
+            json.dumps(short["edl"], ensure_ascii=False, indent=2), encoding="utf-8")
         report_shorts.append({"short_id": short["short_id"], "file": f"shorts/{Path(name).name}",
                               "title": short["title"], "hook_title": short["edl"]["hook_title"],
                               "start": short["start"], "end": short["end"],

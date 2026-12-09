@@ -86,7 +86,7 @@
 - 설치: `worker/requirements.txt`와 `worker/requirements-dev.txt`에 더해 맥 전용 `worker/requirements-mac.txt`(mlx-whisper)를 깐다. 가상환경에 pip가 없어 `uv pip install --python worker/.venv/bin/python -r worker/requirements-mac.txt`를 쓴다. ffmpeg가 필요하다.
 - 모델: 받아쓰기 모델 `whisper-large-v3-turbo`(약 1.6GB)는 처음 analyze 때 huggingface 캐시에 내려받고 이후 캐시를 쓴다.
 - 부담: 다른 일을 방해하지 않게 `nice -n 10`으로 띄운다. FFmpeg `-threads 4` 이하, 인코더 `h264_videotoolbox`, 작업은 하나씩이다.
-- 영상 한 개를 바로 숏츠로(백엔드 없이): `cd worker && nice -n 10 .venv/bin/python -m runner.local samples/<영상>.mp4 --out out/<이름> [--channel "채널 이름"] [--url <링크>]`. preprocess, analyze, plan, render를 차례로 돌린다. 자막 검토는 건너뛰고 받아쓴 그대로 쓴다. 숏츠는 `out/<이름>/shorts/`, 요약은 `report.json`이다. `out/`과 `samples/`는 git이 무시한다.
+- 영상 한 개를 바로 숏츠로(백엔드 없이): `cd worker && nice -n 10 .venv/bin/python -m runner.local samples/<영상>.mp4 --out out/<이름> [--channel "채널 이름"] [--url <링크>]`. preprocess, analyze, plan, render를 차례로 돌린다. 자막 검토는 건너뛰고 받아쓴 그대로 쓴다. 숏츠는 `out/<이름>/shorts/`, 요약은 `report.json`, 숏폼별 EDL은 `artifacts/edl/<short_id>.json`이다. `out/`과 `samples/`는 git이 무시한다.
 - 로컬 백엔드와 폴링: 로컬 백엔드(8001, 8001이 쓰이면 다른 포트)를 띄우고 `worker/.env`의 `CUTPICK_API_BASE`를 그 주소로 둔 뒤 `nice -n 10 .venv/bin/python -m runner`. 운영 컨테이너 주소에는 붙이지 않는다.
 - LLM: `claude -p`가 내 Claude 로그인으로 돈다(`CUTPICK_LLM_AUTH` 비움, API 키 불필요, 비용 없음). 유료 키는 `CUTPICK_LLM_AUTH=api_key`일 때만 쓴다(`docs/design/worker-llm.md`).
 - 운영(GPU PC) 폴링은 반드시 `CUTPICK_LLM_AUTH=api_key`와 `ANTHROPIC_API_KEY`를 둔다. 로그인 기본값은 소유자 로컬 개발 전용이다.
