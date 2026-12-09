@@ -33,3 +33,15 @@ def make_video(tmp_path):
         return out
 
     return make
+
+
+@pytest.fixture
+def lead_silence_video(tmp_path):
+    """앞 3초 무음 뒤 3초 소리(총 6초, 160x90). 앞부분 무음 처리를 확인하는 합성 영상."""
+    out = tmp_path / "lead-silence.mp4"
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=size=160x90:rate=10:duration=6",
+                    "-f", "lavfi", "-i", "anullsrc=r=44100:cl=mono:d=3", "-f", "lavfi",
+                    "-i", "sine=frequency=440:duration=3", "-filter_complex", "[1][2]concat=n=2:v=0:a=1[a]",
+                    "-map", "0:v", "-map", "[a]", "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p",
+                    "-c:a", "aac", "-threads", "2", str(out)], check=True, capture_output=True)
+    return out

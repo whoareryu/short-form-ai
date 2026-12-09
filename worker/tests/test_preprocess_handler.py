@@ -40,3 +40,7 @@ def test_temp_dir_removed(make_video, tmp_path, monkeypatch):
     monkeypatch.setattr(tempfile, "tempdir", str(work))
     run(video)
     assert list(work.iterdir()) == []
+
+
+def test_leading_silence_then_tone_is_speech(lead_silence_video):
+    assert run(lead_silence_video) == {"media_kind": "speech", "persons": []}

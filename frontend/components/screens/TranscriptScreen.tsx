@@ -317,6 +317,7 @@ const SegmentRow = memo(function SegmentRow({ segment: s, index: i, text, active
           rows={1}
           aria-label={`문장 ${no(i)} 자막 (${timecode(s.start)}부터 ${timecode(s.end)}까지)`}
           value={text}
+          maxLength={2000}
           onChange={(e) => onText(s.segment_id, e.target.value)}
           onFocus={() => onSeek(s.start)}
           className="w-full resize-none border-0 bg-transparent p-0 text-[15px] leading-[1.55] text-fg outline-none [field-sizing:content]"

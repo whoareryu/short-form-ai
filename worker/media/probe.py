@@ -21,7 +21,9 @@ def probe(path: Path) -> MediaInfo:
                           str(path)], check=True, capture_output=True, text=True).stdout
     data = json.loads(out)
     streams = data.get("streams", [])
-    video = next(s for s in streams if s.get("codec_type") == "video")
+    video = next((s for s in streams if s.get("codec_type") == "video"), None)
+    if video is None:
+        raise ValueError("영상 스트림이 없다")
     rotation = 0
     for side in video.get("side_data_list", []):
         if "rotation" in side:

@@ -33,3 +33,12 @@ def test_silences_finds_silent_span(make_video, tmp_path):
                     str(out)], check=True, capture_output=True)
     spans = silences(out)
     assert spans and spans[0][0] == pytest.approx(0, abs=0.2) and spans[0][1] == pytest.approx(2.0, abs=0.2)
+
+
+def test_probe_audio_only_raises_value_error(tmp_path):
+    import subprocess
+    out = tmp_path / "a.m4a"
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "sine=frequency=440:duration=1",
+                    "-c:a", "aac", str(out)], check=True, capture_output=True)
+    with pytest.raises(ValueError, match="영상 스트림이 없다"):
+        probe(out)

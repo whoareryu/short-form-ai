@@ -81,3 +81,12 @@ def test_drop_non_speech_drops_very_low_logprob_alone_but_not_nan():
 
 def test_registered():
     assert "analyze" in HANDLERS
+
+
+def test_handler_drops_sentence_in_leading_silence_keeps_later(lead_silence_video, tmp_path):
+    def transcribe(path):
+        return [SttSegment("a", 0.5, 2.5, "환각", [Word(0.5, 2.5, "환각")]),
+                SttSegment("b", 3.5, 5.5, "진짜", [Word(3.5, 5.5, "진짜")])]
+
+    result = run(lead_silence_video, tmp_path / "out", transcribe)
+    assert [t["text"] for t in result["transcript"]] == ["진짜"]
