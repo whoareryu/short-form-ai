@@ -2,6 +2,8 @@
 
 사용(저장소 루트): worker/.venv/bin/python devlog/scripts/demo_reel.py <원본> <숏폼 mp4> <출력 mp4> \
     --source-label "말 없는 10분 캠핑 영상" --credit "원본: ... (CC BY)" [--music devlog/music/doodles.mp3]
+    말 영상은 --music-volume 0.08 --pick-label "AI가 말을 듣고 고른" --pick-top 470 --pick-scale 0.72처럼
+    음악을 낮추고, 문구 상자를 훅 제목 아래 빈 띠로 옮긴다.
 """
 
 import argparse
@@ -39,12 +41,13 @@ def intro_overlay(label: str, path: Path) -> None:
     im.save(path)
 
 
-def short_overlay(seconds: float, path: Path) -> None:
+def short_overlay(seconds: float, pick_label: str, top: int, scale: float, path: Path) -> None:
     im = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     d = ImageDraw.Draw(im)
-    d.rounded_rectangle((60, 250, W - 60, 470), radius=28, fill=(0, 0, 0, 150))
-    y = centered(d, 280, "AI가 장면을 보고 고른", 60, WHITE)
-    centered(d, y + 20, f"{round(seconds)}초 예고편", 72, YELLOW)
+    pad = round(30 * scale)
+    d.rounded_rectangle((60, top, W - 60, top + round(220 * scale)), radius=28, fill=(0, 0, 0, 150))
+    y = centered(d, top + pad, pick_label, round(60 * scale), WHITE)
+    centered(d, y + round(20 * scale), f"{round(seconds)}초 예고편", round(72 * scale), YELLOW)
     im.save(path)
 
 
@@ -69,6 +72,10 @@ def main() -> None:
     p.add_argument("--source-label", required=True)
     p.add_argument("--credit", required=True)
     p.add_argument("--music", type=Path, default=ROOT / "devlog/music/projector-screen.mp3")
+    p.add_argument("--music-volume", type=float, default=0.35, help="숏폼이 나오는 동안의 음악 크기(앞뒤 카드는 0.35)")
+    p.add_argument("--pick-label", default="AI가 장면을 보고 고른")
+    p.add_argument("--pick-top", type=int, default=250, help="숏폼 위 문구 상자의 위쪽 y(훅 제목을 피한다)")
+    p.add_argument("--pick-scale", type=float, default=1.0)
     a = p.parse_args()
     dur = float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0",
                                 str(a.source)], capture_output=True, text=True, check=True).stdout)
@@ -77,7 +84,7 @@ def main() -> None:
     with tempfile.TemporaryDirectory() as tmp:
         t = Path(tmp)
         intro_overlay(a.source_label, t / "intro.png")
-        short_overlay(short_len, t / "short.png")
+        short_overlay(short_len, a.pick_label, a.pick_top, a.pick_scale, t / "short.png")
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-sseof", "-0.6", "-i", str(a.short), "-frames:v", "1",
                         str(t / "last.png")], check=True)
         outro_card(t / "last.png", a.credit, t / "outro.png")
@@ -93,7 +100,7 @@ def main() -> None:
             f"[4:v]loop=-1:1,trim=duration={OUTRO},fps={FPS},setsar=1,format=yuv420p[outro];"
             f"[intro][short][outro]concat=n=3:v=1:a=0[v];"
             f"[1:a]aresample=48000,adelay={int(INTRO * 1000)}:all=1,apad[amb];"
-            f"[5:a]aresample=48000,volume=0.35,atrim=duration={total},"
+            f"[5:a]aresample=48000,volume='if(between(t,{INTRO},{INTRO + short_len}),{a.music_volume},0.35)':eval=frame,atrim=duration={total},"
             f"afade=t=in:d=0.5,afade=t=out:st={total - 1.5}:d=1.5[mus];"
             f"[amb][mus]amix=inputs=2:duration=longest:normalize=0,atrim=duration={total},loudnorm=I=-16:TP=-2[a]"
         )

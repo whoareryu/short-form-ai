@@ -49,6 +49,27 @@ CutPick은 영상 속 장면을 직접 보고
 
 #CutPick #영상편집자동화 #숏폼편집 #모자이크편집 #개발일지
 
+### 인터뷰 데모 릴스 캡션 (말이 있는 영상)
+
+6분 인터뷰 브이로그, 34초 숏츠로 ✂️
+
+말이 많은 영상은 어디가 핵심인지
+처음부터 끝까지 다시 들어 봐야 하죠.
+
+CutPick은 영상 속 말을 받아 적고 읽어서
+궁금증이 생기는 대목을 골라 세로 숏폼으로 잘라요.
+
+✔️ 말은 두 줄 자막으로
+✔️ 맨 위에는 질문형 훅 제목
+✔️ 마지막엔 원본 채널의 "전체 영상 보기" 안내까지
+
+혼자 만들고 있는 서비스예요.
+하루하루 뭐가 달라졌는지 이 계정에 기록합니다 📓
+
+🎥 원본 영상: 퇴사말고강사, CS강사 인터뷰 촬영 브이로그 (YouTube, CC BY)
+
+#CutPick #영상편집자동화 #숏폼편집 #모자이크편집 #개발일지
+
 ### 짧은 버전 (릴스 첫 줄만 보일 때)
 
 20분 영상 → 숏츠 자동 편집. 혼자 만드는 CutPick의 개발 일지 📓
@@ -56,7 +77,8 @@ CutPick은 영상 속 장면을 직접 보고
 ### 데모 릴스 영상
 - 파일: `devlog/out/demo-reel/camping.mp4`(37초, 1080×1920). 원본 10분 훑기 4초 → CutPick이 고른 30초 예고편 → 마무리 카드 3초. 배경음악은 CC0(`devlog/music/LICENSES.txt`).
 - 다시 만들기(저장소 루트): `worker/.venv/bin/python devlog/scripts/demo_reel.py worker/samples/silent-camping.mp4 <숏폼 mp4> devlog/out/demo-reel/camping.mp4 --source-label "말 없는 10분 캠핑 영상" --credit "원본 영상: Andrei Lazăr, Silent Camping & Sunrise Hike⏎YouTube · CC BY"`(⏎는 줄바꿈)
-- 원본은 CC BY(재사용 허용)라 영상 끝 카드와 캡션에 작가·제목·라이선스를 밝힌다.
+- 인터뷰: `devlog/out/demo-reel/interview.mp4`(41초). 원본 `worker/samples/6eSgPriznPQ.mp4`를 `python -m runner.local`로 돌린 short-1(34초)을 쓴다. 다시 만들기: `worker/.venv/bin/python devlog/scripts/demo_reel.py worker/samples/6eSgPriznPQ.mp4 <숏폼 mp4> devlog/out/demo-reel/interview.mp4 --source-label "6분짜리 강사 인터뷰 브이로그" --credit "원본 영상: 퇴사말고강사, CS강사 인터뷰 촬영 브이로그⏎YouTube · CC BY" --music-volume 0.08 --pick-label "AI가 말을 듣고 고른" --pick-top 470 --pick-scale 0.72`. 말소리를 가리지 않게 숏폼 구간만 음악을 낮추고, 문구 상자를 훅 제목 아래로 옮겼다. 원본 속 남성 얼굴 가림은 원본에 있던 것이라 캡션에 얼굴 흐림을 적지 않는다.
+- 원본은 CC BY(재사용 허용)라 영상 끝 카드와 캡션에 작가·제목·라이선스를 밝힌다. 인스타 업로드는 10MB 이하로 다시 인코딩한 `*-upload.mp4`를 쓴다.
 
 ## 2. 소개 카드뉴스 (7장)
 
