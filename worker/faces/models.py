@@ -17,7 +17,8 @@ MIN_SCORE = 0.6
 
 
 class Det(NamedTuple):
-    """프레임 화소 기준 얼굴 상자와 점수. extra는 검출기만 아는 값(YuNet은 눈·코·입 좌표가 든 행)."""
+    """프레임 화소 기준 얼굴 상자와 점수. extra는 검출기만 아는 값(YuNet은 검출 행 전체), points는 눈·코·입 점
+    (x, y)를 이어 놓은 값(없으면 빈 튜플)."""
 
     x: float
     y: float
@@ -25,6 +26,7 @@ class Det(NamedTuple):
     h: float
     score: float
     extra: Any = None
+    points: tuple[float, ...] = ()
 
 
 Detect = Callable[[np.ndarray], list[Det]]  # RGB 프레임 -> 얼굴들
@@ -48,10 +50,12 @@ def load_models() -> tuple[Detect, Embed] | None:
         _, faces = detector.detect(bgr)
         if faces is None:
             return []
-        return [Det(float(f[0]), float(f[1]), float(f[2]), float(f[3]), float(f[14]), f) for f in faces]
+        return [Det(float(f[0]), float(f[1]), float(f[2]), float(f[3]), float(f[14]), f, tuple(map(float, f[4:14])))
+                for f in faces]
 
     def embed(frame: np.ndarray, det: Det) -> np.ndarray:
         aligned = recognizer.alignCrop(np.ascontiguousarray(frame[:, :, ::-1]), det.extra)
-        return recognizer.feature(aligned).ravel().astype(np.float32)
+        vec = recognizer.feature(aligned).ravel().astype(np.float32)
+        return vec / (np.linalg.norm(vec) or 1.0)  # 길이 1(평균을 낼 때 얼굴마다 같은 무게)
 
     return detect, embed

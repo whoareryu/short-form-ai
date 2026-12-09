@@ -7,9 +7,9 @@ import pytest
 
 from faces import models
 from faces.models import Det, load_models
-from faces.persons import assign_persons, faces_doc, group
+from faces.persons import ATTACH_SAME, assign_persons, faces_doc, group
 from faces.timeline import Timeline, blur_frame, blur_tracks, box_at, cut_frames, source_time
-from faces.tracks import scan
+from faces.tracks import GOOD_SCORE, is_clear, scan
 
 W, H = 200, 100
 
@@ -58,7 +58,7 @@ def test_far_apart_faces_are_two_tracks_and_greedy_matching_keeps_them():
     assert all(len({round(bx[1], 2) for bx in t.boxes}) == 1 for t in tracks)
 
 
-def test_embedding_uses_top5_big_faces_only():
+def test_embedding_uses_top5_clear_faces_only():
     calls = []
 
     def embed(frame, det):
@@ -66,12 +66,55 @@ def test_embedding_uses_top5_big_faces_only():
         return np.array([det.score, 1.0], np.float32)
 
     dets = [[Det(10, 10, 30, 30, 0.99)]]  # 짧은 변 40px 미만은 임베딩하지 않는다
-    dets += [[Det(10, 10, 40, 40, s)] for s in (0.7, 0.8, 0.9, 0.95, 0.65, 0.75, 0.85)]
+    dets += [[Det(10, 10, 40, 40, s)] for s in (0.91, 0.8, 0.92, 0.93, 0.95, 0.89, 0.94, 0.96)]
     tracks = scan(frames(len(dets)), by_frame(dets), embed)
     assert all(min(d.w, d.h) >= 40 for d in calls)
     vec = tracks[0].embedding()
-    expected = np.array([np.mean([0.75, 0.8, 0.85, 0.9, 0.95]), 1.0])
+    expected = np.array([np.mean([0.92, 0.93, 0.94, 0.95, 0.96]), 1.0])  # 점수 0.9 미만은 빼고 높은 5개
     assert vec == pytest.approx(expected / np.linalg.norm(expected), abs=1e-5)
+
+
+def test_clear_face_needs_size_score_and_margin():
+    assert is_clear(Det(50, 20, 40, 40, GOOD_SCORE), W, H)
+    assert not is_clear(Det(50, 20, 39, 40, 0.95), W, H)  # 작다
+    assert not is_clear(Det(50, 20, 40, 40, GOOD_SCORE - 0.01), W, H)  # 점수가 낮다
+    assert not is_clear(Det(50, 0, 40, 40, 0.95), W, H)  # 위 가장자리에 걸렸다
+    assert not is_clear(Det(50, -10, 40, 50, 0.95), W, H)  # 화면 밖으로 잘렸다
+    assert not is_clear(Det(0, 20, 40, 40, 0.95), W, H)  # 왼쪽
+    assert not is_clear(Det(W - 41, 20, 40, 40, 0.95), W, H)  # 오른쪽(여백 2% = 4px 안)
+    assert not is_clear(Det(50, H - 41, 40, 40, 0.95), W, H)  # 아래(여백 2px 안)
+    # 상자는 안에 있어도 눈·코·입 점이 화면 밖이면(아주 가까운 셀카에서 이마·눈이 잘림) 또렷하지 않다
+    eyes_out = (60, 1, 80, 1, 70, 40, 62, 50, 78, 50)
+    assert not is_clear(Det(50, 20, 40, 40, 0.95, points=eyes_out), W, H)
+    assert is_clear(Det(50, 20, 40, 40, 0.95, points=(60, 30, 80, 30, 70, 40, 62, 50, 78, 50)), W, H)
+
+
+def test_edge_or_low_score_faces_give_weak_embedding_only_and_no_thumbnail():
+    dets = [[Det(50, 0, 50, 50, 0.95)], [Det(50, 1, 50, 50, 0.8)]]
+    [track] = scan(frames(2), by_frame(dets), const_embed([1, 0]))
+    assert track.embedding() is None
+    assert track.weak_embedding() == pytest.approx([1, 0])
+    assert track.thumb is None
+
+
+def test_thumbnail_comes_from_clear_face_even_if_edge_face_is_bigger():
+    clear = np.zeros((H, W, 3), np.uint8)
+    clear[30:70, 80:120] = 255
+    fr = [np.zeros((H, W, 3), np.uint8), clear]
+    dets = [[Det(70, 0, 60, 60, 0.95)], [Det(80, 30, 40, 40, 0.95)]]  # 첫 얼굴이 크지만 위에 걸렸다
+    [track] = scan(fr, by_frame(dets), const_embed([1, 0]))
+    assert np.asarray(track.thumb)[128, 128].tolist() == [255, 255, 255]
+
+
+def test_track_splits_when_clear_faces_are_different_people():
+    # 장면이 바뀌어 같은 자리에 다른 사람이 나오면 트랙을 끊는다(SFace 같은 사람 기준 미만)
+    dets = [[Det(50, 20, 40, 40, 0.95)]] * 4
+    vecs = iter([[1, 0], [1, 0], [0, 1], [0, 1]])
+    tracks = scan(frames(4), by_frame(dets), lambda frame, det: np.asarray(next(vecs), np.float32))
+    assert [len(t.boxes) for t in tracks] == [2, 2]
+    # 비슷하면(코사인 0.9) 그대로 잇는다
+    vecs = iter([[1, 0], [0.9, 0.436], [1, 0], [0.9, 0.436]])
+    assert len(scan(frames(4), by_frame(dets), lambda frame, det: np.asarray(next(vecs), np.float32))) == 1
 
 
 def test_small_faces_only_track_has_no_embedding():
@@ -114,6 +157,32 @@ def test_assign_persons_orders_by_time_and_drops_short_or_unknown():
     assert [p for p, _ in persons] == ["p1", "p2"]
     assert track_person == ["p2", "p1", None, "p1", None]
     assert persons[0][1].size == (256, 256)
+
+
+def _edge_track(n_samples, vec):
+    """위 가장자리에 걸린 얼굴만 있는 트랙(약한 임베딩만 있다)."""
+    t = scan(frames(n_samples), by_frame([[Det(100, 0, 40, 40, 0.95)]] * n_samples), const_embed(vec))
+    assert len(t) == 1 and t[0].embedding() is None
+    return t[0]
+
+
+def test_weak_track_joins_close_person_or_stays_unknown():
+    a = _track(10, [1, 0])  # 2초
+    close = _edge_track(20, [0.8, 0.6])  # 코사인 0.8 ≥ ATTACH_SAME → p1, 나온 시간도 더한다
+    below = ATTACH_SAME - 0.05
+    far = _edge_track(30, [below, np.sqrt(1 - below ** 2)])  # 기준보다 조금 멀면 붙이지 않는다(흐린다)
+    other = _edge_track(40, [0, 1])  # 가장자리 얼굴만으로는 새 인물이 되지 않는다(8초여도)
+    assert ATTACH_SAME < 0.8
+    persons, track_person = assign_persons([a, close, far, other])
+    assert [p for p, _ in persons] == ["p1"]
+    assert track_person == ["p1", "p1", None, None]
+
+
+def test_weak_track_joins_most_similar_person():
+    a, b = _track(10, [1, 0]), _track(8, [0, 1], x=0.5)
+    weak = _edge_track(3, [0.1, 0.995])
+    persons, track_person = assign_persons([a, b, weak])
+    assert track_person == ["p2", "p1", "p1"]  # b(1.6초)가 붙은 트랙(0.6초)까지 2.2초라 먼저다
 
 
 def test_assign_persons_keeps_at_most_20():
