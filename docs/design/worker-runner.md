@@ -82,6 +82,15 @@
 - 상시 실행: `tmux new -s worker`에서 위 명령을 띄우고 `Ctrl-b d`로 떼어 둔다(`tmux attach -t worker`로 다시 본다). 재부팅 뒤에도 자동으로 뜨게 하려면 Ubuntu는 systemd 서비스로 둔다(예시 파일을 `worker/deploy/cutpick-worker.service`에 둔다).
 - 학습·실험은 같은 SSH 세션에서 돌린다. 작업자와 같은 GPU를 쓰므로 학습 중에는 작업자를 멈춰 둔다(`tmux attach` 후 Ctrl-C, 처리 중인 작업은 끝내고 멈춘다). 실험 절차는 `loop/CLAUDE.md`를 따른다.
 
+### 6.4 맥북에서 실행 (Apple Silicon)
+- 설치: `worker/requirements.txt`와 `worker/requirements-dev.txt`에 더해 맥 전용 `worker/requirements-mac.txt`(mlx-whisper)를 깐다. 가상환경에 pip가 없어 `uv pip install --python worker/.venv/bin/python -r worker/requirements-mac.txt`를 쓴다. ffmpeg가 필요하다.
+- 모델: 받아쓰기 모델 `whisper-large-v3-turbo`(약 1.6GB)는 처음 analyze 때 huggingface 캐시에 내려받고 이후 캐시를 쓴다.
+- 부담: 다른 일을 방해하지 않게 `nice -n 10`으로 띄운다. FFmpeg `-threads 4` 이하, 인코더 `h264_videotoolbox`, 작업은 하나씩이다.
+- 영상 한 개를 바로 숏츠로(백엔드 없이): `cd worker && nice -n 10 .venv/bin/python -m runner.local samples/<영상>.mp4 --out out/<이름> [--channel "채널 이름"] [--url <링크>]`. preprocess, analyze, plan, render를 차례로 돌린다. 자막 검토는 건너뛰고 받아쓴 그대로 쓴다. 숏츠는 `out/<이름>/shorts/`, 요약은 `report.json`이다. `out/`과 `samples/`는 git이 무시한다.
+- 로컬 백엔드와 폴링: 로컬 백엔드(8001, 8001이 쓰이면 다른 포트)를 띄우고 `worker/.env`의 `CUTPICK_API_BASE`를 그 주소로 둔 뒤 `nice -n 10 .venv/bin/python -m runner`. 운영 컨테이너 주소에는 붙이지 않는다.
+- LLM: `claude -p`가 내 Claude 로그인으로 돈다(`CUTPICK_LLM_AUTH` 비움, API 키 불필요, 비용 없음). 유료 키는 `CUTPICK_LLM_AUTH=api_key`일 때만 쓴다(`docs/design/worker-llm.md`).
+- 실행해 본 결과는 `docs/review-verification/worker-mac-pipeline.md`.
+
 ## 7. 이번에 하지 않는 것
 
 - `preprocess`·`analyze`·`render` 처리기(다음 작업, `docs/plans/planA.md` 9장). 처리기 자리와 `ctx`(원본 URL, 산출물 URL 발급)만 만들어 둔다.

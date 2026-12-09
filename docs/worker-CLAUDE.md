@@ -7,8 +7,11 @@ GPU 작업자. 백엔드와는 HTTP(`docs/spec/editing-worker-contract.md`)와 R
 ## 폴더
 - `llm/`: LLM 단계(숏폼 구간 분할, 분위기 판정). `claude -p`를 헤드리스로 부른다. 설계는 `docs/design/worker-llm.md`
 - `plan/`: plan 처리기가 쓰는 자막 조각 나누기(두 줄 이하)와 마지막 안내 화면 문구
-- `render/`: render 처리기가 쓰는 훅 제목·자막·안내 화면 PNG(Pillow)와 FFmpeg 명령. 글꼴은 `assets/fonts/`(Pretendard, SIL OFL)
-- `runner/`: 폴링 루프(`python -m runner`)와 작업 종류별 처리기(`runner/handlers/`). 설계와 GPU PC 실행 안내는 `docs/design/worker-runner.md`
+- `render/`: render 처리기가 쓰는 훅 제목·자막·안내 화면 PNG(Pillow)와 FFmpeg 명령(Pretendard, SIL OFL)
+- `stt/`: mlx-whisper 받아쓰기와 가짜 문장 거르기(`requirements-mac.txt`, 맥 전용)
+- `media/`: ffprobe·무음 구간 등 영상 정보
+- `assets/`: 글꼴(`assets/fonts/`)
+- `runner/`: 폴링 루프(`python -m runner`)와 작업 종류별 처리기(`runner/handlers/`). `python -m runner.local`은 영상 한 개를 로컬에서 숏츠로. 설계와 GPU PC·맥북 실행 안내는 `docs/design/worker-runner.md`
 - `deploy/`: GPU PC 상시 실행 예시(systemd)
 - `tests/`: 작업자 테스트. `scripts/check.sh`가 돌린다
 
