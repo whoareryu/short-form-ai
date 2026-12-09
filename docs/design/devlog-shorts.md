@@ -5,7 +5,7 @@
 상태: Claude 결정 (사용자 요청 2026-12-11). 고칠 점은 사용자가 말하면 고친다. 코드는 `devlog/`, 폴더 안내는 `devlog/CLAUDE.md`.
 
 ## 1. 왜와 범위
-하루의 개발 진행을 세로 숏폼(1080×1920, 20~30초) 한 편으로 자동으로 만든다. 나중에 인스타그램 릴스(계정 `@cutpick.devlog`)로 완전 자동 게시할 예정이지만, 사용자 결정으로 **지금은 품질을 먼저 잡는다. 영상 제작까지만 하고 게시 코드는 만들지 않는다.** 배경음악은 넣는다(사용자 요청).
+하루의 개발 진행을 세로 숏폼(1080×1920, 20~30초) 한 편으로 자동으로 만든다. 매일 인스타그램 릴스(계정 `@cutpick.devlog`)로 완전 자동 게시한다(사용자 결정 2026-12-10, 게시 전 사람 확인 없음). 배경음악은 넣는다(사용자 요청).
 
 명령: `worker/.venv/bin/python -m devlog.make --date YYYY-MM-DD [--out DIR]`(기본 오늘, 한국 시간). 결과는 `devlog/out/<날짜>/`(git 무시)에 `devlog.mp4`, `script.json`(대본·고른 이미지·곡·경고), `cover.jpg`, `caption.txt`(인스타 캡션 초안).
 
@@ -46,12 +46,14 @@
 ## 7. 알고 두는 것
 - 화면 캡처(`worker/out/screens/`)는 넓은 데스크톱 화면을 줄인 것이라 휴대폰에서 글자가 읽히지 않는다. 개발 일지용으로 휴대폰 폭 캡처를 따로 남기면 나아진다.
 - 모델은 이미지를 보지 못해 경로로 짐작한다. 장면과 이미지가 어긋날 수 있다(예: 얼굴 흐림 장면에 흐린 얼굴이 잘 안 보이는 프레임).
-- 매일 자동 실행 예시는 `devlog/deploy/com.cutpick.devlog.plist`(23:55). 품질을 확정하기 전에는 등록하지 않는다.
+- 매일 자동 실행은 `devlog/deploy/com.cutpick.devlog.plist`(23:55, `python -m devlog.daily`).
 
-## 8. 다음 단계: 인스타그램 자동 게시 (지금 만들지 않음)
-- 계정: `@cutpick.devlog`를 프로페셔널(비즈니스·크리에이터) 계정으로 바꾼다.
-- 인증: Instagram API with Instagram Login. 앱에 `instagram_business_basic`, `instagram_business_content_publish` 권한을 받는다. 단기 토큰을 장기 토큰(60일)으로 바꾸고, 만료 전에 갱신하는 일을 매일 실행에 넣는다. 토큰은 git 무시 `.env`에만 둔다.
-- 영상 주소: 인스타그램 서버가 `video_url`을 직접 내려받으므로 공개로 열리는 주소가 필요하다. `devlog.mp4`를 R2에 올리고 짧은 만료의 presigned GET URL을 쓴다(지금 서비스와 같은 버킷 규칙).
-- 게시 순서: 릴스 컨테이너 만들기(`media_type=REELS`, `video_url`, `caption`, 표지) → 컨테이너 `status_code`가 `FINISHED`가 될 때까지 기다리기(`ERROR`면 멈추고 알림) → `media_publish`로 게시.
-- 게시 전 확인: 하루 게시 한도, 저작권 음원 차단 여부(첫 몇 편은 사람이 앱에서 확인).
+## 8. 인스타그램 자동 게시
+- 매일 23:55(launchd) `python -m devlog.daily`: 그날 커밋이 없으면 아무것도 하지 않는다 → `devlog.make`로 영상·캡션을 만든다 → `devlog.publish`로 올린다. 이미 올린 날(`devlog/out/<날짜>/published.json`)은 건너뛴다. 실패하면 0이 아닌 값으로 끝나고 로그(`~/Library/Logs/cutpick-devlog.log`)에 남는다.
+- 인증: Instagram API with Instagram Login(`graph.instagram.com`, `v27.0`). 권한 `instagram_business_basic`, `instagram_business_content_publish`. 장기 토큰(60일)은 처음에 `devlog/.env`의 `IG_ACCESS_TOKEN`에서 받아 `devlog/state/instagram-token.json`(git 무시, 0600)에 두고, 7일이 지나면 `refresh_access_token`으로 갱신해 저장한다(발급 24시간 뒤부터 갱신 가능).
+- 영상 주소: 이 로그인 방식은 resumable 업로드를 지원하지 않아 `video_url`만 쓴다. `devlog.mp4`를 R2 `devlog/<날짜>.mp4`에 서명 PUT으로 올리고 1시간짜리 서명 GET 주소를 준다. 게시가 끝나거나 실패하면 지운다. 서명은 표준 라이브러리 SigV4(AWS 문서 예시로 검증, boto3 설치 없이).
+- 게시 순서: 컨테이너 만들기(`media_type=REELS`, `video_url`, `caption`, `share_to_feed`) → 1분마다 `status_code`를 최대 5번 묻는다(문서 권장, `ERROR`·`EXPIRED`·시간 초과면 멈춘다) → `media_publish`.
+- 올리기 전 검사: 캡션에 고정 해시태그가 없으면 올리지 않는다. 남의 영상 출처는 6절 규칙으로 재료 단계에서 거르고 캡션에 붙인다.
+- 한도: 24시간에 API 게시 100개, 컨테이너 400개라 하루 한 편은 여유롭다.
+- 처음 몇 편은 사람이 앱에서 음원 차단·화질을 확인한다.
 - 캡션 해시태그는 `#CutPick #영상편집자동화 #숏폼편집 #모자이크편집 #개발일지`로 고정한다(사용자 결정).

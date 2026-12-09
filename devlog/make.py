@@ -1,6 +1,6 @@
 """개발 일지 숏츠 한 편 만들기: python -m devlog.make --date YYYY-MM-DD [--out DIR]
 
-결과: <out>/devlog.mp4, script.json, cover.jpg, caption.txt. 게시는 하지 않는다(docs/design/devlog-shorts.md).
+결과: <out>/devlog.mp4, script.json, cover.jpg, caption.txt. 게시는 devlog.publish·devlog.daily가 한다(docs/design/devlog-shorts.md).
 """
 
 import argparse

@@ -55,3 +55,6 @@ worker/assets/models/
 
 # 생성물: backend/scripts/export_openapi.py의 기본 출력
 backend/openapi.json
+
+# 개발 일지 게시 토큰(갱신 값)
+devlog/state/
