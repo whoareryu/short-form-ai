@@ -106,3 +106,28 @@ def test_chunk_emphasis_phrase_across_cues_highlights_each_word():
 def test_chunk_emphasis_matches_word_start_only():
     cues = chunk_sentence(TEXT, 1.0, 4.5, WORDS, emphasis=["사표", "표를"])
     assert cues[0].emphasis_words == ["사표"]
+
+
+CODEX_CASES = [
+    ("가 나", 0, 10, [Word(0, 0, "가"), Word(0, 0, "나")], 1),  # 길이 0 단어 여러 개
+    ("가 나", 0, 12, [Word(10, 12, "가"), Word(2, 4, "나")], 1),  # 순서가 뒤바뀐 시각
+    ("안녕 세상", 0, 4, [Word(0, 1, "안녕")], 16),  # 단어에 글자가 빠짐
+    ("안녕 세상", 0, 4, [Word(0, 1, "안녕"), Word(1, 2, "세상")], 3),
+    ("가 나", 5, 6, [Word(0, 9, "가"), Word(0, 9, "나")], 1),  # 문장 밖 시각
+]
+
+
+@pytest.mark.parametrize("text,start,end,words,max_chars", CODEX_CASES)
+def test_chunk_cues_cover_text_in_order_without_overlap(text, start, end, words, max_chars):
+    cues = chunk_sentence(text, start, end, words, max_chars=max_chars, max_lines=1)
+    assert "".join("".join(c.text.split()) for c in cues) == "".join(text.split())
+    assert all(c.start < c.end for c in cues)
+    assert all(start <= c.start and c.end <= end for c in cues)
+    assert all(a.end <= b.start for a, b in zip(cues, cues[1:]))
+
+
+def test_chunk_missing_word_text_falls_back_to_chars():
+    cues = chunk_sentence("안녕 세상", 0, 4, [Word(0, 1, "안녕")])
+    assert [(c.start, c.end, c.text) for c in cues] == [(0, 4, "안녕 세상")]
+    two = chunk_sentence("안녕 세상", 0, 4, [Word(0, 1, "안녕")], max_chars=2, max_lines=1)
+    assert [(c.start, c.end, c.text) for c in two] == [(0, 2, "안녕"), (2, 4, "세상")]
