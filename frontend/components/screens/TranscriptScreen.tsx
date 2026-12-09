@@ -23,6 +23,7 @@ export function TranscriptScreen({ project, onChange }: ScreenProps) {
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState(false);
   const [invalidInput, setInvalidInput] = useState(false);
+  const [endCardOpen, setEndCardOpen] = useState(false);
   const [channelName, setChannelName] = useState("");
   const [videoUrl, setVideoUrl] = useState("");
 
@@ -86,8 +87,10 @@ export function TranscriptScreen({ project, onChange }: ScreenProps) {
           return;
         } catch {}
       }
-      if (e instanceof ApiError && e.status === 422) setInvalidInput(true);
-      else setSaveError(true);
+      if (e instanceof ApiError && e.status === 422) {
+        setInvalidInput(true);
+        setEndCardOpen(true);
+      } else setSaveError(true);
     } finally {
       setSaving(false);
     }
@@ -96,7 +99,7 @@ export function TranscriptScreen({ project, onChange }: ScreenProps) {
   return (
     <main
       id="main"
-      className="flex flex-col lg:grid lg:h-[max(640px,calc(100dvh-73px))] lg:grid-cols-[minmax(0,1fr)_480px]"
+      className="flex flex-col lg:grid lg:h-[max(640px,calc(100dvh-73px))] lg:grid-cols-[minmax(0,1fr)_480px] lg:grid-rows-[minmax(0,1fr)]"
     >
       <div className="flex min-w-0 flex-col gap-5 px-5 py-6 md:px-10 md:py-8 lg:border-r lg:border-line">
         <div className="flex flex-col gap-2">
@@ -222,9 +225,16 @@ export function TranscriptScreen({ project, onChange }: ScreenProps) {
                   </button>
                 </div>
               )}
-              <details className="rounded-sm border border-line px-3.5 py-2.5">
-                <summary className="cursor-pointer text-[13px] font-semibold">마지막 안내 화면(선택)</summary>
-                <div className="flex flex-col gap-2.5 pt-3">
+              <details
+                open={endCardOpen}
+                onToggle={(e) => setEndCardOpen(e.currentTarget.open)}
+                className="group rounded-sm border border-line px-3.5"
+              >
+                <summary className="flex min-h-10 cursor-pointer list-none items-center gap-2 text-[13px] font-semibold [&::-webkit-details-marker]:hidden">
+                  <span aria-hidden="true" className="text-fg-subtle transition-transform group-open:rotate-90">▸</span>
+                  마지막 안내 화면(선택)
+                </summary>
+                <div className="flex flex-col gap-2.5 pb-3.5 pt-1">
                   <label className="flex flex-col gap-1 text-xs text-fg-muted">
                     채널 이름
                     <input
@@ -232,9 +242,10 @@ export function TranscriptScreen({ project, onChange }: ScreenProps) {
                       type="text"
                       autoComplete="off"
                       maxLength={30}
+                      aria-invalid={invalidInput || undefined}
                       value={channelName}
                       onChange={(e) => setChannelName(e.target.value)}
-                      className="h-10 rounded-sm border border-line-strong bg-transparent px-3 text-[14px] text-fg"
+                      className={`h-10 rounded-sm border bg-transparent px-3 text-[14px] text-fg ${invalidInput ? "border-danger" : "border-line-strong"}`}
                     />
                   </label>
                   <label className="flex flex-col gap-1 text-xs text-fg-muted">
@@ -244,10 +255,11 @@ export function TranscriptScreen({ project, onChange }: ScreenProps) {
                       type="url"
                       autoComplete="off"
                       maxLength={200}
+                      aria-invalid={invalidInput || undefined}
                       placeholder="https://"
                       value={videoUrl}
                       onChange={(e) => setVideoUrl(e.target.value)}
-                      className="h-10 rounded-sm border border-line-strong bg-transparent px-3 text-[14px] text-fg"
+                      className={`h-10 rounded-sm border bg-transparent px-3 text-[14px] text-fg ${invalidInput ? "border-danger" : "border-line-strong"}`}
                     />
                   </label>
                   <span className="text-xs text-fg-subtle">비워 두면 &apos;전체 영상이 궁금하다면&apos;이 나와요</span>
