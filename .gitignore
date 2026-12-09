@@ -45,3 +45,7 @@ CLAUDE.local.md
 
 # 브레인스토밍 시안(로컬 전용)
 .superpowers/
+
+# 로컬 한 파일 실행(영상·결과는 커밋하지 않는다)
+worker/samples/
+worker/out/
