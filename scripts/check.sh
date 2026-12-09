@@ -6,4 +6,5 @@ cd "$(dirname "$0")/.."
 python3 harness/checks/check_star.py
 (cd backend && .venv/bin/python -m pytest -q)
 (cd worker && .venv/bin/python -m pytest -q)
+worker/.venv/bin/python -m pytest -q devlog/tests
 (cd frontend && npm run typecheck)
