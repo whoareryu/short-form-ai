@@ -1,7 +1,16 @@
-"""개인정보 거름: 글에서 이메일·토큰·키처럼 보이는 문자열을 빼고, 이미지는 허용 폴더 안의 것만 받는다."""
+"""개인정보 거름: 글에서 이메일·토큰·키처럼 보이는 문자열을 빼고, 이미지는 허용 폴더 안의 것만 받고, 얼굴은 흐린다."""
 
 import re
 from pathlib import Path
+
+import numpy as np
+from PIL import Image
+
+from devlog import WORKER  # noqa: F401  worker 폴더를 경로에 넣는다
+from faces.models import Detect, load_models
+from faces.timeline import blur_frame
+
+FACE_MARGIN = 0.4  # 검출 상자를 사방으로 이만큼(폭·높이 비율) 넓혀 머리카락·턱까지 흐린다
 
 SECRET_PATTERNS = [
     re.compile(r"-----BEGIN [A-Z ]+-----"),
@@ -33,3 +42,22 @@ def inside(path: Path, roots: list[Path]) -> bool:
     """심볼릭 링크를 풀어도 허용 폴더 안에 있는가."""
     real = path.resolve()
     return any(real.is_relative_to(r.resolve()) for r in roots)
+
+
+def blur_faces(path: Path, detect: Detect | None = None) -> int | None:
+    """그림 속 얼굴을 모두 넉넉히 흐려 제자리에 저장한다. 찾은 얼굴 수, 검출기가 없으면 None."""
+    if detect is None:
+        models = load_models()
+        if models is None:
+            return None
+        detect = models[0]
+    with Image.open(path) as im:
+        frame = np.array(im.convert("RGB"))
+    dets = detect(frame)
+    if not dets:
+        return 0
+    boxes = [(int(d.x - d.w * FACE_MARGIN), int(d.y - d.h * FACE_MARGIN),
+              int(d.x + d.w * (1 + FACE_MARGIN)), int(d.y + d.h * (1 + FACE_MARGIN))) for d in dets]
+    blur_frame(frame, boxes)
+    Image.fromarray(frame).save(path, quality=92)
+    return len(dets)

@@ -11,13 +11,19 @@ from zoneinfo import ZoneInfo
 
 from PIL import Image
 
-from devlog.privacy import inside, redact
+from devlog.privacy import blur_faces, inside, redact
 
 KST = ZoneInfo("Asia/Seoul")
 FIRST_DAY = date(2026, 12, 1)  # 첫 커밋 날이 1일차
-# 테스트 데이터로 만든 캡처·결과 프레임만 쓴다. 이 밖의 이미지는 보지 않는다.
-IMAGE_DIRS = ("worker/out/screens", "worker/out/faces")
-SHORTS_DIR = "worker/out"  # 그 아래 */shorts/*.mp4
+# 우리 화면 캡처만 쓴다. 남의 영상 속 얼굴이 담긴 확인 결과(worker/out/faces)는 게시물에 넣지 않는다.
+IMAGE_DIRS = ("worker/out/screens",)
+SHORTS_DIR = "worker/out"  # 그 아래 <원본 이름>/shorts/*.mp4
+# 숏츠 프레임은 사람이 나오지 않는 CC BY 원본에서 만든 것만 쓴다(초상권은 CC가 허락하지 않는다).
+# 원본 이름 → 캡션 출처 줄(작가, 제목, 주소, 라이선스). 새 원본은 라이선스를 확인하고 여기 적는다.
+SOURCE_CREDITS = {
+    "silent-camping": "Andrei Lazăr, Silent Camping & Sunrise Hike · youtu.be/W59wcBSNHRU · CC BY",
+    "silent-barcelona": "Alex Ray, BARCELONA - Fujifilm X-T50 · youtu.be/ploYMRDX3Ns · CC BY",
+}
 IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png"}
 MIN_IMAGE_SIDE = 720  # 긴 변이 이보다 작은 이미지(얼굴 썸네일, 축소 프레임)는 화면에 키우면 뭉개진다
 MAX_CAPTURES = 24
@@ -41,6 +47,7 @@ class Picture:
     path: Path
     label: str  # 모델에게 보여 줄 설명(저장소 기준 경로, 숏츠는 훅 제목)
     size: tuple[int, int]
+    credit: str | None = None  # 남의 영상에서 나온 그림이면 캡션 출처 줄
 
 
 @dataclass
@@ -116,26 +123,14 @@ def captures(root: Path, day: date) -> list[Path]:
     return kept[:MAX_CAPTURES]
 
 
-def clips(root: Path, day: date) -> list[Path]:
-    """허용 폴더에서 그날 만든 확인용 영상(얼굴 흐림 확인 등). 비슷한 이름은 하나만."""
-    roots = [root / d for d in IMAGE_DIRS]
-    found = sorted((p for base in roots if base.is_dir() for p in base.rglob("*.mp4")
-                    if p.is_file() and inside(p, roots) and _on_day(p, day)), key=lambda p: (p.stat().st_mtime, str(p)))
-    seen, kept = set(), []
-    for p in found:
-        if _family(p) not in seen:
-            seen.add(_family(p))
-            kept.append(p)
-    return kept[:MAX_SHORTS]
-
-
 def shorts(root: Path, day: date) -> list[Path]:
-    """그날 만든 숏츠 영상. 원본 영상(폴더 이름)마다 가장 최근에 만든 결과의 첫 편 하나만(장면이 겹치지 않게)."""
+    """그날 만든 숏츠 영상. 출처 목록에 있는 원본(폴더 이름)마다 가장 최근에 만든 결과의 첫 편 하나만."""
     base = root / SHORTS_DIR
     if not base.is_dir():
         return []
     videos = [p for p in base.glob("**/shorts/*.mp4")
-              if "artifacts" not in p.parts and inside(p, [base]) and _on_day(p, day)]
+              if "artifacts" not in p.parts and p.parent.parent.name in SOURCE_CREDITS
+              and inside(p, [base]) and _on_day(p, day)]
     latest: dict[str, tuple[float, Path]] = {}  # 원본 영상 이름 → (만든 시각, 결과 폴더)
     for p in videos:
         made = (p.stat().st_mtime, p.parent.parent)
@@ -171,17 +166,16 @@ def gather(root: Path, day: date, work: Path, run=Runner) -> Materials:
         with Image.open(p) as im:
             pictures.append(Picture(f"i{len(pictures) + 1}", p, str(p.relative_to(root)), im.size))
     work.mkdir(parents=True, exist_ok=True)
-    for v in clips(root, day):
-        frame = short_frame(v, work / f"clip-{len(pictures) + 1}.jpg", run)
-        with Image.open(frame) as im:
-            pictures.append(Picture(f"i{len(pictures) + 1}", frame, f"확인용 영상 프레임({v.relative_to(root)})",
-                                    im.size))
     for v in shorts(root, day):
         frame = short_frame(v, work / f"short-{len(pictures) + 1}.jpg", run)
+        if blur_faces(frame) is None:  # 사람이 없는 원본만 쓰지만 지나가는 얼굴까지 흐린다. 검출기가 없으면 쓰지 않는다
+            warnings.append(f"얼굴 검출기가 없어 {v.relative_to(root)} 프레임을 뺐다")
+            continue
         title, hidden = redact(short_title(v))
         if hidden:
             warnings.append(f"{v.name} 훅 제목에서 비밀처럼 보이는 문자열을 뺐다")
         label = f"만든 숏츠 프레임({v.relative_to(root)})" + (f", 훅 제목: {title}" if title else "")
         with Image.open(frame) as im:
-            pictures.append(Picture(f"i{len(pictures) + 1}", frame, label, im.size))
+            pictures.append(Picture(f"i{len(pictures) + 1}", frame, label, im.size,
+                                    credit=SOURCE_CREDITS[v.parent.parent.name]))
     return Materials(day, day_number(day), found, pictures, warnings)

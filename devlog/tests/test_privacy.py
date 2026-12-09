@@ -42,3 +42,33 @@ def test_inside_follows_symlinks(tmp_path):
     (allowed / "ok.png").write_bytes(b"x")
     assert inside(allowed / "ok.png", [allowed])
     assert not inside(allowed / "link.png", [allowed])
+
+
+def test_blur_faces_blurs_detected_boxes_with_margin(tmp_path):
+    import numpy as np
+    from PIL import Image
+
+    from devlog.privacy import blur_faces
+    from faces.models import Det
+
+    pic = tmp_path / "f.jpg"
+    arr = np.zeros((200, 200, 3), np.uint8)
+    arr[::2, :, :] = 255  # 줄무늬: 흐리면 회색으로 섞인다
+    Image.fromarray(arr).save(pic, quality=100)
+    found = blur_faces(pic, detect=lambda frame: [Det(80, 80, 40, 40, 0.9)])
+    out = np.asarray(Image.open(pic).convert("L"), dtype=float)
+    assert found == 1
+    assert out[95:105, 95:105].std() < 30  # 얼굴 상자 안은 흐려졌다
+    assert out[0:20, 0:20].std() > 100  # 먼 곳은 그대로
+
+
+def test_blur_faces_without_faces_keeps_file(tmp_path):
+    from PIL import Image
+
+    from devlog.privacy import blur_faces
+
+    pic = tmp_path / "f.jpg"
+    Image.new("RGB", (50, 50), "white").save(pic)
+    before = pic.read_bytes()
+    assert blur_faces(pic, detect=lambda frame: []) == 0
+    assert pic.read_bytes() == before

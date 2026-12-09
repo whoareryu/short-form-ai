@@ -6,7 +6,7 @@ from datetime import date, datetime
 
 from PIL import Image
 
-from devlog.sources import KST, captures, clips, commits, day_number, shorts
+from devlog.sources import KST, SOURCE_CREDITS, captures, commits, day_number, shorts
 
 DAY = date(2026, 12, 10)
 LOG = (
@@ -55,9 +55,10 @@ def _image(path, size=(800, 600), when=datetime(2026, 12, 10, 12, tzinfo=KST)):
 
 def test_captures_only_allowed_folders_that_day_and_big_enough(tmp_path):
     ok = _image(tmp_path / "worker/out/screens/a.jpg")
-    nested = _image(tmp_path / "worker/out/faces/check/contact.png")
-    _image(tmp_path / "worker/out/faces/persons/p1.jpg", size=(160, 160))  # 작다
-    _image(tmp_path / "worker/out/faces/sheet.jpg", size=(2430, 960))  # 너무 넓다
+    nested = _image(tmp_path / "worker/out/screens/check/contact.png")
+    _image(tmp_path / "worker/out/faces/check/contact.png")  # 남의 영상 속 얼굴 확인 결과는 쓰지 않는다
+    _image(tmp_path / "worker/out/screens/p1.jpg", size=(160, 160))  # 작다
+    _image(tmp_path / "worker/out/screens/sheet.jpg", size=(2430, 960))  # 너무 넓다
     _image(tmp_path / "worker/out/screens/old.jpg", when=datetime(2026, 12, 9, 23, 59, tzinfo=KST))  # 전날
     _image(tmp_path / "worker/samples/frame.jpg")  # 허용 폴더 밖
     _image(tmp_path / "docs/shot.png")
@@ -66,18 +67,26 @@ def test_captures_only_allowed_folders_that_day_and_big_enough(tmp_path):
     assert sorted(captures(tmp_path, DAY)) == sorted([ok, nested])
 
 
-def test_shorts_first_of_latest_result_per_video_without_artifacts(tmp_path):
-    paths = {"worker/out/v1/shorts/short-1.mp4": 1, "worker/out/v1/shorts/short-2.mp4": 1,
-             "worker/out/v1/artifacts/shorts/short-1.mp4": 1, "worker/out/v2/shorts/short-1.mp4": 1,
-             "worker/out/rules2/v2/shorts/short-1.mp4": 2, "worker/out/rules2/v2/shorts/short-2.mp4": 2}
+def test_shorts_first_of_latest_result_per_credited_source_without_artifacts(tmp_path):
+    paths = {"worker/out/silent-camping/shorts/short-1.mp4": 1, "worker/out/silent-camping/shorts/short-2.mp4": 1,
+             "worker/out/silent-camping/artifacts/shorts/short-1.mp4": 1,
+             "worker/out/silent-barcelona/shorts/short-1.mp4": 1,
+             "worker/out/rules2/silent-barcelona/shorts/short-1.mp4": 2,
+             "worker/out/rules2/silent-barcelona/shorts/short-2.mp4": 2,
+             "worker/out/demo-voice/6eSgPriznPQ/shorts/short-1.mp4": 3}  # 출처 목록에 없는 원본(사람이 나옴)
     for p, hour in paths.items():
         f = tmp_path / p
         f.parent.mkdir(parents=True, exist_ok=True)
         f.write_bytes(b"")
         when = datetime(2026, 12, 10, hour, tzinfo=KST).timestamp()
         os.utime(f, (when, when))
-    assert shorts(tmp_path, DAY) == [tmp_path / "worker/out/rules2/v2/shorts/short-1.mp4",
-                                     tmp_path / "worker/out/v1/shorts/short-1.mp4"]
+    assert shorts(tmp_path, DAY) == [tmp_path / "worker/out/rules2/silent-barcelona/shorts/short-1.mp4",
+                                     tmp_path / "worker/out/silent-camping/shorts/short-1.mp4"]
+
+
+def test_source_credits_name_link_and_license():
+    assert set(SOURCE_CREDITS) == {"silent-camping", "silent-barcelona"}
+    assert all("youtu.be/" in c and "CC BY" in c for c in SOURCE_CREDITS.values())
 
 
 def test_captures_keep_one_per_name_family(tmp_path):
@@ -86,18 +95,6 @@ def test_captures_keep_one_per_name_family(tmp_path):
     _image(tmp_path / "worker/out/screens/endcard-light-375-collapsed.jpg")
     hook = _image(tmp_path / "worker/out/screens/hook-edit-1-result.jpg", when=datetime(2026, 12, 10, 1, tzinfo=KST))
     _image(tmp_path / "worker/out/screens/hook-edit-4-409.jpg")
-    frame = _image(tmp_path / "worker/out/faces/check/frames/01.jpg")
-    _image(tmp_path / "worker/out/faces/check/frames/02.jpg")
+    frame = _image(tmp_path / "worker/out/screens/check/frames/01.jpg")
+    _image(tmp_path / "worker/out/screens/check/frames/02.jpg")
     assert sorted(captures(tmp_path, DAY)) == sorted([first, hook, frame])
-
-
-def test_clips_only_in_allowed_folders(tmp_path):
-    when = datetime(2026, 12, 10, 1, tzinfo=KST).timestamp()
-    for p in ["worker/out/faces/blur-check/short.mp4", "worker/out/faces/blur-check-crop/after/short.mp4",
-              "worker/samples/raw.mp4"]:
-        f = tmp_path / p
-        f.parent.mkdir(parents=True, exist_ok=True)
-        f.write_bytes(b"")
-        os.utime(f, (when, when))
-    assert sorted(clips(tmp_path, DAY)) == sorted([tmp_path / "worker/out/faces/blur-check-crop/after/short.mp4",
-                                                   tmp_path / "worker/out/faces/blur-check/short.mp4"])
