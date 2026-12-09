@@ -129,16 +129,34 @@ def samples(parts):
     return np.array(bright, float), np.array(motion)
 
 
-def test_candidates_skip_dark_still_and_edges():
-    # 앞 3% 안 장면, 어두운 장면, 멈춘 장면, 1.5초 장면은 빠진다
-    bright, motion = samples([(3, 100, 5), (10, 100, 5), (10, 8, 5), (10, 100, 0.05), (1.5, 100, 5),
+def test_candidates_skip_dark_still_and_short_scenes():
+    # 어두운 장면, 멈춘 장면, 1.5초 장면은 빠진다
+    bright, motion = samples([(3, 100, 5), (10, 100, 5), (10, 30, 5), (10, 100, 0.05), (1.5, 100, 5),
                               (10, 100, 0.3), (55.5, 100, 5)])
     cuts = candidates(bright, motion)
     assert cuts
     for start, end in cuts:
         assert 2 <= end - start <= 3
-        assert not 13 <= start < 34.5 and start >= 3  # 어두운·멈춘·짧은 장면에 걸치지 않음
+        assert not 13 <= start < 34.5  # 어두운·멈춘·짧은 장면에 걸치지 않음
     assert any(34.5 <= s < 44.5 for s, _ in cuts)  # 삼각대 풍경처럼 움직임이 적은(0.3) 장면은 남는다
+
+
+def test_candidates_keep_opening_and_ending_scenes():
+    # 처음·끝을 일률로 빼지 않는다: 영상 끝 절정(일출 같은) 장면도 후보다. 제목·아웃트로 카드는 Claude가 뺀다
+    bright, motion = samples([(3, 100, 5)] + [(10, 100, 5)] * 9 + [(4, 100, 5)])
+    cuts = candidates(bright, motion)
+    assert cuts[0][0] < 3
+    assert cuts[-1][1] > 93
+
+
+def test_candidates_keep_dark_scene_with_bright_spot_after_fade():
+    # 밝은 장면이 검은 화면으로 사라졌다가 모닥불(어둡지만 밝은 곳이 있는 화면)로 이어진다. 어두운 화면 사이 차이가 작아
+    # 장면 바뀜으로 잡히지 않아도 검은 화면에서 장면을 나눠 모닥불이 따로 후보 컷이 된다
+    bright = np.array([200.0] * 6 + [0.0] + [150.0] * 5 + [100.0] * 68)  # 표본마다 밝은 곳(상위 1%) 밝기
+    motion = np.array([0.0] + [5.0] * 5 + [20.0] + [8.0] * 5 + [100.0] + [5.0] * 67)
+    cuts = candidates(bright, motion)
+    assert (0.0, 2.5) in cuts  # 사라지기 전 장면
+    assert (3.5, 5.5) in cuts  # 모닥불
 
 
 def test_candidates_split_long_scenes_and_cap_count():

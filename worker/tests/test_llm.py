@@ -502,6 +502,16 @@ def test_pick_scenes_prompt_is_a_trailer_with_strong_opening(candidates):
         assert phrase in system
 
 
+def test_pick_scenes_prompt_prefers_climax_and_drops_cards(candidates):
+    # 처음·끝 장면도 후보라 제목·아웃트로 카드와 테두리 화면은 Claude가 빼고, 절정 장면을 우선하며 25~35초를 권한다
+    run = StreamRun(VALID_SCENES)
+    pick_scenes(candidates, run=run)
+    system = _flag(run.calls[0][0], "--system-prompt")
+    for phrase in ("절정", "일출", "노을", "모닥불", "정상", "아웃트로", "테두리", "글자만 있는 화면", "25~35초",
+                   "어두워도"):
+        assert phrase in system
+
+
 @pytest.mark.parametrize("answer", [
     {"shorts": []},
     {"shorts": [{"scenes": [1, 2, 3, 4, 5], "reason": "a"}] * 3},  # 3개

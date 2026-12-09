@@ -1,6 +1,6 @@
 """무음 영상 plan: 장면 바뀜으로 후보 장면을 나누고 대표 프레임을 뽑는다(docs/design/worker-silent-plan.md 2장).
 
-원본을 초당 2장, 폭 160 회색으로 읽어 표본마다 밝기와 이전 표본과의 화소 차이만 남긴다(프레임은 한 장씩만 둔다).
+원본을 초당 2장, 폭 160 회색으로 읽어 표본마다 밝은 곳(상위 1%) 밝기와 이전 표본과의 화소 차이만 남긴다(프레임은 한 장씩만 둔다).
 어떤 장면을 쓸지는 Claude가 대표 프레임을 보고 고른다(llm.tasks.pick_scenes).
 """
 
@@ -17,9 +17,8 @@ SAMPLE_FPS = 2
 WIDTH = 160
 SCENE_MIN_DIFF = 30.0  # 장면 바뀜: 차이가 이 값 이상이면서
 SCENE_MEDIAN_TIMES = 3.0  # 그 영상 차이 중앙값의 이 배수 이상
-DARK = 16  # 밝기 평균이 이보다 낮은 표본은 쓰지 않는다
+DARK = 40  # 밝은 곳(상위 1%) 밝기가 이보다 낮은 표본(검은 화면·페이드)은 쓰지 않는다. 모닥불처럼 어두워도 밝은 곳이 있으면 쓴다
 STILL = 0.1  # 움직임 평균이 이보다 낮은 장면(멈춘 화면·글자 카드)은 뺀다. 삼각대 풍경은 0.3 안팎이라 남는다
-EDGE = 0.03  # 처음·끝에서 빼는 비율(인트로·아웃트로)
 SHORT_VIDEO = 40.0  # 이보다 짧으면 숏폼 1개(영상 전체)
 MAX_SHORT = 60.0
 MAX_CANDIDATES = 40
@@ -32,7 +31,7 @@ Cut = tuple[float, float]
 
 
 def read_samples(src: Path) -> tuple[np.ndarray, np.ndarray]:
-    """표본마다 (밝기 평균, 이전 표본과의 화소 차이 평균). 첫 표본의 차이는 0이다."""
+    """표본마다 (밝은 곳 밝기(99번째 백분위), 이전 표본과의 화소 차이 평균). 첫 표본의 차이는 0이다."""
     info = probe(src)
     h = max(2, round(WIDTH * info.height / info.width / 2) * 2)
     vf = (TO_SDR + "," if info.hdr and hdr_to_sdr_supported() else "") + f"fps={SAMPLE_FPS},scale={WIDTH}:{h}"
@@ -44,7 +43,7 @@ def read_samples(src: Path) -> tuple[np.ndarray, np.ndarray]:
         try:
             while len(chunk := proc.stdout.read(size)) == size:
                 frame = np.frombuffer(chunk, np.uint8).astype(np.int16)
-                bright.append(frame.mean())
+                bright.append(np.percentile(frame, 99))
                 motion.append(0.0 if prev is None else np.abs(frame - prev).mean())
                 prev = frame
         finally:
@@ -63,7 +62,9 @@ def read_samples(src: Path) -> tuple[np.ndarray, np.ndarray]:
 def candidates(bright: np.ndarray, motion: np.ndarray) -> list[Cut]:
     """후보 장면마다 쓸 컷(원본 기준 초, 시간순). 영상이 SHORT_VIDEO보다 짧으면 빈 목록이다.
 
-    장면 바뀜으로 나눈 장면 중 쓸 수 있는 표본(밝고 처음·끝 3% 밖)으로 MIN_CUT초를 못 채우는 장면과 멈춘 장면을 뺀다.
+    장면 바뀜과 쓸 수 있는 표본(밝은 곳이 있는 표본)이 끊기는 곳으로 장면을 나눈다. 어두운 화면 사이는 차이가 작아
+    장면 바뀜으로 잡히지 않으므로 검은 화면·페이드에서 나눈다. MIN_CUT초를 못 채우는 장면과 멈춘 장면을 뺀다.
+    처음·끝은 일률로 빼지 않는다(끝의 절정 장면도 후보). 제목·아웃트로 카드는 Claude가 보고 뺀다.
     후보가 MAX_CANDIDATES보다 많으면 시간에 고르게 솎고, 적으면 긴 장면을 나눠 채운다.
     컷은 장면 안에서 쓸 수 있는 표본만 담는 CUT초 창 중 움직임 평균이 가장 큰 창이다.
     """
@@ -71,10 +72,9 @@ def candidates(bright: np.ndarray, motion: np.ndarray) -> list[Cut]:
     duration = n / SAMPLE_FPS
     if duration < SHORT_VIDEO:
         return []
-    t = np.arange(n) / SAMPLE_FPS
-    usable = (bright >= DARK) & (t >= duration * EDGE) & (t <= duration * (1 - EDGE))
+    usable = bright >= DARK
     scene = (motion >= SCENE_MIN_DIFF) & (motion >= SCENE_MEDIAN_TIMES * np.median(motion))
-    edges = [0] + [i for i in range(1, n) if scene[i]] + [n]
+    edges = [0] + [i for i in range(1, n) if scene[i] or usable[i] != usable[i - 1]] + [n]
     # 장면 = 표본 [a, b). 첫 표본의 차이는 장면 바뀜 자체라 움직임 평균에서 뺀다
     pieces = [(a, b) for a, b in zip(edges, edges[1:])
               if usable[a:b].sum() > MIN_CUT * SAMPLE_FPS and motion[a + 1:b][usable[a + 1:b]].mean() >= STILL]
