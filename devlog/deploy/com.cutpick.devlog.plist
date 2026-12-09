@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  개발 일지 숏츠를 매일 23:55(맥 시간, 한국 시간 기준)에 만드는 launchd 예시. 아직 등록하지 않는다(품질 확정 뒤 사용자 결정).
+  등록할 때: 경로를 확인하고 ~/Library/LaunchAgents/에 복사한 뒤
+    launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.cutpick.devlog.plist
+  끄기: launchctl bootout gui/$(id -u)/com.cutpick.devlog
+  로그인 셸(zsh -l)로 돌려 PATH의 claude·ffmpeg를 찾고, claude -p는 내 Claude 로그인으로 부른다. 게시는 하지 않는다.
+-->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.cutpick.devlog</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/zsh</string>
+    <string>-lc</string>
+    <string>cd "$HOME/Documents/short-form" &amp;&amp; worker/.venv/bin/python -m devlog.make</string>
+  </array>
+  <key>StartCalendarInterval</key>
+  <dict>
+    <key>Hour</key>
+    <integer>23</integer>
+    <key>Minute</key>
+    <integer>55</integer>
+  </dict>
+  <key>StandardOutPath</key>
+  <string>/tmp/cutpick-devlog.log</string>
+  <key>StandardErrorPath</key>
+  <string>/tmp/cutpick-devlog.log</string>
+</dict>
+</plist>
