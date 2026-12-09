@@ -26,6 +26,13 @@ class SttSegment:
 Transcriber = Callable[[Path], list[SttSegment]]
 
 
+def drop_non_speech(raw: list[dict]) -> list[dict]:
+    """whisper 자체 신뢰값으로 말이 아닌 구간(음악 등에서 지어낸 문장)을 버린다."""
+    return [r for r in raw
+            if not (r.get("no_speech_prob", 0.0) > 0.6 and r.get("avg_logprob", 0.0) < -1.0)
+            and not r.get("compression_ratio", 0.0) > 2.4]
+
+
 def mlx_transcriber(model: str = DEFAULT_MODEL) -> Transcriber:
     def transcribe(wav: Path) -> list[SttSegment]:
         import mlx_whisper
@@ -34,7 +41,7 @@ def mlx_transcriber(model: str = DEFAULT_MODEL) -> Transcriber:
             str(wav), path_or_hf_repo=model, language="ko", word_timestamps=True,
             condition_on_previous_text=False)
         segs = []
-        for i, s in enumerate(result["segments"]):
+        for i, s in enumerate(drop_non_speech(result["segments"])):
             words = [Word(float(w["start"]), float(w["end"]), w["word"].strip()) for w in s.get("words", [])]
             segs.append(SttSegment(f"s{i}", float(s["start"]), float(s["end"]), s["text"].strip(), words))
         return segs
@@ -44,12 +51,14 @@ def mlx_transcriber(model: str = DEFAULT_MODEL) -> Transcriber:
 
 def drop_hallucinations(segs: list[SttSegment], silent: list[tuple[float, float]], *,
                         overlap: float = 0.8) -> list[SttSegment]:
-    """길이의 overlap 이상이 무음 구간과 겹치는 문장을 버린다(조용한 구간에서 지어낸 문장)."""
+    """빈 문장·길이 0 문장, 길이의 overlap 이상이 무음 구간과 겹치는 문장을 버린다."""
     kept = []
     for s in segs:
         length = s.end - s.start
         covered = sum(max(0.0, min(s.end, e) - max(s.start, b)) for b, e in silent)
-        if length > 0 and covered / length >= overlap:
+        if not s.text.strip() or length <= 0:
+            continue
+        if covered / length >= overlap:
             continue
         kept.append(s)
     return kept

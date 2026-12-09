@@ -8,7 +8,7 @@ import pytest
 from runner.handlers import HANDLERS
 from runner.handlers.analyze import handle_analyze
 from runner.jobs import Context, Job
-from stt.whisper import SttSegment, Word, drop_hallucinations
+from stt.whisper import SttSegment, Word, drop_hallucinations, drop_non_speech
 
 pytestmark = pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="ffmpeg 없음")
 
@@ -51,6 +51,23 @@ def test_silent_payload_skips_transcribe(make_video, tmp_path):
 def test_drops_sentence_inside_silence():
     segs = [SttSegment("a", 0.5, 2.5, "환각", []), SttSegment("b", 3.2, 5.0, "진짜", [])]
     assert [s.text for s in drop_hallucinations(segs, [(0.0, 3.0)])] == ["진짜"]
+
+
+def test_drops_empty_text_and_zero_length_sentences():
+    segs = [SttSegment("a", 73.3, 73.3, "", []), SttSegment("b", 80.0, 82.0, "  ", []),
+            SttSegment("c", 86.0, 86.0, "슬픔", []), SttSegment("d", 90.0, 92.0, "진짜", [])]
+    assert [s.text for s in drop_hallucinations(segs, [])] == ["진짜"]
+
+
+def test_drop_non_speech_uses_whisper_confidence():
+    raw = [
+        {"text": "슬픔", "no_speech_prob": 0.9, "avg_logprob": -1.5, "compression_ratio": 1.0},
+        {"text": "조용한 진짜 말", "no_speech_prob": 0.9, "avg_logprob": -0.4, "compression_ratio": 1.0},
+        {"text": "또렷한 말", "no_speech_prob": 0.1, "avg_logprob": -1.5, "compression_ratio": 1.0},
+        {"text": "반복 반복", "no_speech_prob": 0.0, "avg_logprob": -0.3, "compression_ratio": 3.0},
+        {"text": "값 없음"},
+    ]
+    assert [r["text"] for r in drop_non_speech(raw)] == ["조용한 진짜 말", "또렷한 말", "값 없음"]
 
 
 def test_registered():
