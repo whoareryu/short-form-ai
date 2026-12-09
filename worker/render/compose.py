@@ -1,7 +1,7 @@
 """EDL과 덧씌우기 PNG로 숏폼 한 편을 만드는 FFmpeg 명령을 만든다.
 
 컷은 trim/atrim + concat으로 잇고 1080×1920 화면을 만든 뒤 PNG를 시간 구간마다 덧씌운다. 가로 원본(9:16보다 넓은
-영상)은 자르지 않고 폭 1080으로 줄여 세로 가운데에 두고, 위아래는 같은 영상을 화면 가득 키워 흐리게 깐다
+영상)은 자르지 않고 훅 띠와 자막 영역 사이(1080×820)에 들어가게 줄여 세로 가운데에 두고, 위아래는 같은 영상을 화면 가득 키워 흐리게 깐다
 (docs/design/worker-mac-pipeline.md 5.1). 세로 원본은 가운데 9:16을 잘라 채운다.
 FFmpeg는 회전 메타데이터를 보고 화면을 자동으로 세우므로 MediaInfo의 화면 크기(width·height)만 쓴다.
 """
@@ -11,9 +11,11 @@ from functools import lru_cache
 from pathlib import Path
 
 from media.probe import MediaInfo
+from render.overlays import HOOK_BAND, SUB_TOP
 
 OUT_W, OUT_H = 1080, 1920
 THREADS = "4"  # 맥북 부담 한도(설계 3장)
+FG_TOP, FG_BOTTOM = HOOK_BAND[1], SUB_TOP  # 가로 원본은 훅 띠와 자막 영역 사이(y 460~1280)에만 놓는다
 
 
 @lru_cache(maxsize=1)
@@ -42,7 +44,10 @@ def _frame(width: int, height: int) -> str:
     return (f"[vc]split=2[bg0][fg0];"
             f"[bg0]scale={small_w}:{small_h}:force_original_aspect_ratio=increase,crop={small_w}:{small_h},"
             f"boxblur=10:2,eq=brightness=-0.1,scale={OUT_W}:{OUT_H},setsar=1[bg];"
-            f"[fg0]scale={OUT_W}:-2,setsar=1[fg];[bg][fg]overlay=0:(H-h)/2[o0]")
+            f"[fg0]scale={OUT_W}:{FG_BOTTOM - FG_TOP}:force_original_aspect_ratio=decrease:force_divisible_by=2,"
+            f"setsar=1[fg];"
+            # 화면 가운데에 두되(16:9는 y 656~1264 그대로) 넘치면 빈 영역 안으로 민다
+            f"[bg][fg]overlay=(W-w)/2:min(max((H-h)/2\\,{FG_TOP})\\,{FG_BOTTOM}-h)[o0]")
 
 
 def _num(x: float) -> str:

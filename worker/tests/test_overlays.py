@@ -92,7 +92,8 @@ def test_build_command_uses_hw_encoder_and_threads():
     assert "enable='between(t,0.000,4.000)'" in graph and "enable='between(t,2.000,4.000)'" in graph
     assert "concat=n=2:v=1:a=1" in graph
     assert "crop=606:1080" not in graph  # 가로 영상의 가운데만 자르지 않는다
-    assert "scale=1080:-2" in graph and "overlay=0:(H-h)/2" in graph  # 폭 1080으로 줄여 흐린 배경 가운데에
+    # 훅 띠와 자막 영역 사이(1080×820)에 들어가게 줄여 흐린 배경 위에(위치는 test_render_handler가 화소로 확인)
+    assert "scale=1080:820:force_original_aspect_ratio=decrease" in graph and "boxblur" in graph
 
 
 def test_build_command_keeps_millisecond_times_in_long_videos():
