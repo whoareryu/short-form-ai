@@ -8,6 +8,7 @@ import pytest
 from apps.editing.app.dtos.project_dtos import (
     ConfirmTranscriptCommand,
     CreateProjectCommand,
+    EndCardInput,
     SegmentEdit,
     SelectProtagonistCommand,
 )
@@ -240,7 +241,18 @@ def test_confirm_transcript_creates_plan_job(env):
             {"segment_id": "s1", "start": 0, "end": 1, "text": "hi"},
             {"segment_id": "s2", "start": 1, "end": 2, "text": "YO"},
         ],
+        "end_card": {"channel_name": None, "video_url": None},
     }
+
+
+def test_plan_payload_includes_end_card(env):
+    project = reviewing(env)
+    service = ConfirmTranscriptService(env.projects, env.jobs, env.storage, env.clock, SETTINGS)
+    service.execute(ConfirmTranscriptCommand(
+        project_id=project.id, owner_id=OWNER, edits=[],
+        end_card=EndCardInput(channel_name="내 채널", video_url="https://youtu.be/x")))
+    job = env.jobs.for_project(project.id)[-1]
+    assert job.payload["end_card"] == {"channel_name": "내 채널", "video_url": "https://youtu.be/x"}
 
 
 def test_confirm_transcript_rejects_duplicate_segment_ids(env):

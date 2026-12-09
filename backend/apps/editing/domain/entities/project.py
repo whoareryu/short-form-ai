@@ -15,6 +15,7 @@ from apps.editing.domain.errors import (
     UploadIncomplete,
 )
 from apps.editing.domain.value_objects.artifact_name import validate_artifact_name
+from apps.editing.domain.value_objects.end_card import EndCard
 from apps.editing.domain.value_objects.person import Person
 from apps.editing.domain.value_objects.short import Short
 from apps.editing.domain.value_objects.statuses import FailureCode, JobKind, MediaKind, ProjectStatus
@@ -62,6 +63,7 @@ class Project:
         blur_enabled: bool,
         transcript: Sequence[TranscriptSegment],
         shorts: Sequence[Short],
+        end_card: EndCard | None,
         failure_code: FailureCode | None,
         failure_reason: str | None,
         failed_stage: JobKind | None,
@@ -81,6 +83,7 @@ class Project:
         self._blur_enabled = blur_enabled
         self._transcript = tuple(transcript)
         self._shorts = tuple(shorts)
+        self._end_card = end_card
         self._failure_code = failure_code
         self._failure_reason = failure_reason
         self._failed_stage = failed_stage
@@ -119,6 +122,7 @@ class Project:
             blur_enabled=False,
             transcript=(),
             shorts=(),
+            end_card=None,
             failure_code=None,
             failure_reason=None,
             failed_stage=None,
@@ -190,7 +194,7 @@ class Project:
         self._transcript = tuple(transcript)
         self._move(S.AWAITING_TRANSCRIPT_REVIEW, now)
 
-    def confirm_transcript(self, edits: Mapping[str, str], now: datetime) -> None:
+    def confirm_transcript(self, edits: Mapping[str, str], now: datetime, end_card: EndCard | None = None) -> None:
         self._require(S.AWAITING_TRANSCRIPT_REVIEW)
         unknown = set(edits) - {s.segment_id for s in self._transcript}
         if unknown:
@@ -199,6 +203,7 @@ class Project:
             TranscriptSegment(s.segment_id, s.start, s.end, edits.get(s.segment_id, s.text))
             for s in self._transcript
         )
+        self._end_card = end_card
         self._move(S.PLANNING, now)
 
     def record_plan(self, shorts: Sequence[Short], now: datetime) -> None:
@@ -294,6 +299,10 @@ class Project:
     @property
     def shorts(self) -> tuple[Short, ...]:
         return self._shorts
+
+    @property
+    def end_card(self) -> EndCard | None:
+        return self._end_card
 
     @property
     def failure_code(self) -> FailureCode | None:

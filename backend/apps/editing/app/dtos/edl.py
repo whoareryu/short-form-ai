@@ -40,6 +40,7 @@ class SubtitleCue(BaseModel):
     _ordered = model_validator(mode="after")(_span_ordered)
     text: Annotated[Text, Field(max_length=500)]
     emphasis: Annotated[bool, Field(strict=True)] = False
+    emphasis_words: list[Annotated[Text, Field(max_length=50)]] = Field(default=[], max_length=10)
 
 
 class StickerCue(BaseModel):
@@ -73,6 +74,8 @@ class Edl(BaseModel):
     filter: Annotated[Text, Field(max_length=50)] | None = None
     blur_track_ids: list[Annotated[Text, Field(max_length=100)]] = Field(default=[], max_length=1000)
     reframe: list[ReframeKey] = Field(default=[], max_length=5000)
+    hook_title: Annotated[Text, Field(max_length=40)] | None = None
+    end_card: Annotated[Text, Field(max_length=100)] | None = None
 
     @field_validator("version", mode="before")
     @classmethod

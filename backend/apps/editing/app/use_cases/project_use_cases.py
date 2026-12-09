@@ -38,6 +38,7 @@ from apps.editing.app.use_cases._shared import (
 )
 from apps.editing.domain.entities.project import Project
 from apps.editing.domain.errors import InvalidStateTransition, InvalidValue, JobNotFound
+from apps.editing.domain.value_objects.end_card import EndCard
 from apps.editing.domain.value_objects.statuses import JobKind, ProjectStatus
 
 
@@ -199,7 +200,8 @@ class ConfirmTranscriptService(ConfirmTranscript):
         edits = {e.segment_id: e.text for e in cmd.edits}
         if len(edits) != len(cmd.edits):
             raise InvalidValue("같은 segment_id를 여러 번 고칠 수 없다")
-        project.confirm_transcript(edits, self._clock.now())
+        end_card = EndCard.of(cmd.end_card.channel_name, cmd.end_card.video_url) if cmd.end_card else None
+        project.confirm_transcript(edits, self._clock.now(), end_card)
         self._projects.save(project)
         enqueue_job(self._jobs, project, JobKind.PLAN, plan_payload(project), self._clock, self._settings)
         return _to_project_dto(project, self._storage, self._settings)

@@ -66,10 +66,18 @@ class SegmentEdit(BaseModel):
     text: str
 
 
+class EndCardInput(BaseModel):
+    """마지막 안내 화면 입력. 정리·검사는 도메인 EndCard가 한다."""
+
+    channel_name: str | None = None
+    video_url: str | None = None
+
+
 class ConfirmTranscriptCommand(BaseModel):
     project_id: UUID
     owner_id: UUID
     edits: list[SegmentEdit]
+    end_card: EndCardInput | None = None
 
 
 class ShortDto(BaseModel):

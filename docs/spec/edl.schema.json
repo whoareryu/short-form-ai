@@ -19,7 +19,9 @@
       "description": "블러할 인물·번호판 트랙 id",
       "type": "array", "maxItems": 1000, "default": [], "items": {"type": "string", "maxLength": 100}
     },
-    "reframe": {"type": "array", "maxItems": 5000, "default": [], "items": {"$ref": "#/$defs/reframe"}}
+    "reframe": {"type": "array", "maxItems": 5000, "default": [], "items": {"$ref": "#/$defs/reframe"}},
+    "hook_title": {"description": "첫 장면에 크게 보여 줄 훅 제목", "type": ["string", "null"], "maxLength": 40, "default": null},
+    "end_card": {"description": "마지막 안내 화면 문구", "type": ["string", "null"], "maxLength": 100, "default": null}
   },
   "$defs": {
     "cut": {
@@ -40,7 +42,11 @@
         "start": {"type": "number", "minimum": 0},
         "end": {"type": "number", "minimum": 0},
         "text": {"type": "string", "maxLength": 500},
-        "emphasis": {"type": "boolean", "default": false}
+        "emphasis": {"type": "boolean", "default": false},
+        "emphasis_words": {
+          "description": "자막 안에서 강조할 단어",
+          "type": "array", "maxItems": 10, "default": [], "items": {"type": "string", "maxLength": 50}
+        }
       }
     },
     "sticker": {

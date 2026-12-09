@@ -51,7 +51,11 @@ export type TranscriptSegment = { segment_id: string; start: number; end: number
 /** 준비 전 상태에서도 200 + 빈 목록이다. status(awaiting_transcript_review 이후)를 먼저 보고 읽는다. */
 export type Transcript = { segments: TranscriptSegment[] };
 /** 텍스트만 바꾼다. 빈 문자열 = 그 문장의 자막을 지운다. */
-export type ConfirmTranscriptRequest = { edits: { segment_id: string; text: string }[] };
+export type ConfirmTranscriptRequest = {
+  edits: { segment_id: string; text: string }[];
+  /** 마지막 안내 화면(선택). 빈 값은 보내지 않거나 null이다. 채널 30자, 링크 200자 http/https만. */
+  end_card?: { channel_name: string | null; video_url: string | null } | null;
+};
 
 export type Short = {
   short_id: string;

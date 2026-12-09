@@ -16,6 +16,7 @@ from apps.editing.domain.errors import (
     UnknownSegment,
     UploadIncomplete,
 )
+from apps.editing.domain.value_objects.end_card import EndCard
 from apps.editing.domain.value_objects.person import Person
 from apps.editing.domain.value_objects.short import Short
 from apps.editing.domain.value_objects.statuses import FailureCode, JobKind, MediaKind, ProjectStatus, SubtitleStyle
@@ -207,6 +208,14 @@ def test_confirm_transcript_edits_text_only():
     assert p.transcript == (SEGMENTS[0], TranscriptSegment("s2", 1, 2, "WORLD"))
     with pytest.raises(InvalidStateTransition):
         p.confirm_transcript({}, T1)
+
+
+def test_confirm_transcript_stores_end_card():
+    p = at(S.AWAITING_TRANSCRIPT_REVIEW)
+    assert p.end_card is None
+    card = EndCard("채널", "https://example.com/v")
+    p.confirm_transcript({}, T1, end_card=card)
+    assert p.end_card == card
 
 
 def test_record_plan():

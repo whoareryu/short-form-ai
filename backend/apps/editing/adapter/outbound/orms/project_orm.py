@@ -26,6 +26,7 @@ class ProjectOrm(Base):
     blur_enabled: Mapped[bool] = mapped_column(Boolean)
     transcript: Mapped[list[dict[str, Any]]] = mapped_column(JSONB)
     shorts: Mapped[list[dict[str, Any]]] = mapped_column(JSONB)
+    end_card: Mapped[dict[str, Any] | None] = mapped_column(JSONB)  # {"channel_name", "video_url"}, 기존 행은 NULL
     failure_code: Mapped[str | None] = mapped_column(String(20))
     failure_reason: Mapped[str | None] = mapped_column(Text)
     failed_stage: Mapped[str | None] = mapped_column(String(20))

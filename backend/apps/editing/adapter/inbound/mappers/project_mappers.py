@@ -17,6 +17,7 @@ from apps.editing.app.dtos.project_dtos import (
     ConfirmTranscriptCommand,
     CreatedProjectDto,
     CreateProjectCommand,
+    EndCardInput,
     ProjectDto,
     SegmentEdit,
     SelectProtagonistCommand,
@@ -36,7 +37,8 @@ def to_select_command(project_id: UUID, owner_id: UUID, req: SelectProtagonistRe
 
 def to_confirm_command(project_id: UUID, owner_id: UUID, req: ConfirmTranscriptRequest) -> ConfirmTranscriptCommand:
     edits = [SegmentEdit(segment_id=e.segment_id, text=e.text) for e in req.edits]
-    return ConfirmTranscriptCommand(project_id=project_id, owner_id=owner_id, edits=edits)
+    end_card = EndCardInput(**req.end_card.model_dump()) if req.end_card else None
+    return ConfirmTranscriptCommand(project_id=project_id, owner_id=owner_id, edits=edits, end_card=end_card)
 
 
 def to_project_response(dto: ProjectDto) -> ProjectResponse:

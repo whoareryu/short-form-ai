@@ -58,4 +58,9 @@ def media_kind_of(project: Project) -> MediaKind:
 
 
 def plan_payload(project: Project) -> dict:
-    return {"media_kind": media_kind_of(project).value, "transcript": transcript_payload(project.transcript)}
+    card = project.end_card
+    return {
+        "media_kind": media_kind_of(project).value,
+        "transcript": transcript_payload(project.transcript),
+        "end_card": {"channel_name": card.channel_name if card else None, "video_url": card.video_url if card else None},
+    }

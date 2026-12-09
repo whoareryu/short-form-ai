@@ -374,3 +374,49 @@ def test_other_users_project_is_not_found(client, storage, db_session):
         client.post(f"{PROJECTS}/{project_id}/retry"),
     ):
         assert res.status_code == 404 and res.json()["error"] == "ProjectNotFound"
+
+
+def _awaiting_review(client, storage) -> str:
+    project_id = create_uploaded_project(client, storage)
+    complete(client, storage, claim(client), {"media_kind": "speech", "persons": [
+        {"person_id": "p1", "thumbnail_name": "persons/p1.jpg"}]})
+    client.post(f"{PROJECTS}/{project_id}/protagonist", json={"person_ids": ["p1"]})
+    complete(client, storage, claim(client), {"transcript": [{"segment_id": "s1", "start": 0, "end": 1, "text": "x"}]})
+    return project_id
+
+
+def _confirm(client, project_id, end_card):
+    return client.post(f"{PROJECTS}/{project_id}/transcript/confirm", json={"edits": [], "end_card": end_card})
+
+
+def test_end_card_reaches_plan_payload_trimmed(client, storage):
+    project_id = _awaiting_review(client, storage)
+    res = _confirm(client, project_id, {"channel_name": "  내 채널 ", "video_url": "https://youtu.be/x"})
+    assert res.status_code == 200
+    assert claim(client)["payload"]["end_card"] == {"channel_name": "내 채널", "video_url": "https://youtu.be/x"}
+
+
+def test_end_card_blank_channel_is_none(client, storage):
+    project_id = _awaiting_review(client, storage)
+    assert _confirm(client, project_id, {"channel_name": "  ", "video_url": ""}).status_code == 200
+    assert claim(client)["payload"]["end_card"] == {"channel_name": None, "video_url": None}
+
+
+def test_end_card_rejects_javascript_url(client, storage):
+    project_id = _awaiting_review(client, storage)
+    for bad in ["javascript:alert(1)", "JavaScript:alert(1)", "data:text/html,x", "ftp://a.com/x",
+                "https://", "https://a.com/ x", "https://a.com/x\ny", "https://" + "a" * 200 + ".com"]:
+        assert _confirm(client, project_id, {"video_url": bad}).status_code == 422, bad
+    assert client.get(f"{PROJECTS}/{project_id}").json()["status"] == "awaiting_transcript_review"
+
+
+def test_end_card_channel_over_30_rejected(client, storage):
+    project_id = _awaiting_review(client, storage)
+    assert _confirm(client, project_id, {"channel_name": "가" * 31}).status_code == 422
+    assert _confirm(client, project_id, {"channel_name": "가" * 30}).status_code == 200
+
+
+def test_end_card_channel_with_emoji_or_control_chars_rejected(client, storage):
+    project_id = _awaiting_review(client, storage)
+    for bad in ["채널😀", "a\nb", "a\x00b"]:
+        assert _confirm(client, project_id, {"channel_name": bad}).status_code == 422, bad

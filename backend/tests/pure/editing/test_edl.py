@@ -8,11 +8,13 @@ from apps.editing.app.dtos.edl import Edl
 SAMPLE = {
     "version": 1,
     "cuts": [{"start": 0, "end": 2}, {"start": 2, "end": 5}],
-    "subtitles": [{"start": 0, "end": 1, "text": "안녕", "emphasis": True}],
+    "subtitles": [{"start": 0, "end": 1, "text": "안녕", "emphasis": True, "emphasis_words": ["안녕"]}],
     "stickers": [{"tag": "laugh", "start": 0, "end": 1, "x": 0.5, "y": 0.5, "scale": 1.2}],
     "filter": "warm",
     "blur_track_ids": ["t1"],
     "reframe": [{"t": 0, "cx": 0.5, "cy": 0.4}],
+    "hook_title": "이 장면이 시작이다",
+    "end_card": "전체 영상이 궁금하다면",
 }
 
 
@@ -20,13 +22,31 @@ def test_full_sample_round_trips():
     assert Edl.model_validate(SAMPLE).model_dump() == SAMPLE
 
 
+def test_edl_accepts_hook_title_end_card_emphasis_words():
+    edl = Edl.model_validate(SAMPLE)
+    assert edl.hook_title == "이 장면이 시작이다" and edl.end_card == "전체 영상이 궁금하다면"
+    assert edl.subtitles[0].emphasis_words == ["안녕"]
+    assert Edl.model_validate(_with(hook_title="가" * 40, end_card="가" * 100)).hook_title == "가" * 40
+
+
+def test_edl_rejects_hook_title_over_40():
+    with pytest.raises(ValidationError):
+        Edl.model_validate(_with(hook_title="가" * 41))
+
+
+def test_edl_rejects_emphasis_words_over_10():
+    with pytest.raises(ValidationError):
+        Edl.model_validate(_with(subtitles=[{"start": 0, "end": 1, "text": "a", "emphasis_words": ["w"] * 11}]))
+
+
 def test_minimal_edl_has_defaults():
     edl = Edl.model_validate({"version": 1, "cuts": [{"start": 0, "end": 1}]})
     assert edl.model_dump() == {"version": 1, "cuts": [{"start": 0, "end": 1}], "subtitles": [], "stickers": [],
-                                "filter": None, "blur_track_ids": [], "reframe": []}
+                                "filter": None, "blur_track_ids": [], "reframe": [],
+                                "hook_title": None, "end_card": None}
     sub = Edl.model_validate({**SAMPLE, "subtitles": [{"start": 0, "end": 1, "text": ""}],
                               "stickers": [{"tag": "a", "start": 0, "end": 1, "x": 0, "y": 1}]})
-    assert sub.subtitles[0].emphasis is False and sub.stickers[0].scale == 1
+    assert sub.subtitles[0].emphasis is False and sub.subtitles[0].emphasis_words == [] and sub.stickers[0].scale == 1
 
 
 def _with(**kw):
@@ -58,6 +78,10 @@ def _with(**kw):
         _with(stickers=[{"tag": "", "start": 0, "end": 1, "x": 0, "y": 0}]),
         _with(stickers=[{"tag": "a", "start": 0, "end": 1, "x": 0, "y": 0}] * 201),
         _with(filter="f" * 51),
+        _with(hook_title="가" * 41),
+        _with(end_card="가" * 101),
+        _with(subtitles=[{"start": 0, "end": 1, "text": "a", "emphasis_words": ["w"] * 11}]),
+        _with(subtitles=[{"start": 0, "end": 1, "text": "a", "emphasis_words": ["w" * 51]}]),
         _with(blur_track_ids=["t" * 101]),
         _with(blur_track_ids=["t"] * 1001),
         _with(reframe=[{"t": -1, "cx": 0.5, "cy": 0.5}]),

@@ -86,10 +86,20 @@ class SegmentEditRequest(BaseModel):
     text: Text = Field(max_length=2000)
 
 
+class EndCardRequest(BaseModel):
+    """마지막 안내 화면. 앞뒤 공백 정리와 형식 검사(30자, http/https 200자)는 도메인 EndCard가 한다."""
+
+    model_config = _FORBID
+
+    channel_name: Text | None = Field(default=None, max_length=100)
+    video_url: Text | None = Field(default=None, max_length=1000)
+
+
 class ConfirmTranscriptRequest(BaseModel):
     model_config = _FORBID
 
     edits: list[SegmentEditRequest] = Field(default=[], max_length=MAX_SEGMENT_EDITS)
+    end_card: EndCardRequest | None = None
 
 
 class ShortResponse(BaseModel):

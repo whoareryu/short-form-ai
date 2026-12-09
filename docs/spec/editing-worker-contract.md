@@ -39,9 +39,10 @@ payload는 작업을 만들 때의 스냅숏이다. 같은 작업을 다시 받�
 | --- | --- |
 | `preprocess` | `{}` |
 | `analyze` | `{media_kind: "speech" \| "silent", protagonist_person_ids: [person_id], blur_enabled: bool}` |
-| `plan` | `{media_kind, transcript: [{segment_id, start, end, text}]}` |
+| `plan` | `{media_kind, transcript: [{segment_id, start, end, text}], end_card: {channel_name: string \| null, video_url: string \| null}}` |
 | `render` | `{protagonist_person_ids: [person_id], blur_enabled, shorts: [{short_id, index, title, style, start, end, edl}]}` |
 
+- `plan`의 `end_card`는 사용자가 자막 확정 때 적은 마지막 안내 화면 입력이다. 채널 이름(30자 이하, 이모지 없음)과 영상 링크(200자 이하, `http://`·`https://`만)이고, 입력이 없으면 둘 다 `null`이다.
 - `protagonist_person_ids`는 0~20개다. 여러 개면 사용자가 "같은 사람"으로 합친 인물 군집이다. 빈 목록이면 주인공이 없고 모든 얼굴이 블러 대상이다.
 - `transcript[].text`가 빈 문자열이면 사용자가 그 세그먼트의 자막을 지운 것이다. 세그먼트(시간 구간)는 남는다.
 - `transcript`에는 사용자가 고친 텍스트가 그대로 들어간다. LLM에 넣을 때 프롬프트 인젝션 방어는 작업자 책임이다.
@@ -80,11 +81,13 @@ payload는 작업을 만들 때의 스냅숏이다. 같은 작업을 다시 받�
 {
   "version": 1,
   "cuts": [{"start": 12.0, "end": 18.5}, {"start": 20.0, "end": 31.0}],
-  "subtitles": [{"start": 0.0, "end": 2.4, "text": "안녕하세요", "emphasis": false}],
+  "subtitles": [{"start": 0.0, "end": 2.4, "text": "안녕하세요", "emphasis": false, "emphasis_words": ["안녕"]}],
   "stickers": [{"tag": "laugh", "start": 3.0, "end": 4.5, "x": 0.8, "y": 0.2, "scale": 1.0}],
   "filter": "warm",
   "blur_track_ids": ["face-3", "plate-1"],
-  "reframe": [{"t": 0.0, "cx": 0.5, "cy": 0.45}]
+  "reframe": [{"t": 0.0, "cx": 0.5, "cy": 0.45}],
+  "hook_title": "이 장면이 시작이다",
+  "end_card": "전체 영상이 궁금하다면"
 }
 ```
 
@@ -92,11 +95,13 @@ payload는 작업을 만들 때의 스냅숏이다. 같은 작업을 다시 받�
 | --- | --- | --- |
 | `version` | `1` | 형식 버전 |
 | `cuts` | 1개 이상 `{start, end}` | 원본 영상 기준 초. 시간순, 겹치지 않음, 모두 숏폼의 `[start, end]` 안. 이어 붙여 출력을 만든다 |
-| `subtitles` | 2000개 이하 `{start, end, text(500자 이하), emphasis=false}` | 출력 영상 기준 초. `emphasis`는 하이라이트 효과 자막 |
+| `subtitles` | 2000개 이하 `{start, end, text(500자 이하), emphasis=false, emphasis_words=[]}` | 출력 영상 기준 초. `emphasis`는 하이라이트 효과 자막, `emphasis_words`는 강조할 단어(10개 이하, 각 50자 이하) |
 | `stickers` | 200개 이하 `{tag(1~50자), start, end, x, y, scale=1}` | 출력 영상 기준 초. x·y는 0~1 화면 비율, scale은 0.05~3 |
 | `filter` | 50자 이하 문자열 또는 `null`(기본) | LUT 프리셋 id |
 | `blur_track_ids` | 1000개 이하, 각 100자 이하 | 블러할 얼굴·번호판 트랙 id |
 | `reframe` | 5000개 이하 `{t, cx, cy}` | 출력 영상 기준 t초의 9:16 크롭 중심(0~1). 비어 있으면 중앙 크롭 |
+| `hook_title` | 40자 이하 문자열 또는 `null`(기본) | 첫 장면에 크게 보여 줄 훅 제목 |
+| `end_card` | 100자 이하 문자열 또는 `null`(기본) | 마지막 안내 화면 문구 |
 
 모든 구간은 `0 <= start < end`이다. 생략한 키는 기본값으로 채워져 render payload에 들어간다.
 

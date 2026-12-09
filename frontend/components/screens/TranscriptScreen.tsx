@@ -22,6 +22,8 @@ export function TranscriptScreen({ project, onChange }: ScreenProps) {
   const [playing, setPlaying] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState(false);
+  const [channelName, setChannelName] = useState("");
+  const [videoUrl, setVideoUrl] = useState("");
 
   const load = useCallback(async () => {
     setLoadError(false);
@@ -69,6 +71,10 @@ export function TranscriptScreen({ project, onChange }: ScreenProps) {
       onChange(
         await confirmTranscript(project.id, {
           edits: edited.map((s) => ({ segment_id: s.segment_id, text: textOf(s) })),
+          end_card:
+            channelName.trim() || videoUrl.trim()
+              ? { channel_name: channelName.trim() || null, video_url: videoUrl.trim() || null }
+              : null,
         }),
       );
     } catch (e) {
@@ -202,6 +208,37 @@ export function TranscriptScreen({ project, onChange }: ScreenProps) {
                   </button>
                 </div>
               )}
+              <details className="rounded-sm border border-line px-3.5 py-2.5">
+                <summary className="cursor-pointer text-[13px] font-semibold">마지막 안내 화면(선택)</summary>
+                <div className="flex flex-col gap-2.5 pt-3">
+                  <label className="flex flex-col gap-1 text-xs text-fg-muted">
+                    채널 이름
+                    <input
+                      name="channel_name"
+                      type="text"
+                      autoComplete="off"
+                      maxLength={30}
+                      value={channelName}
+                      onChange={(e) => setChannelName(e.target.value)}
+                      className="h-10 rounded-sm border border-line-strong bg-transparent px-3 text-[14px] text-fg"
+                    />
+                  </label>
+                  <label className="flex flex-col gap-1 text-xs text-fg-muted">
+                    영상 링크
+                    <input
+                      name="video_url"
+                      type="url"
+                      autoComplete="off"
+                      maxLength={200}
+                      placeholder="https://"
+                      value={videoUrl}
+                      onChange={(e) => setVideoUrl(e.target.value)}
+                      className="h-10 rounded-sm border border-line-strong bg-transparent px-3 text-[14px] text-fg"
+                    />
+                  </label>
+                  <span className="text-xs text-fg-subtle">비워 두면 &apos;전체 영상이 궁금하다면&apos;이 나와요</span>
+                </div>
+              </details>
               <button
                 type="button"
                 onClick={confirm}

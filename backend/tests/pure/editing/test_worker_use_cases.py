@@ -234,7 +234,8 @@ def test_silent_analysis_creates_plan_job(env):
     env.run({})  # transcript 기본값은 빈 목록
     assert project.status == ProjectStatus.PLANNING
     plan = env.claim()
-    assert plan.kind == "plan" and plan.payload == {"media_kind": "silent", "transcript": []}
+    assert plan.kind == "plan" and plan.payload == {"media_kind": "silent", "transcript": [],
+                                                    "end_card": {"channel_name": None, "video_url": None}}
 
 
 def test_complete_requires_ownership(env):

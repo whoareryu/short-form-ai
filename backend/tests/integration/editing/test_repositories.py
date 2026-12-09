@@ -24,6 +24,7 @@ from apps.editing.app.use_cases.project_use_cases import GetProjectService
 from apps.editing.domain.entities.job import Job
 from apps.editing.domain.entities.project import Project
 from apps.editing.domain.errors import StorageUnavailable
+from apps.editing.domain.value_objects.end_card import EndCard
 from apps.editing.domain.value_objects.person import Person
 from apps.editing.domain.value_objects.short import Short
 from apps.editing.domain.value_objects.statuses import (
@@ -58,7 +59,7 @@ def _fields(entity, names):
 
 PROJECT_FIELDS = (
     "id filename content_type size_bytes status media_kind persons protagonist_person_ids blur_enabled "
-    "transcript shorts failure_code failure_reason failed_stage retry_count created_at updated_at"
+    "transcript end_card shorts failure_code failure_reason failed_stage retry_count created_at updated_at"
 ).split()
 JOB_FIELDS = (
     "id project_id kind status payload attempts max_attempts worker_id lease_expires_at last_error "
@@ -79,7 +80,7 @@ def test_project_round_trip_through_every_state(db_session):
     project.record_preprocessing(MediaKind.SPEECH, [Person("p1", "persons/p1.jpg"), Person("p2", "p2.jpg")], T0)
     project.select_protagonist(["p2", "p1"], True, T0)
     project.record_analysis([TranscriptSegment("s1", 0, 1.5, "안녕"), TranscriptSegment("s2", 1.5, 3.0, "hi")], T0)
-    project.confirm_transcript({"s1": "반가워"}, T0)
+    project.confirm_transcript({"s1": "반가워"}, T0, end_card=EndCard("내 채널", "https://example.com/v"))
     project.record_plan(
         [
             Short("a", 0, "첫", SubtitleStyle.FULL_SUBTITLE, 0, 10.25, {"cuts": [[0, 1.5]], "zoom": 1.2}),
@@ -97,6 +98,7 @@ def test_project_round_trip_through_every_state(db_session):
     assert isinstance(loaded.transcript[0].start, float)
     assert loaded.shorts[0].style is SubtitleStyle.FULL_SUBTITLE
     assert loaded.shorts[0].edl == {"cuts": [[0, 1.5]], "zoom": 1.2}
+    assert loaded.end_card == EndCard("내 채널", "https://example.com/v")
     assert loaded.protagonist_person_ids == ("p2", "p1")
 
 
