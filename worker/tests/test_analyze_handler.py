@@ -90,3 +90,15 @@ def test_handler_drops_sentence_in_leading_silence_keeps_later(lead_silence_vide
 
     result = run(lead_silence_video, tmp_path / "out", transcribe)
     assert [t["text"] for t in result["transcript"]] == ["진짜"]
+
+
+def test_drops_sentences_that_are_only_a_known_made_up_phrase():
+    # 무음·음악에서 받아쓰기가 실제로 지어낸 문구(worker/samples 무음 영상 두 개)와 널리 알려진 것
+    segs = [SttSegment("a", 15.4, 18.3, "다음 영상에서 만나요!", []),
+            SttSegment("b", 14.8, 15.0, "이 시각 세계였습니다.", []),
+            SttSegment("c", 291.5, 292.9, "한글자막 by 한효정", []),
+            SttSegment("d", 1.0, 3.0, "시청해 주셔서 감사합니다", []),
+            SttSegment("e", 4.0, 6.0, "구독과 좋아요 부탁드립니다~", []),
+            SttSegment("f", 7.0, 9.0, "다음 영상에서 만나요 오늘 얘기는 여기까지", []),  # 문장 일부면 남긴다
+            SttSegment("g", 10.0, 12.0, "진짜", [])]
+    assert [s.segment_id for s in drop_hallucinations(segs, [])] == ["f", "g"]
