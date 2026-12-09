@@ -59,7 +59,7 @@ running ─리스 만료 + attempts >= max→ failed(claim 또는 프로젝트 �
 | --- | --- | --- | --- | --- |
 | `preprocess` | 업로드 완료 | `{}` | `media_kind`, `persons[]` | awaiting_protagonist |
 | `analyze` | 주인공 선택 | `media_kind`, `protagonist_person_ids`, `blur_enabled` | `transcript[]`(silent는 빈 목록) | speech: 자막 검토 대기 / silent: plan 작업 생성 |
-| `plan` | 자막 확정 또는 silent 분석 완료 | `media_kind`, `transcript[]` | `shorts[]`(EDL 포함, 1~`max_shorts`개, 각 `max_short_seconds`초 이하) | render 작업 생성 |
+| `plan` | 자막 확정 또는 silent 분석 완료 | `media_kind`, `transcript[]` | `shorts[]`(EDL 포함, 1~`max_shorts`개, 각 출력 길이 `max_short_seconds`초 이하) | render 작업 생성 |
 | `render` | plan 완료 | `protagonist_person_ids`, `blur_enabled`, `shorts[]` | `outputs[]` | done |
 
 재시도(`RetryProject`)는 같은 종류의 마지막 작업과 같은 payload로 새 작업을 만든다.
@@ -164,7 +164,7 @@ Job.enqueue(*, job_id: UUID, project_id: UUID, kind: JobKind, payload: Mapping[s
   - heartbeat(`HeartbeatJobService(projects, jobs, storage, clock, settings)`): 리스 연장 후 `presign_get(source_key)`로 새 source_url.
   - complete(`CompleteJobService(projects, jobs, storage, clock, settings)`): Job을 `for_update`로 잠금 → `is_succeeded_by`면 그대로 반환 → 소유 확인 → Project를 `for_update`로 잠금 → `JobKind`를 키로 한 핸들러 dict에서 kind별 메서드 호출(결과 파싱, 산출물 확인, `record_*`, 다음 작업 생성) → `job.succeed`.
     - 산출물 확인: preprocess의 `thumbnail_name`, render의 `output_name`을 `storage.head(artifact_key)`로 확인하고 없으면 이름을 적어 `InvalidJobResult`.
-    - plan 제한: 숏폼 1~`max_shorts`개, `end - start <= max_short_seconds`, 아니면 `InvalidJobResult`.
+    - plan 제한: 숏폼 1~`max_shorts`개, 출력 길이(`edl.cuts` 길이 합) `<= max_short_seconds`, 아니면 `InvalidJobResult`.
   - fail(`FailJobService(projects, jobs, clock, settings)`): `job.fail(..., backoff_seconds=settings.retry_backoff_seconds)`가 False면 Project를 `fail(job_failed, kind)`.
   - artifact URL(`IssueArtifactUrlsService(projects, jobs, storage, settings)`): running이고 소유한 작업만. 이름은 `project.artifact_key`로 바꿔 presign.
 - 작업 생성 공통: `Job.enqueue(job_id=uuid4(), ..., max_attempts=settings.job_max_attempts, now=clock.now())`.

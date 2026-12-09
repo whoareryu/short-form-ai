@@ -57,7 +57,7 @@ payload는 작업을 만들 때의 스냅숏이다. 같은 작업을 다시 받�
 | --- | --- | --- |
 | `preprocess` | `{media_kind, persons: [{person_id, thumbnail_name}]}` | person_id 중복 금지. 모든 `thumbnail_name`이 저장소에 있어야 한다 |
 | `analyze` | `{transcript: [{segment_id, start, end, text}]}`(기본 빈 목록) | silent면 빈 목록. segment_id 중복 금지. `0 <= start < end` |
-| `plan` | `{shorts: [{short_id, title, style, start, end, edl}]}` | 1~5개(`max_shorts`), 숏폼마다 `end - start <= 180`초(`max_short_seconds`). short_id 중복 금지. 배열 순서가 index다 |
+| `plan` | `{shorts: [{short_id, title, style, start, end, edl}]}` | 1~5개(`max_shorts`), 숏폼마다 출력 길이(`edl.cuts` 길이 합) `<= 180`초(`max_short_seconds`). `start`~`end`는 원본에서 컷이 걸친 범위라 이보다 길 수 있다(무음 영상은 원본 곳곳의 장면을 이어 붙인다). short_id 중복 금지. 배열 순서가 index다 |
 | `render` | `{outputs: [{short_id, output_name}]}` | payload `shorts`의 short_id마다 정확히 하나씩. 모든 `output_name`이 저장소에 있어야 한다 |
 
 규칙을 어기거나 산출물이 없으면 422 `InvalidJobResult`이고 작업은 running으로 남는다(고쳐서 다시 complete하거나 fail한다).

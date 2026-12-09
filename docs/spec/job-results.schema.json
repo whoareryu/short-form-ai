@@ -63,7 +63,7 @@
       }
     },
     "short": {
-      "description": "원본 영상 기준 초. 0 <= start < end, end - start <= max_short_seconds(기본 180). short_id 중복 금지.",
+      "description": "원본 영상 기준 초. 0 <= start < end. 출력 길이(edl.cuts 길이 합) <= max_short_seconds(기본 180). short_id 중복 금지.",
       "type": "object",
       "additionalProperties": false,
       "required": ["short_id", "title", "style", "start", "end", "edl"],

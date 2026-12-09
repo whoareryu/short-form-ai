@@ -186,7 +186,9 @@ class CompleteJobService(CompleteJob):
         limits = self._settings
         if not 1 <= len(result.shorts) <= limits.max_shorts:
             raise InvalidJobResult(f"숏폼은 1~{limits.max_shorts}개여야 한다: {len(result.shorts)}개")
-        too_long = [s.short_id for s in result.shorts if s.end - s.start > limits.max_short_seconds]
+        # 출력 길이(컷 길이 합)로 잰다. 무음 영상 숏폼은 원본 곳곳의 장면을 이어 붙여 start~end가 길 수 있다
+        too_long = [s.short_id for s in result.shorts
+                    if sum(c.end - c.start for c in s.edl.cuts) > limits.max_short_seconds]
         if too_long:
             raise InvalidJobResult(f"{limits.max_short_seconds}초를 넘는 숏폼: {too_long}")
         shorts = [Short(s.short_id, i, s.title, s.style, s.start, s.end, s.edl.model_dump())

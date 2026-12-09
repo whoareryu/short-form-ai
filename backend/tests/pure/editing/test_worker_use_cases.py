@@ -350,7 +350,8 @@ def to_stage(env, kind: JobKind):
         (JobKind.PLAN, {"shorts": [{**SHORTS["shorts"][1], "edl": {**EDL_B, "cuts": [{"start": 4, "end": 6}]}}]}),
         # 개수·길이
         (JobKind.PLAN, {"shorts": []}),
-        (JobKind.PLAN, {"shorts": [{**SHORTS["shorts"][0], "end": 180.5, "edl": EDL_A}]}),
+        (JobKind.PLAN, {"shorts": [{**SHORTS["shorts"][0], "end": 180.5,
+                                    "edl": {**EDL_A, "cuts": [{"start": 0, "end": 180.5}]}}]}),  # 컷 합 180.5초
         # 알 수 없는 키
         (JobKind.ANALYZE, {"segments": [{"segment_id": "s1", "start": 0, "end": 1, "text": "x"}]}),
         (JobKind.ANALYZE, {"transcript": [{"segment_id": "s1", "start": 0, "end": 1, "text": "x", "speaker": 1}]}),
@@ -366,11 +367,21 @@ def test_malformed_results(env, kind, result):
 def test_plan_limits_come_from_settings(env):
     _, claimed = to_stage(env, JobKind.PLAN)
     tight = SETTINGS.model_copy(update={"max_shorts": 1, "max_short_seconds": 4})
+    tight3 = SETTINGS.model_copy(update={"max_shorts": 1, "max_short_seconds": 3})
     with pytest.raises(InvalidJobResult):
         env.complete(claimed.job_id, SHORTS, settings=tight)  # 숏폼 2개
     with pytest.raises(InvalidJobResult):
-        env.complete(claimed.job_id, {"shorts": SHORTS["shorts"][:1]}, settings=tight)  # 5초
-    env.complete(claimed.job_id, {"shorts": SHORTS["shorts"][1:]}, settings=tight)  # 4초 하나
+        env.complete(claimed.job_id, {"shorts": SHORTS["shorts"][1:]}, settings=tight3)  # 컷 합 4초
+    env.complete(claimed.job_id, {"shorts": SHORTS["shorts"][1:]}, settings=tight)  # 컷 합 4초 하나
+
+
+def test_plan_limit_is_output_length_not_source_span(env):
+    # 원본 곳곳의 장면을 이어 붙인 숏폼: start~end는 100초지만 컷 합은 4초다
+    _, claimed = to_stage(env, JobKind.PLAN)
+    tight = SETTINGS.model_copy(update={"max_short_seconds": 4})
+    montage = {"short_id": "m", "title": "M", "style": "highlight", "start": 0, "end": 100,
+               "edl": {"version": 1, "cuts": [{"start": 0, "end": 2}, {"start": 98, "end": 100}]}}
+    env.complete(claimed.job_id, {"shorts": [montage]}, settings=tight)
 
 
 def test_plan_limit_defaults():
