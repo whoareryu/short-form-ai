@@ -1,7 +1,7 @@
-"""전역 세션 매니저. 로그인 세션을 쿠키와 auth_sessions 테이블로 관리한다.
+"""전역 세션 매니저. 로그인 세션을 쿠키(웹)·Bearer 헤더(앱)와 auth_sessions 테이블로 관리한다.
 
 identity BC가 세션을 만들고 모든 BC가 `CurrentUserIdDep`로 사용자 ID를 읽는다.
-쿠키에는 난수 토큰만 두고, DB에는 그 SHA-256 해시만 저장한다.
+클라이언트에는 난수 토큰만 두고, DB에는 그 SHA-256 해시만 저장한다.
 """
 
 import hashlib
@@ -37,11 +37,14 @@ def _hash(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
+def session_expires_at(now: datetime) -> datetime:
+    return now + timedelta(days=get_settings().session_days)
+
+
 def create_session(db: Session, user_id: UUID, now: datetime) -> str:
-    """새 세션을 만들고 쿠키에 넣을 원본 토큰을 돌려준다."""
+    """새 세션을 만들고 클라이언트에 줄 원본 토큰을 돌려준다. 만료 시각은 `session_expires_at(now)`."""
     token = secrets.token_urlsafe(32)
-    expires = now + timedelta(days=get_settings().session_days)
-    db.add(AuthSessionOrm(token_hash=_hash(token), user_id=user_id, created_at=now, expires_at=expires))
+    db.add(AuthSessionOrm(token_hash=_hash(token), user_id=user_id, created_at=now, expires_at=session_expires_at(now)))
     return token
 
 
@@ -55,7 +58,11 @@ def revoke_session(db: Session, token: str) -> None:
 
 
 def session_token(request: Request) -> str | None:
-    return request.cookies.get(SESSION_COOKIE) or None
+    """쿠키(웹)를 먼저 보고, 없으면 `Authorization: Bearer <토큰>`(앱)을 본다."""
+    if token := request.cookies.get(SESSION_COOKIE):
+        return token
+    scheme, _, token = request.headers.get("authorization", "").partition(" ")
+    return (token.strip() or None) if scheme.lower() == "bearer" else None
 
 
 def set_session_cookie(response: Response, token: str) -> None:
@@ -75,7 +82,7 @@ def clear_session_cookie(response: Response) -> None:
 
 
 def current_user_id(request: Request, db: SessionDep) -> UUID:
-    """쿠키의 세션으로 로그인한 사용자 ID를 찾는다. 없으면 401."""
+    """쿠키나 Bearer 헤더의 세션으로 로그인한 사용자 ID를 찾는다. 없으면 401."""
     token = session_token(request)
     user_id = user_id_for(db, token, datetime.now(UTC)) if token else None
     if user_id is None:

@@ -152,3 +152,39 @@ def test_nickname_requires_login(client):
 def test_login_with_non_ascii_next_falls_back_to_root(client):
     state = start(client, "google", "/프로젝트")  # 쿠키에 담을 수 없는 값이면 500 대신 /로 돌아온다
     assert finish(client, "google", "g", state).headers["location"] == f"{FRONT}/"
+
+
+def _bearer(token: str) -> dict:
+    return {"Authorization": f"Bearer {token}"}
+
+
+def test_bearer_token_authenticates_without_cookie(client):
+    login_as(client, "google", "g")
+    token = client.cookies.get(SESSION_COOKIE)
+    client.cookies.clear()
+    res = client.get(f"{AUTH}/me", headers=_bearer(token))
+    assert res.status_code == 200 and res.json()["provider"] == "google"
+    assert client.get(f"{AUTH}/me", headers={"Authorization": f"bearer {token}"}).status_code == 200
+
+
+@pytest.mark.parametrize("header", ["Bearer forged-token", "Bearer ", "Basic abc", "forged-token"])
+def test_forged_or_malformed_bearer_is_401(client, header):
+    res = client.get(f"{AUTH}/me", headers={"Authorization": header})
+    assert res.status_code == 401 and res.json()["error"] == "Unauthenticated"
+
+
+def test_cookie_wins_over_bearer(client):
+    login_as(client, "kakao", "k")
+    kakao_token = client.cookies.get(SESSION_COOKIE)
+    login_as(client, "google", "g")  # 쿠키는 google 세션
+    res = client.get(f"{AUTH}/me", headers=_bearer(kakao_token))
+    assert res.json()["provider"] == "google"
+
+
+def test_logout_with_bearer_revokes_that_session(client):
+    login_as(client, "google", "g")
+    token = client.cookies.get(SESSION_COOKIE)
+    client.cookies.clear()
+    assert client.get(f"{AUTH}/me", headers=_bearer(token)).status_code == 200
+    assert client.post(f"{AUTH}/logout", headers=_bearer(token)).status_code == 204
+    assert client.get(f"{AUTH}/me", headers=_bearer(token)).status_code == 401
