@@ -1,20 +1,20 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { THEME_KEY, type Theme } from "@/lib/theme";
+import { applyTheme, THEME_KEY, type Theme } from "@/lib/theme";
 
-/** 밝은 화면 ↔ 나이트 모드 전환. <html data-theme>를 바꾸고 선택을 저장한다. */
+/** 어두운 화면(기본) ↔ 밝은 화면 전환. <html data-theme>와 브라우저 막대 색을 바꾸고 선택을 저장한다. */
 export function ThemeToggle() {
   const [theme, setTheme] = useState<Theme | null>(null);
 
   useEffect(() => {
-    setTheme(document.documentElement.dataset.theme === "dark" ? "dark" : "light");
+    setTheme(document.documentElement.dataset.theme === "light" ? "light" : "dark");
   }, []);
 
   const dark = theme === "dark";
   const toggle = () => {
     const next: Theme = dark ? "light" : "dark";
-    document.documentElement.dataset.theme = next;
+    applyTheme(next);
     try {
       localStorage.setItem(THEME_KEY, next);
     } catch {
@@ -30,7 +30,7 @@ export function ThemeToggle() {
       aria-pressed={theme === null ? undefined : dark}
       aria-label="나이트 모드"
       title={dark ? "밝은 화면으로" : "나이트 모드로"}
-      className="grid size-11 flex-none place-items-center rounded-lg border border-line bg-surface/70 text-fg-muted hover:text-fg"
+      className="grid size-11 flex-none place-items-center rounded-md border border-line text-fg-muted hover:text-fg"
     >
       {dark ? (
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">

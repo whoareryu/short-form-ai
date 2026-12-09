@@ -5,121 +5,79 @@
 /* dark: 변형은 기기 설정이 아니라 <html data-theme="dark">를 따른다(그림자처럼 토큰으로 못 바꾸는 값에 쓴다). */
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
-/* 디자인 토큰. 강조색은 스카이 하나(디자인 핸드오프 "Design Tokens"). 나이트 모드([data-theme="dark"])는 핸드오프 값 그대로이고,
-   밝은 화면은 흰 바탕에 차가운 무채색 글자로 대비(4.5:1)를 맞춘 값이다. 색 띠는 hero-band 하나에만 쓴다.
-   컴포넌트는 이 토큰만 쓴다(영상 위 오버레이 제외). 반투명 패널은 아래 glass 유틸리티를 쓴다. */
+/* 디자인 토큰: "편집실"(docs/design/frontend-visual.md). 기본은 어두운 작업 화면이고 밝은 화면([data-theme="light"])이 덮어쓴다.
+   강조색은 재생 헤드의 노란색 하나다. 채움(주 버튼, 선택 구간)은 accent·accent-soft·accent-ink,
+   글자와 선(링크, 포커스, 선택 테두리, 재생 헤드)은 accent-text를 쓴다. 밝은 화면에서 노란 글자·선은 보이지 않기 때문이다.
+   칸은 카드가 아니라 1px line으로 나눈 패널이다. 그림자는 대화상자(shadow-modal)에만 쓴다. */
 @theme {
-  --color-bg: #ffffff;
-  --color-surface: #ffffff;
-  --color-raised: #e9eef3;
-  --color-sunken: #f3f6f9;
-  --color-line: rgb(15 23 32 / 0.12);
-  --color-line-strong: rgb(15 23 32 / 0.4);
-  --color-fg: #0f1720;
-  --color-fg-muted: #4a5563;
-  --color-fg-subtle: #5d6876;
-  --color-accent: #0a66a6;
-  --color-accent-soft: rgb(10 102 166 / 0.1);
-  --color-accent-ink: #ffffff;
-  --color-danger: #c2392d;
-  --color-danger-soft: rgb(194 57 45 / 0.08);
-  --color-off: #a9b3bf;
-  --color-glass-line: rgb(255 255 255 / 0.7); /* 유리 패널 테두리 */
-  --color-media: #1a1917; /* 영상·썸네일 자리(테마와 무관하게 어둡다) */
+  --color-bg: #1b1c1f;
+  --color-surface: #232529;
+  --color-raised: #2c2f34;
+  --color-sunken: #151619;
+  --color-line: #34373c;
+  --color-line-strong: #4a4e55;
+  --color-fg: #ecebe7;
+  --color-fg-muted: #a6a9af;
+  --color-fg-subtle: #989ca3;
+  --color-accent: #f2c14e;
+  --color-accent-soft: rgb(242 193 78 / 0.16);
+  --color-accent-ink: #1b1c1f;
+  --color-accent-text: #f2c14e;
+  --color-danger: #ff7a6b;
+  --color-danger-soft: rgb(255 122 107 / 0.1);
+  --color-off: #5a5e65;
+  --color-media: #101113; /* 영상·썸네일 자리(편집기 모니터처럼 늘 검다) */
 
   --font-head: "Pretendard Variable", Pretendard, sans-serif;
   --font-sans: "Pretendard Variable", Pretendard, sans-serif;
   --font-mono: var(--font-jetbrains-mono), "JetBrains Mono", monospace;
 
-  --text-display: 72px;
-  --text-display--line-height: 1.04;
-  --text-display--letter-spacing: -0.045em;
-  --text-h1: 48px;
-  --text-h1--line-height: 1.1;
-  --text-h1--letter-spacing: -0.04em;
-  --text-h2: 28px;
-  --text-h2--line-height: 1.2;
-  --text-h2--letter-spacing: -0.03em;
+  --text-display: 64px;
+  --text-display--line-height: 1.06;
+  --text-display--letter-spacing: -0.04em;
+  --text-h1: 44px;
+  --text-h1--line-height: 1.12;
+  --text-h1--letter-spacing: -0.035em;
+  --text-h2: 26px;
+  --text-h2--line-height: 1.25;
+  --text-h2--letter-spacing: -0.02em;
   --text-body: 16px;
   --text-body--line-height: 1.6;
   --text-caption: 12px;
   --text-caption--line-height: 1.4;
 
-  --radius-card: 20px;
+  /* 패널·영상 4px(rounded-sm), 버튼·입력 6px(rounded-md), 대화상자 8px(rounded-lg) */
+  --radius-card: 4px;
 
-  --shadow-modal: 0 30px 80px rgba(0, 0, 0, 0.35);
+  --shadow-modal: 0 24px 64px rgba(0, 0, 0, 0.45);
 
   /* ≤ 640px 모바일, 641~1023px 1열, 1024px 이상 2열 */
   --breakpoint-md: 641px;
   --breakpoint-lg: 1024px;
-
-  --animate-pulse-sq: dcPulse 1.4s ease-in-out infinite;
-  --animate-scan: dcScan 3.2s linear infinite alternate;
-  --animate-bar: dcBar 1.6s ease-in-out infinite;
 }
 
-/* 유리 패널과 첫 화면 색 띠 값(밝은 화면). 나이트 모드는 아래에서 덮어쓴다. */
 :root {
-  --glass-bg: rgb(255 255 255 / 0.72);
-  --glass-hi: rgb(255 255 255 / 0.9);
-  --glass-shadow: 0 12px 32px rgb(15 40 80 / 0.08);
-  --hero-from: #e2f8fd;
-  --hero-mid: #c6ecfb;
-  --hero-to: #a8cef6;
-}
-
-/* 첫 화면 색 띠: 옅은 청록에서 하늘색으로 비스듬히 넘어간다 */
-@utility hero-band {
-  background: linear-gradient(100deg, var(--hero-from) 0%, var(--hero-mid) 55%, var(--hero-to) 100%);
-}
-
-/* 반투명 유리 패널: 뒤 배경을 흐리게 비추고 위쪽에 얇은 빛을 둔다. 테두리 색은 border-glass-line으로 따로 준다. */
-@utility glass {
-  background-color: var(--glass-bg);
-  -webkit-backdrop-filter: blur(20px) saturate(170%);
-  backdrop-filter: blur(20px) saturate(170%);
-  box-shadow: inset 0 1px 0 var(--glass-hi), var(--glass-shadow);
-}
-
-/* 나이트 모드. ThemeToggle이 <html data-theme>를 바꾼다. */
-[data-theme="dark"] {
-  --color-bg: #121110;
-  --color-surface: #1a1917;
-  --color-raised: #23211f;
-  --color-sunken: #161514;
-  --color-line: rgb(255 255 255 / 0.12);
-  --color-line-strong: rgb(255 255 255 / 0.4);
-  --color-fg: #f5f3ee;
-  --color-fg-muted: #ada9a1;
-  --color-fg-subtle: #9a958c;
-  --color-accent: #7cc3f5;
-  --color-accent-soft: rgb(124 195 245 / 0.15);
-  --color-accent-ink: #121110;
-  --color-danger: #ff6b5e;
-  --color-danger-soft: rgb(255 107 94 / 0.1);
-  --color-off: #5e5a53;
-  --color-media: #161514;
-  --color-glass-line: rgb(255 255 255 / 0.1);
-  --glass-bg: rgb(28 27 25 / 0.55);
-  --glass-hi: rgb(255 255 255 / 0.06);
-  --glass-shadow: 0 16px 48px rgb(0 0 0 / 0.35);
-  --hero-from: #0f1a22;
-  --hero-mid: #11243a;
-  --hero-to: #182f52;
   color-scheme: dark;
 }
 
-@keyframes dcPulse {
-  0%, 100% { opacity: 1; transform: scale(1); }
-  50% { opacity: 0.35; transform: scale(0.7); }
-}
-@keyframes dcScan {
-  0% { top: 0%; }
-  100% { top: 100%; }
-}
-@keyframes dcBar {
-  0% { transform: translateX(-100%); }
-  100% { transform: translateX(260%); }
+/* 밝은 화면. ThemeToggle이 <html data-theme>를 바꾼다. */
+[data-theme="light"] {
+  --color-bg: #eceef1;
+  --color-surface: #f8f9fa;
+  --color-raised: #e2e5e9;
+  --color-sunken: #dfe2e6;
+  --color-line: #d3d7dc;
+  --color-line-strong: #a9afb7;
+  --color-fg: #15171a;
+  --color-fg-muted: #4d535c;
+  --color-fg-subtle: #5f6670;
+  --color-accent-soft: rgb(242 193 78 / 0.22);
+  --color-accent-ink: #15171a;
+  --color-accent-text: #8a5a00;
+  --color-danger: #b3261e;
+  --color-danger-soft: rgb(179 38 30 / 0.08);
+  --color-off: #a9afb7;
+  color-scheme: light;
 }
 
 @layer base {
@@ -130,13 +88,22 @@
     word-break: keep-all;
     overflow-wrap: break-word;
   }
-  h1, h2 { text-wrap: balance; font-weight: 800; }
+  h1, h2 { text-wrap: balance; font-weight: 700; }
   textarea { font-family: inherit; }
   button { cursor: pointer; }
   button:disabled, [aria-disabled="true"] { cursor: not-allowed; }
-  :focus-visible { outline: 2px solid var(--color-accent); outline-offset: 3px; }
+  :focus-visible { outline: 2px solid var(--color-accent-text); outline-offset: 3px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+
+/* 첫 화면 타임라인 등장: 재생 헤드가 한 번 지나가고 구간·프레임이 차례로 나타난다.
+   from만 두어 끝 모습이 원래 스타일이 되게 한다. 움직임 줄이기 설정이면 바로 끝 모습이다. */
+@keyframes ecSweep {
+  from { transform: translateX(0); }
+}
+@keyframes ecReveal {
+  from { opacity: 0; transform: translateY(4px); }
 }
