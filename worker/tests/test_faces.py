@@ -1,0 +1,221 @@
+"""얼굴 트랙·인물 묶기·faces.json·흐림 시간선·프레임 흐림 테스트. 가짜 검출기·임베더로 cv2 없이 돈다."""
+
+import sys
+
+import numpy as np
+import pytest
+
+from faces import models
+from faces.models import Det, load_models
+from faces.persons import assign_persons, faces_doc, group
+from faces.timeline import Timeline, blur_frame, blur_tracks, box_at, source_time
+from faces.tracks import scan
+
+W, H = 200, 100
+
+
+def frames(n):
+    return [np.zeros((H, W, 3), np.uint8) for _ in range(n)]
+
+
+def by_frame(dets_per_frame):
+    """프레임 순서대로 정해 둔 검출 결과를 돌려주는 가짜 검출기."""
+    it = iter(dets_per_frame)
+    return lambda frame: next(it)
+
+
+def const_embed(vec):
+    return lambda frame, det: np.asarray(vec, np.float32)
+
+
+# --- 트랙 잇기 ---
+
+def test_moving_box_is_one_track():
+    dets = [[Det(50 + i * 2, 20, 40, 40, 0.9)] for i in range(5)]
+    tracks = scan(frames(5), by_frame(dets), const_embed([1, 0]))
+    assert len(tracks) == 1
+    assert [b[0] for b in tracks[0].boxes] == pytest.approx([0, 0.2, 0.4, 0.6, 0.8])
+    assert tracks[0].boxes[0][1:] == pytest.approx((0.25, 0.2, 0.2, 0.4))  # 화면 비율
+
+
+def test_low_score_is_ignored():
+    tracks = scan(frames(2), by_frame([[Det(50, 20, 40, 40, 0.5)], [Det(50, 20, 40, 40, 0.59)]]),
+                  const_embed([1, 0]))
+    assert tracks == []
+
+
+def test_two_missed_samples_still_link_three_do_not():
+    d = Det(50, 20, 40, 40, 0.9)
+    assert len(scan(frames(4), by_frame([[d], [], [], [d]]), const_embed([1, 0]))) == 1
+    assert len(scan(frames(5), by_frame([[d], [], [], [], [d]]), const_embed([1, 0]))) == 2
+
+
+def test_far_apart_faces_are_two_tracks_and_greedy_matching_keeps_them():
+    a, b = Det(10, 10, 40, 40, 0.9), Det(140, 10, 40, 40, 0.9)
+    tracks = scan(frames(3), by_frame([[a, b], [b, a], [a, b]]), const_embed([1, 0]))
+    assert len(tracks) == 2
+    assert {round(t.boxes[0][1], 2) for t in tracks} == {0.05, 0.7}
+    assert all(len({round(bx[1], 2) for bx in t.boxes}) == 1 for t in tracks)
+
+
+def test_embedding_uses_top5_big_faces_only():
+    calls = []
+
+    def embed(frame, det):
+        calls.append(det)
+        return np.array([det.score, 1.0], np.float32)
+
+    dets = [[Det(10, 10, 30, 30, 0.99)]]  # 짧은 변 40px 미만은 임베딩하지 않는다
+    dets += [[Det(10, 10, 40, 40, s)] for s in (0.7, 0.8, 0.9, 0.95, 0.65, 0.75, 0.85)]
+    tracks = scan(frames(len(dets)), by_frame(dets), embed)
+    assert all(min(d.w, d.h) >= 40 for d in calls)
+    vec = tracks[0].embedding()
+    expected = np.array([np.mean([0.75, 0.8, 0.85, 0.9, 0.95]), 1.0])
+    assert vec == pytest.approx(expected / np.linalg.norm(expected), abs=1e-5)
+
+
+def test_small_faces_only_track_has_no_embedding():
+    tracks = scan(frames(2), by_frame([[Det(10, 10, 20, 20, 0.9)]] * 2), const_embed([1, 0]))
+    assert tracks[0].embedding() is None
+
+
+def test_thumbnail_is_256_square_from_largest_face():
+    big = np.zeros((H, W, 3), np.uint8)
+    big[20:80, 70:130] = 255
+    fr = [np.zeros((H, W, 3), np.uint8), big]
+    tracks = scan(fr, by_frame([[Det(80, 30, 40, 40, 0.9)], [Det(70, 20, 60, 60, 0.9)]]), const_embed([1, 0]))
+    thumb = tracks[0].thumb
+    assert thumb.size == (256, 256)
+    assert np.asarray(thumb)[128, 128].tolist() == [255, 255, 255]  # 가장 큰(두 번째) 얼굴 프레임
+
+
+# --- 인물 묶기 ---
+
+def test_group_average_linkage_threshold():
+    v = [np.array([1, 0]), np.array([0.9, 0.436]), np.array([0, 1]), np.array([-1, 0])]
+    v = [x / np.linalg.norm(x) for x in v]
+    groups = sorted(sorted(g) for g in group(v, 0.4))
+    assert groups == [[0, 1], [2], [3]]
+
+
+def _track(n_samples, vec, x=0.1):
+    t = scan(frames(n_samples), by_frame([[Det(x * W, 10, 40, 40, 0.9)]] * n_samples), const_embed(vec))
+    assert len(t) == 1
+    return t[0]
+
+
+def test_assign_persons_orders_by_time_and_drops_short_or_unknown():
+    long_a = _track(10, [1, 0])  # 2초
+    short_a = _track(3, [1, 0])  # 같은 사람, 합쳐서 2.6초
+    b = _track(8, [0, 1])  # 1.6초
+    c = _track(4, [-1, 0])  # 0.8초 → 목록 밖
+    tiny = scan(frames(10), by_frame([[Det(10, 10, 20, 20, 0.9)]] * 10), const_embed([1, 0]))[0]  # 임베딩 없음
+    persons, track_person = assign_persons([b, long_a, c, short_a, tiny])
+    assert [p for p, _ in persons] == ["p1", "p2"]
+    assert track_person == ["p2", "p1", None, "p1", None]
+    assert persons[0][1].size == (256, 256)
+
+
+def test_assign_persons_keeps_at_most_20():
+    tracks = []
+    for i in range(25):  # 서로 다른 25명(직교 임베딩), 뒤로 갈수록 오래 나온다
+        tracks.append(_track(5 + i, np.eye(25)[i]))
+    persons, track_person = assign_persons(tracks)
+    assert len(persons) == 20
+    assert track_person[24] == "p1" and track_person[:5] == [None] * 5
+
+
+def test_faces_doc_format():
+    tr = _track(2, [1, 0])
+    doc = faces_doc([tr], ["p1"])
+    assert doc == {"version": 1, "sample_fps": 5, "tracks": [
+        {"track_id": "t1", "person_id": "p1",
+         "boxes": [[0.0, 0.1, 0.1, 0.2, 0.4], [0.2, 0.1, 0.1, 0.2, 0.4]]}]}
+
+
+# --- 흐릴 상자 시간선 ---
+
+DOC = {"version": 1, "sample_fps": 5, "tracks": [
+    {"track_id": "t1", "person_id": "p1", "boxes": [[1.0, 0.4, 0.4, 0.2, 0.2]]},
+    {"track_id": "t2", "person_id": "p2", "boxes": [[1.0, 0.0, 0.0, 0.2, 0.2], [2.0, 0.2, 0.0, 0.2, 0.2]]},
+    {"track_id": "t3", "person_id": None, "boxes": [[5.0, 0.5, 0.5, 0.1, 0.1]]},
+]}
+
+
+def test_blur_tracks_skip_protagonists_keep_unknown():
+    assert [t[0][1] for t in blur_tracks(DOC, ["p1"])] == [0.0, 0.5]
+    assert len(blur_tracks(DOC, ["p1", "p2"])) == 1  # 이름 없는 트랙은 늘 흐린다
+    assert len(blur_tracks(DOC, [])) == 3
+
+
+def test_box_at_expands_interpolates_and_holds():
+    boxes = DOC["tracks"][1]["boxes"]
+    # 사방 25% 확대: w 0.2 → 0.3, x 0.0 → -0.05
+    assert box_at(boxes, 1.0) == pytest.approx((-0.05, -0.05, 0.3, 0.3))
+    assert box_at(boxes, 1.5) == pytest.approx((0.05, -0.05, 0.3, 0.3))  # 선형 보간
+    assert box_at(boxes, 0.71) == pytest.approx((-0.05, -0.05, 0.3, 0.3))  # 앞으로 0.3초 유지
+    assert box_at(boxes, 2.29) == pytest.approx((0.15, -0.05, 0.3, 0.3))  # 뒤로 0.3초 유지
+    assert box_at(boxes, 0.69) is None
+    assert box_at(boxes, 2.31) is None
+
+
+def test_source_time_maps_output_time_through_cuts():
+    cuts = [{"start": 10, "end": 12}, {"start": 20, "end": 23}]
+    assert source_time(cuts, 0) == 10
+    assert source_time(cuts, 1.5) == 11.5
+    assert source_time(cuts, 2.5) == 20.5
+    assert source_time(cuts, 5.0) == 23  # 끝을 넘으면 마지막 컷 끝
+
+
+def test_timeline_keeps_only_tracks_inside_cuts():
+    tl = Timeline(blur_tracks(DOC, ["p1"]), [{"start": 0.5, "end": 2.5}])
+    assert tl
+    assert len(tl.boxes(0.5)) == 1  # 출력 0.5초 = 원본 1.0초에 t2만
+    assert not Timeline(blur_tracks(DOC, ["p1"]), [{"start": 10, "end": 12}])  # 구간 밖이면 비었다
+    assert not Timeline([], [{"start": 0, "end": 1}])
+
+
+# --- 프레임 흐림 ---
+
+def checker(h=120, w=160, cell=4):
+    yy, xx = np.mgrid[0:h, 0:w]
+    v = ((yy // cell + xx // cell) % 2 * 255).astype(np.uint8)
+    return np.stack([v, v, v], axis=-1)
+
+
+def test_blur_frame_blurs_inside_box_only():
+    frame = checker()
+    before = frame.copy()
+    blur_frame(frame, [(40, 30, 120, 90)])
+    inside = frame[40:80, 50:110].astype(float)
+    assert inside.var() < before[40:80, 50:110].astype(float).var() * 0.1
+    mask = np.ones(frame.shape[:2], bool)
+    mask[30:90, 40:120] = False
+    assert np.array_equal(frame[mask], before[mask])
+
+
+def test_blur_frame_clamps_boxes_outside_frame():
+    frame = checker()
+    blur_frame(frame, [(-20, -20, 30, 30), (500, 500, 600, 600)])
+    assert frame.shape == (120, 160, 3)
+
+
+# --- 모델 불러오기 ---
+
+def test_load_models_none_without_model_files(tmp_path, monkeypatch):
+    monkeypatch.setattr(models, "MODEL_DIR", tmp_path)
+    assert load_models() is None
+
+
+def test_load_models_none_without_cv2(tmp_path, monkeypatch):
+    for name in (models.YUNET, models.SFACE):
+        (tmp_path / name).write_bytes(b"x")
+    monkeypatch.setattr(models, "MODEL_DIR", tmp_path)
+    monkeypatch.setitem(sys.modules, "cv2", None)  # import cv2가 ImportError
+    assert load_models() is None
+
+
+@pytest.mark.skipif(load_models() is None, reason="cv2나 모델 파일이 없다(설치 승인 뒤 돈다)")
+def test_real_models_find_no_face_in_black_frame():
+    detect, embed = load_models()
+    assert detect(np.zeros((360, 640, 3), np.uint8)) == []

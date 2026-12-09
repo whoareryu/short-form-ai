@@ -9,8 +9,10 @@ GPU 작업자. 백엔드와는 HTTP(`docs/spec/editing-worker-contract.md`)와 R
 - `plan/`: plan 처리기가 쓰는 자막 조각 나누기(두 줄 이하)와 마지막 안내 화면 문구
 - `render/`: render 처리기가 쓰는 훅 제목·자막·안내 화면 PNG(Pillow)와 FFmpeg 명령(Pretendard, SIL OFL)
 - `stt/`: mlx-whisper 받아쓰기와 가짜 문장 거르기(`requirements-mac.txt`, 맥 전용)
+- `faces/`: 얼굴 찾기(YuNet·SFace 어댑터, `cv2`·모델 없으면 건너뜀)·트랙·인물 묶기·`analysis/faces.json`·흐림 시간선. 설계는 `docs/design/worker-face-blur.md`
 - `media/`: ffprobe·무음 구간 등 영상 정보
-- `assets/`: 글꼴(`assets/fonts/`)
+- `assets/`: 글꼴(`assets/fonts/`), 얼굴 모델(`assets/models/`, git 무시)
+- `scripts/`: 얼굴 모델 받기(`fetch_models.sh`, 설치 승인 뒤 실행)
 - `runner/`: 폴링 루프(`python -m runner`)와 작업 종류별 처리기(`runner/handlers/`). `python -m runner.local`은 영상 한 개를 로컬에서 숏츠로. 설계와 GPU PC·맥북 실행 안내는 `docs/design/worker-runner.md`
 - `deploy/`: GPU PC 상시 실행 예시(systemd)
 - `tests/`: 작업자 테스트. `scripts/check.sh`가 돌린다

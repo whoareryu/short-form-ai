@@ -1,0 +1,57 @@
+"""얼굴 검출기(YuNet)와 임베더(SFace)를 작은 함수 뒤에 둔다.
+
+cv2(opencv-python-headless)와 모델 파일(assets/models/, scripts/fetch_models.sh로 받는다)이 모두 있어야 쓴다.
+하나라도 없으면 load_models()는 None이고, preprocess는 얼굴 찾기를 건너뛴다(설치 승인 전).
+"""
+
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any, NamedTuple
+
+import numpy as np
+
+MODEL_DIR = Path(__file__).resolve().parent.parent / "assets" / "models"
+YUNET = "face_detection_yunet_2023mar.onnx"
+SFACE = "face_recognition_sface_2021dec.onnx"
+MIN_SCORE = 0.6
+
+
+class Det(NamedTuple):
+    """프레임 화소 기준 얼굴 상자와 점수. extra는 검출기만 아는 값(YuNet은 눈·코·입 좌표가 든 행)."""
+
+    x: float
+    y: float
+    w: float
+    h: float
+    score: float
+    extra: Any = None
+
+
+Detect = Callable[[np.ndarray], list[Det]]  # RGB 프레임 -> 얼굴들
+Embed = Callable[[np.ndarray, Det], np.ndarray]  # (RGB 프레임, 얼굴) -> 임베딩
+
+
+def load_models() -> tuple[Detect, Embed] | None:
+    yunet, sface = MODEL_DIR / YUNET, MODEL_DIR / SFACE
+    if not (yunet.is_file() and sface.is_file()):
+        return None
+    try:
+        import cv2
+    except ImportError:
+        return None
+    detector = cv2.FaceDetectorYN.create(str(yunet), "", (320, 320), MIN_SCORE)
+    recognizer = cv2.FaceRecognizerSF.create(str(sface), "")
+
+    def detect(frame: np.ndarray) -> list[Det]:
+        bgr = np.ascontiguousarray(frame[:, :, ::-1])
+        detector.setInputSize((bgr.shape[1], bgr.shape[0]))
+        _, faces = detector.detect(bgr)
+        if faces is None:
+            return []
+        return [Det(float(f[0]), float(f[1]), float(f[2]), float(f[3]), float(f[14]), f) for f in faces]
+
+    def embed(frame: np.ndarray, det: Det) -> np.ndarray:
+        aligned = recognizer.alignCrop(np.ascontiguousarray(frame[:, :, ::-1]), det.extra)
+        return recognizer.feature(aligned).ravel().astype(np.float32)
+
+    return detect, embed
