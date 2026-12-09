@@ -239,7 +239,8 @@ class Project:
             raise UnknownShort("없는 숏폼 id다")
         if target.edl.get("hook_title") == hook_title:
             return False
-        edited = replace(target, edl={**target.edl, "hook_title": hook_title})
+        # 이전 출력은 지운다: 다시 만든 결과에 이 숏폼이 꼭 와야 done이 된다(빈 결과로 옛 영상이 남지 않게)
+        edited = replace(target, edl={**target.edl, "hook_title": hook_title}, output_name=None)
         self._shorts = tuple(edited if s is target else s for s in self._shorts)
         self._move(S.RENDERING, now)
         return True

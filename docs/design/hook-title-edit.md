@@ -25,7 +25,7 @@
 ## 4. 백엔드 (`backend/apps/editing`)
 - `Project.edit_hook_title(short_id: str, hook_title: str, now) -> bool`
   - `done`에서만. 아니면 `InvalidStateTransition`(409). 없는 short_id면 `UnknownShort`(422, `UnknownSegment`와 같게).
-  - 같은 값이면 아무것도 하지 않고 False(작업을 만들지 않음). 다르면 그 숏폼의 `edl["hook_title"]`을 바꾸고 `rendering`으로, True.
+  - 같은 값이면 아무것도 하지 않고 False(작업을 만들지 않음). 다르면 그 숏폼의 `edl["hook_title"]`을 바꾸고 이전 출력(`output_name`)을 지운 뒤 `rendering`으로, True. 출력을 지워야 재렌더 결과가 비어 와도 옛 영상이 새 제목인 척 `done`이 되지 않는다(Codex 교차 검토, 2026-12-10).
 - `Project.record_render(outputs, now)`: 받은 출력이 모두 있는 숏폼이고, 반영한 뒤 모든 숏폼에 출력이 있으면 `done`. 첫 렌더는 모든 숏폼이 출력이 없으므로 지금처럼 전부 와야 한다.
 - 유스케이스 `EditHookTitle(cmd) -> ProjectDto`: `get(for_update=True)` → `edit_hook_title` → True면 render 작업 생성(payload는 `protagonist_person_ids`, `blur_enabled`, `shorts: [고친 숏폼]`, 처음 render와 같은 키).
 - API: `POST /api/v1/projects/{project_id}/shorts/{short_id}/hook-title` body `{hook_title: str}` → 200 `ProjectResponse`. 앞뒤 공백을 떼고 1~40자, NUL 거부, 모르는 키 422.

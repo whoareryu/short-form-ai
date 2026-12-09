@@ -255,6 +255,18 @@ def test_record_render_partial_outputs_after_hook_edit():
     assert [s.output_name for s in p.shorts] == ["out/0.mp4", "out/1b.mp4"]
 
 
+def test_record_render_after_hook_edit_requires_the_edited_short():
+    # 재렌더 결과가 비어 오면 이전 영상이 새 제목인 척 남는다(Codex 교차 검토)
+    p = at(S.DONE)
+    p.edit_hook_title("sh1", "새 제목", T1)
+    assert p.shorts[1].output_name is None  # 고친 숏폼의 이전 출력은 지운다
+    with pytest.raises(InvalidValue):
+        p.record_render({}, T1)
+    with pytest.raises(InvalidValue):
+        p.record_render({"sh0": "out/0b.mp4"}, T1)
+    assert p.status == S.RENDERING
+
+
 def test_record_render_rejects_unknown_short_in_partial_outputs():
     p = at(S.DONE)
     p.edit_hook_title("sh1", "새 제목", T1)
@@ -391,7 +403,8 @@ def test_edit_hook_title_changes_edl_and_moves_to_rendering():
     assert p.status == S.RENDERING and p.updated_at == T2
     assert p.shorts[1].edl == {"version": 1, "hook_title": "떼쓰면"}
     assert p.shorts[0].edl == {"version": 1, "hook_title": "때렸으면"}
-    assert p.shorts[1].output_name == "out/1.mp4"  # 다시 만드는 동안 이전 영상은 남는다
+    assert p.shorts[1].output_name is None  # 이전 영상은 지운다: 다시 만든 결과가 와야 done
+    assert p.shorts[0].output_name == "out/0.mp4"
 
 
 def test_edit_hook_title_same_value_does_nothing():
