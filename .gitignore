@@ -42,3 +42,6 @@ CLAUDE.local.md
 
 # 용량이 큰 외부 디자인 스킬(약 39MB), 로컬에만 둔다
 .claude/skills/design-taste-frontend/
+
+# 브레인스토밍 시안(로컬 전용)
+.superpowers/
