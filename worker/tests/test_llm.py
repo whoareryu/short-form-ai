@@ -403,3 +403,12 @@ def test_default_auth_is_login_and_never_sends_key(monkeypatch, value):
     command, kwargs = run.calls[0]
     assert "--bare" not in command
     assert "ANTHROPIC_API_KEY" not in kwargs["env"]
+
+
+def test_split_prompt_separates_laugh_and_info_endings():
+    # 2026-12-10 결정: 웃음 대목은 펀치라인까지, 강의·팁 같은 정보는 질문·문제 상황까지만
+    run = FakeRun(VALID_SPLIT)
+    split_shorts(SEGMENTS, run=run)
+    system = _flag(run.calls[0][0], "--system-prompt")
+    for phrase in ("펀치라인까지", "팁", "문제 상황까지만"):
+        assert phrase in system
