@@ -7,10 +7,10 @@ CutPick의 구성 요소, 배포, 작업 흐름, 코드 계층을 한곳에 모�
 ## 1. 구성 요소
 
 ```
-[Vercel: Next.js 화면]  cutpick.whoareryu.cloud
+[Vercel: Next.js 화면]  cutpick.co.kr
       │ HTTPS (CORS)
       ▼
-[Cloudflare Tunnel]  cutpick-api.whoareryu.cloud
+[Cloudflare Tunnel]  api.cutpick.co.kr
       ▼
 [Mac 온프레미스: FastAPI 백엔드] ── [PostgreSQL (jobs 테이블 = 작업 큐)]
       ▲

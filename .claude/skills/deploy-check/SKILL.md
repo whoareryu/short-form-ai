@@ -1,6 +1,6 @@
 ---
 name: deploy-check
-description: main에 푸시한 뒤 운영(백엔드 cutpick-api.whoareryu.cloud, 화면 cutpick.whoareryu.cloud)에 반영됐는지 확인할 때, 운영 .env를 바꾼 뒤 재시작이 필요할 때 쓴다. CI·이미지 빌드 확인, Watchtower 반영, 운영 상태 점검 절차.
+description: main에 푸시한 뒤 운영(백엔드 api.cutpick.co.kr, 화면 cutpick.co.kr)에 반영됐는지 확인할 때, 운영 .env를 바꾼 뒤 재시작이 필요할 때 쓴다. CI·이미지 빌드 확인, Watchtower 반영, 운영 상태 점검 절차.
 ---
 
 # 배포 확인
@@ -25,8 +25,8 @@ gh run view <run-id> --log-failed  # 실패하면
 ```bash
 docker ps --format '{{.Names}} {{.Image}} {{.Status}}' | grep -E 'backend|watchtower|cloudflared|postgres'
 docker logs --since 15m $(docker ps -qf name=backend) 2>&1 | tail -40
-curl -s -o /dev/null -w '%{http_code}\n' https://cutpick-api.whoareryu.cloud/api/v1/auth/me   # 401이면 정상(로그인 안 함)
-curl -s -o /dev/null -w '%{http_code}\n' https://cutpick-api.whoareryu.cloud/docs              # 404면 정상(문서 닫힘)
+curl -s -o /dev/null -w '%{http_code}\n' https://api.cutpick.co.kr/api/v1/auth/me   # 401이면 정상(로그인 안 함)
+curl -s -o /dev/null -w '%{http_code}\n' https://api.cutpick.co.kr/docs              # 404면 정상(문서 닫힘)
 ```
 - 새 이미지가 아직 안 떴으면 Watchtower 주기(5분)를 기다린다.
 - 마이그레이션 실패는 백엔드 로그 첫 부분에 나온다.
@@ -41,6 +41,6 @@ cd backend && docker compose -f docker-compose.prod.yml up -d
 
 ## 4. 화면
 ```bash
-curl -s -o /dev/null -w '%{http_code}\n' https://cutpick.whoareryu.cloud/
+curl -s -o /dev/null -w '%{http_code}\n' https://cutpick.co.kr/
 ```
 로그인·업로드처럼 사람 계정이 필요한 확인은 사람에게 요청한다. 운영 DB에 시험으로 만든 데이터는 확인 뒤 지운다(사람에게 먼저 묻는다).

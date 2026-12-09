@@ -21,7 +21,7 @@
 
 | 키 | 기본값 | 뜻 |
 | --- | --- | --- |
-| `CUTPICK_API_BASE` | 없음(필수) | 예 `https://cutpick-api.whoareryu.cloud`. 끝에 `/api`를 붙이지 않는다 |
+| `CUTPICK_API_BASE` | 없음(필수) | 예 `https://api.cutpick.co.kr`. 끝에 `/api`를 붙이지 않는다 |
 | `WORKER_TOKEN` | 없음(필수) | 백엔드 `.env`의 `WORKER_TOKEN`과 같은 값 |
 | `WORKER_NAME` | 호스트 이름 | `worker_id` = `{WORKER_NAME}-{pid}-{시작 시각}`. 계약대로 프로세스마다 다르다 |
 | `WORKER_KINDS` | 처리기가 있는 종류 전부 | 쉼표 목록. 처리기가 없는 종류는 받지 않는다(큐에 그대로 남는다) |

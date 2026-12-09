@@ -244,7 +244,7 @@
 
 ## 13. 정할 것
 
-정해진 것: DB는 A(Mac Docker Postgres), 도메인은 `whoareryu.cloud`, LLM은 Claude(`claude -p`, 호출당 비용 상한), API 서버(Mac)와 GPU PC는 다른 장비.
+정해진 것: DB는 A(Mac Docker Postgres), 도메인은 `cutpick.co.kr`(2026-12-10 `whoareryu.cloud`에서 옮김), LLM은 Claude(`claude -p`, 호출당 비용 상한), API 서버(Mac)와 GPU PC는 다른 장비.
 
 1. LLM 월 예산.
 2. 음성 영상에서도 블러를 기본으로 켤지(지금 화면 기본값은 켬).
