@@ -1,0 +1,57 @@
+"""analyze 처리기 테스트. 가짜 받아쓰기로 흐름과 무음 문장 거르기를 확인한다."""
+
+import json
+import shutil
+
+import pytest
+
+from runner.handlers import HANDLERS
+from runner.handlers.analyze import handle_analyze
+from runner.jobs import Context, Job
+from stt.whisper import SttSegment, Word, drop_hallucinations
+
+pytestmark = pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="ffmpeg 없음")
+
+
+def run(video, out, transcribe, media_kind="speech"):
+    job = Job(job_id="j1", project_id="p1", kind="analyze", attempt=1,
+              payload={"media_kind": media_kind}, source_url=video.as_uri())
+    urls = lambda put, get: {"put": {n: (out / n).as_uri() for n in put}, "get": {}}  # noqa: E731
+    return handle_analyze(job, Context(job=job, artifact_urls=urls), transcribe=transcribe)
+
+
+def fake(path):
+    assert path.suffix == ".wav" and path.exists()
+    return [
+        SttSegment("x", 0.5, 2.0, "안녕하세요", [Word(0.5, 1.0, "안녕"), Word(1.0, 2.0, "하세요")]),
+        SttSegment("y", 2.5, 4.0, "반갑습니다", [Word(2.5, 4.0, "반갑습니다")]),
+    ]
+
+
+def test_speech_returns_transcript_and_uploads_stt_json(make_video, tmp_path):
+    out = tmp_path / "out"
+    result = run(make_video(4), out, fake)
+    assert result == {"transcript": [
+        {"segment_id": "s0", "start": 0.5, "end": 2.0, "text": "안녕하세요"},
+        {"segment_id": "s1", "start": 2.5, "end": 4.0, "text": "반갑습니다"},
+    ]}
+    stt = json.loads((out / "analysis/stt.json").read_text(encoding="utf-8"))
+    assert stt["segments"][0]["words"] == [
+        {"start": 0.5, "end": 1.0, "text": "안녕"}, {"start": 1.0, "end": 2.0, "text": "하세요"}]
+    assert stt["segments"][1]["segment_id"] == "s1"
+
+
+def test_silent_payload_skips_transcribe(make_video, tmp_path):
+    def boom(path):
+        raise AssertionError("불리면 안 된다")
+
+    assert run(make_video(2), tmp_path / "out", boom, media_kind="silent") == {"transcript": []}
+
+
+def test_drops_sentence_inside_silence():
+    segs = [SttSegment("a", 0.5, 2.5, "환각", []), SttSegment("b", 3.2, 5.0, "진짜", [])]
+    assert [s.text for s in drop_hallucinations(segs, [(0.0, 3.0)])] == ["진짜"]
+
+
+def test_registered():
+    assert "analyze" in HANDLERS
