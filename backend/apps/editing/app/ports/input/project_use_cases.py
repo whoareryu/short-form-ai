@@ -9,6 +9,7 @@ from apps.editing.app.dtos.project_dtos import (
     CreateProjectCommand,
     EditHookTitleCommand,
     ProjectDto,
+    ProjectPageDto,
     SelectProtagonistCommand,
     ShortDto,
     TranscriptSegmentDto,
@@ -28,6 +29,11 @@ class CompleteUpload(ABC):
 class GetProject(ABC):
     @abstractmethod
     def execute(self, project_id: UUID, owner_id: UUID) -> ProjectDto: ...
+
+
+class ListProjects(ABC):
+    @abstractmethod
+    def execute(self, owner_id: UUID, *, limit: int, offset: int) -> ProjectPageDto: ...
 
 
 class SelectProtagonist(ABC):

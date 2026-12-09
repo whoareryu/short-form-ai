@@ -24,6 +24,7 @@ def test_openapi_hides_internal_routes_and_declares_enums():
 _P = "/api/v1/projects"
 _ERRORS = {
     ("post", _P): {401, 422, 503},
+    ("get", _P): {401, 422},
     ("post", _P + "/{project_id}/upload-url"): {401, 404, 409, 422, 503},
     ("post", _P + "/{project_id}/upload-complete"): {401, 404, 409, 422, 503},
     ("get", _P + "/{project_id}"): {401, 404, 422, 503},

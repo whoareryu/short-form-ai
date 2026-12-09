@@ -7,6 +7,7 @@ from apps.editing.adapter.inbound.api.schemas.project_schemas import (
     CreatedProjectResponse,
     CreateProjectRequest,
     EditHookTitleRequest,
+    ProjectListResponse,
     ProjectResponse,
     SelectProtagonistRequest,
     ShortResponse,
@@ -21,6 +22,7 @@ from apps.editing.app.dtos.project_dtos import (
     EditHookTitleCommand,
     EndCardInput,
     ProjectDto,
+    ProjectPageDto,
     SegmentEdit,
     SelectProtagonistCommand,
     ShortDto,
@@ -51,6 +53,11 @@ def to_hook_title_command(project_id: UUID, short_id: str, owner_id: UUID,
 
 def to_project_response(dto: ProjectDto) -> ProjectResponse:
     return ProjectResponse.model_validate(dto.model_dump())
+
+
+def to_project_list_response(dto: ProjectPageDto) -> ProjectListResponse:
+    return ProjectListResponse.model_validate({"projects": [i.model_dump() for i in dto.items],
+                                               "next_offset": dto.next_offset})
 
 
 def to_created_response(dto: CreatedProjectDto) -> CreatedProjectResponse:

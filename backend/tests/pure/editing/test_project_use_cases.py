@@ -485,3 +485,30 @@ def test_list_shorts_includes_hook_title(env):
     project = done_project(env)
     shorts = ListShortsService(env.projects, env.storage, SETTINGS).execute(project.id, OWNER)
     assert [s.hook_title for s in shorts] == ["때렸으면", "때렸으면"]
+
+
+def _owned(owner, minutes: int, filename: str = "a.mp4"):
+    from datetime import timedelta
+
+    from apps.editing.domain.entities.project import Project
+
+    return Project.create(project_id=uuid4(), owner_id=owner, filename=filename, content_type="video/mp4",
+                          size_bytes=10, max_size_bytes=100, now=T0 + timedelta(minutes=minutes))
+
+
+def test_list_projects_newest_first_only_mine_with_pages():
+    from apps.editing.app.use_cases.project_use_cases import ListProjectsService
+
+    projects = InMemoryProjectRepository()
+    mine = [_owned(OWNER, m, f"{m}.mp4") for m in (1, 3, 2)]
+    for p in [*mine, _owned(uuid4(), 9, "남의 것.mp4")]:
+        projects.add(p)
+    service = ListProjectsService(projects)
+
+    first = service.execute(OWNER, limit=2, offset=0)
+    assert [i.filename for i in first.items] == ["3.mp4", "2.mp4"] and first.next_offset == 2
+    second = service.execute(OWNER, limit=2, offset=2)
+    assert [i.filename for i in second.items] == ["1.mp4"] and second.next_offset is None
+    item = second.items[0]
+    assert (item.status, item.failure_code, item.created_at) == ("awaiting_upload", None, mine[0].created_at)
+    assert service.execute(uuid4(), limit=2, offset=0).items == []

@@ -36,6 +36,11 @@ class InMemoryProjectRepository(ProjectRepository):
     def save(self, project: Project) -> None:
         self.items[project.id] = project
 
+    def list_by_owner(self, owner_id: UUID, *, limit: int, offset: int) -> list[Project]:
+        mine = sorted((p for p in self.items.values() if p.owner_id == owner_id),
+                      key=lambda p: (p.created_at, p.id), reverse=True)
+        return mine[offset:offset + limit]
+
 
 class InMemoryJobRepository(JobRepository):
     def __init__(self) -> None:

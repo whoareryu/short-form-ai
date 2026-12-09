@@ -5,7 +5,15 @@ from uuid import uuid4
 from apps.editing.domain.errors import StorageUnavailable
 from tests.pure.editing.fakes import SETTINGS
 
-from tests.integration.editing.conftest import AUTH, JOBS, PROJECTS, claim, complete, create_uploaded_project
+from tests.integration.editing.conftest import (
+    AUTH,
+    JOBS,
+    OWNER,
+    PROJECTS,
+    claim,
+    complete,
+    create_uploaded_project,
+)
 
 
 def test_speech_flow_reaches_done_with_download_urls(client, storage):
@@ -497,3 +505,58 @@ def test_edit_hook_title_validation_and_state(client, storage, db_session):
     login(client, db_session, uuid4())
     res = _hook(client, other, hook_title="x")
     assert res.status_code == 404 and res.json()["error"] == "ProjectNotFound"
+
+
+def _create(client, filename: str) -> str:
+    res = client.post(PROJECTS, json={"filename": filename, "content_type": "video/mp4", "size_bytes": 100})
+    assert res.status_code == 201, res.text
+    return res.json()["project"]["id"]
+
+
+def test_list_projects_newest_first_with_pages_and_only_mine(client, clock, db_session):
+    from tests.integration.editing.conftest import login
+
+    login(client, db_session, uuid4())
+    _create(client, "남의 것.mp4")
+    login(client, db_session, OWNER)
+    ids = []
+    for i in range(3):
+        clock.advance(60)
+        ids.append(_create(client, f"{i}.mp4"))
+
+    first = client.get(PROJECTS, params={"limit": 2})
+    assert first.status_code == 200, first.text
+    body = first.json()
+    assert [p["id"] for p in body["projects"]] == [ids[2], ids[1]] and body["next_offset"] == 2
+    assert set(body["projects"][0]) == {"id", "filename", "status", "failure_code", "created_at", "updated_at"}
+    assert body["projects"][0]["status"] == "awaiting_upload"
+    rest = client.get(PROJECTS, params={"limit": 2, "offset": 2}).json()
+    assert [p["id"] for p in rest["projects"]] == [ids[0]] and rest["next_offset"] is None
+    assert "남의 것.mp4" not in client.get(PROJECTS).text
+
+
+def test_list_projects_empty_requires_login_and_validates(client, db_session):
+    from tests.integration.editing.conftest import login
+
+    login(client, db_session, uuid4())
+    assert client.get(PROJECTS).json() == {"projects": [], "next_offset": None}
+    for params in ({"limit": 0}, {"limit": 51}, {"offset": -1}, {"offset": 10**20}, {"limit": "x"}):
+        assert client.get(PROJECTS, params=params).status_code == 422
+    client.cookies.clear()
+    res = client.get(PROJECTS)
+    assert res.status_code == 401 and res.json()["error"] == "Unauthenticated"
+
+
+def test_list_projects_with_bearer_token(anonymous, db_session):
+    """앱은 쿠키 없이 헤더로만 로그인한다."""
+    from datetime import UTC, datetime
+
+    from core.matrix.grid_zion_session_manager import create_session
+
+    token = create_session(db_session, OWNER, datetime.now(UTC))
+    res = anonymous.post(PROJECTS, json={"filename": "앱.mp4", "content_type": "video/mp4", "size_bytes": 100},
+                         headers={"Authorization": f"Bearer {token}"})
+    assert res.status_code == 201
+    listed = anonymous.get(PROJECTS, headers={"Authorization": f"Bearer {token}"}).json()["projects"]
+    assert [p["filename"] for p in listed] == ["앱.mp4"]
+    assert anonymous.get(PROJECTS, headers={"Authorization": "Bearer forged"}).status_code == 401

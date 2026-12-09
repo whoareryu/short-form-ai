@@ -9,6 +9,8 @@ from apps.editing.app.dtos.project_dtos import (
     EditHookTitleCommand,
     PersonDto,
     ProjectDto,
+    ProjectPageDto,
+    ProjectSummaryDto,
     SelectProtagonistCommand,
     ShortDto,
     TranscriptSegmentDto,
@@ -22,6 +24,7 @@ from apps.editing.app.ports.input.project_use_cases import (
     GetProject,
     GetTranscript,
     IssueUploadUrl,
+    ListProjects,
     ListShorts,
     RetryProject,
     SelectProtagonist,
@@ -135,6 +138,25 @@ class CompleteUploadService(CompleteUpload):
         self._projects.save(project)
         enqueue_job(self._jobs, project, JobKind.PREPROCESS, {}, self._clock, self._settings)
         return _to_project_dto(project, self._storage, self._settings)
+
+
+class ListProjectsService(ListProjects):
+    """만료 작업 정리는 하지 않는다(상세 조회 GetProject가 한다)."""
+
+    def __init__(self, projects: ProjectRepository) -> None:
+        self._projects = projects
+
+    def execute(self, owner_id: UUID, *, limit: int, offset: int) -> ProjectPageDto:
+        found = self._projects.list_by_owner(owner_id, limit=limit + 1, offset=offset)  # 하나 더 읽어 다음 쪽을 안다
+        items = [
+            ProjectSummaryDto(
+                id=p.id, filename=p.filename, status=p.status.value,
+                failure_code=p.failure_code.value if p.failure_code else None,
+                created_at=p.created_at, updated_at=p.updated_at,
+            )
+            for p in found[:limit]
+        ]
+        return ProjectPageDto(items=items, next_offset=offset + limit if len(found) > limit else None)
 
 
 class GetProjectService(GetProject):

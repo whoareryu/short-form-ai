@@ -96,3 +96,19 @@ class EditHookTitleCommand(BaseModel):
     owner_id: UUID
     short_id: str
     hook_title: str
+
+
+class ProjectSummaryDto(BaseModel):
+    """목록 화면용 최소 필드."""
+
+    id: UUID
+    filename: str
+    status: str
+    failure_code: str | None
+    created_at: datetime
+    updated_at: datetime
+
+
+class ProjectPageDto(BaseModel):
+    items: list[ProjectSummaryDto]
+    next_offset: int | None  # 다음 쪽이 없으면 None

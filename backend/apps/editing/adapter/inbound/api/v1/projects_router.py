@@ -3,7 +3,7 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Query, status
 
 from apps.editing.adapter.inbound.api.schemas.error_schemas import ErrorResponse, ValidationErrorResponse
 from apps.editing.adapter.inbound.api.schemas.project_schemas import (
@@ -11,6 +11,7 @@ from apps.editing.adapter.inbound.api.schemas.project_schemas import (
     CreatedProjectResponse,
     CreateProjectRequest,
     EditHookTitleRequest,
+    ProjectListResponse,
     ProjectResponse,
     SelectProtagonistRequest,
     ShortsResponse,
@@ -25,6 +26,7 @@ from apps.editing.app.ports.input.project_use_cases import (
     GetProject,
     GetTranscript,
     IssueUploadUrl,
+    ListProjects,
     ListShorts,
     RetryProject,
     SelectProtagonist,
@@ -38,6 +40,7 @@ from apps.editing.dependencies.editing_dependencies import (
     get_get_project,
     get_get_transcript,
     get_issue_upload_url,
+    get_list_projects,
     get_list_shorts,
     get_retry_project,
     get_select_protagonist,
@@ -71,6 +74,17 @@ def create_project(
     use_case: Annotated[CreateProject, Depends(get_create_project)],
 ) -> CreatedProjectResponse:
     return m.to_created_response(use_case.execute(m.to_create_command(req, user_id)))
+
+
+@router.get("", responses=_errors(422))
+def list_projects(
+    user_id: CurrentUserIdDep,
+    use_case: Annotated[ListProjects, Depends(get_list_projects)],
+    limit: Annotated[int, Query(ge=1, le=50)] = 20,
+    offset: Annotated[int, Query(ge=0, le=100_000)] = 0,  # 너무 큰 값이 DB 정수 범위를 넘지 않게
+) -> ProjectListResponse:
+    """로그인 사용자의 프로젝트 목록. 최근 만든 순, limit/offset 쪽 나눔."""
+    return m.to_project_list_response(use_case.execute(user_id, limit=limit, offset=offset))
 
 
 @router.post("/{project_id}/upload-url", responses=_errors(404, 409, 422, 503))

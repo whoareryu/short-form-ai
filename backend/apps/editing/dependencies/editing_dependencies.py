@@ -24,6 +24,7 @@ from apps.editing.app.ports.input.project_use_cases import (
     GetProject,
     GetTranscript,
     IssueUploadUrl,
+    ListProjects,
     ListShorts,
     RetryProject,
     SelectProtagonist,
@@ -45,6 +46,7 @@ from apps.editing.app.use_cases.project_use_cases import (
     GetProjectService,
     GetTranscriptService,
     IssueUploadUrlService,
+    ListProjectsService,
     ListShortsService,
     RetryProjectService,
     SelectProtagonistService,
@@ -106,6 +108,10 @@ def get_complete_upload(session: SessionDep, storage: StorageDep, clock: ClockDe
                         settings: SettingsDep) -> CompleteUpload:
     return CompleteUploadService(SqlAlchemyProjectRepository(session), SqlAlchemyJobRepository(session),
                                  storage, clock, settings)
+
+
+def get_list_projects(session: SessionDep) -> ListProjects:
+    return ListProjectsService(SqlAlchemyProjectRepository(session))
 
 
 def get_get_project(session: SessionDep, storage: StorageDep, clock: ClockDep,

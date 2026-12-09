@@ -53,6 +53,22 @@ class ProjectResponse(BaseModel):
     updated_at: datetime
 
 
+class ProjectSummaryResponse(BaseModel):
+    """목록 항목. 자세한 값은 GET /projects/{id}로 받는다."""
+
+    id: UUID
+    filename: str
+    status: ProjectStatusName
+    failure_code: FailureCodeName | None
+    created_at: datetime
+    updated_at: datetime
+
+
+class ProjectListResponse(BaseModel):
+    projects: list[ProjectSummaryResponse]  # 최근 만든 순
+    next_offset: int | None  # 다음 쪽의 offset. 없으면 null
+
+
 class CreatedProjectResponse(BaseModel):
     project: ProjectResponse
     upload_url: str

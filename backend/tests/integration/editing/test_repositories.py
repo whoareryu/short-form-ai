@@ -131,6 +131,18 @@ def test_project_get_missing_returns_none(db_session):
 # Job
 
 
+def test_project_list_by_owner_newest_first_with_offset(db_session):
+    repo = SqlAlchemyProjectRepository(db_session)
+    owner = uuid4()
+    made = [Project.create(project_id=uuid4(), owner_id=owner, filename=f"{i}.mp4", content_type="video/mp4",
+                           size_bytes=10, max_size_bytes=100, now=T0 + timedelta(minutes=i)) for i in range(3)]
+    for p in [*made, _project()]:  # _project()는 다른 소유자
+        repo.add(p)
+    assert [p.filename for p in repo.list_by_owner(owner, limit=2, offset=0)] == ["2.mp4", "1.mp4"]
+    assert [p.filename for p in repo.list_by_owner(owner, limit=2, offset=2)] == ["0.mp4"]
+    assert repo.list_by_owner(uuid4(), limit=2, offset=0) == []
+
+
 def test_job_round_trip_and_save(db_session):
     repo = SqlAlchemyJobRepository(db_session)
     job = _job(JobKind.ANALYZE, payload={"media_kind": "speech", "blur_enabled": True, "x": 1.5})

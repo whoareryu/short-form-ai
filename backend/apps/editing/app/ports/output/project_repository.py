@@ -15,3 +15,7 @@ class ProjectRepository(ABC):
 
     @abstractmethod
     def save(self, project: Project) -> None: ...
+
+    @abstractmethod
+    def list_by_owner(self, owner_id: UUID, *, limit: int, offset: int) -> list[Project]:
+        """소유자의 프로젝트를 최근 만든 순(created_at, id 내림차순)으로."""

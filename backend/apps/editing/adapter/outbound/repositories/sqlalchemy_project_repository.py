@@ -28,6 +28,11 @@ class SqlAlchemyProjectRepository(ProjectRepository):
         row = self._session.scalars(stmt).one_or_none()
         return mapper.to_entity(row) if row else None
 
+    def list_by_owner(self, owner_id: UUID, *, limit: int, offset: int) -> list[Project]:
+        stmt = (select(ProjectOrm).where(ProjectOrm.owner_id == owner_id)
+                .order_by(ProjectOrm.created_at.desc(), ProjectOrm.id.desc()).limit(limit).offset(offset))
+        return [mapper.to_entity(row) for row in self._session.scalars(stmt)]
+
     def save(self, project: Project) -> None:
         # merge는 같은 기본 키의 기존 행(identity map)에 값을 덮어쓴다
         self._session.merge(mapper.to_orm(project))
