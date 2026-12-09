@@ -438,12 +438,12 @@ def test_split_prompt_separates_laugh_and_info_endings():
 
 @pytest.fixture
 def candidates(tmp_path):
-    """후보 장면 10개(각 3초, 원본 10초 간격)와 가짜 JPEG."""
+    """후보 장면 10개(각 6초, 합 60초, 원본 10초 간격)와 가짜 JPEG."""
     out = []
     for i in range(10):
         image = tmp_path / f"scene-{i + 1}.jpg"
         image.write_bytes(b"\xff\xd8jpeg" + bytes([i]))
-        out.append(SceneCandidate(at=i * 10.0 + 65, seconds=3.0, image=image))
+        out.append(SceneCandidate(at=i * 10.0 + 65, seconds=6.0, image=image))
     return out
 
 
@@ -488,7 +488,7 @@ def test_pick_scenes_sends_images_as_stream_json_without_tools(candidates):
     assert base64.b64decode(images[2]["source"]["data"]) == candidates[2].image.read_bytes()
     # 번호 글귀가 그 장면 이미지 바로 앞에 있다(원본 위치 분:초, 길이)
     label = blocks[blocks.index(images[2]) - 1]
-    assert label == {"type": "text", "text": "장면 3: 원본 1:25, 3.0초"}
+    assert label == {"type": "text", "text": "장면 3: 원본 1:25, 6.0초"}
     # 숏폼 안 장면은 시간순으로 정렬해 돌려준다(EDL cuts는 시간순)
     assert [p.scenes for p in picks] == [[2, 4, 5, 7, 9], [1, 3, 6, 8, 10]]
     assert picks[0].reason == "바위 기둥으로 연다"
@@ -519,7 +519,7 @@ def test_pick_scenes_prompt_prefers_climax_and_drops_cards(candidates):
     {"shorts": [{"scenes": [1, 2, 3, 4, 11], "reason": "a"}]},  # 없는 번호
     {"shorts": [{"scenes": [1, 2, 3, 4, 4, 5], "reason": "a"}]},  # 한 숏폼 안 중복
     {"shorts": [{"scenes": [1, 2, 3, 4, 5], "reason": "a"}, {"scenes": [5, 6, 7, 8, 9], "reason": "b"}]},  # 겹침
-    {"shorts": [{"scenes": [1, 2, 3, 4], "reason": "a"}]},  # 12초 < 15
+    {"shorts": [{"scenes": [1, 2], "reason": "a"}]},  # 12초 < 15
     {"shorts": [{"scenes": [1, 2, 3, 4, 5], "reason": " "}]},  # 빈 이유
     {"shorts": [{"scenes": ["1", 2, 3, 4, 5], "reason": "a"}]},  # 문자열 번호
     {"shorts": [{"scenes": [1, 2, 3, 4, 5], "reason": "a", "title": "x"}]},  # 정의되지 않은 키
@@ -532,7 +532,7 @@ def test_pick_scenes_rejects_invalid_output_after_one_retry(candidates, answer):
 
 
 def test_pick_scenes_rejects_short_over_40_seconds(tmp_path, candidates):
-    long = [c.model_copy(update={"seconds": 4.0}) for c in candidates]  # 4초 x 11 = 44초
+    long = [c.model_copy(update={"seconds": 4.0}) for c in candidates]  # 4초 x 11 = 44초(숏폼 1개만)
     long.append(long[-1].model_copy(update={"at": 200.0}))
     answer = {"shorts": [{"scenes": list(range(1, 12)), "reason": "전부"}]}
     with pytest.raises(LlmOutputError, match="44.0초"):
@@ -558,4 +558,29 @@ def test_pick_scenes_stream_without_result_line_is_llm_error(candidates):
 
 def test_pick_scenes_needs_15_seconds_of_candidates(candidates):
     with pytest.raises(ValueError):
-        pick_scenes(candidates[:4], run=StreamRun(VALID_SCENES))
+        pick_scenes(candidates[:2], run=StreamRun(VALID_SCENES))
+
+
+def test_pick_scenes_short_source_makes_one_short(candidates):
+    # 후보 합이 50초(25초 목표 x 2) 미만이면 숏폼 1개만: 짧은 숏폼 2개보다 제대로 된 1개가 낫다
+    few = candidates[:8]  # 48초
+    one = {"shorts": [{"scenes": [1, 3, 4, 6, 8], "reason": "명소로 연다"}]}
+    run = StreamRun(one)
+    assert [p.scenes for p in pick_scenes(few, run=run)] == [[1, 3, 4, 6, 8]]
+    blocks = json.loads(run.calls[0][1]["input"])["message"]["content"]
+    assert any(b["type"] == "text" and "숏폼 1개만" in b["text"] for b in blocks)
+
+
+def test_pick_scenes_short_source_rejects_two_shorts(candidates):
+    two = {"shorts": [{"scenes": [1, 2, 3], "reason": "a"}, {"scenes": [4, 5, 6], "reason": "b"}]}
+    run = StreamRun(two, two)
+    with pytest.raises(LlmOutputError, match="1개"):
+        pick_scenes(candidates[:8], run=run)
+    assert len(run.calls) == 2
+
+
+def test_pick_scenes_long_source_allows_two_shorts(candidates):
+    run = StreamRun(VALID_SCENES)
+    assert len(pick_scenes(candidates, run=run)) == 2  # 60초
+    blocks = json.loads(run.calls[0][1]["input"])["message"]["content"]
+    assert not any(b["type"] == "text" and "숏폼 1개만" in b["text"] for b in blocks)

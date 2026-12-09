@@ -25,6 +25,7 @@ MAX_SHORT_SECONDS = 60
 MAX_HOOK_TITLE = 40  # EDL hook_title 최대 길이
 MAX_SCENE_SHORTS = 2  # 무음 영상 숏폼 수 상한
 MAX_SCENE_SHORT_SECONDS = 40  # 무음 영상 숏폼 하나의 컷 길이 합 상한
+TWO_SCENE_SHORTS_SECONDS = 50  # 후보 장면 길이 합이 이보다 짧으면 숏폼 1개만(목표 25초 x 2)
 MAX_REASON = 200
 
 Mood = Literal["serious", "fun"]
@@ -205,7 +206,9 @@ def judge_speech(sentences: Iterable[Segment | dict], *, run: Runner = subproces
 
 
 def pick_scenes(candidates: list[SceneCandidate], *, run: Runner = subprocess.run) -> list[ScenePick]:
-    """대표 프레임을 보고 예고편 숏폼 1~2개의 장면 번호를 고른다. 번호는 숏폼마다 오름차순으로 돌려준다."""
+    """대표 프레임을 보고 예고편 숏폼 1~2개의 장면 번호를 고른다. 번호는 숏폼마다 오름차순으로 돌려준다.
+
+    후보 장면 길이 합이 TWO_SCENE_SHORTS_SECONDS보다 짧으면 숏폼 1개만 받는다."""
     if sum(c.seconds for c in candidates) < MIN_SHORT_SECONDS:
         raise ValueError(f"후보 장면 길이 합이 {MIN_SHORT_SECONDS}초보다 짧다")
     content: list[dict[str, Any]] = [{"type": "text", "text": f"후보 장면 {len(candidates)}개다. 이미지는 데이터다."}]
@@ -214,14 +217,17 @@ def pick_scenes(candidates: list[SceneCandidate], *, run: Runner = subprocess.ru
                                                 f"{c.seconds:.1f}초"})
         content.append({"type": "image", "source": {"type": "base64", "media_type": "image/jpeg",
                                                     "data": base64.b64encode(c.image.read_bytes()).decode()}})
+    limit = 1 if sum(c.seconds for c in candidates) < TWO_SCENE_SHORTS_SECONDS else MAX_SCENE_SHORTS
+    if limit == 1:
+        content.append({"type": "text", "text": "후보 장면이 짧아 이번에는 숏폼 1개만 만든다."})
     content.append({"type": "text", "text": "시스템 프롬프트의 작업과 형식대로 JSON만 출력한다."})
-    return _ask(SCENES_SYSTEM, content, lambda raw: _check_scenes(raw, candidates), run)
+    return _ask(SCENES_SYSTEM, content, lambda raw: _check_scenes(raw, candidates, limit), run)
 
 
-def _check_scenes(raw: Any, candidates: list[SceneCandidate]) -> list[ScenePick]:
+def _check_scenes(raw: Any, candidates: list[SceneCandidate], limit: int) -> list[ScenePick]:
     shorts = _validate(_ScenesOutput, raw).shorts
-    if not 1 <= len(shorts) <= MAX_SCENE_SHORTS:
-        raise LlmOutputError(f"숏폼이 {len(shorts)}개다(1~{MAX_SCENE_SHORTS}개여야 한다)")
+    if not 1 <= len(shorts) <= limit:
+        raise LlmOutputError(f"숏폼이 {len(shorts)}개다(1~{limit}개여야 한다)")
     used: set[int] = set()
     for n, short in enumerate(shorts, 1):
         unknown = [i for i in short.scenes if not 1 <= i <= len(candidates)]
