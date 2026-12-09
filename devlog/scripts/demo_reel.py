@@ -76,6 +76,7 @@ def main() -> None:
     p.add_argument("--pick-label", default="AI가 장면을 보고 고른")
     p.add_argument("--pick-top", type=int, default=250, help="숏폼 위 문구 상자의 위쪽 y(훅 제목을 피한다)")
     p.add_argument("--pick-scale", type=float, default=1.0)
+    p.add_argument("--blur-intro", action="store_true", help="원본 훑기를 흐리게(사람 얼굴이 나오는 원본)")
     a = p.parse_args()
     dur = float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0",
                                 str(a.source)], capture_output=True, text=True, check=True).stdout)
@@ -91,7 +92,7 @@ def main() -> None:
         total = INTRO + short_len + OUTRO
         rate = INTRO * FPS / dur  # 원본을 INTRO초에 고르게 훑는다
         graph = (
-            f"[0:v]fps={rate:.6f},settb=1/{FPS},setpts=N,scale={W}:-2,setsar=1[src];"
+            f"[0:v]fps={rate:.6f},settb=1/{FPS},setpts=N,scale={W}:-2,setsar=1{',boxblur=10' if a.blur_intro else ''}[src];"
             f"[src]split[s1][s2];"
             f"[s1]scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},boxblur=30,eq=brightness=-0.25[bg];"
             f"[bg][s2]overlay=(W-w)/2:(H-h)/2,trim=duration={INTRO},fps={FPS}[ib];"

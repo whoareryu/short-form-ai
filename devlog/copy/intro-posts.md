@@ -24,6 +24,7 @@ CutPick은 긴 영상에서 '원본이 궁금해지는' 장면을 골라
 하루하루 뭐가 달라졌는지 이 계정에 기록합니다 📓
 
 🎥 원본 영상: Andrei Lazăr, Silent Camping & Sunrise Hike (YouTube, CC BY)
+youtu.be/W59wcBSNHRU · 원본 14분 중 앞 10분을 CutPick으로 잘라 편집
 
 #CutPick #영상편집자동화 #숏폼편집 #모자이크편집 #개발일지
 
@@ -46,6 +47,7 @@ CutPick은 영상 속 장면을 직접 보고
 하루하루 뭐가 달라졌는지 이 계정에 기록합니다 📓
 
 🎥 원본 영상: Andrei Lazăr, Silent Camping & Sunrise Hike (YouTube, CC BY)
+youtu.be/W59wcBSNHRU · 원본 14분 중 앞 10분을 CutPick으로 잘라 편집
 
 #CutPick #영상편집자동화 #숏폼편집 #모자이크편집 #개발일지
 
@@ -61,12 +63,14 @@ CutPick은 영상 속 말을 받아 적고 읽어서
 
 ✔️ 말은 두 줄 자막으로
 ✔️ 맨 위에는 질문형 훅 제목
+✔️ 얼굴은 흐리게
 ✔️ 마지막엔 원본 채널의 "전체 영상 보기" 안내까지
 
 혼자 만들고 있는 서비스예요.
 하루하루 뭐가 달라졌는지 이 계정에 기록합니다 📓
 
 🎥 원본 영상: 퇴사말고강사, CS강사 인터뷰 촬영 브이로그 (YouTube, CC BY)
+youtu.be/6eSgPriznPQ · CutPick으로 잘라 편집하고 얼굴을 흐리게 함
 
 #CutPick #영상편집자동화 #숏폼편집 #모자이크편집 #개발일지
 
@@ -77,7 +81,7 @@ CutPick은 영상 속 말을 받아 적고 읽어서
 ### 데모 릴스 영상
 - 파일: `devlog/out/demo-reel/camping.mp4`(37초, 1080×1920). 원본 10분 훑기 4초 → CutPick이 고른 30초 예고편 → 마무리 카드 3초. 배경음악은 CC0(`devlog/music/LICENSES.txt`).
 - 다시 만들기(저장소 루트): `worker/.venv/bin/python devlog/scripts/demo_reel.py worker/samples/silent-camping.mp4 <숏폼 mp4> devlog/out/demo-reel/camping.mp4 --source-label "말 없는 10분 캠핑 영상" --credit "원본 영상: Andrei Lazăr, Silent Camping & Sunrise Hike⏎YouTube · CC BY"`(⏎는 줄바꿈)
-- 인터뷰: `devlog/out/demo-reel/interview.mp4`(41초). 원본 `worker/samples/6eSgPriznPQ.mp4`를 `python -m runner.local`로 돌린 short-1(34초)을 쓴다. 다시 만들기: `worker/.venv/bin/python devlog/scripts/demo_reel.py worker/samples/6eSgPriznPQ.mp4 <숏폼 mp4> devlog/out/demo-reel/interview.mp4 --source-label "6분짜리 강사 인터뷰 브이로그" --credit "원본 영상: 퇴사말고강사, CS강사 인터뷰 촬영 브이로그⏎YouTube · CC BY" --music-volume 0.08 --pick-label "AI가 말을 듣고 고른" --pick-top 470 --pick-scale 0.72`. 말소리를 가리지 않게 숏폼 구간만 음악을 낮추고, 문구 상자를 훅 제목 아래로 옮겼다. 원본 속 남성 얼굴 가림은 원본에 있던 것이라 캡션에 얼굴 흐림을 적지 않는다.
+- 인터뷰: `devlog/out/demo-reel/interview.mp4`(41초). 원본 `worker/samples/6eSgPriznPQ.mp4`를 `python -m runner.local`로 돌린 short-1(34초)을 얼굴 흐림을 켜고(`blur_enabled`, 주인공 없음) 다시 렌더해 쓴다. 로컬 실행기는 흐림을 켜지 않으므로 render 처리기를 `{"blur_enabled": true, "protagonist_person_ids": []}`로 따로 부른다. 다시 만들기: `worker/.venv/bin/python devlog/scripts/demo_reel.py worker/samples/6eSgPriznPQ.mp4 <흐림 숏폼 mp4> devlog/out/demo-reel/interview.mp4 --source-label "6분짜리 강사 인터뷰 브이로그" --credit "원본 영상: 퇴사말고강사, CS강사 인터뷰 촬영 브이로그⏎youtu.be/6eSgPriznPQ · CC BY⏎CutPick으로 잘라 편집하고 얼굴을 흐리게 함" --music-volume 0.08 --pick-label "AI가 말을 듣고 고른" --pick-top 470 --pick-scale 0.72 --blur-intro`. 말소리를 가리지 않게 숏폼 구간만 음악을 낮추고, 문구 상자를 훅 제목 아래로 옮기고, 원본 훑기도 흐린다. 흐림 뒤 0.5초 간격 얼굴 검출 0건(흐림 전 74건)을 확인했다.
 - 원본은 CC BY(재사용 허용)라 영상 끝 카드와 캡션에 작가·제목·라이선스를 밝힌다. 인스타 업로드는 10MB 이하로 다시 인코딩한 `*-upload.mp4`를 쓴다.
 
 ## 2. 소개 카드뉴스 (7장)
@@ -124,6 +128,8 @@ CutPick은 영상 속 말을 받아 적고 읽어서
 - 해시태그는 모든 게시물에서 `#CutPick #영상편집자동화 #숏폼편집 #모자이크편집 #개발일지`로 고정한다(사용자 결정, 2026-12-10).
 - 캡션은 그 영상에 실제로 나오는 기능만 설명한다. 인물 없는 영상에는 자막·얼굴 흐림 설명을 넣지 않는다.
 - 데모 릴스 화면에는 직접 찍었거나 쓸 권리가 있는 영상(CC BY 등 재사용 허용, 출처 표기)만 넣는다. 라이선스를 확인하지 않은 남의 영상과 그 안의 얼굴은 쓰지 않는다.
+- CC BY 출처 표기는 작가·제목·라이선스에 더해 원본 주소와 편집했다는 표시(잘라 쓴 범위, 얼굴 흐림 등)까지 캡션과 끝 카드에 적는다.
+- CC 라이선스는 저작권만 허락하고 초상권은 허락하지 않는다. 남의 영상에 사람 얼굴이 나오면 숏폼과 원본 훑기 모두 얼굴을 흐린 뒤에만 올린다(사용자 결정, 2026-12-10).
 - 아직 누구나 가입해 쓸 수 있는 상태가 아니면 "지금 써 보세요" 같은 말은 넣지 않는다.
 
 ## 3. 업로드 인계 (Claude 데스크톱·브라우저용)
