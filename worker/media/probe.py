@@ -18,6 +18,7 @@ class MediaInfo:
     rotation: int  # 도(°). 회전 메타데이터가 없으면 0
     has_audio: bool
     hdr: bool = False  # 전달 특성이 HLG(아이폰 HDR)나 PQ
+    fps: float = 0.0  # 평균 프레임 수(초당). 모르면 0
 
 
 def probe(path: Path) -> MediaInfo:
@@ -40,7 +41,16 @@ def probe(path: Path) -> MediaInfo:
     duration = float(data["format"].get("duration") or video.get("duration") or 0)
     return MediaInfo(duration=duration, width=width, height=height, rotation=rotation,
                      has_audio=any(s.get("codec_type") == "audio" for s in streams),
-                     hdr=video.get("color_transfer") in HDR_TRANSFERS)
+                     hdr=video.get("color_transfer") in HDR_TRANSFERS, fps=_rate(video.get("avg_frame_rate")))
+
+
+def _rate(text: str | None) -> float:
+    """ffprobe의 "30000/1001" 꼴 프레임 수. 0/0이나 없으면 0."""
+    num, _, den = (text or "0/0").partition("/")
+    try:
+        return float(num) / float(den or 1)
+    except (ValueError, ZeroDivisionError):
+        return 0.0
 
 
 def silences(path: Path, *, noise_db: float = -35, min_s: float = 0.6) -> list[tuple[float, float]]:

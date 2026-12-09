@@ -57,3 +57,7 @@ def test_probe_marks_hdr_transfer(tmp_path):
 
 def test_probe_sdr_is_not_hdr(make_video):
     assert probe(make_video(1)).hdr is False
+
+
+def test_probe_reads_average_fps(make_video):
+    assert probe(make_video(1)).fps == pytest.approx(10.0)

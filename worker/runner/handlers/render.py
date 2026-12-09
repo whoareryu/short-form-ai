@@ -1,24 +1,78 @@
 """render 처리기: EDL대로 컷을 잇고 9:16 1080×1920 화면(가로 원본은 흐린 배경 위에 통째로)에 훅 제목·자막·안내 화면을 덧씌워 숏폼을 만든다.
 
 훅 제목은 안내 화면 전까지 내내, 자막은 조각마다(안내 화면 전까지), 안내 화면은 마지막 2초. 숏폼 하나가 끝나면 그 PNG와 영상을 지운다.
+얼굴 흐림이 켜져 있고 analysis/faces.json에 그 숏폼 구간의 흐릴 얼굴이 있으면 두 단계로 만든다
+(ffmpeg로 앞 화면 raw RGB → Python이 프레임마다 흐림 → ffmpeg로 배경·덧씌우기·인코딩, docs/design/worker-face-blur.md 4장).
 """
 
+import json
 import shutil
 import subprocess
 import tempfile
 from pathlib import Path
 
+import numpy as np
+
+from faces.timeline import Boxes, Timeline, blur_frame, blur_tracks
 from media.probe import probe
-from render.compose import build_command
+from render.compose import (base_size, build_command, build_decode_command, build_encode_command, rate,
+                            to_base_pixels)
 from render.overlays import end_card_png, hook_title_png, subtitle_png
-from runner.io import download_source, put_artifact
+from runner.handlers.preprocess import FACES_ARTIFACT
+from runner.io import download_source, get_artifact, put_artifact
 from runner.jobs import Context, Job
 
 END_CARD_SECONDS = 2.0
 
 
-def render_short(src: Path, info, edl: dict, work: Path) -> Path:
-    """숏폼 한 편을 work 안에 만든다."""
+def _ffmpeg_error(code: int, stderr: bytes) -> RuntimeError:
+    tail = (stderr or b"").decode("utf-8", "replace")[-2000:].strip()
+    return RuntimeError(f"ffmpeg 실패(종료 코드 {code}): {tail}")
+
+
+def render_blurred(src: Path, info, edl: dict, overlays: list, timeline: Timeline, out: Path, work: Path) -> None:
+    """두 단계 렌더. 프레임은 하나씩 흘려보낸다(전체를 메모리에 두지 않는다)."""
+    w, h = base_size(info.width, info.height)
+    fps = float(eval_rate(rate(info.fps)))
+    size = w * h * 3
+    with (work / "decode.log").open("w+b") as dlog, (work / "encode.log").open("w+b") as elog:
+        dec = subprocess.Popen(build_decode_command(src, info, edl), stdout=subprocess.PIPE, stderr=dlog)
+        enc = subprocess.Popen(build_encode_command(src, info, edl, overlays, out), stdin=subprocess.PIPE,
+                               stderr=elog)
+        try:
+            n = 0
+            while len(chunk := dec.stdout.read(size)) == size:
+                boxes = timeline.boxes(n / fps)
+                if boxes:
+                    frame = np.frombuffer(chunk, np.uint8).reshape(h, w, 3).copy()
+                    blur_frame(frame, [to_base_pixels(b, info.width, info.height) for b in boxes])
+                    chunk = frame.tobytes()
+                enc.stdin.write(chunk)
+                n += 1
+        except BrokenPipeError:
+            pass  # 인코더가 먼저 끝났다. 아래에서 종료 코드로 알린다
+        finally:
+            dec.stdout.close()
+            if dec.poll() is None:
+                dec.kill()
+            try:
+                enc.stdin.close()
+            except BrokenPipeError:
+                pass
+            dcode, ecode = dec.wait(), enc.wait()
+        for code, log in ((dcode, dlog), (ecode, elog)):
+            if code != 0:
+                log.seek(0)
+                raise _ffmpeg_error(code, log.read())
+
+
+def eval_rate(text: str) -> float:
+    num, _, den = text.partition("/")
+    return float(num) / float(den or 1)
+
+
+def render_short(src: Path, info, edl: dict, work: Path, blur: list[Boxes] | None = None) -> Path:
+    """숏폼 한 편을 work 안에 만든다. blur는 흐릴 트랙들(원본 시각·화면 비율 상자)."""
     work.mkdir(parents=True)
     length = sum(c["end"] - c["start"] for c in edl["cuts"])
     # 안내 화면이 나오는 동안에는 훅 제목과 자막을 내린다
@@ -33,12 +87,26 @@ def render_short(src: Path, info, edl: dict, work: Path) -> Path:
     if edl.get("end_card"):
         overlays.append((end_card_png(edl["end_card"], work / "end.png"), card_start, length))
     out = work / "out.mp4"
+    timeline = Timeline(blur or [], edl["cuts"])
+    if timeline:
+        render_blurred(src, info, edl, overlays, timeline, out, work)
+        return out
     try:
         subprocess.run(build_command(src, info, edl, overlays, out), check=True, capture_output=True)
     except subprocess.CalledProcessError as e:  # 실패 사유에 ffmpeg가 남긴 까닭이 남도록
-        tail = (e.stderr or b"").decode("utf-8", "replace")[-2000:].strip()
-        raise RuntimeError(f"ffmpeg 실패(종료 코드 {e.returncode}): {tail}") from e
+        raise _ffmpeg_error(e.returncode, e.stderr) from e
     return out
+
+
+def load_blur_tracks(ctx: Context, payload: dict, work: Path) -> list[Boxes]:
+    """흐림이 켜져 있으면 analysis/faces.json에서 주인공이 아닌 트랙을 읽는다. 파일이 없으면(설치 전) 빈 목록."""
+    if not payload.get("blur_enabled"):
+        return []
+    try:
+        path = get_artifact(ctx, FACES_ARTIFACT, work / "faces.json")
+    except FileNotFoundError:
+        return []
+    return blur_tracks(json.loads(path.read_text(encoding="utf-8")), payload.get("protagonist_person_ids") or [])
 
 
 def handle_render(job: Job, ctx: Context) -> dict:
@@ -46,11 +114,12 @@ def handle_render(job: Job, ctx: Context) -> dict:
     with tempfile.TemporaryDirectory(prefix="cutpick-render-") as tmp:
         src = download_source(ctx, Path(tmp) / "source")
         info = probe(src)
+        blur = load_blur_tracks(ctx, job.payload, Path(tmp))
         for short in job.payload["shorts"]:
             short_id = short["short_id"]
             work = Path(tmp) / short_id
             name = f"shorts/{short_id}.mp4"
-            put_artifact(ctx, name, render_short(src, info, short["edl"], work), "video/mp4")
+            put_artifact(ctx, name, render_short(src, info, short["edl"], work, blur), "video/mp4")
             shutil.rmtree(work)
             outputs.append({"short_id": short_id, "output_name": name})
     return {"outputs": outputs}

@@ -8,6 +8,7 @@ FFmpeg는 회전 메타데이터를 보고 화면을 자동으로 세우므로 M
 
 import re
 import subprocess
+from fractions import Fraction
 from functools import lru_cache
 from pathlib import Path
 
@@ -37,21 +38,29 @@ def hdr_to_sdr_supported() -> bool:
 
 
 # 아이폰 HDR(HLG) 원본을 그대로 8비트로 내리면 색이 바래 회색빛이 된다. 먼저 SDR(bt709)로 바꾼다
-_TO_SDR = "scale=out_transfer=bt709:out_primaries=bt709:out_color_matrix=bt709:out_range=tv,format=yuv420p"
+TO_SDR = "scale=out_transfer=bt709:out_primaries=bt709:out_color_matrix=bt709:out_range=tv,format=yuv420p"
 
 
-def _crop(width: int, height: int) -> str:
+def _crop_size(width: int, height: int) -> tuple[int, int]:
     """가운데 9:16 크기(짝수). 이미 9:16이면 그대로다."""
     if width * 16 > height * 9:
         width = height * 9 // 16
     else:
         height = width * 16 // 9
-    return f"crop={width - width % 2}:{height - height % 2}"
+    return width - width % 2, height - height % 2
+
+
+def _crop(width: int, height: int) -> str:
+    return "crop={}:{}".format(*_crop_size(width, height))
+
+
+def _portrait(width: int, height: int) -> bool:
+    return width * 16 <= height * 9
 
 
 def _frame(width: int, height: int) -> str:
     """[vc]를 1080×1920 [o0]으로. 흐림은 1/4 크기에서 해 맥북 부담을 줄이고, 배경을 조금 어둡게 해 글자를 돋운다."""
-    if width * 16 <= height * 9:
+    if _portrait(width, height):
         return f"[vc]{_crop(width, height)},scale={OUT_W}:{OUT_H},setsar=1[o0]"
     small_w, small_h = OUT_W // 4, OUT_H // 4
     return (f"[vc]split=2[bg0][fg0];"
@@ -67,30 +76,101 @@ def _num(x: float) -> str:
     return f"{x:.3f}"  # 밀리초까지. 유효 숫자로 자르면(:g) 긴 영상에서 시각이 뭉개진다
 
 
-def build_command(src: Path, info: MediaInfo, edl: dict, overlays: list[tuple[Path, float, float]],
-                  out: Path) -> list[str]:
-    cuts = edl["cuts"]
-    audio = info.has_audio
+def _cuts(cuts: list[dict], info: MediaInfo, video: str | None, audio: str | None) -> list[str]:
+    """컷을 이어 [vc](HDR이면 SDR로 바꾼 뒤)와 [ac]를 만든다. video·audio는 입력 패드 이름(없으면 None)."""
     graph = []
     for i, cut in enumerate(cuts):
         a, b = _num(cut["start"]), _num(cut["end"])
-        graph.append(f"[0:v]trim=start={a}:end={b},setpts=PTS-STARTPTS[v{i}]")
+        if video:
+            graph.append(f"[{video}]trim=start={a}:end={b},setpts=PTS-STARTPTS[v{i}]")
         if audio:
-            graph.append(f"[0:a]atrim=start={a}:end={b},asetpts=PTS-STARTPTS[a{i}]")
-    pads = "".join(f"[v{i}]" + (f"[a{i}]" if audio else "") for i in range(len(cuts)))
-    to_sdr = info.hdr and hdr_to_sdr_supported()
-    graph.append(f"{pads}concat=n={len(cuts)}:v=1:a={int(audio)}" + ("[vhdr]" if to_sdr else "[vc]")
-                 + ("[ac]" if audio else ""))
+            graph.append(f"[{audio}]atrim=start={a}:end={b},asetpts=PTS-STARTPTS[a{i}]")
+    pads = "".join((f"[v{i}]" if video else "") + (f"[a{i}]" if audio else "") for i in range(len(cuts)))
+    to_sdr = bool(video) and info.hdr and hdr_to_sdr_supported()
+    graph.append(f"{pads}concat=n={len(cuts)}:v={int(bool(video))}:a={int(bool(audio))}"
+                 + (("[vhdr]" if to_sdr else "[vc]") if video else "") + ("[ac]" if audio else ""))
     if to_sdr:
-        graph.append(f"[vhdr]{_TO_SDR}[vc]")
-    graph.append(_frame(info.width, info.height))
-    for k, (_, start, end) in enumerate(overlays):
-        graph.append(f"[o{k}][{k + 1}:v]overlay=0:0:enable='between(t,{_num(start)},{_num(end)})'[o{k + 1}]")
-    graph.append(f"[o{len(overlays)}]format=yuv420p[vout]")
+        graph.append(f"[vhdr]{TO_SDR}[vc]")
+    return graph
 
+
+def _finish(graph: list[str], overlays: list[tuple[Path, float, float]], first_png: int) -> list[str]:
+    """[o0] 위에 PNG(입력 first_png번부터)를 시간 구간마다 덧씌워 [vout]으로."""
+    for k, (_, start, end) in enumerate(overlays):
+        graph.append(f"[o{k}][{k + first_png}:v]overlay=0:0:enable='between(t,{_num(start)},{_num(end)})'[o{k + 1}]")
+    graph.append(f"[o{len(overlays)}]format=yuv420p[vout]")
+    return graph
+
+
+def _encode(cmd: list[str], graph: list[str], audio: bool, out: Path) -> list[str]:
+    cmd = cmd + ["-filter_complex", ";".join(graph), "-filter_complex_threads", THREADS, "-map", "[vout]"]
+    cmd += ["-map", "[ac]", "-c:a", "aac"] if audio else ["-an"]
+    return cmd + [*video_encoder(), "-b:v", "8M", "-threads", THREADS, str(out)]
+
+
+def build_command(src: Path, info: MediaInfo, edl: dict, overlays: list[tuple[Path, float, float]],
+                  out: Path) -> list[str]:
+    """한 단계: 원본에서 바로 숏폼을 만든다(흐릴 얼굴이 없을 때)."""
+    audio = info.has_audio
+    graph = _cuts(edl["cuts"], info, "0:v", "0:a" if audio else None)
+    graph.append(_frame(info.width, info.height))
     cmd = ["ffmpeg", "-v", "error", "-y", "-threads", THREADS, "-i", str(src)]
     for png, _, _ in overlays:
         cmd += ["-i", str(png)]
-    cmd += ["-filter_complex", ";".join(graph), "-filter_complex_threads", THREADS, "-map", "[vout]"]
-    cmd += ["-map", "[ac]", "-c:a", "aac"] if audio else ["-an"]
-    return cmd + [*video_encoder(), "-b:v", "8M", "-threads", THREADS, str(out)]
+    return _encode(cmd, _finish(graph, overlays, 1), audio, out)
+
+
+# --- 두 단계: 얼굴을 흐릴 때(docs/design/worker-face-blur.md 4장) ---
+
+def base_size(width: int, height: int) -> tuple[int, int]:
+    """첫 단계가 내보내는 앞 화면 크기. 세로 원본은 9:16을 잘라 1080×1920, 가로 원본은 폭 1080(높이 짝수)."""
+    if _portrait(width, height):
+        return OUT_W, OUT_H
+    return OUT_W, max(2, round(OUT_W * height / width / 2) * 2)
+
+
+def to_base_pixels(box: tuple[float, float, float, float], width: int, height: int) -> tuple[int, int, int, int]:
+    """원본 화면 비율 상자 (x, y, w, h)를 앞 화면 화소 (x0, y0, x1, y1)로."""
+    x, y, w, h = box
+    bw, bh = base_size(width, height)
+    if _portrait(width, height):  # 가운데 9:16을 잘라 늘린다
+        cw, ch = _crop_size(width, height)
+        ox, oy, sx, sy = (width - cw) / 2, (height - ch) / 2, bw / cw, bh / ch
+    else:
+        ox, oy, sx, sy = 0.0, 0.0, bw / width, bh / height
+    return (int((x * width - ox) * sx), int((y * height - oy) * sy),
+            round(((x + w) * width - ox) * sx), round(((y + h) * height - oy) * sy))
+
+
+def rate(fps: float) -> str:
+    """-r 값. 모르면 30. 29.97 같은 값은 30000/1001로."""
+    return str(Fraction(fps or 30).limit_denominator(1001))
+
+
+def build_decode_command(src: Path, info: MediaInfo, edl: dict) -> list[str]:
+    """첫 단계: 컷 잇기(+HDR 변환) → 앞 화면 크기로 → 일정한 프레임 수의 raw RGB를 표준 출력으로."""
+    w, h = base_size(info.width, info.height)
+    graph = _cuts(edl["cuts"], info, "0:v", None)
+    if _portrait(info.width, info.height):
+        graph.append(f"[vc]{_crop(info.width, info.height)},scale={w}:{h},setsar=1[vb]")
+    else:
+        graph.append(f"[vc]scale={w}:{h},setsar=1[vb]")
+    return ["ffmpeg", "-v", "error", "-threads", THREADS, "-i", str(src), "-filter_complex", ";".join(graph),
+            "-filter_complex_threads", THREADS, "-map", "[vb]", "-r", rate(info.fps), "-f", "rawvideo",
+            "-pix_fmt", "rgb24", "-"]
+
+
+def build_encode_command(src: Path, info: MediaInfo, edl: dict, overlays: list[tuple[Path, float, float]],
+                         out: Path) -> list[str]:
+    """둘째 단계: 표준 입력의 흐린 raw RGB + 원본 오디오 컷 → 한 단계와 같은 화면 만들기·덧씌우기·인코딩."""
+    w, h = base_size(info.width, info.height)
+    audio = info.has_audio
+    graph = ["[0:v]null[vc]"]
+    if audio:
+        graph += _cuts(edl["cuts"], info, None, "1:a")
+    graph.append(_frame(w, h))
+    cmd = ["ffmpeg", "-v", "error", "-y", "-threads", THREADS, "-f", "rawvideo", "-pix_fmt", "rgb24",
+           "-s", f"{w}x{h}", "-r", rate(info.fps), "-i", "-", "-i", str(src)]
+    for png, _, _ in overlays:
+        cmd += ["-i", str(png)]
+    return _encode(cmd, _finish(graph, overlays, 2), audio, out)
