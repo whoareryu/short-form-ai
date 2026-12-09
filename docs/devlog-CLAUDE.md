@@ -7,6 +7,7 @@
 ## 명령
 - 만들기: `worker/.venv/bin/python -m devlog.make --date YYYY-MM-DD [--out DIR]`(저장소 루트에서, 기본 오늘·한국 시간). 결과는 `devlog/out/<날짜>/`(git 무시)
 - 곡 받기: `devlog/scripts/fetch_music.sh`(sha256 확인)
+- 데모 릴스: `worker/.venv/bin/python devlog/scripts/demo_reel.py <원본> <숏폼> <출력> --source-label ... --credit ...`(예시는 `devlog/copy/intro-posts.md`)
 - 소개 카드뉴스: `worker/.venv/bin/python devlog/scripts/intro_cards.py "$PWD" devlog/out/intro-cards`(문구는 `devlog/copy/intro-posts.md`)
 - 테스트: `worker/.venv/bin/python -m pytest -q devlog/tests`(`scripts/check.sh`가 돌린다)
 

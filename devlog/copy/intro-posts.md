@@ -23,11 +23,18 @@ CutPick은 긴 영상에서 '원본이 궁금해지는' 장면을 골라
 혼자 만들고 있는 서비스예요.
 하루하루 뭐가 달라졌는지 이 계정에 기록합니다 📓
 
+🎥 원본 영상: Andrei Lazăr, Silent Camping & Sunrise Hike (YouTube, CC BY)
+
 #CutPick #숏폼편집 #숏츠만들기 #릴스편집 #영상편집 #유튜버 #브이로그 #AI영상편집 #1인개발 #개발일지
 
 ### 짧은 버전 (릴스 첫 줄만 보일 때)
 
 20분 영상 → 숏츠 자동 편집. 혼자 만드는 CutPick의 개발 일지 📓
+
+### 데모 릴스 영상
+- 파일: `devlog/out/demo-reel/camping.mp4`(37초, 1080×1920). 원본 10분 훑기 4초 → CutPick이 고른 30초 예고편 → 마무리 카드 3초. 배경음악은 CC0(`devlog/music/LICENSES.txt`).
+- 다시 만들기(저장소 루트): `worker/.venv/bin/python devlog/scripts/demo_reel.py worker/samples/silent-camping.mp4 <숏폼 mp4> devlog/out/demo-reel/camping.mp4 --source-label "말 없는 10분 캠핑 영상" --credit "원본 영상: Andrei Lazăr, Silent Camping & Sunrise Hike⏎YouTube · CC BY"`(⏎는 줄바꿈)
+- 원본은 CC BY(재사용 허용)라 영상 끝 카드와 캡션에 작가·제목·라이선스를 밝힌다.
 
 ## 2. 소개 카드뉴스 (7장)
 
@@ -70,7 +77,7 @@ CutPick은 긴 영상에서 '원본이 궁금해지는' 장면을 골라
 #CutPick #숏폼편집 #숏츠 #릴스 #영상편집 #1인개발 #개발일지 #사이드프로젝트
 
 ## 쓸 때 주의
-- 데모 릴스 화면에는 직접 찍었거나 쓸 권리가 있는 영상만 넣는다. 시험용으로 받은 남의 유튜브 영상과 그 안의 얼굴은 쓰지 않는다.
+- 데모 릴스 화면에는 직접 찍었거나 쓸 권리가 있는 영상(CC BY 등 재사용 허용, 출처 표기)만 넣는다. 라이선스를 확인하지 않은 남의 영상과 그 안의 얼굴은 쓰지 않는다.
 - 아직 누구나 가입해 쓸 수 있는 상태가 아니면 "지금 써 보세요" 같은 말은 넣지 않는다.
 
 ## 3. 업로드 인계 (Claude 데스크톱·브라우저용)
@@ -81,5 +88,5 @@ CutPick은 긴 영상에서 '원본이 궁금해지는' 장면을 골라
   - 이미지가 없으면 저장소 루트에서 `worker/.venv/bin/python devlog/scripts/intro_cards.py "$PWD" devlog/out/intro-cards`로 다시 만든다.
 - **계정:** @cutpick.devlog(프로페셔널 계정). 로그인은 사용자가 직접 한다. 비밀번호·인증 코드는 입력하지 않는다.
 - **순서:** instagram.com → 만들기 → 이미지 7장 선택 → 비율 4:5(원본) → 캡션 붙여넣기 → **공유 직전에 멈추고 사용자에게 화면을 보여 준 뒤 확인받고 누른다.**
-- **데모 릴스는 아직 올리지 않는다.** 데모에 쓸 영상(직접 찍었거나 쓸 권리가 있는 긴 영상)이 정해지면 그 영상의 CutPick 결과로 만든다.
+- **데모 릴스:** 위 "데모 릴스 영상" 파일과 1절 캡션(출처 줄 포함)을 쓴다. 릴스로 올리고 공유 직전에 사용자 확인을 받는다.
 - 개발 일지 숏츠(`devlog/out/<날짜>/devlog.mp4`)는 남의 영상 장면이 섞여 있어 아직 올리지 않는다.
