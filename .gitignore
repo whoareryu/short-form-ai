@@ -52,3 +52,6 @@ worker/out/
 
 # 얼굴 모델 파일(worker/scripts/fetch_models.sh로 받는다)
 worker/assets/models/
+
+# 생성물: backend/scripts/export_openapi.py의 기본 출력
+backend/openapi.json

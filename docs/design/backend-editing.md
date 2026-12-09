@@ -220,6 +220,7 @@ Job.enqueue(*, job_id: UUID, project_id: UUID, kind: JobKind, payload: Mapping[s
   - CORS: `allow_origins=cors_origins`, `allow_origin_regex=cors_origin_regex`(빈 값이면 없음), `allow_credentials=False`.
 - `main.py`: `create_app(settings)`가 `install_http`, 라우터 등록, `register_error_handlers(app)`을 하고 `app = create_app(get_settings())`. `expose_docs=False`면 `docs_url`·`redoc_url`·`openapi_url`을 None으로 둔다.
 - `scripts/setup_r2_bucket.py`: R2 버킷 CORS(허용 출처 = `cors_origins`, PUT·GET·HEAD, `Content-Type` 헤더, `ETag` 노출, MaxAge 3600)와 수명주기 규칙(`projects/` 객체는 `--retention-days`(기본 14)일 뒤 삭제, 끝나지 않은 멀티파트 업로드는 1일 뒤 중단)을 넣는다. `--dry-run`은 보낼 JSON만 출력한다. R2 CORS는 정규식을 지원하지 않아 `cors_origin_regex` 출처에서는 브라우저 업로드가 막힌다. 보관 기간이 지나면 DB의 프로젝트는 남지만 원본·산출물이 지워져 썸네일·다운로드 URL이 404가 된다.
+- `scripts/export_openapi.py [출력 경로]`: 공개 API의 OpenAPI 문서를 파일로 쓴다(기본 `backend/openapi.json`, git 무시). `EXPOSE_DOCS=false`여도 만든다. 앱이 이 파일로 Dart 클라이언트를 만든다(생성기는 앱 쪽에서 돌린다). Claude 결정(사용자가 병렬 진행 지시, 2026-12-11).
 - `requirements.txt`: `boto3`.
 
 ## 5. 테스트
