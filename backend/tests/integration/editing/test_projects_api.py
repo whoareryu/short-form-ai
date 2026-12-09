@@ -405,7 +405,7 @@ def test_end_card_blank_channel_is_none(client, storage):
 def test_end_card_rejects_javascript_url(client, storage):
     project_id = _awaiting_review(client, storage)
     for bad in ["javascript:alert(1)", "JavaScript:alert(1)", "data:text/html,x", "ftp://a.com/x",
-                "https://", "https://a.com/ x", "https://a.com/x\ny", "https://" + "a" * 200 + ".com"]:
+                "https://", "http://[", "https://a.com:abc/x", "https://a.com/ x", "https://a.com/x\ny", "https://" + "a" * 200 + ".com"]:
         assert _confirm(client, project_id, {"video_url": bad}).status_code == 422, bad
     assert client.get(f"{PROJECTS}/{project_id}").json()["status"] == "awaiting_transcript_review"
 

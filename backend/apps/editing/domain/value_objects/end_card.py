@@ -30,7 +30,11 @@ def _clean_url(url: str | None) -> str | None:
         raise InvalidValue(f"링크는 {MAX_VIDEO_URL}자 이하여야 한다")
     if not url.isascii() or any(c.isspace() or ord(c) < 32 or c in "\\<>\"'`" for c in url):
         raise InvalidValue("링크에 쓸 수 없는 문자가 있다")
-    parts = urlsplit(url)
+    try:
+        parts = urlsplit(url)
+        parts.port  # 숫자가 아니거나 범위를 벗어난 포트는 ValueError
+    except ValueError:  # "http://[" 같은 잘못된 주소
+        raise InvalidValue("올바른 링크가 아니다") from None
     if parts.scheme.lower() not in ("http", "https") or not parts.hostname:
         raise InvalidValue("링크는 http:// 또는 https://로 시작해야 한다")
     return url

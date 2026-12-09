@@ -22,6 +22,7 @@ export function TranscriptScreen({ project, onChange }: ScreenProps) {
   const [playing, setPlaying] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState(false);
+  const [invalidInput, setInvalidInput] = useState(false);
   const [channelName, setChannelName] = useState("");
   const [videoUrl, setVideoUrl] = useState("");
 
@@ -67,6 +68,7 @@ export function TranscriptScreen({ project, onChange }: ScreenProps) {
   const confirm = async () => {
     setSaving(true);
     setSaveError(false);
+    setInvalidInput(false);
     try {
       onChange(
         await confirmTranscript(project.id, {
@@ -84,7 +86,8 @@ export function TranscriptScreen({ project, onChange }: ScreenProps) {
           return;
         } catch {}
       }
-      setSaveError(true);
+      if (e instanceof ApiError && e.status === 422) setInvalidInput(true);
+      else setSaveError(true);
     } finally {
       setSaving(false);
     }
@@ -191,6 +194,17 @@ export function TranscriptScreen({ project, onChange }: ScreenProps) {
             </div>
 
             <div className="flex flex-col gap-2.5 border-t border-line px-5 pb-5 pt-4">
+              {invalidInput && (
+                <div role="alert" className="flex items-start gap-3 rounded-sm border border-danger bg-danger-soft px-4 py-3.5">
+                  <span aria-hidden="true" className="font-bold text-danger">!</span>
+                  <div className="flex flex-1 flex-col gap-1">
+                    <span className="text-sm font-semibold">마지막 안내 화면 입력을 확인해 주세요</span>
+                    <span className="text-[13px] text-fg-muted">
+                      채널 이름은 30자 이하, 이모지 없이 적어 주세요. 링크는 http:// 또는 https://로 시작하고 200자 이하여야 해요.
+                    </span>
+                  </div>
+                </div>
+              )}
               {saveError && (
                 <div role="alert" className="flex items-start gap-3 rounded-sm border border-danger bg-danger-soft px-4 py-3.5">
                   <span aria-hidden="true" className="font-bold text-danger">!</span>

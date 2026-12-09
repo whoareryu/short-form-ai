@@ -16,7 +16,7 @@ def test_values_are_trimmed():
 
 
 @pytest.mark.parametrize("url", ["javascript:alert(1)", "data:text/html,x", "ftp://a.com", "https://",
-                                 "//a.com", "https://a.com/a b", "https://" + "a" * 195 + ".com"])
+                                 "//a.com", "http://[", "https://[::1", "https://a.com:abc/x", "https://a.com:99999/x", "https://a.com/a b", "https://" + "a" * 195 + ".com"])
 def test_bad_urls_rejected(url):
     with pytest.raises(InvalidValue):
         EndCard.of(None, url)
