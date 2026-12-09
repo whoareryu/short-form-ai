@@ -206,9 +206,10 @@ def test_llm_run_failure_is_retryable(store):
 
 def test_lyrics_or_fragments_fall_back_to_silent_plan(store):
     write_stt(store)
-    fake = FakeRun({"speech": False})
+    fake = FakeRun({"speech": False}, {"shorts": [{"scenes": [1, 2, 3, 4, 5, 6], "reason": "r"}]})
     shorts = run_plan(PAYLOAD, fake, store)["shorts"]
-    assert len(fake.prompts) == 1  # 말 영상 판정만 묻고 구간 고르기·분위기는 묻지 않는다
+    # 말 영상 판정 뒤 구간 고르기·분위기는 묻지 않고 무음 방식의 장면 고르기(이미지)만 묻는다
+    assert len(fake.prompts) == 2 and '"type": "image"' in fake.prompts[1]
     assert shorts and all(s["title"].startswith("장면 모음") for s in shorts)
     assert all(s["edl"]["subtitles"] == [] and s["edl"]["hook_title"] is None for s in shorts)
     assert shorts[0]["edl"]["end_card"] == "퇴사일기에서 전체 영상 보기"

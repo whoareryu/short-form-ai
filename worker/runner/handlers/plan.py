@@ -1,13 +1,14 @@
 """plan 처리기: 자막에서 홍보용 숏폼 구간을 LLM으로 고르고 EDL을 만든다(docs/design/worker-mac-pipeline.md 5장).
 
 무음 영상, 받아쓴 문장이 모두 걸러졌거나 원본 길이에 비해 너무 드문 말 영상, LLM이 노래 가사·의미 없는 조각으로
-판정한 말 영상은 화면 움직임으로 고른다(docs/design/worker-silent-plan.md 1장).
+판정한 말 영상은 후보 장면의 대표 프레임을 Claude에게 보여 고른다(docs/design/worker-silent-plan.md).
 
 자막은 analysis/stt.json의 단어 시각으로 두 줄 이하 조각으로 나눈다. 자막 검토에서 고친 문장과
 stt.json이 없는 옛 프로젝트는 문장 시간 범위를 글자 수 비율로 나눈다.
 """
 
 import json
+import logging
 import subprocess
 import tempfile
 from pathlib import Path
@@ -15,16 +16,19 @@ from typing import Any
 
 import httpx
 
-from llm import LlmError, LlmOutputError, ShortPlan, judge_mood, judge_speech, split_shorts
+from llm import (LlmError, LlmOutputError, SceneCandidate, ShortPlan, judge_mood, judge_speech, pick_scenes,
+                 split_shorts)
 from llm.claude_cli import Runner
-from llm.tasks import MAX_SHORT_SECONDS, Segment
+from llm.tasks import MAX_SHORT_SECONDS, MIN_SHORT_SECONDS, Segment
 from media.probe import probe
 from plan.end_card import end_card_text
-from plan.silent import pick_shorts, read_samples
+from plan.silent import MAX_SHORT, SAMPLE_FPS, candidates, extract_frames, read_samples
 from plan.subtitles import chunk_sentence
 from runner.io import download_source, get_artifact
 from runner.jobs import Context, Job, Retryable
 from stt.whisper import Word
+
+log = logging.getLogger(__name__)
 
 STYLE_BY_MOOD = {"serious": "full_subtitle", "fun": "highlight"}
 STT_ARTIFACT = "analysis/stt.json"
@@ -50,14 +54,28 @@ def load_stt(ctx: Context, *, transport: httpx.BaseTransport | None = None) -> S
             for s in data["segments"]}
 
 
-def silent_shorts(src: Path, end_card: str) -> list[dict[str, Any]]:
-    """원본 화면 움직임으로 고른 숏폼. 훅 제목·자막은 없다."""
+def silent_shorts(src: Path, end_card: str, run: Runner) -> list[dict[str, Any]]:
+    """후보 장면의 대표 프레임을 Claude가 보고 고른 숏폼. 훅 제목·자막은 없다.
+
+    영상이 짧거나 후보 장면 길이 합이 15초보다 짧으면 Claude 없이 영상 앞 60초를 숏폼 1개로 쓴다.
+    """
     bright, motion = read_samples(src)
+    cuts = candidates(bright, motion)
+    if sum(e - s for s, e in cuts) < MIN_SHORT_SECONDS:
+        picked = [[(0.0, min(len(bright) / SAMPLE_FPS, MAX_SHORT))]]
+    else:
+        with tempfile.TemporaryDirectory(prefix="cutpick-scenes-") as tmp:
+            frames = extract_frames(src, cuts, Path(tmp))
+            scenes = [SceneCandidate(at=s, seconds=e - s, image=f) for (s, e), f in zip(cuts, frames)]
+            picks = _llm(lambda: pick_scenes(scenes, run=run))
+        for i, p in enumerate(picks, 1):
+            log.info("무음 숏폼 %d 장면 %s: %s", i, p.scenes, p.reason)
+        picked = [[cuts[n - 1] for n in p.scenes] for p in picks]
     return [{"short_id": f"short-{i}", "title": f"장면 모음 {i}", "style": "highlight",
-             "start": cuts[0][0], "end": cuts[-1][1],
-             "edl": {"version": 1, "cuts": [{"start": s, "end": e} for s, e in cuts], "subtitles": [],
+             "start": short[0][0], "end": short[-1][1],
+             "edl": {"version": 1, "cuts": [{"start": s, "end": e} for s, e in short], "subtitles": [],
                      "hook_title": None, "end_card": end_card}}
-            for i, cuts in enumerate(pick_shorts(bright, motion), start=1)]
+            for i, short in enumerate(picked, start=1)]
 
 
 def _speech_share(segments: list[Segment], duration: float) -> float:
@@ -66,16 +84,22 @@ def _speech_share(segments: list[Segment], duration: float) -> float:
     return sum(max(0.0, s.end - s.start) for s in segments) / duration
 
 
-def _ask_llm(segments: list[Segment], run: Runner) -> tuple[list[ShortPlan], str] | None:
-    """말 영상이면 (숏폼 구간, 분위기), 노래 가사·의미 없는 조각이면 None."""
+def _llm(call):
     try:
-        if not judge_speech(segments, run=run):
-            return None
-        return split_shorts(segments, run=run), judge_mood(segments, run=run)
+        return call()
     except LlmOutputError:
         raise  # LLM 모듈이 이미 한 번 다시 물었다. 같은 입력이면 같은 결과라 재시도하지 않는다
     except LlmError as e:
         raise Retryable(f"LLM 실행 실패: {e}") from e
+
+
+def _ask_llm(segments: list[Segment], run: Runner) -> tuple[list[ShortPlan], str] | None:
+    """말 영상이면 (숏폼 구간, 분위기), 노래 가사·의미 없는 조각이면 None."""
+    def ask():
+        if not judge_speech(segments, run=run):
+            return None
+        return split_shorts(segments, run=run), judge_mood(segments, run=run)
+    return _llm(ask)
 
 
 def handle_plan(job: Job, ctx: Context, *, run: Runner = subprocess.run) -> dict[str, Any]:
@@ -89,11 +113,11 @@ def handle_plan(job: Job, ctx: Context, *, run: Runner = subprocess.run) -> dict
         src = download_source(ctx, Path(tmp) / "source")
         # 무음 영상, 받아쓰기 거르기에서 모두 빠졌거나 남은 문장이 너무 드문 경우
         if not segments or _speech_share(segments, probe(src).duration) < MIN_SPEECH_SHARE:
-            return {"shorts": silent_shorts(src, end_card)}
+            return {"shorts": silent_shorts(src, end_card, run)}
         stt = load_stt(ctx) or {}  # LLM 비용을 쓰기 전에 받는다
         picked = _ask_llm(segments, run)
         if picked is None:  # 노래 가사나 의미 없는 조각
-            return {"shorts": silent_shorts(src, end_card)}
+            return {"shorts": silent_shorts(src, end_card, run)}
     plans, mood = picked
     by_id = {s.segment_id: s for s in segments}
 
