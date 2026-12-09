@@ -30,22 +30,13 @@ SttIndex = dict[str, tuple[str, list[Word]]]  # segment_id -> (stt 원문, 단�
 def load_stt(ctx: Context, *, transport: httpx.BaseTransport | None = None) -> SttIndex | None:
     """analysis/stt.json을 읽는다. 없으면(file:// 파일 없음, http 404) None이다.
 
-    5xx와 연결 오류는 잠깐 뒤 다시 하면 될 수 있어 Retryable이다. 그 밖의 4xx(403 등 서명·권한 문제)는
-    다시 해도 같으므로 그대로 실패한다.
+    5xx와 연결 오류는 runner.io가 Retryable로 바꾼다. 그 밖의 4xx(403 등)는 그대로 실패한다.
     """
     with tempfile.TemporaryDirectory(prefix="cutpick-plan-") as tmp:
         try:
             path = get_artifact(ctx, STT_ARTIFACT, Path(tmp) / "stt.json", transport=transport)
         except FileNotFoundError:
             return None
-        except httpx.HTTPStatusError as e:
-            if e.response.status_code == 404:
-                return None
-            if e.response.status_code >= 500:
-                raise Retryable(f"stt.json 받기 실패: {e}") from e
-            raise
-        except httpx.TransportError as e:
-            raise Retryable(f"stt.json 받기 실패: {e}") from e
         data = json.loads(path.read_text(encoding="utf-8"))
     return {s["segment_id"]: (s["text"], [Word(w["start"], w["end"], w["text"]) for w in s["words"]])
             for s in data["segments"]}

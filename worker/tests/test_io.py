@@ -1,9 +1,10 @@
 """산출물 주고받기 테스트. file:// 은 로컬 복사, http(s)는 httpx.MockTransport로 확인한다."""
 
 import httpx
+import pytest
 
 from runner import io
-from runner.jobs import Context, Job
+from runner.jobs import Context, Job, Retryable
 
 
 def make_ctx(source_url=None, urls=None) -> Context:
@@ -49,3 +50,40 @@ def test_download_source_http_streams(tmp_path):
     got = io.download_source(ctx, tmp_path / "s.mp4",
                              transport=httpx.MockTransport(lambda r: httpx.Response(200, content=b"zz")))
     assert got.read_bytes() == b"zz"
+
+
+def _http_ctx():
+    return make_ctx(source_url="https://r2.test/src",
+                    urls=lambda put, get: {"put": {n: "https://r2.test/put" for n in put},
+                                           "get": {n: "https://r2.test/get" for n in get}})
+
+
+def _boom(req):
+    raise httpx.ConnectError("끊김")
+
+
+def _calls(ctx, tmp_path):
+    src = tmp_path / "in.bin"
+    src.write_bytes(b"x")
+    return {
+        "download": lambda t: io.download_source(ctx, tmp_path / "d.bin", transport=t),
+        "get": lambda t: io.get_artifact(ctx, "a.json", tmp_path / "g.bin", transport=t),
+        "put": lambda t: io.put_artifact(ctx, "a.json", src, "application/json", transport=t),
+    }
+
+
+@pytest.mark.parametrize("op", ["download", "get", "put"])
+@pytest.mark.parametrize("transport", [httpx.MockTransport(lambda r: httpx.Response(503)),
+                                       httpx.MockTransport(_boom)], ids=["503", "connect"])
+def test_transient_network_errors_are_retryable(tmp_path, op, transport):
+    with pytest.raises(Retryable):
+        _calls(_http_ctx(), tmp_path)[op](transport)
+
+
+@pytest.mark.parametrize("op", ["download", "get", "put"])
+def test_404_is_file_not_found_and_403_stays_http_error(tmp_path, op):
+    calls = _calls(_http_ctx(), tmp_path)
+    with pytest.raises(FileNotFoundError):
+        calls[op](httpx.MockTransport(lambda r: httpx.Response(404)))
+    with pytest.raises(httpx.HTTPStatusError):
+        calls[op](httpx.MockTransport(lambda r: httpx.Response(403)))
