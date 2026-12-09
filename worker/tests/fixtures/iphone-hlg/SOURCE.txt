@@ -1,0 +1,7 @@
+테스트 자료 출처 (CC BY, 재사용 허용)
+- 영상: "Première vidéo à l'iPhone 13 Pro - 4K60 HDR" — LoKan Sardari - Studio
+- 주소: https://www.youtube.com/watch?v=-GskPrDwdlM
+- 라이선스: Creative Commons Attribution (CC BY)
+- hlg.mkv: 유튜브 HDR(VP9, HLG/bt2020) 버전의 10.0초부터 0.2초, 320x180으로 줄임, FFV1 10비트(색 태그 유지)
+- sdr-ref.png: 같은 영상 유튜브 SDR 버전의 10.0초 프레임, 320x180
+- 쓰임: HDR→SDR 변환이 유튜브 SDR과 가까운지 확인(worker/tests/test_render_handler.py)

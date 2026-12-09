@@ -130,19 +130,24 @@ def test_render_non_16x9_keeps_hook_and_subtitle_areas_clear(tmp_path, w, h):
         assert not (r > 150 and g < 80) and not (b > 150 and r < 80)
 
 
+FIXTURES = Path(__file__).parent / "fixtures"
+
+
 @pytest.mark.skipif(not hdr_to_sdr_supported(), reason="HDR→SDR 변환은 FFmpeg 8 이상(맥 작업자)에서만")
-def test_render_hdr_source_is_converted_not_washed_out(tmp_path):
-    # HLG 75% 회색은 HDR 기준 흰색이다. 그대로 8비트로 내리면 회색(Y≈181, RGB≈190)으로 바랜다
-    src = tmp_path / "hlg.mkv"
-    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "color=c=0xC0C0C0:s=1080x1920:r=10:d=2",
-                    "-vf", "format=yuv420p10le,setparams=color_primaries=bt2020:color_trc=arib-std-b67:colorspace=bt2020nc",
-                    "-c:v", "ffv1", "-pix_fmt", "yuv420p10le",
-                    "-color_primaries", "bt2020", "-color_trc", "arib-std-b67", "-colorspace", "bt2020nc", str(src)],
-                   check=True, capture_output=True)
+def test_render_hdr_source_matches_youtube_sdr(tmp_path):
+    # 실제 아이폰 HLG 영상 조각(출처 fixtures/iphone-hlg/SOURCE.txt)을 렌더해 유튜브가 만든 SDR 프레임과 비교한다.
+    # 변환 없이 내리면 색이 바래고(평균 오차 약 17), 톤 매핑 없이 바꾸면 하이라이트가 날아간다(약 38). 지금 약 8
+    import numpy as np
+    from PIL import Image
+
     out = tmp_path / "out"
-    run(src, out, {"version": 1, "cuts": [{"start": 0, "end": 2}]})
-    r, g, b = pixel(frame_rgb(out / "shorts/short-1.mp4", 1.0), 540, 960)
-    assert min(r, g, b) > 230
+    run(FIXTURES / "iphone-hlg/hlg.mkv", out, {"version": 1, "cuts": [{"start": 0, "end": 0.2}]})
+    raw = frame_rgb(out / "shorts/short-1.mp4", 0.0)
+    # 가로 원본 320x180은 폭 1080, 높이 608로 y 656에 놓인다. 그 영역을 원래 크기로 줄여 비교한다
+    frame = Image.frombytes("RGB", (1080, 1920), raw).crop((0, 656, 1080, 1264)).resize((320, 180), Image.LANCZOS)
+    ref = Image.open(FIXTURES / "iphone-hlg/sdr-ref.png").convert("RGB")
+    error = np.abs(np.asarray(frame, float) - np.asarray(ref, float)).mean()
+    assert error < 12
 
 
 def test_build_command_converts_hdr_only_when_supported(monkeypatch):

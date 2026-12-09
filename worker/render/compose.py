@@ -38,7 +38,10 @@ def hdr_to_sdr_supported() -> bool:
 
 
 # 아이폰 HDR(HLG) 원본을 그대로 8비트로 내리면 색이 바래 회색빛이 된다. 먼저 SDR(bt709)로 바꾼다
-TO_SDR = "scale=out_transfer=bt709:out_primaries=bt709:out_color_matrix=bt709:out_range=tv,format=yuv420p"
+# intent=perceptual: 톤 매핑을 켠다. 없으면 하이라이트가 하얗게 날아간다(실제 아이폰 HLG 영상을 유튜브 SDR과 비교해
+# 평균 오차 36 → 7, 2026-12-11. tests/fixtures/iphone-hlg)
+TO_SDR = ("scale=out_transfer=bt709:out_primaries=bt709:out_color_matrix=bt709:out_range=tv:intent=perceptual,"
+          "format=yuv420p")
 
 
 def _crop_size(width: int, height: int) -> tuple[int, int]:
