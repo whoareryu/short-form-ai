@@ -79,3 +79,28 @@ def test_temp_dir_removed(make_video, tmp_path, monkeypatch):
     run(video, tmp_path / "out", {"version": 1, "cuts": [{"start": 0, "end": 1.5}], "subtitles": [
         {"start": 0, "end": 1, "text": "안녕", "emphasis_words": []}], "hook_title": None, "end_card": "끝"})
     assert list(work.iterdir()) == []
+
+
+def test_ffmpeg_failure_message_has_stderr(make_video, tmp_path, monkeypatch):
+    import runner.handlers.render as render
+
+    monkeypatch.setattr(render, "build_command", lambda *a: ["ffmpeg", "-v", "error", "-i",
+                                                             str(tmp_path / "없는파일.mp4"), str(tmp_path / "o.mp4")])
+    with pytest.raises(RuntimeError, match="No such file"):
+        run(make_video(1), tmp_path / "out", {"version": 1, "cuts": [{"start": 0, "end": 1}]})
+
+
+def test_hook_and_subtitles_end_before_end_card(make_video, tmp_path, monkeypatch):
+    import runner.handlers.render as render
+
+    seen = []
+    real = render.build_command
+    monkeypatch.setattr(render, "build_command", lambda src, info, edl, overlays, out: (
+        seen.extend(overlays), real(src, info, edl, overlays, out))[1])
+    run(make_video(5), tmp_path / "out", {
+        "version": 1, "cuts": [{"start": 0, "end": 4}], "hook_title": "훅", "end_card": "끝",
+        "subtitles": [{"start": 0, "end": 1.5, "text": "하나", "emphasis_words": []},
+                      {"start": 1.5, "end": 3, "text": "둘", "emphasis_words": []},
+                      {"start": 2.5, "end": 4, "text": "셋", "emphasis_words": []}]})
+    spans = {png.stem: (a, b) for png, a, b in seen}
+    assert spans == {"hook": (0.0, 2.0), "sub-0": (0, 1.5), "sub-1": (1.5, 2.0), "end": (2.0, 4)}
