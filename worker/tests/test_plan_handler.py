@@ -80,6 +80,7 @@ def run_plan(payload, fake, store):
     return handle_plan(j, Context(j, urls), run=fake)
 
 
+SPEECH = {"speech": True}
 SPLIT = {"shorts": [
     {"title": "사표", "hook_title": "사표 던진 그날 무슨 일이?", "segment_ids": ["s0", "s1"],
      "emphasis": {"s0": ["사표를"]}},
@@ -103,7 +104,7 @@ def assert_subtitles_inside(edl):
 
 def test_plan_handler_builds_marketing_edl(store):
     write_stt(store)
-    fake = FakeRun(SPLIT, {"mood": "fun"})
+    fake = FakeRun(SPEECH, SPLIT, {"mood": "fun"})
     first, second = run_plan(PAYLOAD, fake, store)["shorts"]
 
     assert (first["short_id"], first["title"], first["style"], first["start"], first["end"]) == (
@@ -132,7 +133,7 @@ def test_plan_handler_builds_marketing_edl(store):
 
 
 def test_missing_stt_splits_every_sentence_by_chars(store):
-    result = run_plan({"media_kind": "speech", "transcript": TRANSCRIPT}, FakeRun(SPLIT, {"mood": "fun"}), store)
+    result = run_plan({"media_kind": "speech", "transcript": TRANSCRIPT}, FakeRun(SPEECH, SPLIT, {"mood": "fun"}), store)
     edl = result["shorts"][0]["edl"]
     assert_subtitles_inside(edl)
     assert [(s["start"], s["end"]) for s in edl["subtitles"]] == [(0.0, 6.0), (6.5, 17.0)]  # 문장 시간 그대로
@@ -167,7 +168,7 @@ def test_stt_is_loaded_before_spending_on_llm(store, monkeypatch):
     def fail(ctx):
         raise Retryable("저장소 잠깐 안 됨")
     monkeypatch.setattr("runner.handlers.plan.load_stt", fail)
-    fake = FakeRun(SPLIT, {"mood": "fun"})
+    fake = FakeRun(SPEECH, SPLIT, {"mood": "fun"})
     with pytest.raises(Retryable):
         run_plan(PAYLOAD, fake, store)
     assert fake.prompts == []
@@ -177,7 +178,7 @@ def test_word_running_past_sentence_end_does_not_overlap_next(store):
     data = json.loads(json.dumps(STT))
     data["segments"][0]["words"][-1]["end"] = 18.5  # s0(끝 16.0)의 마지막 단어가 s1 시작(16.5)을 넘는다
     write_stt(store, data)
-    subs = run_plan(PAYLOAD, FakeRun(SPLIT, {"mood": "fun"}), store)["shorts"][0]["edl"]["subtitles"]
+    subs = run_plan(PAYLOAD, FakeRun(SPEECH, SPLIT, {"mood": "fun"}), store)["shorts"][0]["edl"]["subtitles"]
     assert subs[0]["end"] == 6.0
     assert all(a["end"] <= b["start"] for a, b in zip(subs, subs[1:]))
 
@@ -185,7 +186,7 @@ def test_word_running_past_sentence_end_does_not_overlap_next(store):
 def test_one_short_is_cut_to_60_seconds(store):
     transcript = [{"segment_id": "a", "start": 5.0, "end": 95.0, "text": "아주 " * 40 + "긴 말"}]
     result = run_plan({"media_kind": "speech", "transcript": transcript},
-                      FakeRun({"shorts": [{"title": "t", "hook_title": "h", "segment_ids": ["a"]}]},
+                      FakeRun(SPEECH, {"shorts": [{"title": "t", "hook_title": "h", "segment_ids": ["a"]}]},
                               {"mood": "fun"}), store)
     (short,) = result["shorts"]
     assert (short["start"], short["end"]) == (5.0, 65.0)
@@ -194,10 +195,20 @@ def test_one_short_is_cut_to_60_seconds(store):
 
 
 def test_serious_mood_uses_full_subtitles(store):
-    result = run_plan(PAYLOAD, FakeRun(SPLIT, {"mood": "serious"}), store)
+    result = run_plan(PAYLOAD, FakeRun(SPEECH, SPLIT, {"mood": "serious"}), store)
     assert {s["style"] for s in result["shorts"]} == {"full_subtitle"}
 
 
 def test_llm_run_failure_is_retryable(store):
     with pytest.raises(Retryable):
         run_plan(PAYLOAD, FakeRun(SPLIT, returncode=1), store)
+
+
+def test_lyrics_or_fragments_fall_back_to_silent_plan(store):
+    write_stt(store)
+    fake = FakeRun({"speech": False})
+    shorts = run_plan(PAYLOAD, fake, store)["shorts"]
+    assert len(fake.prompts) == 1  # 말 영상 판정만 묻고 구간 고르기·분위기는 묻지 않는다
+    assert shorts and all(s["title"].startswith("장면 모음") for s in shorts)
+    assert all(s["edl"]["subtitles"] == [] and s["edl"]["hook_title"] is None for s in shorts)
+    assert shorts[0]["edl"]["end_card"] == "퇴사일기에서 전체 영상 보기"

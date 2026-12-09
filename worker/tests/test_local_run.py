@@ -37,7 +37,7 @@ def test_run_local_end_to_end_with_fakes(make_video, tmp_path, monkeypatch):
     ]}
     out = tmp_path / "out"
     outputs = run_local(make_video(36, size="320x180"), out, transcribe=fake_transcribe,
-                        llm_run=FakeRun(split, {"mood": "serious"}), channel_name="채널", video_url="https://a.b/c")
+                        llm_run=FakeRun({"speech": True}, split, {"mood": "serious"}), channel_name="채널", video_url="https://a.b/c")
 
     assert sorted(p.name for p in (out / "shorts").glob("*.mp4")) == ["short-1.mp4", "short-2.mp4"]
     assert [p.name for p in outputs] == ["short-1.mp4", "short-2.mp4"]

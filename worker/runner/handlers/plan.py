@@ -1,7 +1,7 @@
 """plan 처리기: 자막에서 홍보용 숏폼 구간을 LLM으로 고르고 EDL을 만든다(docs/design/worker-mac-pipeline.md 5장).
 
-무음 영상, 받아쓴 문장이 모두 걸러졌거나 원본 길이에 비해 너무 드문 말 영상은 LLM 없이 화면 움직임으로
-고른다(docs/design/worker-silent-plan.md 1장).
+무음 영상, 받아쓴 문장이 모두 걸러졌거나 원본 길이에 비해 너무 드문 말 영상, LLM이 노래 가사·의미 없는 조각으로
+판정한 말 영상은 화면 움직임으로 고른다(docs/design/worker-silent-plan.md 1장).
 
 자막은 analysis/stt.json의 단어 시각으로 두 줄 이하 조각으로 나눈다. 자막 검토에서 고친 문장과
 stt.json이 없는 옛 프로젝트는 문장 시간 범위를 글자 수 비율로 나눈다.
@@ -15,7 +15,7 @@ from typing import Any
 
 import httpx
 
-from llm import LlmError, LlmOutputError, judge_mood, split_shorts
+from llm import LlmError, LlmOutputError, ShortPlan, judge_mood, judge_speech, split_shorts
 from llm.claude_cli import Runner
 from llm.tasks import MAX_SHORT_SECONDS, Segment
 from media.probe import probe
@@ -66,6 +66,18 @@ def _speech_share(segments: list[Segment], duration: float) -> float:
     return sum(max(0.0, s.end - s.start) for s in segments) / duration
 
 
+def _ask_llm(segments: list[Segment], run: Runner) -> tuple[list[ShortPlan], str] | None:
+    """말 영상이면 (숏폼 구간, 분위기), 노래 가사·의미 없는 조각이면 None."""
+    try:
+        if not judge_speech(segments, run=run):
+            return None
+        return split_shorts(segments, run=run), judge_mood(segments, run=run)
+    except LlmOutputError:
+        raise  # LLM 모듈이 이미 한 번 다시 물었다. 같은 입력이면 같은 결과라 재시도하지 않는다
+    except LlmError as e:
+        raise Retryable(f"LLM 실행 실패: {e}") from e
+
+
 def handle_plan(job: Job, ctx: Context, *, run: Runner = subprocess.run) -> dict[str, Any]:
     payload = job.payload
     card = payload.get("end_card") or {}
@@ -78,15 +90,12 @@ def handle_plan(job: Job, ctx: Context, *, run: Runner = subprocess.run) -> dict
         # 무음 영상, 받아쓰기 거르기에서 모두 빠졌거나 남은 문장이 너무 드문 경우
         if not segments or _speech_share(segments, probe(src).duration) < MIN_SPEECH_SHARE:
             return {"shorts": silent_shorts(src, end_card)}
+        stt = load_stt(ctx) or {}  # LLM 비용을 쓰기 전에 받는다
+        picked = _ask_llm(segments, run)
+        if picked is None:  # 노래 가사나 의미 없는 조각
+            return {"shorts": silent_shorts(src, end_card)}
+    plans, mood = picked
     by_id = {s.segment_id: s for s in segments}
-    stt = load_stt(ctx) or {}  # LLM 비용을 쓰기 전에 받는다
-    try:
-        plans = split_shorts(segments, run=run)
-        mood = judge_mood(segments, run=run)
-    except LlmOutputError:
-        raise  # LLM 모듈이 이미 한 번 다시 물었다. 같은 입력이면 같은 결과라 재시도하지 않는다
-    except LlmError as e:
-        raise Retryable(f"LLM 실행 실패: {e}") from e
 
     shorts = []
     for i, plan in enumerate(plans, start=1):

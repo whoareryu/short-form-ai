@@ -44,7 +44,7 @@
 
 입력은 plan payload `{media_kind, transcript}`.
 
-- `speech`: 텍스트가 빈 세그먼트(사용자가 지운 자막)를 빼고 `split_shorts`로 구간을, `judge_mood`로 분위기를 얻는다. 분위기는 영상 전체에 하나이고 `serious → full_subtitle`, `fun → highlight` 자막 템플릿으로 바꾼다.
+- `speech`: 텍스트가 빈 세그먼트(사용자가 지운 자막)를 빼고, 문장이 원본 길이에 비해 충분하고 `judge_speech`가 말이라고 할 때만(아니면 무음 방식, `docs/design/worker-silent-plan.md` 1장) `split_shorts`로 구간을, `judge_mood`로 분위기를 얻는다. 분위기는 영상 전체에 하나이고 `serious → full_subtitle`, `fun → highlight` 자막 템플릿으로 바꾼다.
 - 숏폼마다 `start`·`end` = 고른 첫 세그먼트의 `start`·마지막 세그먼트의 `end`. EDL은 `cuts` 한 구간(`[start, end]`), `subtitles`는 고른 세그먼트를 출력 기준 초(`세그먼트 시각 - start`)로 옮긴 것. `stickers`·`blur_track_ids`·`reframe`는 비우고 `filter`는 `null`(비전 단계가 생기면 채운다).
 - `short_id`는 `short-1`부터 순서대로.
 - `silent`: 무음 영상의 구간 나누기는 아직 정의되지 않았다(장면 분할은 아직 없다). `fail(retryable=false, "무음 영상 plan 미구현")`.

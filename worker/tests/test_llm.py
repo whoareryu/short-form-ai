@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from llm import LlmError, LlmOutputError, judge_mood, split_shorts
+from llm import LlmError, LlmOutputError, judge_mood, judge_speech, split_shorts
 from llm.claude_cli import MCP_CONFIG
 
 SEGMENTS = [
@@ -151,6 +151,25 @@ def test_split_accepts_fenced_json():
 @pytest.mark.parametrize("mood", ["serious", "fun"])
 def test_mood_valid_output(mood):
     assert judge_mood(SEGMENTS, run=FakeRun({"mood": mood})) == mood
+
+
+@pytest.mark.parametrize("speech", [True, False])
+def test_speech_valid_output(speech):
+    run = FakeRun({"speech": speech})
+    assert judge_speech(SEGMENTS, run=run) is speech
+    system = _flag(run.calls[0][0], "--system-prompt")
+    assert "가사" in system and "<transcript_json>" in run.calls[0][1]["input"]
+
+
+@pytest.mark.parametrize("answer", [{"speech": "yes"}, {"speech": 1}, {"speech": True, "why": "x"}, "true", {}])
+def test_speech_rejects_invalid_output(answer):
+    with pytest.raises(LlmOutputError):
+        judge_speech(SEGMENTS, run=FakeRun(answer, answer))
+
+
+def test_speech_needs_sentences():
+    with pytest.raises(ValueError):
+        judge_speech([], run=FakeRun({"speech": True}))
 
 
 BAD_SPLITS = {
