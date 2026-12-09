@@ -118,6 +118,11 @@ class ConfirmTranscriptRequest(BaseModel):
     end_card: EndCardRequest | None = None
 
 
+class CutResponse(BaseModel):
+    start: float
+    end: float
+
+
 class ShortResponse(BaseModel):
     short_id: str
     index: int
@@ -127,6 +132,7 @@ class ShortResponse(BaseModel):
     end: float
     hook_title: str | None
     download_url: str | None
+    cuts: list[CutResponse]  # 원본 기준 컷(시간순). 길이는 컷 길이의 합
 
 
 class ShortsResponse(BaseModel):

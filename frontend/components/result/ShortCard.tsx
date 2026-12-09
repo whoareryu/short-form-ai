@@ -22,6 +22,8 @@ export function ShortCard({
   const [playing, setPlaying] = useState(false);
   const [progress, setProgress] = useState(0);
   const full = short.style === "full_subtitle";
+  const cuts = short.cuts?.length ? short.cuts : [{ start: short.start, end: short.end }];
+  const length = cuts.reduce((sum, c) => sum + (c.end - c.start), 0);
 
   const toggle = () => {
     const v = videoRef.current;
@@ -54,7 +56,7 @@ export function ShortCard({
             <span aria-hidden="true" className={`size-1.5 rounded-full ${full ? "bg-accent" : "bg-white/70"}`} />
             {full ? "풀자막" : "하이라이트"}
           </span>
-          <span className="rounded-sm bg-black/55 px-2 py-1 font-mono text-xs tabular-nums text-white">{clock(short.end - short.start)}</span>
+          <span className="rounded-sm bg-black/55 px-2 py-1 font-mono text-xs tabular-nums text-white">{clock(length)}</span>
         </div>
         <div className="pointer-events-none absolute inset-0 grid place-items-center">
           <button
@@ -78,10 +80,10 @@ export function ShortCard({
         <div className="flex min-w-0 flex-col gap-1.5">
           <span className="text-base font-bold leading-[1.3] md:text-[17px] md:leading-[1.35] md:tracking-[-0.01em]">{short.title}</span>
           {sourceDuration !== null && (
-            <TimelineTrack duration={sourceDuration} ranges={[{ start: short.start, end: short.end, tone: "pick" }]} className="h-2" />
+            <TimelineTrack duration={sourceDuration} ranges={cuts.map((c) => ({ start: c.start, end: c.end, tone: "pick" as const }))} className="h-2" />
           )}
           <span className="font-mono text-[11px] tabular-nums text-fg-subtle md:text-xs">
-            원본 {clock2(short.start)}–{clock2(short.end)}
+            {cuts.length > 1 ? `원본 ${cuts.length}구간` : `원본 ${clock2(cuts[0].start)}–${clock2(cuts[0].end)}`}
           </span>
         </div>
         <button

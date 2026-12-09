@@ -68,7 +68,7 @@ def test_speech_flow_reaches_done_with_download_urls(client, storage):
     assert [s["text"] for s in job["payload"]["transcript"]] == ["반가워", "하세요"]
     complete(client, storage, job, {"shorts": [
         {"short_id": "sh1", "title": "첫 숏폼", "style": "highlight", "start": 0, "end": 3,
-         "edl": {"version": 1, "cuts": [{"start": 0, "end": 3}]}},
+         "edl": {"version": 1, "cuts": [{"start": 0, "end": 1}, {"start": 2, "end": 3}]}},
     ]})
 
     job = claim(client)
@@ -80,6 +80,7 @@ def test_speech_flow_reaches_done_with_download_urls(client, storage):
     [short] = res.json()["shorts"]
     assert short["short_id"] == "sh1" and short["index"] == 0 and short["style"] == "highlight"
     assert short["download_url"] == f"https://fake/get/projects/{project_id}/artifacts/shorts/sh1.mp4"
+    assert short["cuts"] == [{"start": 0, "end": 1}, {"start": 2, "end": 3}]
     assert client.get(f"{PROJECTS}/{project_id}").json()["status"] == "done"
 
 

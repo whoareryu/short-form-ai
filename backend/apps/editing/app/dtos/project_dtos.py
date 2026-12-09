@@ -80,6 +80,13 @@ class ConfirmTranscriptCommand(BaseModel):
     end_card: EndCardInput | None = None
 
 
+class CutDto(BaseModel):
+    """원본 기준 초. 시간순이고 겹치지 않는다."""
+
+    start: float
+    end: float
+
+
 class ShortDto(BaseModel):
     short_id: str
     index: int
@@ -88,6 +95,7 @@ class ShortDto(BaseModel):
     start: float
     end: float
     hook_title: str | None  # EDL의 훅 제목
+    cuts: list[CutDto]  # EDL의 컷. EDL에 없으면 빈 목록
     download_url: str | None
 
 

@@ -57,6 +57,8 @@ export type ConfirmTranscriptRequest = {
   end_card?: { channel_name: string | null; video_url: string | null } | null;
 };
 
+export type Cut = { start: number; end: number };
+
 export type Short = {
   short_id: string;
   index: number;
@@ -67,6 +69,8 @@ export type Short = {
   /** 숏폼 맨 위에 떠 있는 훅 제목(EDL 값). 없으면 null */
   hook_title: string | null;
   download_url: string | null;
+  /** 원본 기준 컷(시간순, 겹치지 않음). 몽타주는 여럿이다. 길이는 컷 길이의 합. 없으면 start~end 하나로 본다 */
+  cuts?: Cut[];
 };
 /** 앞뒤 공백을 뗀 1~40자. 같은 값이면 아무것도 하지 않고 done 그대로, 다르면 그 숏폼만 다시 만들어 rendering이 된다. */
 export type EditHookTitleRequest = { hook_title: string };

@@ -4,6 +4,7 @@ from uuid import UUID, uuid4
 
 from apps.editing.app.dtos.project_dtos import (
     ConfirmTranscriptCommand,
+    CutDto,
     CreatedProjectDto,
     CreateProjectCommand,
     EditHookTitleCommand,
@@ -249,6 +250,7 @@ class ListShortsService(ListShorts):
                 start=s.start,
                 end=s.end,
                 hook_title=s.edl.get("hook_title"),
+                cuts=[CutDto(start=c["start"], end=c["end"]) for c in s.edl.get("cuts", [])],
                 download_url=self._storage.presign_get(
                     project.artifact_key(s.output_name), expires_seconds=self._settings.presign_expires_seconds,
                     download_filename=f"short-{s.index + 1}.mp4",
