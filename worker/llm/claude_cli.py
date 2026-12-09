@@ -18,6 +18,9 @@ DEFAULT_MODEL = "sonnet"
 DEFAULT_MAX_BUDGET_USD = "0.25"
 TIMEOUT_SECONDS = 180
 
+LOGIN_BLOCKED_ENV = ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL",
+                     "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_USE_FOUNDRY")
+
 Runner = Callable[..., subprocess.CompletedProcess]
 
 
@@ -55,9 +58,9 @@ def run_claude(prompt: str, system_prompt: str, *, run: Runner = subprocess.run,
         raise LlmError(f"CUTPICK_LLM_AUTH는 비우거나 api_key 또는 login이어야 한다(받은 값: {auth})")
     login = auth == "login"
     env = dict(os.environ)
-    if login:  # 키로 몰래 넘어가지 않게 자식 프로세스에서 지운다
-        env.pop("ANTHROPIC_API_KEY", None)
-        env.pop("ANTHROPIC_AUTH_TOKEN", None)
+    if login:  # 키나 다른 유료 제공자로 몰래 넘어가지 않게 자식 프로세스에서 지운다
+        for name in LOGIN_BLOCKED_ENV:
+            env.pop(name, None)
     else:
         api_key = env.get("ANTHROPIC_API_KEY", "").strip()
         if not api_key:

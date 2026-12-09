@@ -342,6 +342,17 @@ def test_login_mode_removes_api_credentials_from_env(monkeypatch):
     assert "ANTHROPIC_AUTH_TOKEN" not in env
 
 
+def test_login_mode_removes_other_paid_provider_routing_from_env(monkeypatch):
+    monkeypatch.setenv("CUTPICK_LLM_AUTH", "login")
+    names = ["CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_USE_FOUNDRY", "ANTHROPIC_BASE_URL"]
+    for name in names:
+        monkeypatch.setenv(name, "1")
+    run = FakeRun({"mood": "fun"})
+    judge_mood(SEGMENTS, run=run)
+    env = run.calls[0][1]["env"]
+    assert not [n for n in names if n in env]
+
+
 def test_login_mode_runs_without_api_key(monkeypatch):
     monkeypatch.setenv("CUTPICK_LLM_AUTH", "login")
     monkeypatch.delenv("ANTHROPIC_API_KEY")
