@@ -30,6 +30,7 @@ awaiting_protagonist ─주인공 선택(person_ids 0~20개)→ analyzing
 analyzing ─analyze 결과─┬─ speech → awaiting_transcript_review ─자막 확정→ planning
                         └─ silent → planning
 planning ─plan 결과→ rendering ─render 결과→ done
+done ─훅 제목 고침(값이 다를 때)→ rendering(그 숏폼 하나만 다시 렌더)
 (done, failed 제외 모든 상태) ─fail(code, stage)→ failed
 failed ─retry→ 실패한 단계의 상태(preprocess→preprocessing, analyze→analyzing, plan→planning, render→rendering)
 ```
@@ -77,7 +78,7 @@ running ─리스 만료 + attempts >= max→ failed(claim 또는 프로젝트 �
 검증 실패는 모두 `domain/errors.py`의 오류로 던진다.
 
 ### domain/errors.py
-`EditingError(Exception)`를 기반으로 `ProjectNotFound`, `JobNotFound`, `InvalidStateTransition`, `InvalidUpload`, `UploadIncomplete`, `UnknownPerson`, `UnknownSegment`, `InvalidJobResult`, `LeaseLost`, `InvalidArtifactName`, `InvalidValue`, `StorageUnavailable`(저장소 일시 장애).
+`EditingError(Exception)`를 기반으로 `ProjectNotFound`, `JobNotFound`, `InvalidStateTransition`, `InvalidUpload`, `UploadIncomplete`, `UnknownPerson`, `UnknownSegment`, `UnknownShort`, `InvalidJobResult`, `LeaseLost`, `InvalidArtifactName`, `InvalidValue`, `StorageUnavailable`(저장소 일시 장애).
 
 ### domain/entities/project.py — `Project`
 상태는 `_` 접두 속성에 두고 읽기 전용 property로만 공개한다. 바꾸는 길은 아래 메서드뿐이다. 생성자는 `create()`와 ORM 매퍼(복원)만 쓴다.
@@ -99,7 +100,9 @@ Project.create(*, project_id: UUID, filename: str, content_type: str, size_bytes
 .confirm_transcript(edits: Mapping[str, str], now)   # awaiting_transcript_review → planning, 없는 id면 UnknownSegment, 텍스트만 바꾼다
     # 빈 텍스트는 세그먼트를 남기고 자막 텍스트만 비운다. 중복 segment_id는 유스케이스가 InvalidValue로 거부한다
 .record_plan(shorts: Sequence[Short], now)           # planning → rendering, 1개 이상, short_id 중복 금지, index는 순서대로 0..n-1
-.record_render(outputs: Mapping[str, str], now)      # rendering → done, 모든 short에 출력이 있어야 함, 없는 short_id면 InvalidValue
+.record_render(outputs: Mapping[str, str], now)      # rendering → done, 반영한 뒤 모든 short에 출력이 있어야 함(재렌더는 일부만 와도 됨), 없는 short_id면 InvalidValue
+.edit_hook_title(short_id: str, hook_title: str, now) -> bool
+    # done → rendering, 그 short의 edl["hook_title"]을 바꾸고 True. 같은 값이면 바꾸지 않고 False. 없는 short_id면 UnknownShort
 .fail(code: FailureCode, stage: JobKind, now)         # done·failed가 아니면 → failed. failure_reason은 code·stage로 만든 사용자용 문구
 .retry(now, max_retries) -> JobKind                   # failed → failed_stage의 상태, 실패 필드를 비우고 그 단계를 돌려준다. failed_stage가 없으면(마이그레이션 전 행) InvalidStateTransition. retry_count가 max_retries 이상이면 RetryLimitExceeded, 아니면 retry_count += 1
 읽기 전용: id, filename, content_type, size_bytes, status, media_kind, persons, protagonist_person_ids(tuple),
@@ -135,24 +138,25 @@ Job.enqueue(*, job_id: UUID, project_id: UUID, kind: JobKind, payload: Mapping[s
 
 ### app/dtos (pydantic BaseModel)
 - `settings.py`: `EditingSettings(max_upload_bytes: int, presign_expires_seconds: int, job_lease_seconds: int, job_max_attempts: int, retry_backoff_seconds: int = 30, max_shorts: int = 5, max_short_seconds: float = 180, max_project_retries: int = 3)`
-- `project_dtos.py`: `CreateProjectCommand(filename, content_type, size_bytes)`, `PersonDto(person_id, thumbnail_url)`, `ProjectDto(id, filename, content_type, size_bytes, status, media_kind | None, persons, protagonist_person_ids: list[str], blur_enabled, failure_code | None, failed_stage | None, failure_reason | None, retries_left: int, source_url | None, created_at, updated_at)`, `CreatedProjectDto(project: ProjectDto, upload_url: str, upload_headers: dict[str, str])`, `SelectProtagonistCommand(project_id, person_ids: list[str], blur_enabled)`, `TranscriptSegmentDto(segment_id, start, end, text)`, `SegmentEdit(segment_id, text)`, `ConfirmTranscriptCommand(project_id, edits: list[SegmentEdit])`, `ShortDto(short_id, index, title, style, start, end, download_url | None)`
+- `project_dtos.py`: `CreateProjectCommand(filename, content_type, size_bytes)`, `PersonDto(person_id, thumbnail_url)`, `ProjectDto(id, filename, content_type, size_bytes, status, media_kind | None, persons, protagonist_person_ids: list[str], blur_enabled, failure_code | None, failed_stage | None, failure_reason | None, retries_left: int, source_url | None, created_at, updated_at)`, `CreatedProjectDto(project: ProjectDto, upload_url: str, upload_headers: dict[str, str])`, `SelectProtagonistCommand(project_id, person_ids: list[str], blur_enabled)`, `TranscriptSegmentDto(segment_id, start, end, text)`, `SegmentEdit(segment_id, text)`, `ConfirmTranscriptCommand(project_id, edits: list[SegmentEdit])`, `ShortDto(short_id, index, title, style, start, end, hook_title | None, download_url | None)`, `EditHookTitleCommand(project_id, owner_id, short_id, hook_title)`
 - `job_dtos.py`: `ClaimJobCommand(worker_id: str(1~100자), kinds: list[str] | None)`, `ClaimedJobDto(job_id, project_id, kind, attempt, payload: dict, source_url, lease_expires_at)`, `JobWorkerCommand(job_id, worker_id)`, `JobLeaseDto(job_id, lease_expires_at, source_url)`, `CompleteJobCommand(job_id, worker_id, result: dict)`, `FailJobCommand(job_id, worker_id, error: str(1~2000자), retryable: bool)`, `ArtifactUrlsCommand(job_id, worker_id, put: list[str], get: list[str])`(합계 50개 이하), `ArtifactUrlsDto(put: dict[str, str], get: dict[str, str])`
 - `text.py`: `Text` — NUL(`\x00`)을 거부하는 문자열 타입. 요청 schema의 filename, 자막 수정 text, worker_id, error와 작업 결과 문자열에 쓴다.
 - `edl.py`: `Edl`(EDL v0, `docs/spec/edl.schema.json`과 같은 키). `Cut`, `SubtitleCue`, `StickerCue`, `ReframeKey`. `extra="forbid"`, `allow_inf_nan=False`. cuts는 1개 이상, 시간순, 겹치지 않음. 모든 구간 `0 <= start < end`.
 - `job_results.py`: 작업 종류별 결과 형식(`docs/spec/job-results.schema.json`과 같은 키). `PreprocessResult(media_kind: Literal["speech","silent"], persons: list[{person_id, thumbnail_name}])`, `AnalyzeResult(transcript: list[{segment_id, start, end, text}] = [])`, `PlanResult(shorts: list[{short_id, title, style, start, end, edl: Edl}])`(cuts는 숏폼의 start~end 안), `RenderResult(outputs: list[{short_id, output_name}])`. `parse_job_result(model, data)`는 파싱 실패를 `InvalidJobResult`로 바꾼다. person의 thumbnail_name과 output_name은 `validate_artifact_name`을 통과해야 한다. 모든 결과 모델은 알 수 없는 키와 inf·nan을 거부한다(`extra="forbid"`, `allow_inf_nan=False`). 초·좌표·불리언 필드와 EDL `version`은 타입 변환 없이 받는다(strict, JSON Schema와 같게). person_id·segment_id·short_id는 1~100자, title은 200자 이하, text는 2000자 이하. 문자열에 NUL(`\x00`)이 있으면 거부한다.
 
 ### app/ports/input (ABC, 메서드는 `execute` 하나)
-- `project_use_cases.py`: `CreateProject(cmd) -> CreatedProjectDto`, `CompleteUpload(project_id) -> ProjectDto`, `GetProject(project_id) -> ProjectDto`, `SelectProtagonist(cmd) -> ProjectDto`, `GetTranscript(project_id) -> list[TranscriptSegmentDto]`, `ConfirmTranscript(cmd) -> ProjectDto`, `ListShorts(project_id) -> list[ShortDto]`, `RetryProject(project_id) -> ProjectDto`, `IssueUploadUrl(project_id) -> CreatedProjectDto`
+- `project_use_cases.py`: `CreateProject(cmd) -> CreatedProjectDto`, `CompleteUpload(project_id) -> ProjectDto`, `GetProject(project_id) -> ProjectDto`, `SelectProtagonist(cmd) -> ProjectDto`, `GetTranscript(project_id) -> list[TranscriptSegmentDto]`, `ConfirmTranscript(cmd) -> ProjectDto`, `ListShorts(project_id) -> list[ShortDto]`, `EditHookTitle(cmd) -> ProjectDto`, `RetryProject(project_id) -> ProjectDto`, `IssueUploadUrl(project_id) -> CreatedProjectDto`
 - `worker_use_cases.py`: `ClaimJob(cmd) -> ClaimedJobDto | None`, `HeartbeatJob(cmd) -> JobLeaseDto`, `CompleteJob(cmd) -> None`, `FailJob(cmd) -> None`, `IssueArtifactUrls(cmd) -> ArtifactUrlsDto`
 
 ### app/use_cases
-- `project_use_cases.py`: 위 9개 구현. 이름은 포트 이름 + `Service`(예: `CreateProjectService`). 생성자는 필요한 포트와 `EditingSettings`만 받는다.
+- `project_use_cases.py`: 위 10개 구현. 이름은 포트 이름 + `Service`(예: `CreateProjectService`). 생성자는 필요한 포트와 `EditingSettings`만 받는다.
   - 업로드 URL: `presign_put(source_key, content_type=project.content_type, content_length=project.size_bytes)`, `upload_headers={"Content-Type": content_type}`(Content-Length는 브라우저가 실제 크기로 보낸다).
   - 업로드 완료: `get(for_update=True)` → awaiting_upload가 아니면 현재 프로젝트 반환 → `head(source_key)` → `mark_uploaded` → `start_preprocessing` → preprocess 작업 생성.
   - 조회(`GetProjectService(projects, jobs, storage, clock, settings)`): `active_for_project`의 작업이 `is_expired_and_exhausted`면 claim과 같은 정리(작업 expire, 프로젝트 `fail(lease_expired, kind)`)를 한 뒤 반환한다. GET이 상태를 바꾸지만 요청 하나가 트랜잭션 하나라 안전하다.
   - 주인공 선택: `select_protagonist`가 False(같은 값 재전송)면 작업을 만들지 않는다.
   - 자막 확정: edits에 같은 segment_id가 두 번 이상 있으면 `InvalidValue`.
   - 재시도(`RetryProjectService(projects, jobs, storage, clock, settings)`): `get(for_update=True)` → `retry` → `latest_for_project(id, stage).payload`로 같은 종류 작업 생성.
+  - 훅 제목 고치기(`EditHookTitleService(projects, jobs, storage, clock, settings)`): `get(for_update=True)` → `edit_hook_title` → True면 render 작업 생성. payload는 처음 render와 같은 키이고 `shorts`에 고친 숏폼 하나만 담는다(`_shared.render_payload`).
   - 업로드 URL 재발급(`IssueUploadUrlService(projects, storage, settings)`): awaiting_upload가 아니면 `InvalidStateTransition`. 생성과 같은 presigned PUT.
   - 인물 썸네일 URL과 숏폼 다운로드 URL은 `presign_get(artifact_key(name))`로 만든다. 숏폼 다운로드 URL만 `download_filename=f"short-{index + 1}.mp4"`를 넘긴다.
 - `worker_use_cases.py`: 위 5개 구현.
@@ -186,7 +190,8 @@ Job.enqueue(*, job_id: UUID, project_id: UUID, kind: JobKind, payload: Mapping[s
   - 라우트마다 실제 오류 응답을 `responses=`로 선언한다(`api/schemas/error_schemas.py`): `ErrorResponse{error, detail: str}`, 422는 `ValidationErrorResponse{error, detail: 검증 오류 배열 | str}`
   - `GET "/{project_id}/transcript"` → 200 `{segments: [...]}`
   - `POST "/{project_id}/transcript/confirm"` body `{edits: [{segment_id, text}]}`(5000개 이하) → 200 `ProjectResponse`
-  - `GET "/{project_id}/shorts"` → 200 `{shorts: [...]}`
+  - `GET "/{project_id}/shorts"` → 200 `{shorts: [...]}`. 숏폼마다 EDL의 `hook_title`(없으면 null)을 담는다
+  - `POST "/{project_id}/shorts/{short_id}/hook-title"` body `{hook_title}`(앞뒤 공백을 뗀 1~40자) → 200 `ProjectResponse`. done이 아니면 409, 없는 short_id면 422 `UnknownShort`
 - `api/v1/internal_jobs_router.py`: prefix `/api/v1/internal/jobs`, 모든 경로에 작업자 토큰 의존성, OpenAPI에서 숨긴다(`include_in_schema=False`)
   - `POST "/claim"` body `{worker_id, kinds?}`(kinds는 `JobKind` 값만, 아니면 422 `ValidationError`) → 200 작업 / 204 없음
   - `POST "/{job_id}/heartbeat"` body `{worker_id}` → 200 `{job_id, lease_expires_at, source_url}`

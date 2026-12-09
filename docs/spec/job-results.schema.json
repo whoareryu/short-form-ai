@@ -77,7 +77,7 @@
       }
     },
     "render": {
-      "description": "plan의 모든 short_id에 출력이 정확히 하나씩 있어야 한다.",
+      "description": "payload shorts의 short_id마다 출력이 정확히 하나씩 있어야 한다(재렌더는 고친 숏폼 하나).",
       "type": "object",
       "additionalProperties": false,
       "required": ["outputs"],
