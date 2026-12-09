@@ -62,6 +62,15 @@ def test_end_card_png_handles_emoji_and_long_url(tmp_path):
     assert img.tobytes() == Image.open(end_card_png(url, tmp_path / "f.png")).tobytes()
 
 
+def test_overlays_stay_out_of_landscape_foreground(tmp_path):
+    # 16:9 원본은 폭 1080, 높이 608로 y 656~1264에 놓인다. 훅 제목은 그 위, 자막은 그 아래에만
+    fg_top, fg_bottom = (H - 608) // 2, (H + 608) // 2
+    hook = alpha_bbox(hook_title_png("퇴사하고 첫 달에 생긴 일을 전부 말해 드립니다 진짜로", tmp_path / "h.png"))
+    sub = alpha_bbox(subtitle_png("그래서 제가 정말로 오랫동안\n고민하다가 사표를 냈어요", ["사표"], tmp_path / "s.png"))
+    assert hook[3] <= fg_top
+    assert sub[1] >= fg_bottom
+
+
 def test_build_command_uses_hw_encoder_and_threads():
     info = MediaInfo(duration=10, width=1920, height=1080, rotation=0, has_audio=True)
     edl = {"cuts": [{"start": 1, "end": 3}, {"start": 5, "end": 7}]}
@@ -72,4 +81,12 @@ def test_build_command_uses_hw_encoder_and_threads():
     graph = cmd[cmd.index("-filter_complex") + 1]
     assert "enable='between(t,0,4)'" in graph and "enable='between(t,2,4)'" in graph
     assert "concat=n=2:v=1:a=1" in graph
-    assert "crop=606:1080" in graph and "scale=1080:1920" in graph  # 가로 영상은 가운데 9:16을 자른다
+    assert "crop=606:1080" not in graph  # 가로 영상의 가운데만 자르지 않는다
+    assert "scale=1080:-2" in graph and "overlay=0:(H-h)/2" in graph  # 폭 1080으로 줄여 흐린 배경 가운데에
+
+
+def test_build_command_portrait_still_crops():
+    info = MediaInfo(duration=10, width=1080, height=2000, rotation=0, has_audio=False)
+    graph = build_command(Path("in.mp4"), info, {"cuts": [{"start": 0, "end": 2}]}, [], Path("out.mp4"))
+    graph = graph[graph.index("-filter_complex") + 1]
+    assert "crop=1080:1920" in graph and "boxblur" not in graph

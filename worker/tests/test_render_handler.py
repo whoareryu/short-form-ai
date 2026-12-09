@@ -67,6 +67,40 @@ def test_render_portrait_rotated_source(tmp_path):
     assert abs(top - bottom) > 150 and abs(left - right) < 30  # 눕지 않았다
 
 
+def frame_rgb(path, seconds):
+    """seconds 시각의 1080×1920 프레임 RGB 바이트."""
+    return subprocess.run(["ffmpeg", "-v", "error", "-ss", str(seconds), "-i", str(path), "-frames:v", "1",
+                           "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], check=True, capture_output=True).stdout
+
+
+def pixel(raw, x, y):
+    i = (y * 1080 + x) * 3
+    return tuple(raw[i:i + 3])
+
+
+def test_render_landscape_keeps_full_width_on_blurred_background(tmp_path):
+    # 초록 바탕 가로 영상, 맨 왼쪽은 빨강 띠, 맨 오른쪽은 파랑 띠. 가운데만 자르면 두 띠가 사라진다
+    src = tmp_path / "wide.mp4"
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi",
+                    "-i", "color=c=green:s=640x360:r=10:d=3,drawbox=x=0:y=0:w=40:h=360:color=red:t=fill,"
+                          "drawbox=x=600:y=0:w=40:h=360:color=blue:t=fill",
+                    "-f", "lavfi", "-i", "sine=frequency=440:duration=3", "-c:v", "libx264", "-preset", "ultrafast",
+                    "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", str(src)], check=True, capture_output=True)
+    out = tmp_path / "out"
+    run(src, out, {"version": 1, "cuts": [{"start": 0, "end": 3}]})
+    dst = out / "shorts/short-1.mp4"
+    assert (probe(dst).width, probe(dst).height) == (1080, 1920)
+    raw = frame_rgb(dst, 1.5)
+    # 원본은 폭 1080, 높이 608로 세로 가운데(656~1264)에 통째로 놓인다
+    r, g, b = pixel(raw, 15, 960)
+    assert r > 150 and g < 80 and b < 80  # 맨 왼쪽 빨강
+    r, g, b = pixel(raw, 1065, 960)
+    assert b > 150 and r < 80 and g < 80  # 맨 오른쪽 파랑
+    # 위아래는 검은 띠가 아니라 같은 영상을 흐리게 깐 배경
+    for y in (300, 1600):
+        assert max(pixel(raw, 540, y)) > 40
+
+
 def test_registered():
     assert "render" in HANDLERS
 

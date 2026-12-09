@@ -1,6 +1,8 @@
 """EDL과 덧씌우기 PNG로 숏폼 한 편을 만드는 FFmpeg 명령을 만든다.
 
-컷은 trim/atrim + concat으로 잇고, 9:16 가운데를 잘라 1080×1920으로 맞춘 뒤 PNG를 시간 구간마다 덧씌운다.
+컷은 trim/atrim + concat으로 잇고 1080×1920 화면을 만든 뒤 PNG를 시간 구간마다 덧씌운다. 가로 원본(9:16보다 넓은
+영상)은 자르지 않고 폭 1080으로 줄여 세로 가운데에 두고, 위아래는 같은 영상을 화면 가득 키워 흐리게 깐다
+(docs/design/worker-mac-pipeline.md 5.1). 세로 원본은 가운데 9:16을 잘라 채운다.
 FFmpeg는 회전 메타데이터를 보고 화면을 자동으로 세우므로 MediaInfo의 화면 크기(width·height)만 쓴다.
 """
 
@@ -32,6 +34,17 @@ def _crop(width: int, height: int) -> str:
     return f"crop={width - width % 2}:{height - height % 2}"
 
 
+def _frame(width: int, height: int) -> str:
+    """[vc]를 1080×1920 [o0]으로. 흐림은 1/4 크기에서 해 맥북 부담을 줄이고, 배경을 조금 어둡게 해 글자를 돋운다."""
+    if width * 16 <= height * 9:
+        return f"[vc]{_crop(width, height)},scale={OUT_W}:{OUT_H},setsar=1[o0]"
+    small_w, small_h = OUT_W // 4, OUT_H // 4
+    return (f"[vc]split=2[bg0][fg0];"
+            f"[bg0]scale={small_w}:{small_h}:force_original_aspect_ratio=increase,crop={small_w}:{small_h},"
+            f"boxblur=10:2,eq=brightness=-0.1,scale={OUT_W}:{OUT_H},setsar=1[bg];"
+            f"[fg0]scale={OUT_W}:-2,setsar=1[fg];[bg][fg]overlay=0:(H-h)/2[o0]")
+
+
 def _num(x: float) -> str:
     return f"{x:g}"
 
@@ -48,7 +61,7 @@ def build_command(src: Path, info: MediaInfo, edl: dict, overlays: list[tuple[Pa
             graph.append(f"[0:a]atrim=start={a}:end={b},asetpts=PTS-STARTPTS[a{i}]")
     pads = "".join(f"[v{i}]" + (f"[a{i}]" if audio else "") for i in range(len(cuts)))
     graph.append(f"{pads}concat=n={len(cuts)}:v=1:a={int(audio)}[vc]" + ("[ac]" if audio else ""))
-    graph.append(f"[vc]{_crop(info.width, info.height)},scale={OUT_W}:{OUT_H},setsar=1[o0]")
+    graph.append(_frame(info.width, info.height))
     for k, (_, start, end) in enumerate(overlays):
         graph.append(f"[o{k}][{k + 1}:v]overlay=0:0:enable='between(t,{_num(start)},{_num(end)})'[o{k + 1}]")
     graph.append(f"[o{len(overlays)}]format=yuv420p[vout]")
