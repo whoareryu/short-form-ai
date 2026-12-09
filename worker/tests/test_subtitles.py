@@ -1,0 +1,82 @@
+"""자막 조각 나누기와 안내 화면 문구."""
+
+import pytest
+
+from plan.end_card import end_card_text
+from plan.subtitles import chunk_sentence
+from stt.whisper import Word
+
+WORDS = [Word(1.0, 1.4, "그래서"), Word(1.5, 1.9, "제가"), Word(2.0, 2.6, "회사에"),
+         Word(2.7, 3.2, "사표를"), Word(3.3, 3.8, "던지고"), Word(3.9, 4.5, "나왔습니다")]
+TEXT = " ".join(w.text for w in WORDS)
+
+
+def assert_fits(cues, max_chars=16, max_lines=2):
+    for c in cues:
+        lines = c.text.split("\n")
+        assert len(lines) <= max_lines
+        assert all(0 < len(line) <= max_chars for line in lines)
+        assert len(c.text.replace("\n", "")) <= max_chars * max_lines  # 줄바꿈은 글자로 세지 않는다
+        assert c.start < c.end
+
+
+def test_chunk_uses_word_times():
+    cues = chunk_sentence(TEXT, 1.0, 4.5, WORDS)
+    assert [(c.start, c.end) for c in cues] == [(1.0, 4.5)]
+    assert_fits(cues)
+
+    small = chunk_sentence(TEXT, 1.0, 4.5, WORDS, max_chars=6)
+    assert [(c.start, c.end, c.text) for c in small] == [
+        (1.0, 2.6, "그래서 제가\n회사에"), (2.7, 3.8, "사표를\n던지고"), (3.9, 4.5, "나왔습니다")]
+    assert_fits(small, max_chars=6)
+
+
+def test_chunk_edited_sentence_splits_by_chars():
+    text = "가나다라마 바사아자 차카타파하 가나다"
+    assert len(text) == 20
+    cues = chunk_sentence(text, 10.0, 14.0, None, max_chars=5, max_lines=1)
+    assert len(cues) == 4
+    assert cues[0].start == 10.0 and cues[-1].end == 14.0
+    assert sum(c.end - c.start for c in cues) == pytest.approx(4.0)
+    assert all(a.end == b.start for a, b in zip(cues, cues[1:]))
+    # 글자 수 비율: "가나다라마"(5자)가 띄어쓰기를 뺀 17자 중 5자
+    assert cues[0].end == pytest.approx(10.0 + 4.0 * 5 / 17)
+    assert_fits(cues, max_chars=5, max_lines=1)
+
+
+@pytest.mark.parametrize("text", ["", "   ", "\n"])
+def test_chunk_empty_text_returns_nothing(text):
+    assert chunk_sentence(text, 0.0, 2.0, None) == []
+    assert chunk_sentence(text, 0.0, 2.0, WORDS) == []
+
+
+@pytest.mark.parametrize("text", ["가나다라마 " * 20, "가" * 120, "가나다 라마바사아자차카타파하가나다라마바사아자 " * 5])
+def test_chunk_very_long_sentence_never_over_two_lines(text):
+    assert len(text.strip()) >= 100
+    cues = chunk_sentence(text, 0.0, 25.0, None)
+    assert_fits(cues)
+    assert "".join(c.text for c in cues).replace("\n", "").replace(" ", "") == text.replace(" ", "")
+    assert cues[0].start == 0.0 and cues[-1].end == pytest.approx(25.0)
+
+
+def test_chunk_long_word_splits_its_time():
+    words = [Word(0.0, 3.0, "가" * 40), Word(3.0, 4.0, "끝")]
+    cues = chunk_sentence("가" * 40 + " 끝", 0.0, 4.0, words)
+    assert_fits(cues)
+    assert cues[0].start == 0.0 and cues[-1].end == 4.0
+    assert all(a.end <= b.start for a, b in zip(cues, cues[1:]))
+
+
+def test_chunk_marks_emphasis_words_inside_cue():
+    cues = chunk_sentence(TEXT, 1.0, 4.5, WORDS, max_chars=6, emphasis=["사표를", "없는말"])
+    assert [c.emphasis_words for c in cues] == [[], ["사표를"], []]
+
+
+def test_end_card_text_variants():
+    assert end_card_text("요리왕", None) == "요리왕에서 전체 영상 보기"
+    assert end_card_text("요리왕", "https://youtu.be/x") == "요리왕에서 전체 영상 보기"
+    assert end_card_text(None, "https://www.youtube.com/watch?v=abc") == "youtube.com/watch?v=abc"
+    assert end_card_text(None, "http://example.com/a") == "example.com/a"
+    assert end_card_text(None, None) == "전체 영상이 궁금하다면"
+    assert end_card_text("", "") == "전체 영상이 궁금하다면"
+    assert len(end_card_text(None, "https://example.com/" + "a" * 180)) <= 100

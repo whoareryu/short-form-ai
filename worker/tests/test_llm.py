@@ -14,9 +14,14 @@ SEGMENTS = [
     {"segment_id": f"s{i}", "start": i * 10.0, "end": i * 10.0 + 9.0, "text": f"문장 {i}"} for i in range(6)
 ]
 VALID_SPLIT = {"shorts": [
-    {"title": "앞부분", "segment_ids": ["s0", "s1", "s2"]},
-    {"title": "뒷부분", "segment_ids": ["s4", "s5"]},
+    {"title": "앞부분", "hook_title": "문장 0에 숨은 이야기", "segment_ids": ["s0", "s1", "s2"],
+     "emphasis": {"s1": ["문장"]}},
+    {"title": "뒷부분", "hook_title": "그다음은?", "segment_ids": ["s4", "s5"], "emphasis": {}},
 ]}
+
+
+def short(ids, title="t", hook="훅", **extra):
+    return {"title": title, "hook_title": hook, "segment_ids": ids, **extra}
 
 
 class FakeRun:
@@ -101,6 +106,17 @@ def test_split_valid_output():
     shorts = split_shorts(SEGMENTS, run=FakeRun(VALID_SPLIT))
     assert [s.segment_ids for s in shorts] == [["s0", "s1", "s2"], ["s4", "s5"]]
     assert shorts[0].title == "앞부분"
+    assert shorts[0].hook_title == "문장 0에 숨은 이야기"
+    assert shorts[0].emphasis == {"s1": ["문장"]}
+    assert shorts[1].emphasis == {}
+
+
+def test_split_prompt_asks_for_marketing_highlights():
+    run = FakeRun(VALID_SPLIT)
+    split_shorts(SEGMENTS, run=run)
+    system = _flag(run.calls[0][0], "--system-prompt")
+    for phrase in ("원본", "궁금증", "결말", "가장 센 문장", "15", "60", "hook_title", "emphasis"):
+        assert phrase in system
 
 
 def test_split_accepts_fenced_json():
@@ -114,18 +130,23 @@ def test_mood_valid_output(mood):
 
 
 BAD_SPLITS = {
-    "unknown_id": {"shorts": [{"title": "a", "segment_ids": ["s0"]}, {"title": "b", "segment_ids": ["s9"]}]},
-    "overlap": {"shorts": [{"title": "a", "segment_ids": ["s0", "s1"]}, {"title": "b", "segment_ids": ["s1", "s2"]}]},
-    "too_few": {"shorts": [{"title": "a", "segment_ids": ["s0", "s1"]}]},
-    "too_many": {"shorts": [{"title": str(i), "segment_ids": [f"s{i}"]} for i in range(6)]},
-    "not_contiguous": {"shorts": [{"title": "a", "segment_ids": ["s0", "s2"]}, {"title": "b", "segment_ids": ["s4"]}]},
-    "out_of_order": {"shorts": [{"title": "a", "segment_ids": ["s1", "s0"]}, {"title": "b", "segment_ids": ["s4"]}]},
-    "repeated_id": {"shorts": [{"title": "a", "segment_ids": ["s0", "s0"]}, {"title": "b", "segment_ids": ["s4"]}]},
-    "empty_ids": {"shorts": [{"title": "a", "segment_ids": []}, {"title": "b", "segment_ids": ["s4"]}]},
-    "extra_key": {"shorts": [{"title": "a", "segment_ids": ["s0"], "start": 0}, {"title": "b", "segment_ids": ["s4"]}]},
-    "int_id": {"shorts": [{"title": "a", "segment_ids": [0]}, {"title": "b", "segment_ids": ["s4"]}]},
+    "unknown_id": {"shorts": [short(["s0", "s1"]), short(["s9"])]},
+    "overlap": {"shorts": [short(["s0", "s1"]), short(["s1", "s2"])]},
+    "too_few": {"shorts": [short(["s0", "s1"])]},
+    "too_many": {"shorts": [short([f"s{i}"]) for i in range(6)]},
+    "not_contiguous": {"shorts": [short(["s0", "s2"]), short(["s4", "s5"])]},
+    "out_of_order": {"shorts": [short(["s1", "s0"]), short(["s4", "s5"])]},
+    "repeated_id": {"shorts": [short(["s0", "s0"]), short(["s4", "s5"])]},
+    "empty_ids": {"shorts": [short([]), short(["s4", "s5"])]},
+    "extra_key": {"shorts": [short(["s0", "s1"], start=0), short(["s4", "s5"])]},
+    "int_id": {"shorts": [short([0, 1]), short(["s4", "s5"])]},
+    "under_15s": {"shorts": [short(["s0"]), short(["s4", "s5"])]},
+    "no_hook_title": {"shorts": [{"title": "a", "segment_ids": ["s0", "s1"]}, short(["s4", "s5"])]},
+    "blank_hook_title": {"shorts": [short(["s0", "s1"], hook="  "), short(["s4", "s5"])]},
+    "emphasis_other_short": {"shorts": [short(["s0", "s1"], emphasis={"s4": ["문장"]}), short(["s4", "s5"])]},
+    "emphasis_too_many": {"shorts": [short(["s0", "s1"], emphasis={"s0": ["문장"] * 11}), short(["s4", "s5"])]},
     "non_json": "숏폼은 두 개로 나누면 좋겠습니다.",
-    "array": [{"title": "a", "segment_ids": ["s0"]}],
+    "array": [short(["s0", "s1"])],
 }
 
 
@@ -137,13 +158,51 @@ def test_split_rejects_invalid_output_after_one_retry(answer):
     assert len(run.calls) == 2
 
 
-def test_split_rejects_too_long_short():
-    long = [{"segment_id": "a", "start": 0, "end": 100, "text": "x"},
-            {"segment_id": "b", "start": 100, "end": 200, "text": "y"},
-            {"segment_id": "c", "start": 200, "end": 210, "text": "z"}]
-    answer = {"shorts": [{"title": "t", "segment_ids": ["a", "b"]}, {"title": "u", "segment_ids": ["c"]}]}
-    with pytest.raises(LlmOutputError, match="180"):
-        split_shorts(long, run=FakeRun(answer, answer))
+def test_split_rejects_hook_title_over_40():
+    answer = {"shorts": [short(["s0", "s1"], hook="가" * 41), short(["s4", "s5"])]}
+    run = FakeRun(answer, answer)
+    with pytest.raises(LlmOutputError, match="hook_title"):
+        split_shorts(SEGMENTS, run=run)
+    assert len(run.calls) == 2
+    ok = {"shorts": [short(["s0", "s1"], hook="가" * 40), short(["s4", "s5"])]}
+    assert split_shorts(SEGMENTS, run=FakeRun(ok))[0].hook_title == "가" * 40
+
+
+def test_split_rejects_short_over_60s():
+    answer = {"shorts": [short(["s0", "s1", "s2", "s3", "s4", "s5", "s6"]), short(["s7", "s8"])]}
+    segments = [{"segment_id": f"s{i}", "start": i * 10.0, "end": i * 10.0 + 9.0, "text": "x"} for i in range(9)]
+    with pytest.raises(LlmOutputError, match="60"):
+        split_shorts(segments, run=FakeRun(answer, answer))  # s0~s6: 0~69초
+
+
+def test_split_rejects_emphasis_word_not_in_sentence():
+    answer = {"shorts": [short(["s0", "s1"], emphasis={"s0": ["사표"]}), short(["s4", "s5"])]}
+    run = FakeRun(answer, answer)
+    with pytest.raises(LlmOutputError, match="사표"):
+        split_shorts(SEGMENTS, run=run)
+    assert len(run.calls) == 2
+
+
+SHORT_TRANSCRIPT = [{"segment_id": "a", "start": 1.0, "end": 6.0, "text": "짧은 영상"},
+                    {"segment_id": "b", "start": 7.0, "end": 12.0, "text": "끝"}]
+
+
+def test_short_transcript_takes_all_sentences_as_one_short():
+    """문장을 다 합쳐도 15초 숏폼 2개를 못 채우면(전체 30초 미만) 모든 문장을 숏폼 하나로 받는다."""
+    run = FakeRun({"shorts": [short(["a", "b"])]})
+    shorts = split_shorts(SHORT_TRANSCRIPT, run=run)
+    assert [s.segment_ids for s in shorts] == [["a", "b"]]
+    assert "숏폼 1개" in _flag(run.calls[0][0], "--system-prompt")
+    assert len(split_shorts(SHORT_TRANSCRIPT[:1], run=FakeRun({"shorts": [short(["a"])]}))) == 1
+
+
+@pytest.mark.parametrize("answer", [
+    {"shorts": [short(["a"])]},
+    {"shorts": [short(["a"]), short(["b"])]},
+])
+def test_short_transcript_rejects_anything_but_all_sentences(answer):
+    with pytest.raises(LlmOutputError):
+        split_shorts(SHORT_TRANSCRIPT, run=FakeRun(answer, answer))
 
 
 def test_retry_succeeds_on_second_answer():
@@ -176,7 +235,7 @@ def test_timeout_becomes_llm_error():
 
 def test_input_must_be_splittable():
     with pytest.raises(ValueError):
-        split_shorts(SEGMENTS[:1], run=FakeRun(VALID_SPLIT))
+        split_shorts([], run=FakeRun(VALID_SPLIT))
     with pytest.raises(ValueError):
         split_shorts([SEGMENTS[0], SEGMENTS[0]], run=FakeRun(VALID_SPLIT))
 

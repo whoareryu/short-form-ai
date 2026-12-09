@@ -3,18 +3,39 @@
 import json
 import subprocess
 
+import httpx
 import pytest
 
-from runner.handlers.plan import handle_plan
+from runner.handlers.plan import handle_plan, load_stt
 from runner.jobs import Context, Job, Retryable
+from stt.whisper import Word
 
 TRANSCRIPT = [
-    {"segment_id": "s0", "start": 10.0, "end": 14.0, "text": "첫 문장"},
-    {"segment_id": "s1", "start": 14.5, "end": 20.0, "text": "둘째 문장"},
-    {"segment_id": "gone", "start": 20.0, "end": 21.0, "text": "  "},  # 사용자가 지운 자막
-    {"segment_id": "s2", "start": 30.0, "end": 35.0, "text": "셋째 문장"},
-    {"segment_id": "s3", "start": 35.0, "end": 41.0, "text": "넷째 문장"},
+    {"segment_id": "s0", "start": 10.0, "end": 16.0, "text": "그래서 제가 회사에 사표를 던지고 나왔습니다"},
+    {"segment_id": "s1", "start": 16.5, "end": 27.0, "text": "그날 무슨 일이 있었냐면요"},  # 자막 검토에서 고친 문장
+    {"segment_id": "gone", "start": 27.0, "end": 28.0, "text": "  "},  # 사용자가 지운 자막
+    {"segment_id": "s2", "start": 30.0, "end": 38.0, "text": "첫 달 월급이 들어온 날"},
+    {"segment_id": "s3", "start": 38.0, "end": 50.0, "text": "생각지도 못한 일이 생겼어요"},
 ]
+
+
+def words(*items):
+    return [{"start": s, "end": e, "text": t} for s, e, t in items]
+
+
+STT = {"segments": [
+    {"segment_id": "s0", "start": 10.0, "end": 16.0, "text": "그래서 제가 회사에 사표를 던지고 나왔습니다",
+     "words": words((10.0, 10.6, "그래서"), (10.7, 11.2, "제가"), (11.3, 12.0, "회사에"),
+                    (12.1, 13.0, "사표를"), (13.1, 14.0, "던지고"), (14.1, 15.8, "나왔습니다"))},
+    {"segment_id": "s1", "start": 16.5, "end": 27.0, "text": "그날 무슨 일이 있었냐며",
+     "words": words((16.5, 17.0, "그날"), (17.0, 18.0, "무슨"), (18.0, 19.0, "일이"), (19.0, 20.0, "있었냐며"))},
+    {"segment_id": "gone", "start": 27.0, "end": 28.0, "text": "음", "words": words((27.0, 28.0, "음"))},
+    {"segment_id": "s2", "start": 30.0, "end": 38.0, "text": "첫 달 월급이 들어온 날",
+     "words": words((30.2, 30.5, "첫"), (30.5, 31.0, "달"), (31.0, 32.0, "월급이"), (32.0, 33.0, "들어온"),
+                    (33.0, 34.0, "날"))},
+    {"segment_id": "s3", "start": 38.0, "end": 50.0, "text": "생각지도 못한 일이 생겼어요",
+     "words": words((38.0, 40.0, "생각지도"), (40.0, 42.0, "못한"), (42.0, 44.0, "일이"), (44.0, 50.7, "생겼어요"))},
+]}
 
 
 class FakeRun:
@@ -37,48 +58,104 @@ def api_key(monkeypatch):
     monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
 
 
-def job(payload):
-    return Job("j1", "p1", "plan", 1, payload)
+@pytest.fixture
+def store(tmp_path):
+    """산출물 저장소 대신 쓰는 로컬 폴더. get URL은 file://다."""
+    return tmp_path / "artifacts"
 
 
-def ctx(j):
-    return Context(j, lambda put, get: {})
+def write_stt(store, data=STT):
+    path = store / "analysis" / "stt.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
 
 
-def run_plan(payload, fake):
-    j = job(payload)
-    return handle_plan(j, ctx(j), run=fake)
+def run_plan(payload, fake, store):
+    j = Job("j1", "p1", "plan", 1, payload)
+    urls = lambda put, get: {"put": {}, "get": {n: (store / n).as_uri() for n in get}}  # noqa: E731
+    return handle_plan(j, Context(j, urls), run=fake)
 
 
-SPLIT = {"shorts": [{"title": "앞", "segment_ids": ["s0", "s1"]}, {"title": "뒤", "segment_ids": ["s2", "s3"]}]}
+SPLIT = {"shorts": [
+    {"title": "사표", "hook_title": "사표 던진 그날 무슨 일이?", "segment_ids": ["s0", "s1"],
+     "emphasis": {"s0": ["사표를"]}},
+    {"title": "월급날", "hook_title": "첫 월급날 생긴 일", "segment_ids": ["s2", "s3"], "emphasis": {}},
+]}
+PAYLOAD = {"media_kind": "speech", "transcript": TRANSCRIPT,
+           "end_card": {"channel_name": "퇴사일기", "video_url": "https://youtu.be/abc"}}
 
 
-def test_plan_builds_shorts_and_edl():
+def output_length(edl):
+    return sum(c["end"] - c["start"] for c in edl["cuts"])
+
+
+def assert_subtitles_inside(edl):
+    length = output_length(edl)
+    for cue in edl["subtitles"]:
+        assert 0 <= cue["start"] < cue["end"] <= length + 1e-6
+        assert len(cue["text"].split("\n")) <= 2
+        assert all(w in cue["text"] for w in cue["emphasis_words"])
+
+
+def test_plan_handler_builds_marketing_edl(store):
+    write_stt(store)
     fake = FakeRun(SPLIT, {"mood": "fun"})
-    result = run_plan({"media_kind": "speech", "transcript": TRANSCRIPT}, fake)
-    first, second = result["shorts"]
-    assert first == {
-        "short_id": "short-1", "title": "앞", "style": "highlight", "start": 10.0, "end": 20.0,
-        "edl": {"version": 1, "cuts": [{"start": 10.0, "end": 20.0}], "subtitles": [
-            {"start": 0.0, "end": 4.0, "text": "첫 문장"},
-            {"start": 4.5, "end": 10.0, "text": "둘째 문장"},
-        ]},
-    }
-    assert (second["short_id"], second["start"], second["end"]) == ("short-2", 30.0, 41.0)
-    assert second["edl"]["subtitles"][-1] == {"start": 5.0, "end": 11.0, "text": "넷째 문장"}
+    first, second = run_plan(PAYLOAD, fake, store)["shorts"]
+
+    assert (first["short_id"], first["title"], first["style"], first["start"], first["end"]) == (
+        "short-1", "사표", "highlight", 10.0, 27.0)
+    edl = first["edl"]
+    assert edl["cuts"] == [{"start": 10.0, "end": 27.0}]
+    assert edl["hook_title"] == "사표 던진 그날 무슨 일이?"
+    assert edl["end_card"] == "퇴사일기에서 전체 영상 보기"
+    assert_subtitles_inside(edl)
+    subs = edl["subtitles"]
+    # 고치지 않은 s0는 단어 시각(출력 기준 초)을 쓰고 강조 단어가 들어간다
+    assert subs[0]["text"] == "그래서 제가 회사에 사표를\n던지고 나왔습니다"
+    assert (subs[0]["start"], subs[0]["end"]) == (0.0, pytest.approx(5.8))
+    assert subs[0]["emphasis_words"] == ["사표를"]
+    # 고친 s1은 stt 원문과 달라 문장 시간 범위를 글자 비율로 나눈다
+    assert subs[1]["text"] == "그날 무슨 일이 있었냐면요"
+    assert (subs[1]["start"], subs[1]["end"]) == (6.5, 17.0)
+    assert len(subs) == 2
+
+    edl2 = second["edl"]
+    assert_subtitles_inside(edl2)
+    assert edl2["subtitles"][0]["start"] == pytest.approx(0.2)  # s2 첫 단어 30.2초
+    assert edl2["subtitles"][-1]["end"] == pytest.approx(output_length(edl2))  # 50.7초 단어는 숏폼 끝에서 자른다
+    assert all("음" != s["text"] for s in edl2["subtitles"])
     assert all("gone" not in p for p in fake.prompts)  # 지운 자막은 LLM에 넣지 않는다
 
 
-def test_serious_mood_uses_full_subtitles():
-    result = run_plan({"media_kind": "speech", "transcript": TRANSCRIPT}, FakeRun(SPLIT, {"mood": "serious"}))
+def test_missing_stt_splits_every_sentence_by_chars(store):
+    result = run_plan({"media_kind": "speech", "transcript": TRANSCRIPT}, FakeRun(SPLIT, {"mood": "fun"}), store)
+    edl = result["shorts"][0]["edl"]
+    assert_subtitles_inside(edl)
+    assert [(s["start"], s["end"]) for s in edl["subtitles"]] == [(0.0, 6.0), (6.5, 17.0)]  # 문장 시간 그대로
+    assert edl["end_card"] == "전체 영상이 궁금하다면"  # end_card가 없는 옛 payload
+
+
+def test_load_stt_treats_404_as_missing_and_other_errors_raise():
+    j = Job("j1", "p1", "plan", 1, {})
+    ctx = Context(j, lambda put, get: {"put": {}, "get": {n: "https://r2.example/" + n for n in get}})
+    assert load_stt(ctx, transport=httpx.MockTransport(lambda r: httpx.Response(404))) is None
+    body = json.dumps(STT).encode()
+    stt = load_stt(ctx, transport=httpx.MockTransport(lambda r: httpx.Response(200, content=body)))
+    assert stt["s0"][1][0] == Word(10.0, 10.6, "그래서")
+    with pytest.raises(httpx.HTTPStatusError):
+        load_stt(ctx, transport=httpx.MockTransport(lambda r: httpx.Response(403)))
+
+
+def test_serious_mood_uses_full_subtitles(store):
+    result = run_plan(PAYLOAD, FakeRun(SPLIT, {"mood": "serious"}), store)
     assert {s["style"] for s in result["shorts"]} == {"full_subtitle"}
 
 
-def test_silent_video_is_not_implemented():
+def test_silent_video_is_not_implemented(store):
     with pytest.raises(ValueError, match="무음"):
-        run_plan({"media_kind": "silent", "transcript": []}, FakeRun())
+        run_plan({"media_kind": "silent", "transcript": []}, FakeRun(), store)
 
 
-def test_llm_run_failure_is_retryable():
+def test_llm_run_failure_is_retryable(store):
     with pytest.raises(Retryable):
-        run_plan({"media_kind": "speech", "transcript": TRANSCRIPT}, FakeRun(SPLIT, returncode=1))
+        run_plan(PAYLOAD, FakeRun(SPLIT, returncode=1), store)

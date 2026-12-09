@@ -36,7 +36,7 @@ claude -p --bare --output-format json --model <CUTPICK_LLM_MODEL> --max-turns 1 
 
 | 함수 | 반환 | 검증 |
 | --- | --- | --- |
-| `split_shorts(sentences)` | `[ShortPlan{title, segment_ids}]` | 2~5개, 모든 id가 입력에 있음, 숏폼마다 자막 순서대로 빈틈없이 이어진 구간, 숏폼끼리 겹치지 않음, 길이(마지막 `end` - 첫 `start`) 180초 이하, 정의되지 않은 키 금지 |
+| `split_shorts(sentences)` | `[ShortPlan{title, hook_title, segment_ids, emphasis}]` | 2~5개, 모든 id가 입력에 있음, 숏폼마다 자막 순서대로 빈틈없이 이어진 구간, 숏폼끼리 겹치지 않음, 길이(마지막 `end` - 첫 `start`) 15~60초, `hook_title` 1~40자, `emphasis`(segment_id → 단어 10개 이하)는 그 숏폼의 문장이고 단어가 그 문장 text 안에 있음, 정의되지 않은 키 금지. 문장이 하나뿐이거나 전체 길이가 30초 미만이면 숏폼 1개(모든 문장)만 받는다 |
 | `judge_mood(sentences)` | `"serious"` 또는 `"fun"` | 그 밖의 값과 키 금지 |
 
 - 모델은 시간값이 아니라 `segment_id`만 돌려준다. 숏폼의 `start`·`end`와 EDL `cuts`는 작업자가 id로 계산한다(이 모듈 범위 밖).
