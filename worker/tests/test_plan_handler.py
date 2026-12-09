@@ -59,8 +59,12 @@ def api_key(monkeypatch):
 
 
 @pytest.fixture
-def store(tmp_path):
-    """산출물 저장소 대신 쓰는 로컬 폴더. get URL은 file://다."""
+def store(tmp_path, make_video):
+    """산출물 저장소 대신 쓰는 로컬 폴더. get URL은 file://다. 옆에 원본 60초 영상(v1.mp4)을 둔다.
+
+    문장 합(약 39초)이 원본 길이에 비해 충분해 말 영상으로 간다.
+    """
+    make_video(60, audio=None, size="160x90")
     return tmp_path / "artifacts"
 
 
@@ -71,7 +75,7 @@ def write_stt(store, data=STT):
 
 
 def run_plan(payload, fake, store):
-    j = Job("j1", "p1", "plan", 1, payload)
+    j = Job("j1", "p1", "plan", 1, payload, source_url=(store.parent / "v1.mp4").as_uri())
     urls = lambda put, get: {"put": {}, "get": {n: (store / n).as_uri() for n in get}}  # noqa: E731
     return handle_plan(j, Context(j, urls), run=fake)
 

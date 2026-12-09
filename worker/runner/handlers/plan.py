@@ -1,6 +1,7 @@
 """plan 처리기: 자막에서 홍보용 숏폼 구간을 LLM으로 고르고 EDL을 만든다(docs/design/worker-mac-pipeline.md 5장).
 
-무음 영상과 받아쓴 문장이 모두 걸러진 말 영상은 LLM 없이 화면 움직임으로 고른다(docs/design/worker-silent-plan.md).
+무음 영상, 받아쓴 문장이 모두 걸러졌거나 원본 길이에 비해 너무 드문 말 영상은 LLM 없이 화면 움직임으로
+고른다(docs/design/worker-silent-plan.md 1장).
 
 자막은 analysis/stt.json의 단어 시각으로 두 줄 이하 조각으로 나눈다. 자막 검토에서 고친 문장과
 stt.json이 없는 옛 프로젝트는 문장 시간 범위를 글자 수 비율로 나눈다.
@@ -17,6 +18,7 @@ import httpx
 from llm import LlmError, LlmOutputError, judge_mood, split_shorts
 from llm.claude_cli import Runner
 from llm.tasks import MAX_SHORT_SECONDS, Segment
+from media.probe import probe
 from plan.end_card import end_card_text
 from plan.silent import pick_shorts, read_samples
 from plan.subtitles import chunk_sentence
@@ -26,6 +28,9 @@ from stt.whisper import Word
 
 STYLE_BY_MOOD = {"serious": "full_subtitle", "fun": "highlight"}
 STT_ARTIFACT = "analysis/stt.json"
+# 문장 시간 합 / 원본 길이가 이보다 작으면 말 영상이 아니다. 실제 말 영상 3개는 0.77~0.80, 음악 가사 영상은 0.33,
+# 주변 소리만 있는 영상은 0.03이었다(docs/design/worker-silent-plan.md 1장). 가사는 LLM 판정이 거른다.
+MIN_SPEECH_SHARE = 0.2
 
 SttIndex = dict[str, tuple[str, list[Word]]]  # segment_id -> (stt 원문, 단어)
 
@@ -45,15 +50,20 @@ def load_stt(ctx: Context, *, transport: httpx.BaseTransport | None = None) -> S
             for s in data["segments"]}
 
 
-def silent_shorts(ctx: Context, end_card: str) -> list[dict[str, Any]]:
+def silent_shorts(src: Path, end_card: str) -> list[dict[str, Any]]:
     """원본 화면 움직임으로 고른 숏폼. 훅 제목·자막은 없다."""
-    with tempfile.TemporaryDirectory(prefix="cutpick-plan-") as tmp:
-        bright, motion = read_samples(download_source(ctx, Path(tmp) / "source"))
+    bright, motion = read_samples(src)
     return [{"short_id": f"short-{i}", "title": f"장면 모음 {i}", "style": "highlight",
              "start": cuts[0][0], "end": cuts[-1][1],
              "edl": {"version": 1, "cuts": [{"start": s, "end": e} for s, e in cuts], "subtitles": [],
                      "hook_title": None, "end_card": end_card}}
             for i, cuts in enumerate(pick_shorts(bright, motion), start=1)]
+
+
+def _speech_share(segments: list[Segment], duration: float) -> float:
+    if duration <= 0:
+        return 1.0  # 길이를 모르면 문장만 보고 말 영상으로 둔다
+    return sum(max(0.0, s.end - s.start) for s in segments) / duration
 
 
 def handle_plan(job: Job, ctx: Context, *, run: Runner = subprocess.run) -> dict[str, Any]:
@@ -63,8 +73,11 @@ def handle_plan(job: Job, ctx: Context, *, run: Runner = subprocess.run) -> dict
     segments = []
     if payload.get("media_kind") == "speech":
         segments = [Segment(**s) for s in payload.get("transcript", []) if s.get("text", "").strip()]
-    if not segments:  # 무음 영상, 또는 말소리로 판정됐지만 받아쓰기 거르기에서 모두 빠진 경우
-        return {"shorts": silent_shorts(ctx, end_card)}
+    with tempfile.TemporaryDirectory(prefix="cutpick-plan-") as tmp:
+        src = download_source(ctx, Path(tmp) / "source")
+        # 무음 영상, 받아쓰기 거르기에서 모두 빠졌거나 남은 문장이 너무 드문 경우
+        if not segments or _speech_share(segments, probe(src).duration) < MIN_SPEECH_SHARE:
+            return {"shorts": silent_shorts(src, end_card)}
     by_id = {s.segment_id: s for s in segments}
     stt = load_stt(ctx) or {}  # LLM 비용을 쓰기 전에 받는다
     try:

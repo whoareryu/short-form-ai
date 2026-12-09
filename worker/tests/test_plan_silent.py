@@ -82,3 +82,13 @@ def test_speech_without_sentences_falls_back_to_silent_plan(make_video, transcri
     (short,) = result["shorts"]
     assert_valid(short)
     assert short["title"] == "장면 모음 1"
+
+
+def test_sparse_sentences_fall_back_to_silent_plan(make_video):
+    # 60초 영상에 문장 합 6초(10%): 음악·주변 소리에서 남은 조각으로 보고 LLM 없이 무음 방식
+    transcript = [{"segment_id": "s0", "start": 20.0, "end": 23.0, "text": "1.0"},
+                  {"segment_id": "s1", "start": 40.0, "end": 43.0, "text": "아멘"}]
+    shorts = run_plan({"media_kind": "speech", "transcript": transcript}, make_video(60, size="160x90"))["shorts"]
+    assert shorts and all(s["title"].startswith("장면 모음") for s in shorts)
+    for short in shorts:
+        assert_valid(short)
