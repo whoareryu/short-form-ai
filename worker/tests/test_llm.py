@@ -120,6 +120,29 @@ def test_split_prompt_asks_for_marketing_highlights():
         assert phrase in system
 
 
+def test_split_prompt_forbids_spoilers_and_summaries():
+    run = FakeRun(VALID_SPLIT)
+    split_shorts(SEGMENTS, run=run)
+    system = _flag(run.calls[0][0], "--system-prompt")
+    # 끝: 결과·답을 밝히는 문장 직전에서 끊는다
+    for phrase in ("결과", "직전에서 끊", "맥락 없이"):
+        assert phrase in system
+    # 고르지 않을 구간: 요약, 인사, 광고
+    for phrase in ("요약", "인사", "광고"):
+        assert phrase in system
+    # 훅 제목: 질문·긴장만, 펀치라인 금지
+    for phrase in ("질문", "펀치라인"):
+        assert phrase in system
+
+
+def test_split_one_prompt_keeps_hook_title_rules():
+    segments = [{"segment_id": "a", "start": 0, "end": 10, "text": "짧은 영상"}]
+    run = FakeRun({"shorts": [{"title": "t", "hook_title": "h", "segment_ids": ["a"]}]})
+    split_shorts(segments, run=run)
+    system = _flag(run.calls[0][0], "--system-prompt")
+    assert "펀치라인" in system
+
+
 def test_split_accepts_fenced_json():
     answer = "```json\n" + json.dumps(VALID_SPLIT) + "\n```"
     assert len(split_shorts(SEGMENTS, run=FakeRun(answer))) == 2
