@@ -1,8 +1,8 @@
 """claude -p(헤드리스)를 한 번 호출한다. 도구·MCP 없이 프롬프트를 넣고 모델이 낸 JSON을 돌려받는다.
 
-인증: 기본(CUTPICK_LLM_AUTH 비움 또는 api_key)은 ANTHROPIC_API_KEY만 쓰고 --bare로 돈다(운영).
-CUTPICK_LLM_AUTH=login은 로컬 개발용으로 내 Claude 로그인을 쓴다. --bare는 키 인증을 강제하므로 빼고,
---setting-sources ""로 사용자·프로젝트·로컬 설정(훅·플러그인 포함)을 읽지 않게 막는다.
+인증: 기본(CUTPICK_LLM_AUTH 비움 또는 login)은 내 Claude 로그인을 쓴다(API 비용 없음). 자식 환경에서 API 키를 지우고,
+--bare는 키 인증을 강제하므로 빼는 대신 --safe-mode·--setting-sources ""·--disable-slash-commands로 훅·플러그인·설정을 막는다.
+CUTPICK_LLM_AUTH=api_key는 ANTHROPIC_API_KEY만 쓰고 --bare로 돈다(유료 키가 필요할 때).
 """
 
 import json
@@ -32,7 +32,7 @@ class LlmOutputError(LlmError):
 def build_command(system_prompt: str, model: str, max_budget_usd: str, login: bool = False) -> list[str]:
     # 기본: --bare가 CLAUDE.md·훅·플러그인을 읽지 않고 인증은 ANTHROPIC_API_KEY만 쓴다.
     # login: --bare 대신 설정 출처를 비워 같은 격리를 맞춘다(인증은 로그인).
-    isolation = ["--setting-sources", ""] if login else ["--bare"]
+    isolation = ["--safe-mode", "--setting-sources", "", "--disable-slash-commands"] if login else ["--bare"]
     return [
         "claude", "-p",
         *isolation,
@@ -50,7 +50,7 @@ def build_command(system_prompt: str, model: str, max_budget_usd: str, login: bo
 def run_claude(prompt: str, system_prompt: str, *, run: Runner = subprocess.run,
                timeout: float = TIMEOUT_SECONDS) -> Any:
     """프롬프트는 stdin으로 넣는다. 모델이 답한 JSON 값을 돌려준다."""
-    auth = (os.environ.get("CUTPICK_LLM_AUTH") or "api_key").strip()
+    auth = (os.environ.get("CUTPICK_LLM_AUTH") or "").strip() or "login"
     if auth not in ("api_key", "login"):
         raise LlmError(f"CUTPICK_LLM_AUTH는 비우거나 api_key 또는 login이어야 한다(받은 값: {auth})")
     login = auth == "login"

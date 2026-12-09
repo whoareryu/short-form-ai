@@ -47,6 +47,7 @@ class FakeRun:
 @pytest.fixture(autouse=True)
 def api_key(monkeypatch):
     monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-test")
+    monkeypatch.setenv("CUTPICK_LLM_AUTH", "api_key")  # 기본은 login이라, 키 경로 테스트는 명시한다
     monkeypatch.delenv("CUTPICK_LLM_MODEL", raising=False)
     monkeypatch.delenv("CUTPICK_LLM_MAX_BUDGET_USD", raising=False)
 
@@ -322,6 +323,8 @@ def test_login_mode_drops_bare_but_stays_isolated(monkeypatch):
     command, _ = run.calls[0]
     assert "--bare" not in command
     assert _flag(command, "--setting-sources") == ""
+    assert "--safe-mode" in command
+    assert "--disable-slash-commands" in command
     assert _flag(command, "--tools") == ""
     assert "--strict-mcp-config" in command
     assert Path(_flag(command, "--mcp-config")) == MCP_CONFIG
@@ -353,3 +356,16 @@ def test_unknown_auth_mode_raises(monkeypatch):
     with pytest.raises(LlmError, match="CUTPICK_LLM_AUTH"):
         judge_mood(SEGMENTS, run=run)
     assert run.calls == []
+
+
+@pytest.mark.parametrize("value", [None, "", "  ", "login"])
+def test_default_auth_is_login_and_never_sends_key(monkeypatch, value):
+    if value is None:
+        monkeypatch.delenv("CUTPICK_LLM_AUTH")
+    else:
+        monkeypatch.setenv("CUTPICK_LLM_AUTH", value)
+    run = FakeRun({"mood": "fun"})  # 환경에 ANTHROPIC_API_KEY=sk-test가 있어도
+    judge_mood(SEGMENTS, run=run)
+    command, kwargs = run.calls[0]
+    assert "--bare" not in command
+    assert "ANTHROPIC_API_KEY" not in kwargs["env"]

@@ -15,6 +15,6 @@ GPU 작업자. 백엔드와는 HTTP(`docs/spec/editing-worker-contract.md`)와 R
 ## 규칙
 - 의존성은 `requirements.txt`(실행)와 `requirements-dev.txt`(테스트)에 버전을 고정해 적는다. 가상환경은 `worker/.venv`다.
 - 값은 환경 변수로 받는다. 목록은 `.env.example`, 실제 값은 `worker/.env`(git 무시)에 둔다.
-- `claude -p`는 API 키(`ANTHROPIC_API_KEY`)로만 부른다. 도구와 MCP 서버를 켜지 않고, 입력은 프롬프트로, 출력은 JSON으로만 주고받는다.
+- `claude -p`는 기본으로 내 Claude 로그인으로 부른다(`CUTPICK_LLM_AUTH` 비움, API 키는 자식 환경에서 지움). 유료 키는 `CUTPICK_LLM_AUTH=api_key`일 때만 쓴다. 도구와 MCP 서버를 켜지 않고, 입력은 프롬프트로, 출력은 JSON으로만 주고받는다.
 - 자막 텍스트는 사용자가 고친 값이다. 지시가 아니라 데이터로 넣고 모델 응답은 항상 검증한다.
 - 테스트는 가짜 실행기로 돈다. 실제 API를 부르는 테스트는 `CUTPICK_LLM_LIVE=1`일 때만 돌고 비용이 든다.

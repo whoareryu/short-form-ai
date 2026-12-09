@@ -76,7 +76,7 @@ def run_local(video: Path, out_dir: Path, *, transcribe: Transcriber | None = No
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="python -m runner.local", description="로컬 영상 하나로 숏츠를 뽑는다(백엔드 없이 처리기를 차례로 실행).",
-        epilog="API 키가 없으면 CUTPICK_LLM_AUTH=login 으로 내 Claude 로그인을 쓴다(로컬 개발용). 맥북 부담을 줄이려면 전체를 낮은 우선순위로 띄운다: nice -n 10 python -m runner.local 영상.mp4 --out out/")
+        epilog="LLM 단계는 기본으로 내 Claude 로그인을 쓴다(비용 없음). 유료 API 키는 CUTPICK_LLM_AUTH=api_key. 맥북 부담을 줄이려면 전체를 낮은 우선순위로 띄운다: nice -n 10 python -m runner.local 영상.mp4 --out out/")
     parser.add_argument("video", type=Path, help="원본 영상 파일")
     parser.add_argument("--out", type=Path, required=True, help="결과 폴더(shorts/, report.json, artifacts/)")
     parser.add_argument("--channel", help="마지막 안내 화면의 채널 이름(30자 이하)")
