@@ -8,7 +8,7 @@ import unicodedata
 from functools import lru_cache
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 from plan.subtitles import has_word
 
@@ -19,7 +19,8 @@ WHITE, BLACK, YELLOW = (255, 255, 255, 255), (0, 0, 0, 255), (0xF2, 0xC1, 0x4E, 
 HOOK_BAND = (160, 460)  # 위쪽 반투명 띠의 세로 범위
 SUB_TOP = H * 2 // 3  # 자막은 아래쪽 1/3 안에만
 SUB_CENTER = 1460  # 자막 덩어리의 세로 가운데(화면 맨 아래 앱 버튼을 피한다)
-SUB_STROKE = 8
+SUB_STROKE = 10
+SUB_SHADOW = (6, 10, 0.6)  # 자막 그림자: 아래로 6px, 흐림 반경 10, 진하기 60%
 
 
 @lru_cache(maxsize=32)
@@ -111,7 +112,7 @@ def hook_title_png(text: str, dest: Path) -> Path:
 
 
 def subtitle_png(text: str, emphasis_words: list[str], dest: Path) -> Path:
-    """아래쪽 1/3에 검은 테두리 흰 글씨. 강조 단어(낱말 앞부분이 같은 것, plan과 같은 규칙)는 노란색."""
+    """아래쪽 1/3에 검은 테두리와 흐린 그림자를 깐 흰 글씨. 강조 단어(낱말 앞부분이 같은 것, plan과 같은 규칙)는 노란색."""
     text = _clean(text)
     parts = sorted({p for w in emphasis_words if has_word(text, w) for p in w.split()}, key=len, reverse=True)
 
@@ -123,9 +124,17 @@ def subtitle_png(text: str, emphasis_words: list[str], dest: Path) -> Path:
             out += [(sep, WHITE), (hit, YELLOW), (word[len(hit):], WHITE)]
         return [(s, c) for s, c in out if s]
 
-    img = _canvas()
     font, lines = _fit(text, W - 2 * 60, 2, 80, 48)
-    _draw_block(ImageDraw.Draw(img), lines, font, SUB_CENTER, colorize, stroke=SUB_STROKE)
+    text_layer = _canvas()
+    _draw_block(ImageDraw.Draw(text_layer), lines, font, SUB_CENTER, colorize, stroke=SUB_STROKE)
+    # 흐린 배경·밝은 화면에서도 읽히게 글자 모양을 아래로 밀어 흐린 반투명 그림자를 깐다
+    dy, blur, strength = SUB_SHADOW
+    silhouette = Image.new("L", (W, H), 0)
+    silhouette.paste(text_layer.getchannel("A"), (0, dy))
+    shadow_alpha = silhouette.filter(ImageFilter.GaussianBlur(blur)).point(lambda a: round(a * strength))
+    img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    img.putalpha(shadow_alpha)
+    img.alpha_composite(text_layer)
     img.save(dest)
     return dest
 

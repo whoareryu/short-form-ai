@@ -28,6 +28,16 @@ def test_subtitle_png_size_and_alpha(tmp_path):
     assert top >= SUB_TOP  # 아래쪽 1/3 밖은 완전 투명
 
 
+def test_subtitle_has_thick_outline_and_soft_shadow(tmp_path):
+    # 흐리거나 복잡한 배경에서도 읽히게: 테두리와 그림자가 글자 밖으로 충분히 퍼지고, 그림자는 반투명이다
+    img = Image.open(subtitle_png("그래서 제가\n사표를 냈어요", [], tmp_path / "s.png"))
+    white = white_bbox(img)
+    alpha = img.getchannel("A")
+    assert alpha.getbbox()[3] - white[3] >= 16
+    soft = sum(1 for a in alpha.getdata() if 0 < a < 200)
+    assert soft > 5000
+
+
 def test_subtitle_emphasis_word_is_yellow(tmp_path):
     def yellow(png):
         data = Image.open(png).tobytes()
