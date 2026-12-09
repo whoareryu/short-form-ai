@@ -6,7 +6,8 @@ from math import ceil
 import numpy as np
 from PIL import Image, ImageFilter
 
-EXPAND = 0.25  # 상자를 사방으로 폭·높이의 25%씩 키운다
+EXPAND = 0.1  # 상자를 사방으로 폭·높이의 10%씩 키운다(흐림 타원은 이 상자 네 귀퉁이를 지나므로 실제로는 더 넓다)
+FEATHER = 0.15  # 타원 바깥으로 반지름의 15%만큼 서서히 옅어진다
 HOLD = 0.3  # 트랙 앞뒤로 0.3초 더 흐린다(깜빡여 얼굴이 드러나지 않게)
 
 Boxes = list[list[float]]  # [[초, x, y, w, h], …] 시간순
@@ -72,11 +73,22 @@ class Timeline:
 
 
 def blur_frame(frame: np.ndarray, boxes: list[tuple[int, int, int, int]]) -> None:
-    """RGB 프레임의 화소 상자 (x0, y0, x1, y1)마다 가우시안 흐림(반경 = 상자 폭/4)을 제자리에 건다."""
+    """RGB 프레임의 화소 상자 (x0, y0, x1, y1)마다 그 네 귀퉁이를 지나는 타원 안을 가우시안 흐림(반경 = 상자 폭/4)으로
+    제자리에서 덮는다. 타원 밖 FEATHER 띠는 원본과 서서히 섞어 가장자리가 네모로 잘리지 않게 한다."""
     h, w = frame.shape[:2]
-    for x0, y0, x1, y1 in boxes:
-        x0, y0, x1, y1 = max(0, x0), max(0, y0), min(w, x1), min(h, y1)
+    for bx0, by0, bx1, by1 in boxes:
+        a, b = (bx1 - bx0) / 2 * 2 ** 0.5, (by1 - by0) / 2 * 2 ** 0.5
+        if a < 1 or b < 1:
+            continue
+        cx, cy, reach = (bx0 + bx1) / 2, (by0 + by1) / 2, 1 + FEATHER
+        x0, y0 = max(0, int(cx - a * reach)), max(0, int(cy - b * reach))
+        x1, y1 = min(w, ceil(cx + a * reach) + 1), min(h, ceil(cy + b * reach) + 1)
         if x1 - x0 < 2 or y1 - y0 < 2:
             continue
-        region = Image.fromarray(np.ascontiguousarray(frame[y0:y1, x0:x1]))
-        frame[y0:y1, x0:x1] = np.asarray(region.filter(ImageFilter.GaussianBlur(max(1.0, (x1 - x0) / 4))))
+        region = frame[y0:y1, x0:x1]
+        blurred = np.asarray(Image.fromarray(np.ascontiguousarray(region))
+                             .filter(ImageFilter.GaussianBlur(max(1.0, (bx1 - bx0) / 4))), dtype=np.float32)
+        yy, xx = np.mgrid[y0:y1, x0:x1]
+        d = np.hypot((xx - cx) / a, (yy - cy) / b)
+        alpha = np.clip((reach - d) / FEATHER, 0.0, 1.0)[..., None]
+        frame[y0:y1, x0:x1] = np.rint(blurred * alpha + region * (1 - alpha)).astype(np.uint8)

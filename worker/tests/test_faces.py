@@ -8,7 +8,7 @@ import pytest
 from faces import models
 from faces.models import Det, load_models
 from faces.persons import ATTACH_SAME, NEAR_KEEP, assign_persons, faces_doc, group, near_persons
-from faces.timeline import Timeline, blur_frame, blur_tracks, box_at, cut_frames, source_time
+from faces.timeline import FEATHER, Timeline, blur_frame, blur_tracks, box_at, cut_frames, source_time
 from faces.tracks import GOOD_SCORE, is_clear, scan
 
 W, H = 200, 100
@@ -273,11 +273,11 @@ def test_blur_tracks_skip_protagonists_keep_unknown():
 
 def test_box_at_expands_interpolates_and_holds():
     boxes = DOC["tracks"][1]["boxes"]
-    # 사방 25% 확대: w 0.2 → 0.3, x 0.0 → -0.05
-    assert box_at(boxes, 1.0) == pytest.approx((-0.05, -0.05, 0.3, 0.3))
-    assert box_at(boxes, 1.5) == pytest.approx((0.05, -0.05, 0.3, 0.3))  # 선형 보간
-    assert box_at(boxes, 0.71) == pytest.approx((-0.05, -0.05, 0.3, 0.3))  # 앞으로 0.3초 유지
-    assert box_at(boxes, 2.29) == pytest.approx((0.15, -0.05, 0.3, 0.3))  # 뒤로 0.3초 유지
+    # 사방 10% 확대: w 0.2 → 0.24, x 0.0 → -0.02
+    assert box_at(boxes, 1.0) == pytest.approx((-0.02, -0.02, 0.24, 0.24))
+    assert box_at(boxes, 1.5) == pytest.approx((0.08, -0.02, 0.24, 0.24))  # 선형 보간
+    assert box_at(boxes, 0.71) == pytest.approx((-0.02, -0.02, 0.24, 0.24))  # 앞으로 0.3초 유지
+    assert box_at(boxes, 2.29) == pytest.approx((0.18, -0.02, 0.24, 0.24))  # 뒤로 0.3초 유지
     assert box_at(boxes, 0.69) is None
     assert box_at(boxes, 2.31) is None
 
@@ -317,15 +317,28 @@ def checker(h=120, w=160, cell=4):
     return np.stack([v, v, v], axis=-1)
 
 
-def test_blur_frame_blurs_inside_box_only():
-    frame = checker()
+def test_blur_frame_blurs_whole_box_including_corners():
+    frame = checker(200, 240)
     before = frame.copy()
-    blur_frame(frame, [(40, 30, 120, 90)])
-    inside = frame[40:80, 50:110].astype(float)
-    assert inside.var() < before[40:80, 50:110].astype(float).var() * 0.1
-    mask = np.ones(frame.shape[:2], bool)
-    mask[30:90, 40:120] = False
-    assert np.array_equal(frame[mask], before[mask])
+    blur_frame(frame, [(60, 50, 100, 80)])
+    for y, x in ((50, 60), (50, 94), (74, 60), (74, 94), (60, 75)):  # 상자 네 귀퉁이와 가운데 6x6
+        patch, orig = frame[y:y + 6, x:x + 6].astype(float), before[y:y + 6, x:x + 6].astype(float)
+        assert patch.var() < orig.var() * 0.1
+
+
+def test_blur_frame_round_soft_edge():
+    """흐림은 상자를 감싸는 타원이고 가장자리는 서서히 옅어진다(네모로 잘리지 않게)."""
+    frame = checker(200, 240)
+    before = frame.copy()
+    blur_frame(frame, [(60, 50, 100, 80)])
+    diff = np.abs(frame.astype(float) - before.astype(float)).mean(axis=-1)
+    cx, cy, a, b = 80, 65, 20 * 2 ** 0.5, 15 * 2 ** 0.5  # 상자 네 귀퉁이를 지나는 타원
+    yy, xx = np.mgrid[0:200, 0:240]
+    d = np.hypot((xx - cx) / a, (yy - cy) / b)
+    assert diff[d > 1 + FEATHER].max() == 0  # 바깥 타원 밖(상자 바깥 귀퉁이 쪽 포함)은 그대로
+    centre = diff[d < 0.5].mean()
+    band = diff[(d > 1 + FEATHER * 0.4) & (d < 1 + FEATHER * 0.6)].mean()
+    assert 0.2 * centre < band < 0.8 * centre  # 가장자리 띠는 절반쯤만 섞인다
 
 
 def test_blur_frame_clamps_boxes_outside_frame():
