@@ -1,5 +1,8 @@
 """claude -p(헤드리스)를 한 번 호출한다. 도구·MCP 없이 프롬프트를 넣고 모델이 낸 JSON을 돌려받는다.
 
+이미지를 함께 보낼 때는 --input-format stream-json으로 사용자 메시지 하나(텍스트·이미지 content block)를 stdin에 넣는다.
+이 형식은 --output-format stream-json(--verbose 필수)만 받으므로 출력 줄 중 마지막 result 줄을 봉투로 쓴다.
+
 인증: 기본(CUTPICK_LLM_AUTH 비움 또는 login)은 내 Claude 로그인을 쓴다(API 비용 없음). 자식 환경에서 API 키를 지우고,
 --bare는 키 인증을 강제하므로 빼는 대신 --safe-mode·--setting-sources ""·--disable-slash-commands로 훅·플러그인·설정을 막는다.
 CUTPICK_LLM_AUTH=api_key는 ANTHROPIC_API_KEY만 쓰고 --bare로 돈다(유료 키가 필요할 때).
@@ -12,6 +15,8 @@ import tempfile
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
+
+Content = list[dict[str, Any]]  # 사용자 메시지 content block(text, image)
 
 MCP_CONFIG = Path(__file__).with_name("mcp.empty.json")
 DEFAULT_MODEL = "sonnet"
@@ -32,14 +37,17 @@ class LlmOutputError(LlmError):
     """모델 응답이 JSON이 아니거나 형식·규칙을 어겼다."""
 
 
-def build_command(system_prompt: str, model: str, max_budget_usd: str, login: bool = False) -> list[str]:
+def build_command(system_prompt: str, model: str, max_budget_usd: str, login: bool = False,
+                  stream: bool = False) -> list[str]:
     # 기본: --bare가 CLAUDE.md·훅·플러그인을 읽지 않고 인증은 ANTHROPIC_API_KEY만 쓴다.
     # login: --bare 대신 설정 출처를 비워 같은 격리를 맞춘다(인증은 로그인).
     isolation = ["--safe-mode", "--setting-sources", "", "--disable-slash-commands"] if login else ["--bare"]
+    io = ["--input-format", "stream-json", "--output-format", "stream-json", "--verbose"] if stream else [
+        "--output-format", "json"]
     return [
         "claude", "-p",
         *isolation,
-        "--output-format", "json",
+        *io,
         "--model", model,
         "--max-turns", "1",
         "--tools", "",  # 내장 도구 전부 끔
@@ -50,9 +58,12 @@ def build_command(system_prompt: str, model: str, max_budget_usd: str, login: bo
     ]
 
 
-def run_claude(prompt: str, system_prompt: str, *, run: Runner = subprocess.run,
+def run_claude(prompt: str | Content, system_prompt: str, *, run: Runner = subprocess.run,
                timeout: float = TIMEOUT_SECONDS) -> Any:
-    """프롬프트는 stdin으로 넣는다. 모델이 답한 JSON 값을 돌려준다."""
+    """프롬프트는 stdin으로 넣는다. 모델이 답한 JSON 값을 돌려준다.
+
+    prompt가 content block 목록이면(이미지 포함) stream-json 사용자 메시지 한 줄로 넣는다.
+    """
     auth = (os.environ.get("CUTPICK_LLM_AUTH") or "").strip() or "login"
     if auth not in ("api_key", "login"):
         raise LlmError(f"CUTPICK_LLM_AUTH는 비우거나 api_key 또는 login이어야 한다(받은 값: {auth})")
@@ -68,7 +79,10 @@ def run_claude(prompt: str, system_prompt: str, *, run: Runner = subprocess.run,
         env["ANTHROPIC_API_KEY"] = api_key
     model = os.environ.get("CUTPICK_LLM_MODEL") or DEFAULT_MODEL
     budget = os.environ.get("CUTPICK_LLM_MAX_BUDGET_USD") or DEFAULT_MAX_BUDGET_USD
-    command = build_command(system_prompt, model, budget, login)
+    stream = not isinstance(prompt, str)
+    command = build_command(system_prompt, model, budget, login, stream)
+    if stream:
+        prompt = json.dumps({"type": "user", "message": {"role": "user", "content": prompt}}, ensure_ascii=False) + "\n"
 
     with tempfile.TemporaryDirectory(prefix="cutpick-llm-") as cwd:
         try:
@@ -80,7 +94,11 @@ def run_claude(prompt: str, system_prompt: str, *, run: Runner = subprocess.run,
             raise LlmError("claude 실행 파일을 PATH에서 찾지 못했다") from e
 
     try:
-        envelope = json.loads(proc.stdout)
+        if stream:  # 줄마다 이벤트 하나. 마지막 result 줄이 봉투다
+            events = [json.loads(line) for line in proc.stdout.splitlines() if line.strip()]
+            envelope = next((e for e in reversed(events) if isinstance(e, dict) and e.get("type") == "result"), None)
+        else:
+            envelope = json.loads(proc.stdout)
     except json.JSONDecodeError:
         raise LlmError(f"claude -p 출력이 JSON이 아니다(종료 코드 {proc.returncode}): {proc.stderr[-500:]}") from None
     if (proc.returncode != 0 or not isinstance(envelope, dict)
