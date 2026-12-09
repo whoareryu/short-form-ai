@@ -159,6 +159,28 @@ def test_candidates_keep_dark_scene_with_bright_spot_after_fade():
     assert (3.5, 5.5) in cuts  # 모닥불
 
 
+def test_candidates_cut_avoids_fade_out():
+    # 삼각대 풍경(움직임 0.5)이 끝 2초에 검게 사라진다. 페이드는 화면 전체 밝기가 바뀌어 움직임이 커 보이지만
+    # 그 차이는 거의 다 밝기 변화다. 컷은 페이드에 걸치지 않는다
+    bright, motion = samples([(3, 100, 5), (10, 100, 0.5), (87, 100, 5)])
+    shift = np.zeros_like(motion)
+    fade = slice(22, 26)  # 11~12.5초
+    motion[fade] = shift[fade] = 15.0
+    cuts = [c for c in candidates(bright, motion, shift) if 3 <= c[0] < 13]
+    assert cuts
+    assert all(end <= 11 for _, end in cuts)
+
+
+def test_candidates_flicker_is_not_fade():
+    # 모닥불 일렁임처럼 밝기 변화가 움직임의 일부(0.8)면 페이드가 아니라 컷에 쓸 수 있다
+    bright, motion = samples([(3, 100, 5), (10, 100, 0.5), (87, 100, 5)])
+    shift = np.zeros_like(motion)
+    flicker = slice(16, 26)  # 8~12.5초
+    motion[flicker], shift[flicker] = 10.0, 8.0
+    cuts = [c for c in candidates(bright, motion, shift) if 3 <= c[0] < 13]
+    assert any(8 <= start and end <= 12.5 for start, end in cuts)  # 페이드로 보면 이 구간에는 컷이 없다
+
+
 def test_candidates_split_long_scenes_and_cap_count():
     # 긴 장면 하나뿐이면 나눠서 여러 후보를 만든다
     bright, motion = samples([(120, 100, 5)])

@@ -59,8 +59,8 @@ def silent_shorts(src: Path, end_card: str, run: Runner) -> list[dict[str, Any]]
 
     영상이 짧거나 후보 장면 길이 합이 15초보다 짧으면 Claude 없이 영상 앞 60초를 숏폼 1개로 쓴다.
     """
-    bright, motion = read_samples(src)
-    cuts = candidates(bright, motion)
+    bright, motion, shift = read_samples(src)
+    cuts = candidates(bright, motion, shift)
     if sum(e - s for s, e in cuts) < MIN_SHORT_SECONDS:
         picked = [[(0.0, min(len(bright) / SAMPLE_FPS, MAX_SHORT))]]
     else:
