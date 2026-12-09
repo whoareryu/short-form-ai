@@ -7,10 +7,12 @@
 from collections.abc import Callable
 
 from runner.handlers.plan import handle_plan
+from runner.handlers.preprocess import handle_preprocess
 from runner.jobs import Context, Job
 
 Handler = Callable[[Job, Context], dict]
 
 HANDLERS: dict[str, Handler] = {
+    "preprocess": handle_preprocess,
     "plan": handle_plan,
 }
