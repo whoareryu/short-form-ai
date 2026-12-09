@@ -115,3 +115,24 @@ def test_to_base_pixels_follows_crop_and_scale():
     # 1:2 세로 원본은 가운데 720×1280을 잘라 1.5배로 늘린다(위아래 80px씩 잘림)
     assert base_size(720, 1440) == (1080, 1920)
     assert to_base_pixels((0.25, 0.5, 0.5, 0.25), 720, 1440) == (270, 960, 810, 1500)
+
+
+def test_decode_frames_match_timeline_source_times(tmp_path):
+    # 컷 경계가 프레임 사이에 있어도 첫 ffmpeg가 내보내는 프레임마다 Timeline이 같은 원본 시각을 가리킨다
+    from faces.timeline import cut_frames, source_time
+    from render.compose import build_decode_command, base_size
+
+    src = tmp_path / "count.mp4"  # 프레임 N의 밝기가 16 + 6N(10fps, 3초)
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi",
+                    "-i", "nullsrc=s=320x180:r=10:d=3,geq=lum='16+6*N':cb=128:cr=128",
+                    "-c:v", "libx264", "-qp", "0", "-preset", "ultrafast", "-pix_fmt", "yuv420p", str(src)],
+                   check=True, capture_output=True)
+    info = probe(src)
+    cuts = [{"start": 0.05, "end": 0.33}, {"start": 0.71, "end": 0.74}, {"start": 1.03, "end": 1.58},
+            {"start": 2.0, "end": 2.27}, {"start": 2.49, "end": 2.96}]
+    raw = subprocess.run(build_decode_command(src, info, {"cuts": cuts}), check=True, capture_output=True).stdout
+    w, h = base_size(info.width, info.height)
+    frames = np.frombuffer(raw, np.uint8).reshape(-1, h, w, 3)
+    seen = [round(float(f[..., 1].mean()) * 219 / 255 / 6) for f in frames]  # 녹색 ≈ 밝기(회색)
+    assert len(frames) == sum(b - a for a, b in (cut_frames(c, 10) for c in cuts))
+    assert seen == [round(source_time(cuts, n, 10) * 10) for n in range(len(frames))]

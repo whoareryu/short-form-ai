@@ -1,6 +1,7 @@
 """render가 쓰는 흐림 시간선: 숏폼 출력 시각마다 흐릴 상자(원본 화면 비율), 그리고 프레임 흐림."""
 
 from bisect import bisect_right
+from math import ceil
 
 import numpy as np
 from PIL import Image, ImageFilter
@@ -33,29 +34,38 @@ def box_at(boxes: Boxes, t: float) -> tuple[float, float, float, float] | None:
     return x - w * EXPAND, y - h * EXPAND, w * (1 + 2 * EXPAND), h * (1 + 2 * EXPAND)
 
 
-def source_time(cuts: list[dict], t_out: float) -> float:
-    """숏폼 출력 t초가 원본 몇 초인지(컷을 이어 붙인 순서대로)."""
+def cut_frames(cut: dict, fps: float) -> tuple[int, int]:
+    """컷이 남기는 원본 프레임 번호 [첫, 끝). render의 trim과 같게 밀리초로 반올림한 start ≤ 시각 < end인 프레임
+    (원본 프레임 k의 시각은 k/fps). 경계에 딱 맞는 시각이 부동소수 오차로 밀리지 않게 조금 깎는다."""
+    first, end = (ceil(round(cut[k], 3) * fps - 1e-6) for k in ("start", "end"))
+    return first, max(first, end)
+
+
+def source_time(cuts: list[dict], n: int, fps: float) -> float:
+    """숏폼 출력 n번째 프레임이 원본 몇 초인지. 컷 길이를 end - start가 아니라 첫 ffmpeg가 실제로 내보내는
+    프레임 수로 센다(컷이 많아도 시각이 밀리지 않게)."""
     for cut in cuts:
-        length = cut["end"] - cut["start"]
-        if t_out < length:
-            return cut["start"] + t_out
-        t_out -= length
+        first, end = cut_frames(cut, fps)
+        if n < end - first:
+            return (first + n) / fps
+        n -= end - first
     return cuts[-1]["end"]
 
 
 class Timeline:
     """숏폼 하나의 흐림 시간선. 컷 구간(앞뒤 HOLD 포함)에 걸치는 트랙만 남긴다. 비었으면 거짓."""
 
-    def __init__(self, tracks: list[Boxes], cuts: list[dict]):
-        self.cuts = cuts
+    def __init__(self, tracks: list[Boxes], cuts: list[dict], fps: float):
+        self.cuts, self.fps = cuts, fps
         self.tracks = [b for b in tracks if any(b[0][0] - HOLD <= c["end"] and b[-1][0] + HOLD >= c["start"]
                                                 for c in cuts)]
 
     def __bool__(self) -> bool:
         return bool(self.tracks)
 
-    def boxes(self, t_out: float) -> list[tuple[float, float, float, float]]:
-        t = source_time(self.cuts, t_out)
+    def boxes(self, n: int) -> list[tuple[float, float, float, float]]:
+        """출력 n번째 프레임에서 흐릴 상자들."""
+        t = source_time(self.cuts, n, self.fps)
         return [box for b in self.tracks if (box := box_at(b, t)) is not None]
 
 

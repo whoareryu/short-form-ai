@@ -33,7 +33,6 @@ def _ffmpeg_error(code: int, stderr: bytes) -> RuntimeError:
 def render_blurred(src: Path, info, edl: dict, overlays: list, timeline: Timeline, out: Path, work: Path) -> None:
     """두 단계 렌더. 프레임은 하나씩 흘려보낸다(전체를 메모리에 두지 않는다)."""
     w, h = base_size(info.width, info.height)
-    fps = float(eval_rate(rate(info.fps)))
     size = w * h * 3
     with (work / "decode.log").open("w+b") as dlog, (work / "encode.log").open("w+b") as elog:
         dec = subprocess.Popen(build_decode_command(src, info, edl), stdout=subprocess.PIPE, stderr=dlog)
@@ -42,7 +41,7 @@ def render_blurred(src: Path, info, edl: dict, overlays: list, timeline: Timelin
         try:
             n = 0
             while len(chunk := dec.stdout.read(size)) == size:
-                boxes = timeline.boxes(n / fps)
+                boxes = timeline.boxes(n)
                 if boxes:
                     frame = np.frombuffer(chunk, np.uint8).reshape(h, w, 3).copy()
                     blur_frame(frame, [to_base_pixels(b, info.width, info.height) for b in boxes])
@@ -87,7 +86,7 @@ def render_short(src: Path, info, edl: dict, work: Path, blur: list[Boxes] | Non
     if edl.get("end_card"):
         overlays.append((end_card_png(edl["end_card"], work / "end.png"), card_start, length))
     out = work / "out.mp4"
-    timeline = Timeline(blur or [], edl["cuts"])
+    timeline = Timeline(blur or [], edl["cuts"], eval_rate(rate(info.fps)))
     if timeline:
         render_blurred(src, info, edl, overlays, timeline, out, work)
         return out

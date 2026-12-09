@@ -8,7 +8,7 @@ import pytest
 from faces import models
 from faces.models import Det, load_models
 from faces.persons import assign_persons, faces_doc, group
-from faces.timeline import Timeline, blur_frame, blur_tracks, box_at, source_time
+from faces.timeline import Timeline, blur_frame, blur_tracks, box_at, cut_frames, source_time
 from faces.tracks import scan
 
 W, H = 200, 100
@@ -159,20 +159,31 @@ def test_box_at_expands_interpolates_and_holds():
     assert box_at(boxes, 2.31) is None
 
 
-def test_source_time_maps_output_time_through_cuts():
+def test_source_time_maps_output_frame_through_cuts():
     cuts = [{"start": 10, "end": 12}, {"start": 20, "end": 23}]
-    assert source_time(cuts, 0) == 10
-    assert source_time(cuts, 1.5) == 11.5
-    assert source_time(cuts, 2.5) == 20.5
-    assert source_time(cuts, 5.0) == 23  # 끝을 넘으면 마지막 컷 끝
+    assert source_time(cuts, 0, 10) == 10
+    assert source_time(cuts, 15, 10) == pytest.approx(11.5)
+    assert source_time(cuts, 25, 10) == pytest.approx(20.5)
+    assert source_time(cuts, 50, 10) == pytest.approx(23)  # 끝을 넘으면 마지막 컷 끝
+
+
+def test_cut_frames_follow_trim_frame_boundaries():
+    # trim은 start ≤ 시각 < end인 프레임을 남긴다(시각은 밀리초로 반올림한 값). 10fps에서 0.05~0.25초는
+    # 0.1·0.2초 두 장이다(길이 0.2초가 아니라 프레임 경계로 센다)
+    assert cut_frames({"start": 0.05, "end": 0.25}, 10) == (1, 3)
+    assert cut_frames({"start": 1.2, "end": 2.4}, 10) == (12, 24)  # 경계에 딱 맞는 시각(부동소수 오차)
+    assert cut_frames({"start": 0.0, "end": 0.0004}, 10) == (0, 0)  # 밀리초 반올림으로 빈 컷
+    cuts = [{"start": 0.05, "end": 0.25}, {"start": 1.03, "end": 1.11}]
+    # 출력 2번째 프레임(0-기준)은 둘째 컷의 첫 프레임 1.1초(1.03이 아니고, 길이로 세면 1.08이 된다)
+    assert source_time(cuts, 2, 10) == pytest.approx(1.1)
 
 
 def test_timeline_keeps_only_tracks_inside_cuts():
-    tl = Timeline(blur_tracks(DOC, ["p1"]), [{"start": 0.5, "end": 2.5}])
+    tl = Timeline(blur_tracks(DOC, ["p1"]), [{"start": 0.5, "end": 2.5}], 10)
     assert tl
-    assert len(tl.boxes(0.5)) == 1  # 출력 0.5초 = 원본 1.0초에 t2만
-    assert not Timeline(blur_tracks(DOC, ["p1"]), [{"start": 10, "end": 12}])  # 구간 밖이면 비었다
-    assert not Timeline([], [{"start": 0, "end": 1}])
+    assert len(tl.boxes(5)) == 1  # 출력 5번째 프레임 = 원본 1.0초에 t2만
+    assert not Timeline(blur_tracks(DOC, ["p1"]), [{"start": 10, "end": 12}], 10)  # 구간 밖이면 비었다
+    assert not Timeline([], [{"start": 0, "end": 1}], 10)
 
 
 # --- 프레임 흐림 ---
