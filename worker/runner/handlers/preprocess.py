@@ -9,7 +9,7 @@ import tempfile
 from pathlib import Path
 
 from faces.models import load_models
-from faces.persons import assign_persons, faces_doc
+from faces.persons import assign_persons, faces_doc, near_persons
 from faces.tracks import SAMPLE_FPS, scan
 from faces.video import sample_frames
 from media.probe import probe, silences
@@ -42,7 +42,7 @@ def _find_persons(src: Path, info, ctx: Context, work: Path) -> list[dict]:
         put_artifact(ctx, name, jpg, "image/jpeg")
         result.append({"person_id": pid, "thumbnail_name": name})
     doc = work / "faces.json"
-    doc.write_text(json.dumps(faces_doc(tracks, track_person)), encoding="utf-8")
+    doc.write_text(json.dumps(faces_doc(tracks, track_person, near_persons(tracks, track_person))), encoding="utf-8")
     put_artifact(ctx, FACES_ARTIFACT, doc, "application/json")
     return result
 

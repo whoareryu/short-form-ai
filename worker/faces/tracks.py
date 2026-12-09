@@ -34,6 +34,7 @@ class Track:
     last_vec: np.ndarray | None = None  # 마지막 또렷한 얼굴의 임베딩(다른 사람이 이어 붙지 않게)
     thumb: Image.Image | None = None  # 가장 큰 또렷한 얼굴
     thumb_side: float = 0.0
+    eyes_cut: int = 0  # 두 눈 점이 화면 위 여백 밖인 표본 수(셀카에서 이마·눈이 잘린 얼굴)
 
     def embedding(self) -> np.ndarray | None:
         """또렷한 얼굴 임베딩의 평균을 길이 1로. 또렷한 얼굴이 없었으면 None."""
@@ -99,6 +100,8 @@ def _add(track: Track, i: int, frame: np.ndarray, det: Det, box: tuple[float, ..
     """vec는 또렷한 얼굴의 임베딩(또렷하지 않으면 None)."""
     track.boxes.append((i / SAMPLE_FPS, *box))
     track.last = i
+    if det.points and max(det.points[1], det.points[3]) < frame.shape[0] * EDGE_MARGIN:
+        track.eyes_cut += 1
     if vec is not None:
         _keep(track.embeds, det.score, vec)
         track.last_vec = vec

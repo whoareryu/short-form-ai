@@ -7,7 +7,7 @@ import pytest
 
 from faces import models
 from faces.models import Det, load_models
-from faces.persons import ATTACH_SAME, assign_persons, faces_doc, group
+from faces.persons import ATTACH_SAME, NEAR_KEEP, assign_persons, faces_doc, group, near_persons
 from faces.timeline import Timeline, blur_frame, blur_tracks, box_at, cut_frames, source_time
 from faces.tracks import GOOD_SCORE, is_clear, scan
 
@@ -185,6 +185,50 @@ def test_weak_track_joins_most_similar_person():
     assert track_person == ["p2", "p1", "p1"]  # b(1.6초)가 붙은 트랙(0.6초)까지 2.2초라 먼저다
 
 
+def _eyes_cut_track(n_samples, vec, cut=None):
+    """눈 두 점이 화면 위로 나간 잘린 얼굴(셀카에서 이마·눈이 화면 밖). cut개 표본만 눈이 나갔다(기본 전부)."""
+    out = (110, -5, 130, -5, 120, 15, 112, 30, 128, 30)
+    inside = (110, 10, 130, 10, 120, 20, 112, 30, 128, 30)
+    cut = n_samples if cut is None else cut
+    dets = [[Det(100, 0, 40, 40, 0.95, points=out if k < cut else inside)] for k in range(n_samples)]
+    [t] = scan(frames(n_samples), by_frame(dets), const_embed(vec))
+    return t
+
+
+def test_track_counts_samples_with_eyes_above_frame():
+    assert _eyes_cut_track(4, [1, 0], cut=3).eyes_cut == 3
+    assert _edge_track(2, [1, 0]).eyes_cut == 0  # 점이 없는 검출은 세지 않는다
+
+
+def test_near_person_for_unknown_weak_tracks():
+    a, b = _track(20, [1, 0, 0]), _track(10, [0, 1, 0], x=0.5)  # p1(4초), p2(2초)
+    hi, lo = NEAR_KEEP + 0.05, NEAR_KEEP - 0.05
+    assert hi < ATTACH_SAME  # 아래 트랙들은 인물에 붙지는 않는다
+    near_a = _edge_track(3, [hi, 0, np.sqrt(1 - hi ** 2)])  # p1과 기준 이상
+    below = _edge_track(3, [lo, 0, np.sqrt(1 - lo ** 2)])  # 가장 가까운 p1도 기준 미만
+    near_b = _edge_track(3, [0.1, hi, np.sqrt(1 - hi ** 2 - 0.01)])  # 가장 가까운 인물(p2)을 고른다
+    eyes = _eyes_cut_track(4, [-1, 0, 0], cut=2)  # 눈이 나간 표본이 절반 이상이면 가장 오래 나온 인물(p1)로 본다
+    eyes_few = _eyes_cut_track(4, [-1, 0, 0], cut=1)
+    tracks = [a, b, near_a, below, near_b, eyes, eyes_few]
+    persons, track_person = assign_persons(tracks)
+    assert track_person == ["p1", "p2", None, None, None, None, None]
+    near = near_persons(tracks, track_person)
+    assert near[:2] == [None, None]  # 인물에 든 트랙은 없다
+    assert near[2] == ("p1", pytest.approx(hi, abs=1e-5))
+    assert near[3] is None
+    assert near[4] == ("p2", pytest.approx(hi, abs=1e-5))
+    assert near[5] == ("p1", pytest.approx(-1.0, abs=1e-5))
+    assert near[6] is None
+
+
+def test_near_person_none_without_persons_or_for_clear_unlisted_tracks():
+    short = _track(3, [1, 0])  # 또렷하지만 0.6초라 인물 목록 밖
+    weak = _edge_track(3, [0, 1])
+    persons, track_person = assign_persons([short, weak])
+    assert persons == []
+    assert near_persons([short, weak], track_person) == [None, None]
+
+
 def test_assign_persons_keeps_at_most_20():
     tracks = []
     for i in range(25):  # 서로 다른 25명(직교 임베딩), 뒤로 갈수록 오래 나온다
@@ -196,10 +240,12 @@ def test_assign_persons_keeps_at_most_20():
 
 def test_faces_doc_format():
     tr = _track(2, [1, 0])
-    doc = faces_doc([tr], ["p1"])
+    doc = faces_doc([tr, tr], ["p1", None], [None, ("p1", 0.41234)])
+    boxes = [[0.0, 0.1, 0.1, 0.2, 0.4], [0.2, 0.1, 0.1, 0.2, 0.4]]
     assert doc == {"version": 1, "sample_fps": 5, "tracks": [
-        {"track_id": "t1", "person_id": "p1",
-         "boxes": [[0.0, 0.1, 0.1, 0.2, 0.4], [0.2, 0.1, 0.1, 0.2, 0.4]]}]}
+        {"track_id": "t1", "person_id": "p1", "boxes": boxes},
+        {"track_id": "t2", "person_id": None, "near_person_id": "p1", "near_similarity": 0.4123, "boxes": boxes}]}
+    assert faces_doc([tr], ["p1"])["tracks"][0] == {"track_id": "t1", "person_id": "p1", "boxes": boxes}
 
 
 # --- 흐릴 상자 시간선 ---
@@ -209,6 +255,14 @@ DOC = {"version": 1, "sample_fps": 5, "tracks": [
     {"track_id": "t2", "person_id": "p2", "boxes": [[1.0, 0.0, 0.0, 0.2, 0.2], [2.0, 0.2, 0.0, 0.2, 0.2]]},
     {"track_id": "t3", "person_id": None, "boxes": [[5.0, 0.5, 0.5, 0.1, 0.1]]},
 ]}
+
+
+def test_blur_tracks_keep_unknown_track_near_a_protagonist_sharp():
+    doc = {"tracks": [{"track_id": "t1", "person_id": None, "near_person_id": "p1", "boxes": [[1.0, 0, 0, 0.1, 0.1]]},
+                      {"track_id": "t2", "person_id": None, "near_person_id": "p2", "boxes": [[1.0, 0, 0, 0.1, 0.1]]}]}
+    assert len(blur_tracks(doc, ["p1"])) == 1  # p1 가까운 잘린 얼굴은 안 흐리고 p2 가까운 것은 흐린다
+    assert len(blur_tracks(doc, ["p1", "p2"])) == 0
+    assert len(blur_tracks(doc, [])) == 2
 
 
 def test_blur_tracks_skip_protagonists_keep_unknown():
