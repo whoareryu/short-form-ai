@@ -4,8 +4,9 @@ import { useCallback, useEffect, useState } from "react";
 import { ConfirmDialog } from "@/components/result/ConfirmDialog";
 import { ShortCard } from "@/components/result/ShortCard";
 import type { ScreenProps } from "@/components/screens/types";
-import type { Short } from "@/contracts/editing";
-import { getShorts } from "@/lib/editing";
+import type { Project, Short } from "@/contracts/editing";
+import { ApiError } from "@/lib/api";
+import { editHookTitle, getShorts } from "@/lib/editing";
 import { minutesKo } from "@/lib/format";
 import { useMediaDuration } from "@/lib/useMediaDuration";
 
@@ -14,6 +15,7 @@ type Pending = { kind: "one"; short: Short } | { kind: "all" };
 
 const CARD_STEP = 272 + 14; // 모바일 카드 폭 + 간격
 const DOWNLOAD_GAP_MS = 600;
+const HOOK_TITLE_MAX = 40;
 
 function download(url: string) {
   // URL이 Content-Disposition: attachment를 싣고 있어 페이지를 떠나지 않고 내려받는다.
@@ -26,7 +28,7 @@ function download(url: string) {
 }
 
 /** 5. 결과(5a, 5c): 숏폼 카드와 다운로드. 다운로드 전에는 항상 5b 확인 창을 거친다. */
-export function ResultScreen({ project }: ScreenProps) {
+export function ResultScreen({ project, onChange }: ScreenProps) {
   const [shorts, setShorts] = useState<Short[] | null>(null);
   const [loadError, setLoadError] = useState(false);
   const [pending, setPending] = useState<Pending | null>(null);
@@ -107,7 +109,14 @@ export function ResultScreen({ project }: ScreenProps) {
           >
             {shorts === null
               ? [0, 1, 2].map((i) => <div key={i} className="aspect-[9/16] w-[272px] flex-none rounded-sm bg-raised md:w-[266px]" />)
-              : list.map((s) => <ShortCard key={s.short_id} short={s} sourceDuration={sourceDuration} onDownload={() => setPending({ kind: "one", short: s })} />)}
+              : list.map((s) => (
+                  <div key={s.short_id} className="flex w-[272px] flex-none snap-start flex-col gap-3 md:w-[266px] md:gap-4">
+                    <ShortCard short={s} sourceDuration={sourceDuration} onDownload={() => setPending({ kind: "one", short: s })} />
+                    {s.hook_title !== null && (
+                      <HookTitle projectId={project.id} short={s} hookTitle={s.hook_title} onChange={onChange} />
+                    )}
+                  </div>
+                ))}
           </div>
 
           {list.length > 1 && (
@@ -136,5 +145,114 @@ export function ResultScreen({ project }: ScreenProps) {
         />
       )}
     </main>
+  );
+}
+
+/** 숏폼 하나의 훅 제목을 고치고 그 숏폼만 다시 만든다. 보내면 프로젝트가 rendering이 되어 진행 화면으로 넘어간다. */
+function HookTitle({
+  projectId,
+  short,
+  hookTitle,
+  onChange,
+}: {
+  projectId: string;
+  short: Short;
+  hookTitle: string;
+  onChange: (project: Project) => void;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [value, setValue] = useState(hookTitle);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const errorId = `hook-error-${short.short_id}`;
+
+  const close = () => {
+    setEditing(false);
+    setValue(hookTitle);
+    setError(null);
+  };
+
+  const submit = async () => {
+    setSaving(true);
+    setError(null);
+    try {
+      const next = await editHookTitle(projectId, short.short_id, { hook_title: value.trim() });
+      if (next.status === "done") close(); // 같은 제목이라 다시 만들 것이 없다
+      onChange(next);
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 422) setError(`훅 제목은 1~${HOOK_TITLE_MAX}자로 적어 주세요.`);
+      else if (e instanceof ApiError && e.status === 409) setError("지금은 고칠 수 없어요. 화면을 새로고침해 주세요.");
+      else setError("저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  if (!editing) {
+    return (
+      <div className="flex items-center justify-between gap-2.5 rounded-sm border border-line px-3.5 py-2.5">
+        <div className="flex min-w-0 flex-col gap-0.5">
+          <span className="text-xs text-fg-muted">훅 제목</span>
+          <span className="truncate text-[14px] font-semibold">{hookTitle}</span>
+        </div>
+        <button
+          type="button"
+          onClick={() => setEditing(true)}
+          aria-label={`${short.title} 훅 제목 고치기`}
+          className="h-9 flex-none rounded-md border border-line-strong px-3 text-[13px] font-semibold hover:bg-raised"
+        >
+          고치기
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        void submit();
+      }}
+      className="flex flex-col gap-2.5 rounded-sm border border-line px-3.5 py-3"
+    >
+      <label className="flex flex-col gap-1 text-xs text-fg-muted">
+        훅 제목
+        <input
+          name="hook_title"
+          type="text"
+          autoComplete="off"
+          autoFocus
+          maxLength={HOOK_TITLE_MAX}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? errorId : undefined}
+          value={value}
+          onChange={(e) => setValue(e.target.value)}
+          className={`h-10 rounded-sm border bg-transparent px-3 text-[14px] text-fg ${error ? "border-danger" : "border-line-strong"}`}
+        />
+      </label>
+      {error && (
+        <span id={errorId} role="alert" className="text-xs text-danger">
+          {error}
+        </span>
+      )}
+      <div className="flex gap-2">
+        <button
+          type="submit"
+          disabled={saving || value.trim() === ""}
+          className="flex h-10 flex-1 items-center justify-center rounded-md bg-accent text-[14px] font-bold text-accent-ink transition-transform active:scale-[0.98] disabled:opacity-60"
+        >
+          {saving ? "보내는 중…" : "다시 만들기"}
+        </button>
+        <button
+          type="button"
+          onClick={close}
+          disabled={saving}
+          className="h-10 rounded-md border border-line-strong px-3.5 text-[14px] font-semibold hover:bg-raised"
+        >
+          취소
+        </button>
+      </div>
+      <span className="text-xs text-fg-subtle">이 숏폼만 다시 만들어요</span>
+    </form>
   );
 }

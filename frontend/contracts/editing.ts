@@ -64,8 +64,12 @@ export type Short = {
   style: SubtitleStyle;
   start: number; // 원본 기준 초
   end: number;
+  /** 숏폼 맨 위에 떠 있는 훅 제목(EDL 값). 없으면 null */
+  hook_title: string | null;
   download_url: string | null;
 };
+/** 앞뒤 공백을 뗀 1~40자. 같은 값이면 아무것도 하지 않고 done 그대로, 다르면 그 숏폼만 다시 만들어 rendering이 된다. */
+export type EditHookTitleRequest = { hook_title: string };
 /** 준비 전 상태에서도 200 + 빈 목록이다. status가 done일 때만 읽는다. */
 export type Shorts = { shorts: Short[] };
 

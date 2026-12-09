@@ -2,6 +2,7 @@ import type {
   ConfirmTranscriptRequest,
   CreatedProject,
   CreateProjectRequest,
+  EditHookTitleRequest,
   Project,
   SelectProtagonistRequest,
   Shorts,
@@ -22,6 +23,8 @@ export const getTranscript = (id: string) => api<Transcript>(`${P}/${id}/transcr
 export const confirmTranscript = (id: string, req: ConfirmTranscriptRequest) =>
   api<Project>(`${P}/${id}/transcript/confirm`, post(req));
 export const getShorts = (id: string) => api<Shorts>(`${P}/${id}/shorts`);
+export const editHookTitle = (id: string, shortId: string, req: EditHookTitleRequest) =>
+  api<Project>(`${P}/${id}/shorts/${encodeURIComponent(shortId)}/hook-title`, post(req));
 export const retryProject = (id: string) => api<Project>(`${P}/${id}/retry`, post());
 
 /**
