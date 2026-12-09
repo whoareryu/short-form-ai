@@ -7,11 +7,21 @@ import httpx
 from fastapi import Depends
 
 from apps.identity.adapter.outbound.clock.system_clock import SystemClock
+from apps.identity.adapter.outbound.oauth.google_app_token import GoogleAppToken
 from apps.identity.adapter.outbound.oauth.google_oauth import GoogleOAuth
+from apps.identity.adapter.outbound.oauth.kakao_app_token import KakaoAppToken
 from apps.identity.adapter.outbound.oauth.kakao_oauth import KakaoOAuth
 from apps.identity.adapter.outbound.repositories.sqlalchemy_user_repository import SqlAlchemyUserRepository
 from apps.identity.adapter.outbound.session.core_session_store import CoreSessionStore
-from apps.identity.app.ports.input.auth_use_cases import CompleteLogin, GetMe, Logout, SetNickname, StartLogin
+from apps.identity.app.ports.input.auth_use_cases import (
+    CompleteLogin,
+    GetMe,
+    Logout,
+    SetNickname,
+    StartLogin,
+    TokenLogin,
+)
+from apps.identity.app.ports.output.app_token_verifier import AppTokenVerifier, TokenVerifiers
 from apps.identity.app.ports.output.clock import Clock
 from apps.identity.app.ports.output.oauth_provider import OAuthProvider, Providers
 from apps.identity.app.use_cases.auth_use_cases import (
@@ -20,6 +30,7 @@ from apps.identity.app.use_cases.auth_use_cases import (
     LogoutService,
     SetNicknameService,
     StartLoginService,
+    TokenLoginService,
 )
 from apps.identity.domain.value_objects.provider import Provider
 from core.matrix.grid_keymaker_secret_manager import get_settings
@@ -57,6 +68,17 @@ def get_providers() -> Providers:
     return providers
 
 
+def get_token_verifiers() -> TokenVerifiers:
+    """앱 설정(구글 클라이언트 ID 목록, 카카오 앱 ID)이 있는 제공자만 켠다."""
+    s = get_settings()
+    verifiers: dict[Provider, AppTokenVerifier] = {}
+    if s.google_app_client_id_list:
+        verifiers[Provider.GOOGLE] = GoogleAppToken(s.google_app_client_id_list, _http())
+    if s.kakao_app_id.strip():
+        verifiers[Provider.KAKAO] = KakaoAppToken(s.kakao_app_id.strip(), _http())
+    return verifiers
+
+
 def get_clock() -> Clock:
     return SystemClock()
 
@@ -79,6 +101,11 @@ def get_start_login(providers: ProvidersDep) -> StartLogin:
 def get_complete_login(session: SessionDep, providers: ProvidersDep,
                        clock: Annotated[Clock, Depends(get_clock)]) -> CompleteLogin:
     return CompleteLoginService(providers, SqlAlchemyUserRepository(session), CoreSessionStore(session), clock)
+
+
+def get_token_login(session: SessionDep, verifiers: Annotated[TokenVerifiers, Depends(get_token_verifiers)],
+                    clock: Annotated[Clock, Depends(get_clock)]) -> TokenLogin:
+    return TokenLoginService(verifiers, SqlAlchemyUserRepository(session), CoreSessionStore(session), clock)
 
 
 def get_get_me(session: SessionDep) -> GetMe:

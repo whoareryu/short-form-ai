@@ -37,6 +37,9 @@ class Settings(BaseSettings):
     google_client_secret: SecretStr = SecretStr("")
     kakao_client_id: str = ""  # 카카오 REST API 키
     kakao_client_secret: SecretStr = SecretStr("")
+    # 앱 토큰 로그인(POST /api/v1/auth/{provider}/token). 비우면 그 제공자의 앱 로그인은 꺼진다
+    google_app_client_ids: str = ""  # 쉼표로 여러 개. 앱이 받은 ID 토큰의 aud(웹·iOS·Android 클라이언트)
+    kakao_app_id: str = ""  # 카카오 콘솔의 숫자 앱 ID
     session_cookie_domain: str = ""  # 비우면 API 호스트 전용 쿠키(운영·로컬 모두 비운다)
     session_days: int = Field(30, gt=0)
 
@@ -56,6 +59,10 @@ class Settings(BaseSettings):
     def frontend_url(self) -> str:
         """로그인 뒤 돌아갈 화면 주소. 허용 출처 목록의 첫 번째."""
         return self.cors_origins[0] if self.cors_origins else ""
+
+    @property
+    def google_app_client_id_list(self) -> list[str]:
+        return [c.strip() for c in self.google_app_client_ids.split(",") if c.strip()]
 
     @property
     def cors_origins(self) -> list[str]:

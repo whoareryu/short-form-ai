@@ -1,4 +1,5 @@
-"""로그인 API 라우터. 제공자 동의 화면으로 보내고, 콜백에서 세션 쿠키를 발급한다."""
+"""로그인 API 라우터. 웹은 제공자 동의 화면으로 보내고 콜백에서 세션 쿠키를 발급한다.
+앱은 SDK가 받은 토큰을 `/{provider}/token`에 보내 본문으로 세션 토큰을 받는다."""
 
 import hmac
 import secrets
@@ -8,9 +9,22 @@ from urllib.parse import quote
 from fastapi import APIRouter, Depends, Request, Response, status
 from fastapi.responses import RedirectResponse
 
-from apps.identity.adapter.inbound.api.schemas.auth_schemas import ErrorBody, MeResponse, SetNicknameRequest
-from apps.identity.adapter.inbound.mappers.auth_mappers import to_me_response
-from apps.identity.app.ports.input.auth_use_cases import CompleteLogin, GetMe, Logout, SetNickname, StartLogin
+from apps.identity.adapter.inbound.api.schemas.auth_schemas import (
+    ErrorBody,
+    MeResponse,
+    SetNicknameRequest,
+    TokenLoginRequest,
+    TokenLoginResponse,
+)
+from apps.identity.adapter.inbound.mappers.auth_mappers import to_me_response, to_token_login_response
+from apps.identity.app.ports.input.auth_use_cases import (
+    CompleteLogin,
+    GetMe,
+    Logout,
+    SetNickname,
+    StartLogin,
+    TokenLogin,
+)
 from apps.identity.dependencies.identity_dependencies import (
     CurrentUserIdDep,
     clear_session_cookie,
@@ -21,6 +35,7 @@ from apps.identity.dependencies.identity_dependencies import (
     get_secure_cookies,
     get_set_nickname,
     get_start_login,
+    get_token_login,
     session_token,
     set_session_cookie,
 )
@@ -102,6 +117,21 @@ def callback(
     _clear_state(res)
     set_session_cookie(res, token)
     return res
+
+
+@router.post("/{provider}/token", responses={
+    401: {"model": ErrorBody, "description": "무효·만료이거나 우리 앱이 받은 토큰이 아님"},
+    422: {"description": "요청 검증 실패(provider는 google·kakao, token 1~4096자)"},
+    502: {"model": ErrorBody, "description": "제공자와 통신 실패"},
+    503: {"model": ErrorBody, "description": "서버에 그 제공자의 앱 로그인 설정이 없음"},
+})
+def token_login(
+    provider: ProviderName, req: TokenLoginRequest, response: Response,
+    use_case: Annotated[TokenLogin, Depends(get_token_login)],
+) -> TokenLoginResponse:
+    """앱 로그인. 쿠키는 굽지 않고 본문으로 세션 토큰을 준다."""
+    response.headers["Cache-Control"] = "no-store"
+    return to_token_login_response(use_case.execute(provider, req.token))
 
 
 @router.get("/me", responses={401: {"model": ErrorBody, "description": "로그인 필요"}})

@@ -11,11 +11,24 @@ from apps.identity.app.use_cases.auth_use_cases import (
     GetMeService,
     LogoutService,
     StartLoginService,
+    TokenLoginService,
 )
-from apps.identity.domain.errors import OAuthFailed, ProviderNotConfigured, UnknownProvider, UserNotFound
+from apps.identity.domain.errors import (
+    InvalidProviderToken,
+    OAuthFailed,
+    ProviderNotConfigured,
+    UnknownProvider,
+    UserNotFound,
+)
 from apps.identity.domain.entities.user import User
 from apps.identity.domain.value_objects.provider import Provider
-from tests.pure.identity.fakes import FakeOAuth, FakeSessionStore, FixedClock, InMemoryUserRepository
+from tests.pure.identity.fakes import (
+    FakeAppTokenVerifier,
+    FakeOAuth,
+    FakeSessionStore,
+    FixedClock,
+    InMemoryUserRepository,
+)
 
 T0 = datetime(2026, 1, 1, tzinfo=UTC)
 SAME_EMAIL = "same@example.com"
@@ -32,9 +45,17 @@ class Env:
         self.users = InMemoryUserRepository()
         self.sessions = FakeSessionStore()
         self.clock = FixedClock(T0)
+        self.verifiers = {
+            Provider.GOOGLE: FakeAppTokenVerifier({"gid": ProviderProfile(subject="g-sub", email=SAME_EMAIL, name="앱")}),
+            Provider.KAKAO: FakeAppTokenVerifier({"kat": ProviderProfile(subject="12345", email=None, name="카카오")}),
+        }
 
     def login(self, provider: str, code: str) -> str:
         return CompleteLoginService(self.providers, self.users, self.sessions, self.clock).execute(provider, code)
+
+
+    def token_login(self, provider: str, token: str):
+        return TokenLoginService(self.verifiers, self.users, self.sessions, self.clock).execute(provider, token)
 
 
 @pytest.fixture
@@ -168,3 +189,33 @@ def test_concurrent_first_login_reuses_the_winner(env):
     token = env.login("google", "g1")
     assert env.sessions.sessions[token] == winner.id
     assert len(env.users.items) == 1
+
+
+def test_token_login_creates_user_and_returns_session_with_user(env):
+    result = env.token_login("google", "gid")
+    [user] = env.users.items.values()
+    assert env.sessions.sessions[result.session_token] == user.id
+    assert result.expires_at == T0 + timedelta(days=FakeSessionStore.DAYS)
+    assert (result.user.id, result.user.provider, result.user.name, result.user.nickname) == (
+        user.id, "google", "앱", None)
+
+
+def test_token_login_and_web_login_share_the_same_user(env):
+    web = env.sessions.sessions[env.login("google", "g1")]
+    app = env.token_login("google", "gid")
+    assert app.user.id == web and len(env.users.items) == 1
+    assert env.users.items[web].name == "앱"  # 로그인마다 제공자 프로필을 새로 적는다
+
+
+def test_token_login_rejects_invalid_token_and_creates_nothing(env):
+    with pytest.raises(InvalidProviderToken):
+        env.token_login("kakao", "forged")
+    assert env.users.items == {} and env.sessions.sessions == {}
+
+
+def test_token_login_rejects_unconfigured_or_unknown_provider(env):
+    del env.verifiers[Provider.KAKAO]
+    with pytest.raises(ProviderNotConfigured):
+        env.token_login("kakao", "kat")
+    with pytest.raises(UnknownProvider):
+        env.token_login("naver", "x")

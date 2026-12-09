@@ -39,3 +39,10 @@ def test_frontend_base_url_rejects_wildcard(value):
     """CORS 허용 출처에 *를 쓰면 모든 출처가 열린다. 프리뷰 출처는 cors_origin_regex로 적는다(G-11)."""
     with pytest.raises(ValidationError):
         Settings(_env_file=None, frontend_base_url=value)
+
+
+def test_google_app_client_ids_are_a_comma_list():
+    settings = Settings(google_app_client_ids=" web.apps.googleusercontent.com , ios.apps.googleusercontent.com,")
+    assert settings.google_app_client_id_list == ["web.apps.googleusercontent.com", "ios.apps.googleusercontent.com"]
+    assert Settings(_env_file=None).google_app_client_id_list == []
+    assert Settings(_env_file=None).kakao_app_id == ""

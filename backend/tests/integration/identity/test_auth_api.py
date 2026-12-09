@@ -6,12 +6,12 @@ import pytest
 from fastapi.testclient import TestClient
 
 from apps.identity.app.dtos.auth_dtos import ProviderProfile
-from apps.identity.dependencies.identity_dependencies import get_frontend_url, get_providers
+from apps.identity.dependencies.identity_dependencies import get_frontend_url, get_providers, get_token_verifiers
 from apps.identity.domain.value_objects.provider import Provider
 from core.matrix.grid_oracle_database_manager import get_session
 from core.matrix.grid_zion_session_manager import SESSION_COOKIE
 from main import app
-from tests.pure.identity.fakes import FakeOAuth
+from tests.pure.identity.fakes import FakeAppTokenVerifier, FakeOAuth
 
 FRONT = "https://front.test"
 AUTH = "/api/v1/auth"
@@ -188,3 +188,53 @@ def test_logout_with_bearer_revokes_that_session(client):
     assert client.get(f"{AUTH}/me", headers=_bearer(token)).status_code == 200
     assert client.post(f"{AUTH}/logout", headers=_bearer(token)).status_code == 204
     assert client.get(f"{AUTH}/me", headers=_bearer(token)).status_code == 401
+
+
+@pytest.fixture
+def verifiers(client):
+    """앱 토큰 검증은 가짜로 바꾼다. 웹 콜백과 같은 구글 계정(g-sub)을 쓴다."""
+    found = {
+        Provider.GOOGLE: FakeAppTokenVerifier({"gid": ProviderProfile(subject="g-sub", email=SAME, name="구글")}),
+        Provider.KAKAO: FakeAppTokenVerifier({"kat": ProviderProfile(subject="777", email=None, name="카카오")}),
+    }
+    app.dependency_overrides[get_token_verifiers] = lambda: found
+    return found
+
+
+def test_token_login_returns_session_token_without_cookie(client, verifiers):
+    res = client.post(f"{AUTH}/google/token", json={"token": "gid"})
+    assert res.status_code == 200, res.text
+    body = res.json()
+    assert set(body) == {"session_token", "expires_at", "user"}
+    assert body["user"]["provider"] == "google" and body["user"]["email"] == SAME
+    assert "set-cookie" not in res.headers and res.headers["cache-control"] == "no-store"
+    me = client.get(f"{AUTH}/me", headers=_bearer(body["session_token"]))
+    assert me.status_code == 200 and me.json()["id"] == body["user"]["id"]
+
+
+def test_token_login_and_web_login_are_the_same_user(client, verifiers):
+    login_as(client, "google", "g")
+    web = client.get(f"{AUTH}/me").json()["id"]
+    assert client.post(f"{AUTH}/google/token", json={"token": "gid"}).json()["user"]["id"] == web
+
+
+def test_token_login_rejects_invalid_token(client, verifiers):
+    res = client.post(f"{AUTH}/kakao/token", json={"token": "forged"})
+    assert res.status_code == 401 and res.json()["error"] == "InvalidProviderToken"
+
+
+def test_token_login_unconfigured_provider_is_503(client, verifiers):
+    del verifiers[Provider.KAKAO]
+    res = client.post(f"{AUTH}/kakao/token", json={"token": "kat"})
+    assert res.status_code == 503 and res.json()["error"] == "ProviderNotConfigured"
+
+
+@pytest.mark.parametrize("path, body", [
+    ("naver/token", {"token": "x"}),
+    ("google/token", {}),
+    ("google/token", {"token": ""}),
+    ("google/token", {"token": "x" * 4097}),
+    ("google/token", {"token": "gid", "extra": 1}),
+])
+def test_token_login_validation(client, verifiers, path, body):
+    assert client.post(f"{AUTH}/{path}", json=body).status_code == 422

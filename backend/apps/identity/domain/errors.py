@@ -17,6 +17,10 @@ class OAuthFailed(IdentityError):
     """제공자와 토큰·사용자 정보를 주고받지 못했다."""
 
 
+class InvalidProviderToken(IdentityError):
+    """앱이 보낸 제공자 토큰이 무효·만료이거나 우리 앱 것이 아니다."""
+
+
 class UserNotFound(IdentityError):
     pass
 

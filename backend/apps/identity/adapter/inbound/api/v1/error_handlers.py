@@ -3,9 +3,20 @@
 from fastapi import FastAPI, Request, status
 from fastapi.responses import JSONResponse
 
-from apps.identity.domain.errors import IdentityError, InvalidNickname, NicknameTaken, UserNotFound
+from apps.identity.domain.errors import (
+    IdentityError,
+    InvalidNickname,
+    InvalidProviderToken,
+    NicknameTaken,
+    OAuthFailed,
+    ProviderNotConfigured,
+    UserNotFound,
+)
 
 _STATUS = {
+    InvalidProviderToken: status.HTTP_401_UNAUTHORIZED,
+    OAuthFailed: status.HTTP_502_BAD_GATEWAY,  # 제공자와 통신하지 못했다
+    ProviderNotConfigured: status.HTTP_503_SERVICE_UNAVAILABLE,  # 서버에 그 제공자의 앱 설정이 없다
     InvalidNickname: status.HTTP_422_UNPROCESSABLE_CONTENT,
     NicknameTaken: status.HTTP_409_CONFLICT,
     UserNotFound: status.HTTP_401_UNAUTHORIZED,  # 세션은 있는데 사용자가 없다

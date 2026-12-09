@@ -48,18 +48,23 @@ class KakaoOAuth(OAuthProvider):
             raise OAuthFailed("카카오 요청 실패") from e
         if not isinstance(body, dict) or body.get("id") in (None, ""):
             raise OAuthFailed(f"카카오 사용자 정보 요청 실패({me.status_code})")
-        account = body.get("kakao_account") or {}
-        if not isinstance(account, dict):
-            raise OAuthFailed("카카오 사용자 정보 형식이 다르다")
-        profile = account.get("profile") or {}
-        if not isinstance(profile, dict):
-            raise OAuthFailed("카카오 사용자 정보 형식이 다르다")
-        email_ok = account.get("is_email_valid") is True and account.get("is_email_verified") is True
-        return ProviderProfile(
-            subject=str(body["id"]),
-            email=_text(account.get("email")) if email_ok else None,
-            name=_text(profile.get("nickname")),
-        )
+        return profile_from_me(body)
+
+
+def profile_from_me(body: dict) -> ProviderProfile:
+    """`/v2/user/me` 응답(id가 있는 dict)을 읽는다. 웹 콜백과 앱 토큰 로그인이 같이 쓴다."""
+    account = body.get("kakao_account") or {}
+    if not isinstance(account, dict):
+        raise OAuthFailed("카카오 사용자 정보 형식이 다르다")
+    profile = account.get("profile") or {}
+    if not isinstance(profile, dict):
+        raise OAuthFailed("카카오 사용자 정보 형식이 다르다")
+    email_ok = account.get("is_email_valid") is True and account.get("is_email_verified") is True
+    return ProviderProfile(
+        subject=str(body["id"]),
+        email=_text(account.get("email")) if email_ok else None,
+        name=_text(profile.get("nickname")),
+    )
 
 
 def _text(value: object) -> str | None:

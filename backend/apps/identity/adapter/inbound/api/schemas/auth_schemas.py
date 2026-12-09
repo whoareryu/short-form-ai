@@ -1,9 +1,10 @@
 """로그인 API 응답 형식."""
 
+from datetime import datetime
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class MeResponse(BaseModel):
@@ -21,3 +22,15 @@ class SetNicknameRequest(BaseModel):
 class ErrorBody(BaseModel):
     error: str
     detail: str
+
+
+class TokenLoginRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    token: str = Field(min_length=1, max_length=4096, description="앱 SDK가 받은 토큰. 구글은 ID 토큰, 카카오는 액세스 토큰")
+
+
+class TokenLoginResponse(BaseModel):
+    session_token: str = Field(description="이후 요청에 `Authorization: Bearer <session_token>`으로 보낸다")
+    expires_at: datetime
+    user: MeResponse

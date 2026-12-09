@@ -1,15 +1,16 @@
 """identity 시스템 경계 포트의 가짜 구현."""
 
-from datetime import datetime
+from datetime import datetime, timedelta
 from uuid import UUID
 
-from apps.identity.app.dtos.auth_dtos import ProviderProfile
+from apps.identity.app.dtos.auth_dtos import ProviderProfile, SessionDto
+from apps.identity.app.ports.output.app_token_verifier import AppTokenVerifier
 from apps.identity.app.ports.output.clock import Clock
 from apps.identity.app.ports.output.oauth_provider import OAuthProvider
 from apps.identity.app.ports.output.session_store import SessionStore
 from apps.identity.app.ports.output.user_repository import UserRepository
 from apps.identity.domain.entities.user import User
-from apps.identity.domain.errors import NicknameTaken, OAuthFailed, UserAlreadyExists
+from apps.identity.domain.errors import InvalidProviderToken, NicknameTaken, OAuthFailed, UserAlreadyExists
 from apps.identity.domain.value_objects.provider import Provider
 
 
@@ -27,6 +28,18 @@ class FakeOAuth(OAuthProvider):
         if code not in self.profiles:
             raise OAuthFailed("잘못된 code")
         return self.profiles[code]
+
+
+class FakeAppTokenVerifier(AppTokenVerifier):
+    """앱 토큰 → 프로필 표. 표에 없는 토큰은 무효다."""
+
+    def __init__(self, profiles: dict[str, ProviderProfile] | None = None) -> None:
+        self.profiles = profiles or {}
+
+    def verify(self, token: str) -> ProviderProfile:
+        if token not in self.profiles:
+            raise InvalidProviderToken("무효 토큰")
+        return self.profiles[token]
 
 
 class InMemoryUserRepository(UserRepository):
@@ -59,10 +72,12 @@ class FakeSessionStore(SessionStore):
     def __init__(self) -> None:
         self.sessions: dict[str, UUID] = {}
 
-    def create(self, user_id: UUID, now: datetime) -> str:
+    DAYS = 30
+
+    def create(self, user_id: UUID, now: datetime) -> SessionDto:
         token = f"token-{len(self.sessions) + 1}"
         self.sessions[token] = user_id
-        return token
+        return SessionDto(token=token, expires_at=now + timedelta(days=self.DAYS))
 
     def revoke(self, token: str) -> None:
         self.sessions.pop(token, None)

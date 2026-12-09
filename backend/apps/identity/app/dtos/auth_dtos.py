@@ -1,5 +1,6 @@
 """identity 유스케이스 입출력."""
 
+from datetime import datetime
 from uuid import UUID
 
 from pydantic import BaseModel
@@ -19,3 +20,14 @@ class UserDto(BaseModel):
     name: str | None
     nickname: str | None
     email: str | None
+
+
+class SessionDto(BaseModel):
+    token: str
+    expires_at: datetime
+
+
+class TokenLoginDto(BaseModel):
+    session_token: str
+    expires_at: datetime
+    user: UserDto

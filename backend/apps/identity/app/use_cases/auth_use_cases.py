@@ -1,11 +1,21 @@
 """로그인 유스케이스 구현."""
 
+from collections.abc import Mapping
+from datetime import datetime
 from uuid import UUID, uuid4
 
-from apps.identity.app.dtos.auth_dtos import UserDto
-from apps.identity.app.ports.input.auth_use_cases import CompleteLogin, GetMe, Logout, SetNickname, StartLogin
+from apps.identity.app.dtos.auth_dtos import ProviderProfile, SessionDto, TokenLoginDto, UserDto
+from apps.identity.app.ports.input.auth_use_cases import (
+    CompleteLogin,
+    GetMe,
+    Logout,
+    SetNickname,
+    StartLogin,
+    TokenLogin,
+)
+from apps.identity.app.ports.output.app_token_verifier import TokenVerifiers
 from apps.identity.app.ports.output.clock import Clock
-from apps.identity.app.ports.output.oauth_provider import OAuthProvider, Providers
+from apps.identity.app.ports.output.oauth_provider import Providers
 from apps.identity.app.ports.output.session_store import SessionStore
 from apps.identity.app.ports.output.user_repository import UserRepository
 from apps.identity.domain.entities.user import User
@@ -20,7 +30,7 @@ from apps.identity.domain.value_objects.nickname import Nickname
 from apps.identity.domain.value_objects.provider import Provider
 
 
-def _provider(providers: Providers, name: str) -> tuple[Provider, OAuthProvider]:
+def _provider[T](providers: Mapping[Provider, T], name: str) -> tuple[Provider, T]:
     try:
         provider = Provider(name)
     except ValueError:
@@ -28,6 +38,26 @@ def _provider(providers: Providers, name: str) -> tuple[Provider, OAuthProvider]
     if provider not in providers:
         raise ProviderNotConfigured(f"{provider} 로그인이 설정되지 않았다")
     return provider, providers[provider]
+
+
+def _login(kind: Provider, profile: ProviderProfile, users: UserRepository, sessions: SessionStore,
+           now: datetime) -> tuple[User, SessionDto]:
+    """제공자 계정으로 사용자를 찾거나 만들고 세션을 발급한다. 웹 콜백과 앱 토큰 로그인이 같이 쓴다."""
+    user = users.get_by_subject(kind, profile.subject)
+    if user is None:
+        user = User.create(user_id=uuid4(), provider=kind, provider_subject=profile.subject,
+                           email=profile.email, name=profile.name, now=now)
+        try:
+            users.add(user)
+        except UserAlreadyExists:  # 같은 계정의 첫 로그인이 동시에 들어와 다른 요청이 먼저 만들었다
+            user = users.get_by_subject(kind, profile.subject)
+            if user is None:
+                raise
+        else:
+            return user, sessions.create(user.id, now)
+    user.record_login(email=profile.email, name=profile.name, now=now)
+    users.save(user)
+    return user, sessions.create(user.id, now)
 
 
 def _to_dto(user: User) -> UserDto:
@@ -53,22 +83,22 @@ class CompleteLoginService(CompleteLogin):
     def execute(self, provider: str, code: str) -> str:
         kind, oauth = _provider(self._providers, provider)
         profile = oauth.fetch_profile(code)
-        now = self._clock.now()
-        user = self._users.get_by_subject(kind, profile.subject)
-        if user is None:
-            user = User.create(user_id=uuid4(), provider=kind, provider_subject=profile.subject,
-                               email=profile.email, name=profile.name, now=now)
-            try:
-                self._users.add(user)
-            except UserAlreadyExists:  # 같은 계정의 첫 로그인이 동시에 들어와 다른 요청이 먼저 만들었다
-                user = self._users.get_by_subject(kind, profile.subject)
-                if user is None:
-                    raise
-            else:
-                return self._sessions.create(user.id, now)
-        user.record_login(email=profile.email, name=profile.name, now=now)
-        self._users.save(user)
-        return self._sessions.create(user.id, now)
+        return _login(kind, profile, self._users, self._sessions, self._clock.now())[1].token
+
+
+class TokenLoginService(TokenLogin):
+    def __init__(self, verifiers: TokenVerifiers, users: UserRepository, sessions: SessionStore,
+                 clock: Clock) -> None:
+        self._verifiers = verifiers
+        self._users = users
+        self._sessions = sessions
+        self._clock = clock
+
+    def execute(self, provider: str, token: str) -> TokenLoginDto:
+        kind, verifier = _provider(self._verifiers, provider)
+        profile = verifier.verify(token)
+        user, session = _login(kind, profile, self._users, self._sessions, self._clock.now())
+        return TokenLoginDto(session_token=session.token, expires_at=session.expires_at, user=_to_dto(user))
 
 
 class GetMeService(GetMe):
