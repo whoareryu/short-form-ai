@@ -1,0 +1,4 @@
+# 곡 파일은 scripts/fetch_music.sh로 받는다(목록·라이선스는 music/LICENSES.txt)
+music/*.mp3
+# 만든 영상·중간 파일
+out/
