@@ -52,3 +52,16 @@ def test_run_local_end_to_end_with_fakes(make_video, tmp_path, monkeypatch):
         edl = json.loads((out / "artifacts" / "edl" / f"{short['short_id']}.json").read_text(encoding="utf-8"))
         assert edl["hook_title"] == short["hook_title"]
         assert len(edl["subtitles"]) == short["subtitle_count"]
+
+
+def test_run_local_silent_video_without_llm(make_video, tmp_path):
+    def no_llm(command, **kwargs):
+        raise AssertionError("무음 영상은 LLM을 부르지 않는다")
+    out = tmp_path / "out"
+    outputs = run_local(make_video(20, audio=None, size="320x180"), out, llm_run=no_llm)
+
+    assert [p.name for p in outputs] == ["short-1.mp4"]
+    report = json.loads((out / "report.json").read_text(encoding="utf-8"))
+    assert report["media_kind"] == "silent"
+    assert report["shorts"][0]["hook_title"] is None
+    assert report["shorts"][0]["subtitle_count"] == 0

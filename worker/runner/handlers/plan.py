@@ -1,5 +1,7 @@
 """plan 처리기: 자막에서 홍보용 숏폼 구간을 LLM으로 고르고 EDL을 만든다(docs/design/worker-mac-pipeline.md 5장).
 
+무음 영상과 받아쓴 문장이 모두 걸러진 말 영상은 LLM 없이 화면 움직임으로 고른다(docs/design/worker-silent-plan.md).
+
 자막은 analysis/stt.json의 단어 시각으로 두 줄 이하 조각으로 나눈다. 자막 검토에서 고친 문장과
 stt.json이 없는 옛 프로젝트는 문장 시간 범위를 글자 수 비율로 나눈다.
 """
@@ -16,8 +18,9 @@ from llm import LlmError, LlmOutputError, judge_mood, split_shorts
 from llm.claude_cli import Runner
 from llm.tasks import MAX_SHORT_SECONDS, Segment
 from plan.end_card import end_card_text
+from plan.silent import pick_shorts, read_samples
 from plan.subtitles import chunk_sentence
-from runner.io import get_artifact
+from runner.io import download_source, get_artifact
 from runner.jobs import Context, Job, Retryable
 from stt.whisper import Word
 
@@ -42,13 +45,26 @@ def load_stt(ctx: Context, *, transport: httpx.BaseTransport | None = None) -> S
             for s in data["segments"]}
 
 
+def silent_shorts(ctx: Context, end_card: str) -> list[dict[str, Any]]:
+    """원본 화면 움직임으로 고른 숏폼. 훅 제목·자막은 없다."""
+    with tempfile.TemporaryDirectory(prefix="cutpick-plan-") as tmp:
+        bright, motion = read_samples(download_source(ctx, Path(tmp) / "source"))
+    return [{"short_id": f"short-{i}", "title": f"장면 모음 {i}", "style": "highlight",
+             "start": cuts[0][0], "end": cuts[-1][1],
+             "edl": {"version": 1, "cuts": [{"start": s, "end": e} for s, e in cuts], "subtitles": [],
+                     "hook_title": None, "end_card": end_card}}
+            for i, cuts in enumerate(pick_shorts(bright, motion), start=1)]
+
+
 def handle_plan(job: Job, ctx: Context, *, run: Runner = subprocess.run) -> dict[str, Any]:
     payload = job.payload
-    if payload.get("media_kind") != "speech":
-        raise ValueError("무음 영상 plan 미구현")
-    segments = [Segment(**s) for s in payload.get("transcript", []) if s.get("text", "").strip()]
-    if not segments:  # 말소리로 판정됐지만 받아쓰기 거르기에서 모두 빠진 경우. 다시 해도 같다
-        raise ValueError("받아쓴 문장이 없다: 숏폼을 고를 대사가 없다")
+    card = payload.get("end_card") or {}
+    end_card = end_card_text(card.get("channel_name"), card.get("video_url"))
+    segments = []
+    if payload.get("media_kind") == "speech":
+        segments = [Segment(**s) for s in payload.get("transcript", []) if s.get("text", "").strip()]
+    if not segments:  # 무음 영상, 또는 말소리로 판정됐지만 받아쓰기 거르기에서 모두 빠진 경우
+        return {"shorts": silent_shorts(ctx, end_card)}
     by_id = {s.segment_id: s for s in segments}
     stt = load_stt(ctx) or {}  # LLM 비용을 쓰기 전에 받는다
     try:
@@ -58,8 +74,6 @@ def handle_plan(job: Job, ctx: Context, *, run: Runner = subprocess.run) -> dict
         raise  # LLM 모듈이 이미 한 번 다시 물었다. 같은 입력이면 같은 결과라 재시도하지 않는다
     except LlmError as e:
         raise Retryable(f"LLM 실행 실패: {e}") from e
-    card = payload.get("end_card") or {}
-    end_card = end_card_text(card.get("channel_name"), card.get("video_url"))
 
     shorts = []
     for i, plan in enumerate(plans, start=1):

@@ -194,20 +194,6 @@ def test_serious_mood_uses_full_subtitles(store):
     assert {s["style"] for s in result["shorts"]} == {"full_subtitle"}
 
 
-def test_silent_video_is_not_implemented(store):
-    with pytest.raises(ValueError, match="무음"):
-        run_plan({"media_kind": "silent", "transcript": []}, FakeRun(), store)
-
-
-@pytest.mark.parametrize("transcript", [[], [{"segment_id": "s0", "start": 0, "end": 1, "text": "  "}]])
-def test_speech_without_sentences_fails_clearly_before_llm(store, transcript):
-    fake = FakeRun(SPLIT, {"mood": "fun"})
-    with pytest.raises(ValueError, match="받아쓴 문장이 없다") as e:
-        run_plan({"media_kind": "speech", "transcript": transcript}, fake, store)
-    assert not isinstance(e.value, Retryable)
-    assert fake.prompts == []
-
-
 def test_llm_run_failure_is_retryable(store):
     with pytest.raises(Retryable):
         run_plan(PAYLOAD, FakeRun(SPLIT, returncode=1), store)
