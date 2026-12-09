@@ -131,3 +131,25 @@ def test_chunk_missing_word_text_falls_back_to_chars():
     assert [(c.start, c.end, c.text) for c in cues] == [(0, 4, "안녕 세상")]
     two = chunk_sentence("안녕 세상", 0, 4, [Word(0, 1, "안녕")], max_chars=2, max_lines=1)
     assert [(c.start, c.end, c.text) for c in two] == [(0, 2, "안녕"), (2, 4, "세상")]
+
+
+LONE_TEXT = "가나다라마바사 아자차카타파하 가나다라마바사 아자차카타파하 합니다."
+
+
+@pytest.mark.parametrize("words", [
+    None,  # 고친 문장: 글자 비율
+    [Word(float(i), i + 0.9, w) for i, w in enumerate(LONE_TEXT.split())],  # 단어 시각
+])
+def test_chunk_last_cue_is_not_a_lone_short_word(words):
+    cues = chunk_sentence(LONE_TEXT, 0, 5, words)
+    assert len(cues) == 2
+    assert cues[-1].text == "아자차카타파하 합니다."
+    assert cues[0].text == "가나다라마바사 아자차카타파하\n가나다라마바사"
+    assert_fits(cues)
+    assert "".join("".join(c.text.split()) for c in cues) == "".join(LONE_TEXT.split())
+    assert all(a.end <= b.start for a, b in zip(cues, cues[1:]))
+
+
+def test_chunk_short_last_cue_stays_when_previous_has_one_word():
+    cues = chunk_sentence("가나다라마바사 합니다.", 0, 2, None, max_chars=8, max_lines=1)
+    assert [c.text for c in cues] == ["가나다라마바사", "합니다."]

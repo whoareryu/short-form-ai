@@ -10,6 +10,7 @@ from stt.whisper import Word
 
 _Token = tuple[str, float, float]  # (글자, 시작, 끝)
 MAX_EMPHASIS_WORDS = 10  # EDL emphasis_words 최대 개수
+MIN_LAST_LETTERS = 4  # 마지막 조각 글자(띄어쓰기·문장부호 제외)가 이보다 적으면 앞 조각 끝 낱말을 넘겨받는다
 
 
 @dataclass(frozen=True)
@@ -64,6 +65,7 @@ def _arrange(tokens: list[_Token] | None, start: float, end: float, max_chars: i
             lines.append([tok])
         else:
             groups.append([[tok]])
+    _rebalance_last(groups, max_chars, max_lines)
     times = [[lines[0][0][1], lines[-1][-1][2]] for lines in groups]
     for k, t in enumerate(times):
         if t[1] <= t[0]:  # 길이 0인 단어(whisper): 다음 조각 시작이나 문장 끝까지 늘려 글자가 사라지지 않게 한다
@@ -77,6 +79,32 @@ def _arrange(tokens: list[_Token] | None, start: float, end: float, max_chars: i
             return None
         prev = t[1]
     return groups, times
+
+
+def _rebalance_last(groups: list[list[list[_Token]]], max_chars: int, max_lines: int) -> None:
+    """마지막 조각이 "합니다."처럼 짧게 남으면 앞 조각 끝 낱말을 넘겨 함께 띄운다(두 조각 모두 한도 안에서)."""
+    if len(groups) < 2:
+        return
+    prev = [t for line in groups[-2] for t in line]
+    last = [t for line in groups[-1] for t in line]
+    while (_letters(last) < MIN_LAST_LETTERS and len(prev) > 1
+           and len(_wrap([prev[-1]] + last, max_chars)) <= max_lines):
+        prev, last = prev[:-1], [prev[-1]] + last
+    groups[-2:] = [_wrap(prev, max_chars), _wrap(last, max_chars)]
+
+
+def _wrap(tokens: list[_Token], max_chars: int) -> list[list[_Token]]:
+    lines: list[list[_Token]] = []
+    for tok in tokens:
+        if lines and len(_line(lines[-1] + [tok])) <= max_chars:
+            lines[-1].append(tok)
+        else:
+            lines.append([tok])
+    return lines
+
+
+def _letters(tokens: list[_Token]) -> int:
+    return sum(ch.isalnum() for t in tokens for ch in t[0])
 
 
 def has_word(text: str, word: str) -> bool:
