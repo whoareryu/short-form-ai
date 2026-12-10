@@ -1,0 +1,98 @@
+# 사진으로 홍보 영상 만들기
+
+허브: [루트 CLAUDE.md](../../CLAUDE.md)
+
+상태: 초안, 사용자 승인 대기 (2026-12-10). 승인되면 6장 작업자 계약을 `docs/spec/editing-worker-contract.md`와 스키마에 먼저 고정한다.
+
+## 1. 왜
+가게나 상품을 홍보하려는 사람은 긴 영상이 없어도 사진 몇 장은 있다. 사진 1~5장과 "무엇을 홍보하는지" 프롬프트를 주면 SNS용 세로 홍보 영상 한 편을 만들어 준다(사용자 요청 2026-12-10: "마케팅용 홍보 영상을 프롬프트로", "이미지와 함께 프롬프트를 주면 그것을 알맞게 영상으로", "꼭 홍보하고자 하는 것의 이미지를 추가하라고 해야 한다").
+
+## 2. 목표·하지 않는 것·실패로 보는 것
+- 목표
+  - 사진 1~5장(필수)과 프롬프트(필수)로 15~30초 세로 1080×1920 영상 한 편.
+  - 순서: 훅 문구 → 사진 장면들(확대·이동 움직임 + 장점 문구) → 마지막 가게 이름·행동 유도 카드.
+  - 배경음악(CC0)과 글자. 비용 0원(Claude는 사용자 로그인, 렌더는 FFmpeg).
+  - 결과 화면에서 훅 문구를 고치면 그 영상만 다시 만든다(지금 훅 제목 고치기와 같은 흐름).
+- 하지 않는 것(이번 범위 밖)
+  - 음성(TTS). 무음 영상 TTS를 만든 뒤 붙인다.
+  - 장면 문구·순서·움직임 고치기 UI. 훅 문구만 고친다.
+  - 생성형 AI로 새 영상·사진 만들기(비용, 라이선스). 사진에 없는 것을 그려 넣지 않는다.
+  - HEIC 사진. 받지 않고 JPG·PNG·WEBP로 올려 달라고 안내한다.
+- 실패로 보는 것
+  - 사진 없이 만들어지는 것. 사진이 0장이면 만들기 버튼이 눌리지 않는다.
+  - 사진에 없는 내용(가격, 효능, 수상 경력 등)을 문구로 지어내는 것. 문구는 프롬프트와 사진에 있는 것만 쓴다.
+  - 문구가 화면 밖으로 나가거나 사진 속 상품을 가리는 것.
+
+## 3. 방법 (사용자 선택: 방식 1)
+| 방식 | 내용 | 고르지 않은 이유 |
+| --- | --- | --- |
+| **1. Claude 장면 구성표 + FFmpeg 렌더** | Claude가 사진과 프롬프트를 보고 장면 구성표(JSON)를 쓰고, 작업자가 FFmpeg로 렌더한다 | (선택) 사진마다 연출이 달라지고 0원, 지금 구조를 그대로 탄다 |
+| 2. 고정 템플릿 | 레이아웃을 정해 두고 문구만 채운다 | 영상이 모두 비슷해 홍보 매력이 떨어진다 |
+| 3. 웹 화면을 영상으로 녹화(Remotion 등) | 가장 화려한 모션그래픽 | 작업자에 Node·헤드리스 크롬, 느린 렌더, 회사 규모에 따른 유료 라이선스 |
+
+구조는 새 BC가 아니라 기존 `editing` BC에 "사진 프로젝트" 종류를 더한다(Claude 결정). 업로드·작업 큐·결과 화면·다시 만들기를 그대로 쓰고, 새 BC로 떼면 작업 큐를 따로 만들어야 한다.
+
+## 4. 흐름
+```
+[사진 1~5장 + 프롬프트 올리기] → awaiting_upload → uploaded
+  → COMPOSE 작업(planning) : Claude가 장면 구성표를 쓴다
+  → PROMO_RENDER 작업(rendering) : FFmpeg로 영상 한 편
+  → done (결과 화면, 훅 문구 고치기 → PROMO_RENDER 다시)
+```
+주인공 고르기·자막 검토 단계는 없다. 실패·재시도는 지금 규칙(`fail`, `retry`, 최대 3회)을 그대로 쓴다.
+
+## 5. 백엔드 (`editing`)
+- `Project`에 `kind: ProjectKind`(`video` | `photo`, 기존 행은 `video`)와 사진 프로젝트용 `prompt: str | None`을 더한다. DB 컬럼 `kind` String(20) NOT NULL 기본 `video`, `prompt` Text NULL(`db-migration` 스킬).
+- 사진 프로젝트 만들기: `POST /api/v1/projects/photo` 본문 `{prompt, photos: [{filename, content_type, size_bytes}]}`.
+  - 검증: 사진 1~5장, `image/jpeg`·`image/png`·`image/webp`, 장당 15MB 이하, 프롬프트 1~500자. 어기면 422(`InvalidUpload`).
+  - 응답: 사진마다 presigned PUT URL. 저장 위치는 `projects/{id}/artifacts/inputs/{n}.{ext}`(n은 1부터). 작업자가 지금 `get_artifact`로 그대로 받을 수 있다.
+  - 올리기 완료는 기존 `POST /upload-complete`를 쓴다. 사진 프로젝트면 사진이 모두 있는지 `head`로 확인하고 `COMPOSE` 작업을 만든다.
+- `JobKind`에 `COMPOSE`, `PROMO_RENDER`를 더한다. 같은 값을 복사해 둔 곳(`JobKindName`, 프론트 `contracts/editing.ts`, `lib/flow.ts`)도 맞춘다.
+- `CompleteJobService` 처리기 표에 `_record_compose`(구성표 검증 → `Short` 하나 저장 → `PROMO_RENDER`)와 `_record_promo_render`(→ done)를 더한다.
+- 결과 저장: 숏폼 하나(`short_id` = `promo-1`)로 `Project.shorts`에 둔다. `Short.edl`(불투명 값)에 장면 구성표를 넣고, `start`=0, `end`=영상 길이(초)로 둔다. 결과 목록·내려받기는 지금 `ListShortsService`를 그대로 쓴다.
+- 훅 문구 고치기: 기존 `POST /shorts/{short_id}/hook-title`을 쓴다. 사진 프로젝트면 구성표의 `hook`을 바꾸고 `RENDER` 대신 `PROMO_RENDER`를 만든다.
+
+## 6. 작업자 계약 (`docs/spec/editing-worker-contract.md`에 더한다)
+- `compose` payload: `{"prompt": str, "photos": ["inputs/1.jpg", …]}` → 결과 `{"storyboard": Storyboard}`.
+- `promo_render` payload: `{"storyboard": Storyboard, "photos": [...]}` → 결과 `{"outputs": [{"short_id": "promo-1", "output_name": "shorts/promo-1.mp4"}]}`.
+- `Storyboard`(백엔드 pydantic과 `docs/spec/job-results.schema.json`이 같은 키, `test_contracts.py`가 검사):
+```json
+{"hook": "말차 라떼, 오늘부터 시작",
+ "scenes": [{"photo": 1, "motion": "zoom_in", "caption": "제주 말차를 직접 갈아", "caption_at": "bottom", "seconds": 3.5}],
+ "end_card": {"title": "카페 소소", "cta": "지금 매장에서 만나요"},
+ "music": "bright"}
+```
+- 규칙(어기면 422): `hook` 1~40자, `scenes` 3~8개, `photo`는 1~사진 수, 모든 사진이 한 번 이상 나온다, `motion`은 `zoom_in`·`zoom_out`·`pan_left`·`pan_right`·`pan_up`·`pan_down`·`static` 중 하나, `caption` 0~30자, `caption_at`은 `top`·`bottom`, `seconds` 2~5, 장면 합 + 훅 1.5초 + 끝 카드 2.5초가 15~30초, `end_card.title` 1~20자, `cta` 0~25자, `music`은 `calm`·`bright`·`upbeat` 중 하나.
+
+## 7. 작업자
+- `compose` 처리기: 사진을 받아 긴 변 1024 JPEG로 줄이고, `run_claude`에 사진(이미지 블록)과 프롬프트를 넣는다. 프롬프트는 사용자 데이터라 지시가 아니라 데이터 블록으로 넣고(`_GUARD` 방식), 응답은 pydantic + 규칙 검사, 형식 위반이면 한 번 다시 묻는다(`pick_scenes`와 같은 방식, 선례는 `devlog/script.py`).
+  - 지시: 사진과 프롬프트에 있는 사실만 쓴다. 가격·효능·순위 같은 주장을 지어내지 않는다. 상품이 가장 잘 보이는 사진을 첫 장면에 둔다.
+  - 문구 위치(Claude 결정): 장면마다 `caption_at`을 사진 속 상품이 없는 쪽(위 또는 아래)으로 고른다. 렌더는 `bottom`이면 지금 자막 위치, `top`이면 훅 띠 아래(y≈520 중심)에 둔다. 훅 문구는 첫 장면 위쪽 띠에 지금처럼 둔다. 상품이 화면 전체를 채워 피할 곳이 없으면 아래에 두고, 사람 눈 확인에서 가림을 본다.
+  - 끝 카드 이름·행동 유도(Claude 결정, 처음 제안대로 프롬프트에서 뽑는다): `title`은 프롬프트에 있는 가게·브랜드 이름, 없으면 프롬프트나 사진에 보이는 상품 이름. 둘 다 없으면 지어내지 않고 사진 속 상품을 일반 명사로 쓴다(예: "말차 라떼"). `cta`는 프롬프트에 있는 방문·구매 방법만 쓰고, 없으면 사실 주장이 없는 일반 문구("지금 확인해 보세요")를 쓴다. "매장", "온라인 주문" 같은 말은 프롬프트에 있을 때만 쓴다.
+- `promo_render` 처리기: 장면마다 사진을 1080×1920로 채운다(세로 비율이 아니면 흐린 배경 위에 통째로, `devlog/frames.py`의 `place`와 같은 방식). 움직임은 FFmpeg `zoompan`으로, 확대는 1.0→1.12, 이동은 화면 폭의 8%. 장면 사이 0.3초 페이드(`xfade`). 훅·장면 문구·끝 카드는 지금 `render/overlays.py` PNG(자막 위치·글꼴 같음)로 덧씌운다. 배경음악은 `-16 LUFS`, 앞뒤 페이드(`devlog/video.py`와 같은 방식).
+- 배경음악: 작업자용 CC0 곡을 분위기별(`calm`, `bright`, `upbeat`)로 1곡 이상 `worker/assets/music/`(git 무시)에 두고 받기 스크립트와 sha256, `LICENSES.txt`를 둔다. 곡을 받는 것은 사용자 승인 뒤에 한다. `devlog`는 worker를 import하지만 반대는 안 되므로 곡 목록은 worker 쪽에 새로 둔다. 곡은 `devlog/music/LICENSES.txt`에 이미 확인한 CC0 곡에서 분위기별로 고르고, 모자라면 같은 방식(곡 페이지 라이선스 직접 확인)으로 더한다(Claude 결정).
+  - 곡 파일이 없으면(Claude 결정): 작업을 실패시키지 않고 무음 오디오 트랙으로 렌더하고 경고를 남긴다. CI와 곡을 아직 받지 않은 작업자에서도 돌아야 해서다. 운영 맥 작업자에는 출시 전에 곡을 받아 두는 것을 계획 단계에 넣는다.
+
+## 8. 화면
+- 첫 화면에 입구 두 개를 나란히 둔다.
+```
+[ 새 프로젝트 ]
+ ┌─────────────────┐  ┌─────────────────────┐
+ │ 긴 영상 올리기    │  │ 사진으로 홍보 영상    │
+ │ → 숏폼 골라 편집  │  │ 사진 1~5장 + 프롬프트 │
+ └─────────────────┘  └─────────────────────┘
+```
+- 사진 홍보 화면: 사진 놓기(1~5장, 미리보기와 빼기 버튼), 프롬프트 입력(예시 문구: "성수동 카페 소소의 새 메뉴 말차 라떼를 홍보해 줘. 20대 직장인 대상"), 만들기 버튼. 사진이 0장이면 버튼이 꺼지고 "홍보할 상품·가게 사진을 1장 이상 올려 주세요"를 보인다.
+- 진행 화면은 지금 단계 표시를 쓰되 사진 프로젝트는 "올리기 → 구성 → 만들기 → 완료" 네 단계.
+- 결과 화면은 지금 `ResultScreen`·`ShortCard`와 훅 문구 고치기를 그대로 쓴다.
+
+## 9. 확인 기준
+- 백엔드: 사진 수·형식·크기·프롬프트 검증, 상태 전이, 구성표 규칙 위반 422, 훅 문구 고치기가 `PROMO_RENDER`를 만드는지(순수 테스트 + 통합 테스트).
+- 작업자: 가짜 claude 실행기로 compose 검증·재질문, 실제 FFmpeg로 3장면 렌더 결과가 1080×1920, 길이 = 구성표 합 ±0.2초, 오디오 트랙 있음.
+- 사람 눈: 실제 사진 3장(카페 메뉴 등)으로 한 편을 만들어 프레임을 보고, 문구가 사진에 없는 사실을 지어내지 않았는지 확인한다.
+- `scripts/check.sh` 통과.
+
+## 10. 만드는 사람이 정할 것
+- `zoompan` 세부(프레임 수, 흔들림 없는 보간), 장면 PNG 배치 세부.
+- 사진 줄이기·EXIF 회전 처리 방법.
+- 진행 화면 문구.
