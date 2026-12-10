@@ -7,14 +7,14 @@ import argparse
 import subprocess
 import sys
 from collections.abc import Callable
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from pathlib import Path
 
 import httpx
 
-from devlog import ROOT
+from devlog import ROOT, hashtags
 from devlog.make import make as make_video
-from devlog.publish import PublishError, load_config, publish
+from devlog.publish import PublishError, fetch_insights, load_config, publish
 from devlog.sources import KST
 
 
@@ -23,8 +23,21 @@ def _post(out: Path) -> str | None:
         return publish(out, load_config(), client)
 
 
+def _collect(base: Path) -> None:
+    cfg = load_config()
+    with httpx.Client(timeout=60) as client:
+        hashtags.collect(base, lambda media_id: fetch_insights(cfg, client, media_id), datetime.now(timezone.utc))
+    message = hashtags.rotate(base, datetime.now(KST).date())
+    if message:
+        print(message)
+
+
 def run(day: date, base: Path, make: Callable[[date, Path], object] = make_video,
-        post: Callable[[Path], str | None] = _post) -> int:
+        post: Callable[[Path], str | None] = _post, collect: Callable[[Path], None] = _collect) -> int:
+    try:
+        collect(base)
+    except Exception as e:  # 인사이트 때문에 게시를 막지 않는다
+        print(f"인사이트 건너뜀: {e}", file=sys.stderr)
     out = base / day.isoformat()
     if (out / "published.json").exists():
         print(f"{day} 이미 게시함")

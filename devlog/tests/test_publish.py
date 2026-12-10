@@ -8,7 +8,7 @@ from devlog import publish
 from devlog.publish import Config, PublishError, presign_url
 
 NOW = datetime(2026, 12, 10, 15, 0, tzinfo=timezone.utc)
-HASHTAGS = "#CutPick #영상편집자동화 #숏폼편집 #모자이크편집 #개발일지"
+HASHTAGS = "#CutPick #개발일지 #영상편집자동화 #숏폼편집 #모자이크편집"
 
 
 def test_presign_matches_aws_example():
@@ -84,6 +84,41 @@ def test_publish_refuses_caption_without_fixed_hashtags(tmp_path):
     with pytest.raises(PublishError):
         publish.publish(out, _config(tmp_path), _client(fake), sleep=lambda s: None, now=NOW)
     assert fake.calls == []
+
+
+def test_check_caption_requires_core_only():
+    publish.check_caption("본문 #CutPick #개발일지 #아무거나")
+    with pytest.raises(PublishError):
+        publish.check_caption("본문 #개발일지 #숏폼")
+
+
+def _insight_client(status, body):
+    return _client(lambda r: httpx.Response(status, json=body) if r.headers["authorization"] == "Bearer T0"
+                   and r.url.path.endswith("/M1/insights") and r.url.params["metric"] == "views,reach"
+                   else httpx.Response(404))
+
+
+def test_fetch_insights_parses_views_reach(tmp_path):
+    body = {"data": [{"name": "views", "values": [{"value": 120}]}, {"name": "reach", "values": [{"value": 80}]}]}
+    assert publish.fetch_insights(_config(tmp_path), _insight_client(200, body), "M1") == {"views": 120, "reach": 80}
+
+
+def test_fetch_insights_empty_is_none(tmp_path):
+    assert publish.fetch_insights(_config(tmp_path), _insight_client(200, {"data": []}), "M1") is None
+
+
+def test_fetch_insights_drops_non_numeric_and_needs_views(tmp_path):
+    body = {"data": [{"name": "views", "values": [{"value": 5}]}, {"name": "reach", "values": [{"value": "x"}]}]}
+    assert publish.fetch_insights(_config(tmp_path), _insight_client(200, body), "M1") == {"views": 5}
+    body = {"data": [{"name": "reach", "values": [{"value": 7}]}]}
+    assert publish.fetch_insights(_config(tmp_path), _insight_client(200, body), "M1") is None
+
+
+def test_fetch_insights_error_raises_without_token(tmp_path):
+    client = _client(lambda r: httpx.Response(403, text="권한 없음 " + "x" * 400))
+    with pytest.raises(PublishError) as e:
+        publish.fetch_insights(_config(tmp_path), client, "M1")
+    assert "403" in str(e.value) and "T0" not in str(e.value) and len(str(e.value)) < 400
 
 
 def test_publish_stops_on_container_error_without_publishing(tmp_path):

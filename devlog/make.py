@@ -15,11 +15,9 @@ from pathlib import Path
 from PIL import Image
 
 from devlog import ROOT
-from devlog import frames, music, video
+from devlog import frames, hashtags, music, video
 from devlog.script import END_SECONDS, FADE, Script, write_script
 from devlog.sources import KST, Materials, gather
-
-HASHTAGS = "#CutPick #영상편집자동화 #숏폼편집 #모자이크편집 #개발일지"  # 모든 게시물 고정(사용자 결정)
 
 
 def picture_for(scene_image: str | None, card: str | None, number: int, m: Materials) -> Image.Image:
@@ -34,11 +32,11 @@ def picture_for(scene_image: str | None, card: str | None, number: int, m: Mater
         return im.convert("RGB")
 
 
-def caption(script: Script, m: Materials, track: music.Track) -> str:
+def caption(script: Script, m: Materials, track: music.Track, tags: str) -> str:
     lines = [f"CutPick 개발 일지 {m.day_number}일차", "", script.caption, ""]
     used = [s.image for s in script.scenes]
     credits = list(dict.fromkeys(p.credit for p in m.pictures if p.id in used and p.credit))
-    lines += [f"매일 개발 일지는 {frames.ACCOUNT}", HASHTAGS, ""]
+    lines += [f"매일 개발 일지는 {frames.ACCOUNT}", tags, ""]
     lines += [f"🎥 원본 영상(CutPick으로 편집): {c}" for c in credits]
     lines += [track.credit()]  # CC0라 출처 표기가 필요 없어도 밝혀 둔다(CC BY면 반드시)
     return "\n".join(lines) + "\n"
@@ -61,7 +59,7 @@ def make(day: date, out: Path, run=subprocess.run) -> Path:
     run(video.build_command(stills, durations, FADE, music.path(track), track.start, mp4), check=True)
     with Image.open(stills[0]) as first:
         first.convert("RGB").save(out / "cover.jpg", quality=90)
-    (out / "caption.txt").write_text(caption(script, m, track), encoding="utf-8")
+    (out / "caption.txt").write_text(caption(script, m, track, hashtags.tag_line(hashtags.choose(out.parent, out))), encoding="utf-8")
     record = {
         "date": day.isoformat(), "day": m.day_number, "script": script.model_dump(),
         "pictures": {p.id: p.label for p in m.pictures},

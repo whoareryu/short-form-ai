@@ -6,7 +6,7 @@ from devlog.make import caption
 from devlog.script import MIN_SCENES, Scene, Script
 from devlog.sources import Materials, Picture
 
-HASHTAGS = "#CutPick #영상편집자동화 #숏폼편집 #모자이크편집 #개발일지"
+TAGS = "#CutPick #개발일지 #숏폼 #릴스 #영상편집"  # 묶음 B
 
 
 def _materials() -> Materials:
@@ -22,19 +22,19 @@ def _script(images: list[str | None]) -> Script:
     return Script(hook="훅", scenes=scenes, caption="본문이에요.")
 
 
-def test_caption_uses_fixed_hashtags():
-    text = caption(_script(["i1", None, None]), _materials(), music.TRACKS[0])
-    assert HASHTAGS in text
-    assert "#1인개발" not in text and "#devlog" not in text
+def test_caption_uses_chosen_set():
+    text = caption(_script(["i1", None, None]), _materials(), music.TRACKS[0], TAGS)
+    assert TAGS in text
+    assert "#영상편집자동화" not in text
 
 
 def test_caption_credits_only_used_sources():
-    text = caption(_script(["i2", "i1", None]), _materials(), music.TRACKS[0])
+    text = caption(_script(["i2", "i1", None]), _materials(), music.TRACKS[0], TAGS)
     assert "작가 A, 캠핑 · youtu.be/aaa · CC BY" in text
     assert "작가 B" not in text
     assert "CutPick으로 편집" in text
 
 
 def test_caption_without_sources_has_no_source_line():
-    text = caption(_script(["i1", None, None]), _materials(), music.TRACKS[0])
+    text = caption(_script(["i1", None, None]), _materials(), music.TRACKS[0], TAGS)
     assert "원본 영상" not in text
