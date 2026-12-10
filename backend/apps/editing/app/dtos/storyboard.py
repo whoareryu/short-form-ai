@@ -9,7 +9,7 @@ from apps.editing.app.dtos.text import Text
 from apps.editing.domain.errors import InvalidValue
 
 HOOK_SECONDS = 1.5
-END_CARD_SECONDS = 2.5
+END_CARD_SECONDS = 2.5  # end_card.seconds를 생략했을 때의 기본값
 MIN_TOTAL_SECONDS = 15
 MAX_TOTAL_SECONDS = 30
 
@@ -18,15 +18,16 @@ class Scene(BaseModel):
     model_config = STRICT
     photo: Annotated[int, Field(ge=1, strict=True)]  # 1부터, 사진 수 이하는 validate_storyboard가 본다
     motion: Literal["zoom_in", "zoom_out", "pan_left", "pan_right", "pan_up", "pan_down", "static"]
-    caption: Annotated[Text, Field(max_length=30)]
+    caption: Annotated[Text, Field(max_length=60)]
     caption_at: Literal["top", "bottom"]
-    seconds: Annotated[float, Field(ge=2, le=5, strict=True)]
+    seconds: Annotated[float, Field(ge=2, le=8, strict=True)]
 
 
 class EndCardText(BaseModel):
     model_config = STRICT
     title: Annotated[Text, Field(min_length=1, max_length=20)]
     cta: Annotated[Text, Field(max_length=25)]
+    seconds: Annotated[float, Field(ge=2.5, le=5, strict=True)] = END_CARD_SECONDS
 
 
 class Storyboard(BaseModel):
@@ -38,7 +39,7 @@ class Storyboard(BaseModel):
 
     def duration(self) -> float:
         """훅 + 장면 + 끝 카드를 더한 영상 길이(초)."""
-        return sum(s.seconds for s in self.scenes) + HOOK_SECONDS + END_CARD_SECONDS
+        return sum(s.seconds for s in self.scenes) + HOOK_SECONDS + self.end_card.seconds
 
 
 def validate_storyboard(sb: Storyboard, photo_count: int) -> None:

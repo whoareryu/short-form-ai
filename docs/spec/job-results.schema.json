@@ -92,11 +92,12 @@
       "required": ["short_id", "output_name"],
       "properties": {
         "short_id": {"$ref": "#/$defs/id"},
-        "output_name": {"$ref": "#/$defs/artifact_name"}
+        "output_name": {"$ref": "#/$defs/artifact_name"},
+        "duration": {"type": "number", "exclusiveMinimum": 0, "maximum": 60}
       }
     },
     "compose": {
-      "description": "사진 홍보 영상의 장면 구성표. 사진 번호는 payload photos 수 이하이고 모든 사진이 한 번 이상 나온다. 훅 1.5초 + 장면 합 + 끝 카드 2.5초가 15~30초.",
+      "description": "사진 홍보 영상의 장면 구성표. 사진 번호는 payload photos 수 이하이고 모든 사진이 한 번 이상 나온다. 훅 1.5초 + 장면 합 + 끝 카드(end_card.seconds, 기본 2.5초)가 15~30초.",
       "type": "object",
       "additionalProperties": false,
       "required": ["storyboard"],
@@ -122,9 +123,9 @@
       "properties": {
         "photo": {"type": "integer", "minimum": 1},
         "motion": {"enum": ["zoom_in", "zoom_out", "pan_left", "pan_right", "pan_up", "pan_down", "static"]},
-        "caption": {"type": "string", "maxLength": 30},
+        "caption": {"type": "string", "maxLength": 60},
         "caption_at": {"enum": ["top", "bottom"]},
-        "seconds": {"type": "number", "minimum": 2, "maximum": 5}
+        "seconds": {"type": "number", "minimum": 2, "maximum": 8}
       }
     },
     "end_card_text": {
@@ -133,7 +134,8 @@
       "required": ["title", "cta"],
       "properties": {
         "title": {"type": "string", "minLength": 1, "maxLength": 20},
-        "cta": {"type": "string", "maxLength": 25}
+        "cta": {"type": "string", "maxLength": 25},
+        "seconds": {"type": "number", "minimum": 2.5, "maximum": 5, "default": 2.5}
       }
     }
   }

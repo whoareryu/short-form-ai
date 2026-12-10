@@ -168,7 +168,9 @@ def test_구성표를_숏폼_하나로_저장하고_promo_render를_만든다(en
     assert short.edl["hook_title"] == "말차 라떼, 오늘부터"
     render = env.jobs.for_project(project.id)[-1]
     assert render.kind == JobKind.PROMO_RENDER
-    assert render.payload == {"storyboard": storyboard(),
+    saved = storyboard()
+    saved["end_card"]["seconds"] = 2.5  # 생략한 끝 카드 길이는 기본값으로 채워 저장한다
+    assert render.payload == {"storyboard": saved,
                               "photos": ["inputs/1.jpg", "inputs/2.png", "inputs/3.webp"]}
 
 

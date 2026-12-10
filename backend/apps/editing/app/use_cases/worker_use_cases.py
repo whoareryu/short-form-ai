@@ -221,7 +221,8 @@ class CompleteJobService(CompleteJob):
         if len(outputs) != len(result.outputs):
             raise InvalidValue("short_id가 중복된다")
         self._require_artifacts(project, list(outputs.values()))
-        project.record_render(outputs, now)
+        durations = {o.short_id: o.duration for o in result.outputs if o.duration is not None}
+        project.record_render(outputs, now, durations)
 
     def _enqueue(self, project: Project, kind: JobKind, payload: dict) -> None:
         enqueue_job(self._jobs, project, kind, payload, self._clock, self._settings)

@@ -54,8 +54,36 @@ def test_field_limits(kw):
         good(**kw)
 
 
-@pytest.mark.parametrize("kw", [{"seconds": 1.9}, {"seconds": 5.1}, {"motion": "spin"},
-                                {"caption": "가" * 31}, {"caption_at": "middle"}, {"photo": 0}])
+@pytest.mark.parametrize("kw", [{"seconds": 1.9}, {"seconds": 8.1}, {"motion": "spin"},
+                                {"caption": "가" * 61}, {"caption_at": "middle"}, {"photo": 0}])
 def test_scene_limits(kw):
     with pytest.raises(ValidationError):
         good(scenes=[{**scene(1), **kw}, scene(2), scene(3)])
+
+
+def test_caption_up_to_60_chars_and_scene_up_to_8_seconds():
+    ok = good().model_dump()
+    ok["scenes"][0].update(caption="가" * 60, seconds=8)
+    Storyboard.model_validate(ok)
+    for key, value in [("caption", "가" * 61), ("seconds", 8.1)]:
+        bad = good().model_dump()
+        bad["scenes"][0][key] = value
+        with pytest.raises(ValidationError):
+            Storyboard.model_validate(bad)
+
+
+def test_end_card_seconds_defaults_and_counts_in_duration():
+    assert good().end_card.seconds == 2.5
+    sb = good(seconds=4, end_card={"title": "카페 소소", "cta": "", "seconds": 4.0})
+    assert sb.duration() == 17.5  # 장면 12 + 훅 1.5 + 끝 카드 4.0
+    for seconds in (2.4, 5.1):
+        with pytest.raises(ValidationError):
+            good(end_card={"title": "카페 소소", "cta": "", "seconds": seconds})
+
+
+def test_old_storyboard_without_end_card_seconds_is_valid():
+    old = {"hook_title": "말차 라떼", "music": "calm", "end_card": {"title": "카페 소소", "cta": "지금 방문"},
+           "scenes": [scene(i, 4, caption="가" * 30) for i in (1, 2, 3)]}
+    sb = Storyboard.model_validate(old)
+    validate_storyboard(sb, photo_count=3)
+    assert sb.duration() == 16

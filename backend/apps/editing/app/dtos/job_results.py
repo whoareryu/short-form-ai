@@ -75,6 +75,7 @@ class OutputResult(BaseModel):
     model_config = _STRICT
     short_id: Id
     output_name: str
+    duration: Annotated[float, Field(gt=0, le=60)] | None = None  # 음성을 넣어 길이가 달라진 홍보 영상만 보낸다
 
     _check_name = field_validator("output_name")(_artifact_name)
 

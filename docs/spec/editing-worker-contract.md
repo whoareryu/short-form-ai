@@ -60,9 +60,9 @@ payload는 작업을 만들 때의 스냅숏이다. 같은 작업을 다시 받�
 | `preprocess` | `{media_kind, persons: [{person_id, thumbnail_name}]}` | person_id 중복 금지. 모든 `thumbnail_name`이 저장소에 있어야 한다 |
 | `analyze` | `{transcript: [{segment_id, start, end, text}]}`(기본 빈 목록) | silent면 빈 목록. segment_id 중복 금지. `0 <= start < end` |
 | `plan` | `{shorts: [{short_id, title, style, start, end, edl}]}` | 1~5개(`max_shorts`), 숏폼마다 출력 길이(`edl.cuts` 길이 합) `<= 180`초(`max_short_seconds`). `start`~`end`는 원본에서 컷이 걸친 범위라 이보다 길 수 있다(무음 영상은 원본 곳곳의 장면을 이어 붙인다). short_id 중복 금지. 배열 순서가 index다 |
-| `render` | `{outputs: [{short_id, output_name}]}` | payload `shorts`의 short_id마다 정확히 하나씩. 모든 `output_name`이 저장소에 있어야 한다 |
-| `compose` | `{storyboard: {hook_title, scenes: [{photo, motion, caption, caption_at, seconds}], end_card: {title, cta}, music}}` | 사진 번호는 1~payload `photos` 수, 모든 사진이 한 번 이상. 훅 1.5초 + 장면 합 + 끝 카드 2.5초가 15~30초 |
-| `promo_render` | `render`와 같은 형식, `{outputs: [{short_id: "promo-1", output_name: "shorts/promo-1.mp4"}]}` | `output_name`이 저장소에 있어야 한다 |
+| `render` | `{outputs: [{short_id, output_name, duration?}]}` | payload `shorts`의 short_id마다 정확히 하나씩. 모든 `output_name`이 저장소에 있어야 한다. `duration`은 선택(0 초과 60 이하, 초)이고 있으면 그 숏폼의 `end`를 `start + duration`으로 바꾼다 |
+| `compose` | `{storyboard: {hook_title, scenes: [{photo, motion, caption, caption_at, seconds}], end_card: {title, cta, seconds?}, music}}` | 사진 번호는 1~payload `photos` 수, 모든 사진이 한 번 이상. 장면 `caption` 60자 이하, 장면 `seconds` 2~8, `end_card.seconds` 2.5~5(없으면 2.5). 훅 1.5초 + 장면 합 + `end_card.seconds`가 15~30초 |
+| `promo_render` | `render`와 같은 형식, `{outputs: [{short_id: "promo-1", output_name: "shorts/promo-1.mp4", duration: 18.4}]}` | `output_name`이 저장소에 있어야 한다. 음성을 넣어 영상 길이가 구성표 계산과 달라지면 `duration`(실제 길이, 초)을 보낸다 |
 
 규칙을 어기거나 산출물이 없으면 422 `InvalidJobResult`이고 작업은 running으로 남는다(고쳐서 다시 complete하거나 fail한다).
 

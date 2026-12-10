@@ -303,8 +303,11 @@ class Project:
         self._shorts = tuple(shorts)
         self._move(S.RENDERING, now)
 
-    def record_render(self, outputs: Mapping[str, str], now: datetime) -> None:
-        """일부 숏폼만 다시 만든 결과도 받는다. 반영한 뒤 모든 숏폼에 출력이 있어야 한다."""
+    def record_render(self, outputs: Mapping[str, str], now: datetime,
+                      durations: Mapping[str, float] | None = None) -> None:
+        """일부 숏폼만 다시 만든 결과도 받는다. 반영한 뒤 모든 숏폼에 출력이 있어야 한다.
+
+        durations에 길이가 있는 숏폼은 end를 start + 길이로 바꾼다."""
         self._require(S.RENDERING)
         ids = {s.short_id for s in self._shorts}
         missing = {s.short_id for s in self._shorts if s.output_name is None} - set(outputs)
@@ -312,8 +315,12 @@ class Project:
             raise InvalidValue(f"출력이 숏폼과 맞지 않는다: {sorted((set(outputs) - ids) | missing)}")
         for name in outputs.values():
             validate_artifact_name(name)
-        self._shorts = tuple(s.with_output(outputs[s.short_id]) if s.short_id in outputs else s
-                             for s in self._shorts)
+        durations = durations or {}
+        self._shorts = tuple(
+            replace(s.with_output(outputs[s.short_id]),
+                    **({"end": s.start + durations[s.short_id]} if s.short_id in durations else {}))
+            if s.short_id in outputs else s
+            for s in self._shorts)
         self._move(S.DONE, now)
 
     def edit_hook_title(self, short_id: str, hook_title: str, now: datetime) -> bool:

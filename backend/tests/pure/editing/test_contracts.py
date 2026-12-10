@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 
 import pytest
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 
 from apps.editing.app.dtos import job_results as r
 from apps.editing.app.dtos import storyboard as sb
@@ -54,3 +54,12 @@ def test_job_results_schema_matches_models():
     for name, model in pairs:
         assert_same_keys(defs[name], model)
     assert defs["short"]["properties"]["edl"] == {"$ref": "edl.schema.json"}
+
+
+def test_render_result_duration_bounds():
+    base = {"short_id": "promo-1", "output_name": "shorts/promo-1.mp4"}
+    assert r.OutputResult.model_validate(base).duration is None
+    assert r.OutputResult.model_validate({**base, "duration": 18.4}).duration == 18.4
+    for bad in (0, 60.1):
+        with pytest.raises(ValidationError):
+            r.OutputResult.model_validate({**base, "duration": bad})

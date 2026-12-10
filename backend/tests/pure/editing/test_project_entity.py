@@ -433,3 +433,17 @@ def test_edit_hook_title_without_previous_title():
     p = at(S.DONE)  # EDL에 hook_title이 없다
     assert p.edit_hook_title("sh0", "제목", T1) is True
     assert p.shorts[0].edl == {"hook_title": "제목"}
+
+
+def test_record_render_updates_end_from_duration():
+    def rendering() -> Project:
+        p = at(S.PLANNING)
+        p.record_plan([Short("promo-1", 0, "t", SubtitleStyle.FULL_SUBTITLE, 0, 16, {})], T1)
+        return p
+
+    p = rendering()
+    p.record_render({"promo-1": "shorts/promo-1.mp4"}, T1, durations={"promo-1": 18.4})
+    assert p.status == S.DONE and p.shorts[0].end == 18.4 and p.shorts[0].start == 0
+    q = rendering()
+    q.record_render({"promo-1": "shorts/promo-1.mp4"}, T1)
+    assert q.shorts[0].end == 16
