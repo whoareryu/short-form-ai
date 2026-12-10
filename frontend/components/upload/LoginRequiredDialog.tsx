@@ -5,7 +5,15 @@ import { type KeyboardEvent, useEffect, useId, useRef } from "react";
 const FOCUSABLE = "button:not([disabled])";
 
 /** 로그인하지 않은 채 영상을 고르면 띄우는 안내 창. 포커스 트랩, Esc 닫기, 닫으면 연 버튼으로 포커스 복귀. */
-export function LoginRequiredDialog({ onLogin, onClose }: { onLogin: () => void; onClose: () => void }) {
+export function LoginRequiredDialog({
+  onLogin,
+  onClose,
+  message = "로그인 후 영상을 올릴 수 있어요.",
+}: {
+  onLogin: () => void;
+  onClose: () => void;
+  message?: string;
+}) {
   const titleId = useId();
   const descId = useId();
   const ref = useRef<HTMLDivElement>(null);
@@ -53,7 +61,7 @@ export function LoginRequiredDialog({ onLogin, onClose }: { onLogin: () => void;
               로그인이 필요해요
             </h2>
             <p id={descId} className="m-0 text-[15px] leading-[1.6] text-fg-muted">
-              로그인 후 영상을 올릴 수 있어요.
+              {message}
             </p>
           </div>
           <div className="flex justify-end gap-2.5">

@@ -1,6 +1,8 @@
 import type {
   ConfirmTranscriptRequest,
+  CreatedPhotoProject,
   CreatedProject,
+  CreatePhotoProjectRequest,
   CreateProjectRequest,
   EditHookTitleRequest,
   Project,
@@ -14,6 +16,7 @@ const P = "/api/v1/projects";
 const post = (body?: unknown): RequestInit => ({ method: "POST", body: body === undefined ? undefined : JSON.stringify(body) });
 
 export const createProject = (req: CreateProjectRequest) => api<CreatedProject>(P, post(req));
+export const createPhotoProject = (req: CreatePhotoProjectRequest) => api<CreatedPhotoProject>(`${P}/photo`, post(req));
 export const reissueUploadUrl = (id: string) => api<CreatedProject>(`${P}/${id}/upload-url`, post());
 export const completeUpload = (id: string) => api<Project>(`${P}/${id}/upload-complete`, post());
 export const getProject = (id: string) => api<Project>(`${P}/${id}`);

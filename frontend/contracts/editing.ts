@@ -15,6 +15,7 @@ export type ProjectStatus =
   | "done"
   | "failed";
 
+export type ProjectKind = "video" | "photo";
 export type MediaKind = "speech" | "silent";
 export type SubtitleStyle = "full_subtitle" | "highlight";
 export type FailureCode = "job_failed" | "lease_expired";
@@ -24,6 +25,8 @@ export type Person = { person_id: string; thumbnail_url: string };
 
 export type Project = {
   id: string;
+  kind: ProjectKind;
+  prompt: string | null; // 사진 프로젝트의 프롬프트. 영상 프로젝트는 null
   filename: string;
   content_type: string;
   size_bytes: number;
@@ -36,13 +39,21 @@ export type Project = {
   failed_stage: JobKind | null;
   failure_reason: string | null;
   retries_left: number; // 사용자가 더 할 수 있는 다시 시도 횟수. 0이면 영상을 다시 올려야 한다
-  source_url: string | null; // 원본 presigned GET. 업로드 전에는 null
+  source_url: string | null; // 원본 presigned GET. 업로드 전과 사진 프로젝트는 null
   created_at: string;
   updated_at: string;
 };
 
 export type CreateProjectRequest = { filename: string; content_type: string; size_bytes: number };
 export type CreatedProject = { project: Project; upload_url: string; upload_headers: Record<string, string> };
+
+/** 사진 1~5장(jpeg·png·webp, 장당 15MB)과 프롬프트 1~500자. 어기면 422. */
+export type CreatePhotoProjectRequest = { prompt: string; photos: CreateProjectRequest[] };
+/** uploads는 요청한 사진 순서대로. name은 저장 이름(inputs/1.jpg). 모두 올린 뒤 upload-complete를 부른다. */
+export type CreatedPhotoProject = {
+  project: Project;
+  uploads: { name: string; upload_url: string; upload_headers: Record<string, string> }[];
+};
 
 /** person_ids 여러 개 = 같은 인물로 합친다. 빈 목록 = 주인공 없음. */
 export type SelectProtagonistRequest = { person_ids: string[]; blur_enabled: boolean };

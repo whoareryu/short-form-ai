@@ -34,7 +34,8 @@ function ProjectChip({ project, className = "" }: { project: string; className?:
 
 /** 공통 헤더. stepper가 없으면(404 등) 단계 표시를 숨긴다. project는 헤더 칩에 보일 짧은 번호. */
 export function AppHeader({ stepper, project }: { stepper?: StepperState; project?: string }) {
-  const kinds = stepper ? LABELS.map((_, i) => kindOf(i, stepper)) : [];
+  const labels = stepper?.labels ?? LABELS;
+  const kinds = stepper ? labels.map((_, i) => kindOf(i, stepper)) : [];
   const failed = stepper && stepper.failedAt >= 0;
   const cur = stepper ? (failed ? stepper.failedAt : stepper.step) : 0;
 
@@ -67,7 +68,7 @@ export function AppHeader({ stepper, project }: { stepper?: StepperState; projec
                       className={`flex items-center gap-1.5 whitespace-nowrap border-b-2 py-2 font-semibold ${k === "cur" || k === "fail" ? "" : "border-transparent"} ${s.text}`}
                     >
                       {k === "fail" && <span aria-hidden="true" className="size-1.5 rounded-full bg-danger" />}
-                      <span className={k === "skip" ? "line-through" : ""}>{LABELS[i]}</span>
+                      <span className={k === "skip" ? "line-through" : ""}>{labels[i]}</span>
                       <span className={SR}>{s.sr}</span>
                       {s.sub && (
                         <span aria-hidden="true" className="text-[11px] font-medium">
@@ -103,7 +104,7 @@ export function AppHeader({ stepper, project }: { stepper?: StepperState; projec
           <nav aria-label="진행 단계" className="flex flex-col gap-2">
             <div className="flex items-baseline justify-between text-sm">
               <span className={`font-bold ${failed ? "text-danger" : "text-fg"}`} aria-current="step">
-                {failed ? `${LABELS[stepper.failedAt]} · 실패` : LABELS[stepper.step]}
+                {failed ? `${labels[stepper.failedAt]} · 실패` : labels[stepper.step]}
               </span>
               <span className="font-mono text-xs tabular-nums text-fg-subtle">{cur + 1} / 4 단계</span>
             </div>

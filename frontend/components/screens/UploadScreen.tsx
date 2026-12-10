@@ -199,6 +199,7 @@ export function UploadScreen() {
     <>
       <AppHeader stepper={{ step: 0, skipped: false, failedAt: -1 }} />
       <main id="main" className="flex flex-col">
+        <EntryCards active="video" />
         <section className="mx-auto flex w-full max-w-[1200px] flex-col gap-8 px-5 py-10 md:px-10 md:py-16 lg:grid lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:items-center lg:gap-14">
           <div className="flex flex-col gap-5">
             <h1 className="m-0 font-head text-[38px] leading-[1.12] tracking-[-0.04em] md:text-[54px] md:leading-[1.08]">
@@ -292,6 +293,39 @@ export function UploadScreen() {
       </footer>
       {needLogin && <LoginRequiredDialog onLogin={() => router.push("/login?next=/")} onClose={() => setNeedLogin(false)} />}
     </>
+  );
+}
+
+const ENTRIES = [
+  { key: "video", href: "/", title: "긴 영상 올리기", desc: "숏폼 골라 편집" },
+  { key: "photo", href: "/photo", title: "사진으로 홍보 영상", desc: "사진 1~5장 + 프롬프트" },
+] as const;
+
+/** 첫 화면 입구 두 개. 지금 화면의 입구는 선택된 모양(노란 테두리)으로, 다른 입구는 그 화면으로 가는 링크다. */
+export function EntryCards({ active }: { active: "video" | "photo" }) {
+  return (
+    <nav aria-labelledby="new-project" className="mx-auto flex w-full max-w-[1200px] flex-col gap-3 px-5 pt-8 md:px-10 md:pt-10">
+      <h2 id="new-project" className="m-0 text-[13px] font-semibold text-fg-muted">
+        새 프로젝트
+      </h2>
+      <ul className="m-0 grid list-none grid-cols-2 gap-2.5 p-0 md:max-w-[640px] md:gap-3">
+        {ENTRIES.map((e) => {
+          const on = e.key === active;
+          return (
+            <li key={e.key} className="flex">
+              <a
+                href={e.href}
+                aria-current={on ? "page" : undefined}
+                className={`flex flex-1 flex-col gap-1 rounded-sm border px-4 py-3.5 text-fg no-underline md:px-5 md:py-4 ${on ? "border-accent-text bg-raised" : "border-line bg-surface hover:bg-raised"}`}
+              >
+                <strong className="text-[15px] font-bold md:text-base">{e.title}</strong>
+                <span className="text-[13px] text-fg-muted md:text-[14px]">{e.desc}</span>
+              </a>
+            </li>
+          );
+        })}
+      </ul>
+    </nav>
   );
 }
 

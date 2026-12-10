@@ -12,10 +12,13 @@ import { clock, clock2 } from "@/lib/format";
 export function ShortCard({
   short,
   sourceDuration,
+  promo = false,
   onDownload,
 }: {
   short: Short;
   sourceDuration: number | null;
+  /** 사진 홍보 영상: 원본 영상이 없어 자막 스타일과 원본 구간을 숨긴다. */
+  promo?: boolean;
   onDownload: () => void;
 }) {
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -52,10 +55,14 @@ export function ShortCard({
           />
         )}
         <div className="absolute inset-x-3 top-3 flex items-center justify-between">
-          <span className="flex items-center gap-1.5 rounded-sm bg-black/55 px-2 py-1 text-xs font-semibold text-white">
-            <span aria-hidden="true" className={`size-1.5 rounded-full ${full ? "bg-accent" : "bg-white/70"}`} />
-            {full ? "풀자막" : "하이라이트"}
-          </span>
+          {promo ? (
+            <span />
+          ) : (
+            <span className="flex items-center gap-1.5 rounded-sm bg-black/55 px-2 py-1 text-xs font-semibold text-white">
+              <span aria-hidden="true" className={`size-1.5 rounded-full ${full ? "bg-accent" : "bg-white/70"}`} />
+              {full ? "풀자막" : "하이라이트"}
+            </span>
+          )}
           <span className="rounded-sm bg-black/55 px-2 py-1 font-mono text-xs tabular-nums text-white">{clock(length)}</span>
         </div>
         <div className="pointer-events-none absolute inset-0 grid place-items-center">
@@ -82,9 +89,11 @@ export function ShortCard({
           {sourceDuration !== null && (
             <TimelineTrack duration={sourceDuration} ranges={cuts.map((c) => ({ start: c.start, end: c.end, tone: "pick" as const }))} className="h-2" />
           )}
-          <span className="font-mono text-[11px] tabular-nums text-fg-subtle md:text-xs">
-            {cuts.length > 1 ? `원본 ${cuts.length}구간` : `원본 ${clock2(cuts[0].start)}–${clock2(cuts[0].end)}`}
-          </span>
+          {!promo && (
+            <span className="font-mono text-[11px] tabular-nums text-fg-subtle md:text-xs">
+              {cuts.length > 1 ? `원본 ${cuts.length}구간` : `원본 ${clock2(cuts[0].start)}–${clock2(cuts[0].end)}`}
+            </span>
+          )}
         </div>
         <button
           type="button"

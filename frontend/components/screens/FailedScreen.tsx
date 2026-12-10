@@ -5,7 +5,7 @@ import type { ScreenProps } from "@/components/screens/types";
 import { STAGE_INFO, StageList } from "@/components/StageList";
 import { ApiError } from "@/lib/api";
 import { getProject, retryProject } from "@/lib/editing";
-import { STAGES } from "@/lib/flow";
+import { stagesOf } from "@/lib/flow";
 
 const pad = (n: number) => String(n).padStart(2, "0");
 /** ISO → "2026-12-03 14:22"(로컬 시간). */
@@ -28,6 +28,8 @@ export function FailedScreen({ project, onChange }: ScreenProps) {
   const stage = project.failed_stage;
   const name = stage ? STAGE_INFO[stage].name : null;
   const retryable = stage !== null && limitMessage === null;
+  const photo = project.kind === "photo";
+  const restart = photo ? { href: "/photo", label: "새로 만들기" } : { href: "/", label: "새 영상 올리기" };
 
   const retry = async () => {
     if (busy) return;
@@ -94,8 +96,8 @@ export function FailedScreen({ project, onChange }: ScreenProps) {
 
         <div className="flex flex-wrap items-center gap-2.5">
           {limitMessage ? (
-            <a href="/" className="flex h-12 items-center rounded-md bg-accent px-[26px] text-base font-bold text-accent-ink no-underline transition-transform active:scale-[0.98]">
-              새 영상 올리기
+            <a href={restart.href} className="flex h-12 items-center rounded-md bg-accent px-[26px] text-base font-bold text-accent-ink no-underline transition-transform active:scale-[0.98]">
+              {restart.label}
             </a>
           ) : retryable ? (
             <>
@@ -107,26 +109,28 @@ export function FailedScreen({ project, onChange }: ScreenProps) {
               >
                 다시 시도
               </button>
-              <a href="/" className={outline}>
-                새 영상 올리기
+              <a href={restart.href} className={outline}>
+                {restart.label}
               </a>
             </>
           ) : (
-            <a href="/" className="flex h-12 items-center rounded-md bg-accent px-[26px] text-base font-bold text-accent-ink no-underline transition-transform active:scale-[0.98]">
-              새 영상 올리기
+            <a href={restart.href} className="flex h-12 items-center rounded-md bg-accent px-[26px] text-base font-bold text-accent-ink no-underline transition-transform active:scale-[0.98]">
+              {restart.label}
             </a>
           )}
         </div>
         {!limitMessage && (
           <span className="text-sm leading-[1.6] text-fg-muted">
             {retryable
-              ? `다시 시도하면 ${name}부터 이어서 진행해요. 고른 주인공과 고친 자막은 그대로 남아 있어요.`
-              : "지금은 이어서 다시 시도할 수 없어요. 영상을 MP4(AAC 음성)로 내보내 처음부터 올려 주세요."}
+              ? `다시 시도하면 ${name}부터 이어서 진행해요. ${photo ? "올린 사진과 프롬프트는" : "고른 주인공과 고친 자막은"} 그대로 남아 있어요.`
+              : photo
+                ? "지금은 이어서 다시 시도할 수 없어요. 사진과 프롬프트를 처음부터 다시 올려 주세요."
+                : "지금은 이어서 다시 시도할 수 없어요. 영상을 MP4(AAC 음성)로 내보내 처음부터 올려 주세요."}
           </span>
         )}
       </div>
 
-      {stage && <StageList failed={STAGES.indexOf(stage)} />}
+      {stage && <StageList stages={stagesOf(project)} failed={stagesOf(project).indexOf(stage)} />}
     </main>
   );
 }

@@ -49,7 +49,9 @@ export function ResultScreen({ project, onChange }: ScreenProps) {
     load();
   }, [load]);
 
-  const list = shorts ?? [];
+  const photo = project.kind === "photo";
+  // 사진 프로젝트의 title은 처음 만든 훅 문구로 남고, 고친 문구는 hook_title(EDL)에만 바뀐다. 카드에는 지금 문구를 보인다.
+  const list = (shorts ?? []).map((s) => (photo && s.hook_title ? { ...s, title: s.hook_title } : s));
   const elapsed = (Date.parse(project.updated_at) - Date.parse(project.created_at)) / 1000;
 
   const run = async (p: Pending) => {
@@ -74,10 +76,10 @@ export function ResultScreen({ project, onChange }: ScreenProps) {
             {minutesKo(elapsed)}
           </span>
           <h1 className="m-0 font-head text-[32px] leading-[1.12] tracking-[-0.04em] md:text-[48px] md:leading-[1.08] md:tracking-[-0.04em]">
-            {shorts === null ? "숏폼이" : `숏폼 ${list.length}개가`}
+            {photo ? "홍보 영상이" : shorts === null ? "숏폼이" : `숏폼 ${list.length}개가`}
             <br className="md:hidden" /> 준비됐어요
           </h1>
-          <span className="hidden text-[15px] text-fg-muted md:inline">원본 {project.filename}</span>
+          {!photo && <span className="hidden text-[15px] text-fg-muted md:inline">원본 {project.filename}</span>}
         </div>
         <div className="hidden gap-2.5 md:flex">
           <button type="button" disabled={!ready} onClick={() => setPending({ kind: "all" })} className={`${accentBtn} h-12 px-6 text-[15px]`}>
@@ -111,7 +113,7 @@ export function ResultScreen({ project, onChange }: ScreenProps) {
               ? [0, 1, 2].map((i) => <div key={i} className="aspect-[9/16] w-[272px] flex-none rounded-sm bg-raised md:w-[266px]" />)
               : list.map((s) => (
                   <div key={s.short_id} className="flex w-[272px] flex-none snap-start flex-col gap-3 md:w-[266px] md:gap-4">
-                    <ShortCard short={s} sourceDuration={sourceDuration} onDownload={() => setPending({ kind: "one", short: s })} />
+                    <ShortCard short={s} sourceDuration={sourceDuration} promo={photo} onDownload={() => setPending({ kind: "one", short: s })} />
                     {s.hook_title !== null && (
                       <HookTitle projectId={project.id} short={s} hookTitle={s.hook_title} onChange={onChange} />
                     )}
