@@ -112,8 +112,8 @@ def fetch_insights(cfg: Config, client: httpx.Client, media_id: str) -> dict | N
 
 
 def publish(out: Path, cfg: Config, client: httpx.Client, sleep: Callable[[float], None] = time.sleep,
-            now: datetime | None = None) -> str | None:
-    """out(devlog/out/<날짜>)의 devlog.mp4와 caption.txt를 릴스로 올린다. 이미 올렸으면 None."""
+            now: datetime | None = None, video: str = "devlog.mp4") -> str | None:
+    """out(devlog/out/<날짜>)의 영상(기본 devlog.mp4)과 caption.txt를 릴스로 올린다. 이미 올렸으면 None."""
     marker = out / "published.json"
     if marker.exists():
         return None
@@ -121,7 +121,7 @@ def publish(out: Path, cfg: Config, client: httpx.Client, sleep: Callable[[float
     check_caption(caption)
     now = now or datetime.now(timezone.utc)
     key = f"devlog/{out.name}.mp4"
-    put = client.put(_r2(cfg, "PUT", key, now), content=(out / "devlog.mp4").read_bytes(),
+    put = client.put(_r2(cfg, "PUT", key, now), content=(out / video).read_bytes(),
                      headers={"Content-Type": "video/mp4"})
     if put.status_code != 200:
         raise PublishError(f"R2 올리기 실패({put.status_code})")

@@ -72,6 +72,21 @@ def test_publish_uploads_creates_waits_publishes_and_cleans_up(tmp_path):
     assert json.loads((out / "published.json").read_text())["media_id"] == "M1"
 
 
+def test_publish_reads_named_video(tmp_path):
+    fake, out = FakeMeta(), _out(tmp_path)
+    (out / "reel.mp4").write_bytes(b"reel-bytes")
+    puts = []
+    inner = fake.__call__
+
+    def spy(request):
+        if request.method == "PUT":
+            puts.append(request.content)
+        return inner(request)
+
+    publish.publish(out, _config(tmp_path), _client(spy), sleep=lambda s: None, now=NOW, video="reel.mp4")
+    assert puts == [b"reel-bytes"]
+
+
 def test_publish_skips_when_already_published(tmp_path):
     fake, out = FakeMeta(), _out(tmp_path)
     (out / "published.json").write_text("{}")

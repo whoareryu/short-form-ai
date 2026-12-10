@@ -9,7 +9,7 @@
 - 곡 받기: `devlog/scripts/fetch_music.sh`(sha256 확인)
 - 데모 릴스: `worker/.venv/bin/python devlog/scripts/demo_reel.py <원본> <숏폼> <출력> --source-label ... --credit ...`(예시는 `devlog/copy/intro-posts.md`)
 - 소개 카드뉴스: `worker/.venv/bin/python devlog/scripts/intro_cards.py "$PWD" devlog/out/intro-cards`(문구는 `devlog/copy/intro-posts.md`)
-- 매일 만들고 게시: `worker/.venv/bin/python -m devlog.daily [--date YYYY-MM-DD]`(launchd `deploy/com.cutpick.devlog.plist`, 23:55)
+- 매일 만들기(23:55)와 게시(19:00): `worker/.venv/bin/python -m devlog.daily` / `-m devlog.post [--date YYYY-MM-DD]`(launchd `deploy/com.cutpick.devlog.plist`, `deploy/com.cutpick.devlog-post.plist`)
 - 테스트: `worker/.venv/bin/python -m pytest -q devlog/tests`(`scripts/check.sh`가 돌린다)
 
 ## 파일
@@ -21,7 +21,8 @@
 - `music.py`, `music/LICENSES.txt`: 곡 목록과 라이선스(곡 파일은 git 무시)
 - `hashtags.py`: 해시태그 묶음 돌려 쓰기(고르기, 3일 뒤 인사이트 모으기, 낮은 묶음 교체)
 - `publish.py`: 인스타그램 릴스 게시(R2 서명 주소 → 컨테이너 → 상태 확인 → 게시), 인사이트 조회, 만료 없는 시스템 사용자 토큰
-- `daily.py`: 매일 실행(만들기 → 게시, 이미 게시한 날·커밋 없는 날 건너뜀)
+- `daily.py`: 매일 만들기(인사이트 모으기 → 만들기, 이미 게시한 날·커밋 없는 날 건너뜀)
+- `post.py`: 19:00 게시(전후 비교 대기열과 어제 개발 일지를 번갈아, `posts.json` 기록)
 - `deploy/`: 매일 실행 launchd 설정
 
 ## 규칙

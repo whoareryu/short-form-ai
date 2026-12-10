@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  전후 비교 릴스와 어제 만든 개발 일지를 번갈아 매일 19:00(맥 시간, 한국 시간 기준)에 인스타그램에 게시하는 launchd 설정.
+  만들기는 com.cutpick.devlog(23:55). 맥이 잠들어 있었으면 깨어난 뒤 한 번 돈다. 하루 한 번만 올린다(devlog/out/posts.json).
+  등록할 때: 경로를 확인하고 ~/Library/LaunchAgents/에 복사한 뒤
+    launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.cutpick.devlog-post.plist
+  끄기: launchctl bootout gui/$(id -u)/com.cutpick.devlog-post
+  로그인 셸(zsh -l)로 돌려 PATH의 claude·ffmpeg를 찾고, claude -p는 내 Claude 로그인으로 부른다.
+  게시 비밀 값은 devlog/.env(git 무시, 목록은 devlog/.env.example).
+-->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.cutpick.devlog-post</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/zsh</string>
+    <string>-lc</string>
+    <string>cd "$HOME/Documents/short-form" &amp;&amp; worker/.venv/bin/python -m devlog.post</string>
+  </array>
+  <key>StartCalendarInterval</key>
+  <dict>
+    <key>Hour</key>
+    <integer>19</integer>
+    <key>Minute</key>
+    <integer>0</integer>
+  </dict>
+  <key>StandardOutPath</key>
+  <string>/Users/ryujun/Library/Logs/cutpick-devlog.log</string>
+  <key>StandardErrorPath</key>
+  <string>/Users/ryujun/Library/Logs/cutpick-devlog.log</string>
+</dict>
+</plist>
