@@ -1,5 +1,6 @@
 import json
 from datetime import date
+from pathlib import Path
 
 import pytest
 
@@ -82,6 +83,7 @@ class Env:
     def run(self, face=lambda v: False, name="silent-camping", **kw):
         return beforeafter.build(name, self.base, root=self.root, local=self.local, face=face, reel=self.reel,
                                  blurb=lambda credit, hook: "한 줄", seconds=lambda p: 600.0 if "camping" in p.name else 30.0,
+                                 song=lambda track: Path(track.file),
                                  today=TODAY, **kw)
 
 

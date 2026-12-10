@@ -99,7 +99,7 @@ def _run_local(video: Path, out_dir: Path):
 
 
 def build(name: str, base: Path, *, root: Path = ROOT, local=_run_local, face=has_face, reel=make_reel,
-          blurb=write_blurb, seconds=duration, today: date | None = None) -> list[Path]:
+          blurb=write_blurb, seconds=duration, song=music.path, today: date | None = None) -> list[Path]:
     """원본 하나에서 남은 몫만큼 릴스를 대기열에 넣는다. 넣은 항목 폴더를 돌려준다."""
     if name not in SOURCE_CREDITS:
         raise SystemExit(f"{name}은 출처 목록(devlog/sources.py의 SOURCE_CREDITS)에 없다. 라이선스를 확인하고 먼저 적는다")
@@ -132,7 +132,7 @@ def build(name: str, base: Path, *, root: Path = ROOT, local=_run_local, face=ha
             continue
         short_seconds = seconds(short)
         text = label(source_seconds, short_seconds)
-        out = reel(source, short, work / "reels" / f"{short_id}.mp4", text, credit, music.path(track))
+        out = reel(source, short, work / "reels" / f"{short_id}.mp4", text, credit, song(track))
         meta = {"source_seconds": source_seconds, "short_seconds": short_seconds, "label": text,
                 "hook_title": item.get("hook_title"), "music": track.title}
         body = caption(text, blurb(credit, item.get("hook_title")), credit, track.credit())
