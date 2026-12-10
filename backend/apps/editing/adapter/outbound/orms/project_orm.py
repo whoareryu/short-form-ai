@@ -4,7 +4,7 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import BigInteger, Boolean, DateTime, Integer, String, Text
+from sqlalchemy import BigInteger, Boolean, DateTime, Integer, String, Text, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -27,6 +27,11 @@ class ProjectOrm(Base):
     transcript: Mapped[list[dict[str, Any]]] = mapped_column(JSONB)
     shorts: Mapped[list[dict[str, Any]]] = mapped_column(JSONB)
     end_card: Mapped[dict[str, Any] | None] = mapped_column(JSONB)  # {"channel_name", "video_url"}, 기존 행은 NULL
+    kind: Mapped[str] = mapped_column(String(20), server_default="video")  # video | photo
+    prompt: Mapped[str | None] = mapped_column(Text)  # 사진 프로젝트의 홍보 요청문
+    photos: Mapped[list[dict[str, Any]]] = mapped_column(
+        JSONB, server_default=text("'[]'::jsonb")
+    )  # [{"name","content_type","size_bytes"}], 영상 프로젝트는 []
     failure_code: Mapped[str | None] = mapped_column(String(20))
     failure_reason: Mapped[str | None] = mapped_column(Text)
     failed_stage: Mapped[str | None] = mapped_column(String(20))

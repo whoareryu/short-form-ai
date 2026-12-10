@@ -6,8 +6,9 @@ from apps.editing.adapter.outbound.orms.project_orm import ProjectOrm
 from apps.editing.domain.entities.project import Project
 from apps.editing.domain.value_objects.end_card import EndCard
 from apps.editing.domain.value_objects.person import Person
+from apps.editing.domain.value_objects.photo import Photo
 from apps.editing.domain.value_objects.short import Short
-from apps.editing.domain.value_objects.statuses import FailureCode, JobKind, MediaKind, ProjectStatus, SubtitleStyle
+from apps.editing.domain.value_objects.statuses import FailureCode, JobKind, MediaKind, ProjectKind, ProjectStatus, SubtitleStyle
 from apps.editing.domain.value_objects.transcript import TranscriptSegment
 
 
@@ -58,6 +59,9 @@ def to_orm(project: Project) -> ProjectOrm:
             {"channel_name": project.end_card.channel_name, "video_url": project.end_card.video_url}
             if project.end_card else None
         ),
+        kind=project.kind.value,
+        prompt=project.prompt,
+        photos=[{"name": p.name, "content_type": p.content_type, "size_bytes": p.size_bytes} for p in project.photos],
         failure_code=project.failure_code.value if project.failure_code else None,
         failure_reason=project.failure_reason,
         failed_stage=project.failed_stage.value if project.failed_stage else None,
@@ -82,6 +86,9 @@ def to_entity(row: ProjectOrm) -> Project:
         transcript=[TranscriptSegment(s["segment_id"], s["start"], s["end"], s["text"]) for s in row.transcript],
         shorts=[_short_from_dict(s) for s in row.shorts],
         end_card=EndCard(row.end_card["channel_name"], row.end_card["video_url"]) if row.end_card else None,
+        kind=ProjectKind(row.kind),
+        prompt=row.prompt,
+        photos=tuple(Photo(p["name"], p["content_type"], p["size_bytes"]) for p in row.photos),
         failure_code=FailureCode(row.failure_code) if row.failure_code else None,
         failure_reason=row.failure_reason,
         failed_stage=JobKind(row.failed_stage) if row.failed_stage else None,

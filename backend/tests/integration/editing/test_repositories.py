@@ -26,12 +26,14 @@ from apps.editing.domain.entities.project import Project
 from apps.editing.domain.errors import StorageUnavailable
 from apps.editing.domain.value_objects.end_card import EndCard
 from apps.editing.domain.value_objects.person import Person
+from apps.editing.domain.value_objects.photo import Photo
 from apps.editing.domain.value_objects.short import Short
 from apps.editing.domain.value_objects.statuses import (
     FailureCode,
     JobKind,
     JobStatus,
     MediaKind,
+    ProjectKind,
     ProjectStatus,
     SubtitleStyle,
 )
@@ -100,6 +102,35 @@ def test_project_round_trip_through_every_state(db_session):
     assert loaded.shorts[0].edl == {"cuts": [[0, 1.5]], "zoom": 1.2}
     assert loaded.end_card == EndCard("내 채널", "https://example.com/v")
     assert loaded.protagonist_person_ids == ("p2", "p1")
+
+
+def test_photo_project_round_trip(db_session):
+    repo = SqlAlchemyProjectRepository(db_session)
+    project = Project.create_photo(
+        project_id=uuid4(),
+        owner_id=uuid4(),
+        prompt="신제품 홍보",
+        photos=[("a.jpg", "image/jpeg", 100), ("b.png", "image/png", 200)],
+        max_photo_bytes=1000,
+        now=T0,
+    )
+    repo.add(project)
+    db_session.expunge_all()
+
+    loaded = repo.get(project.id)
+    assert loaded.kind is ProjectKind.PHOTO
+    assert loaded.prompt == "신제품 홍보"
+    assert loaded.photos == (Photo("inputs/1.jpg", "image/jpeg", 100), Photo("inputs/2.png", "image/png", 200))
+
+
+def test_video_project_round_trip_keeps_video_defaults(db_session):
+    repo = SqlAlchemyProjectRepository(db_session)
+    project = _project()
+    repo.add(project)
+    db_session.expunge_all()
+
+    loaded = repo.get(project.id)
+    assert (loaded.kind, loaded.prompt, loaded.photos) == (ProjectKind.VIDEO, None, ())
 
 
 def test_project_save_after_get_for_update_and_failure(db_session):
