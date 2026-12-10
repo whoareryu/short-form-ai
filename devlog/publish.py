@@ -9,6 +9,7 @@ import hashlib
 import hmac
 import json
 import os
+import sys
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -114,7 +115,7 @@ def fetch_insights(cfg: Config, client: httpx.Client, media_id: str) -> dict | N
 def publish(out: Path, cfg: Config, client: httpx.Client, sleep: Callable[[float], None] = time.sleep,
             now: datetime | None = None, video: str = "devlog.mp4") -> str | None:
     """out(devlog/out/<날짜>)의 영상(기본 devlog.mp4)과 caption.txt를 릴스로 올린다. 이미 올렸으면 None."""
-    marker = out / "published.json"
+    marker, pending = out / "published.json", out / "publishing.json"
     if marker.exists():
         return None
     caption = (out / "caption.txt").read_text(encoding="utf-8").strip()
@@ -143,12 +144,26 @@ def publish(out: Path, cfg: Config, client: httpx.Client, sleep: Callable[[float
                 raise PublishError(f"인스타그램 처리 실패: {status}")
         else:
             raise PublishError("5분 안에 인스타그램 처리가 끝나지 않았다")
+        # 게시 요청 뒤 무슨 일이 나도 다시 올리지 않게 남긴다. 사람이 확인하고 지운다
+        pending.write_text(json.dumps({"container": container, "at": now.isoformat()}) + "\n")
         done = client.post(f"{base}/media_publish", headers=auth, json={"creation_id": container})
         if done.status_code != 200:
             raise PublishError(f"게시 실패({done.status_code}): {done.text[:300]}")
         media_id = done.json()["id"]
     finally:
-        client.delete(_r2(cfg, "DELETE", key, now))
+        _delete(cfg, client, key, now)
     marker.write_text(json.dumps({"date": out.name, "how": "api", "media_id": media_id,
                                   "at": now.isoformat()}, ensure_ascii=False) + "\n")
+    pending.unlink()
     return media_id
+
+
+def _delete(cfg: Config, client: httpx.Client, key: str, now: datetime) -> None:
+    """R2 영상 지우기. 실패해도 게시 결과를 잃지 않게 경고만 한다(서명 주소는 1시간 뒤 만료된다)."""
+    try:
+        res = client.delete(_r2(cfg, "DELETE", key, now))
+    except httpx.HTTPError as e:
+        print(f"경고: R2 영상 {key}를 지우지 못했다: {e}", file=sys.stderr)
+        return
+    if res.status_code not in (200, 204):
+        print(f"경고: R2 영상 {key}를 지우지 못했다({res.status_code})", file=sys.stderr)

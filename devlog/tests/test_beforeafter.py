@@ -146,3 +146,27 @@ def test_write_blurb_checks_text(monkeypatch):
     for bad in ("가" * 81, "#태그 좋아요", "@누구 좋아요"):
         monkeypatch.setattr(beforeafter, "run_claude", lambda p, s, run=None, b=bad: {"blurb": b})
         assert beforeafter.write_blurb("c", "h") == ""
+
+
+def test_build_rejects_source_with_face(tmp_path, capsys):
+    env = Env(tmp_path)
+    reels = []
+    real = env.reel
+    env.reel = lambda *a: (reels.append(a), real(*a))[1]
+    seen = []
+
+    def face(video):
+        seen.append(video)
+        return video.name == "silent-camping.mp4"
+
+    assert env.run(face=face) == []
+    assert env.local_calls == 0 and reels == [] and reelqueue.items(env.base) == []
+    assert seen == [env.root / beforeafter.SAMPLES / "silent-camping.mp4"]
+    assert "원본 silent-camping에 사람이 보여 만들지 않는다(사람 없는 원본만 쓴다)" in capsys.readouterr().out
+
+
+def test_make_reel_mutes_short_audio(tmp_path, monkeypatch):
+    calls = []
+    monkeypatch.setattr(beforeafter.subprocess, "run", lambda cmd, **k: calls.append(cmd))
+    beforeafter.make_reel(tmp_path / "s.mp4", tmp_path / "c.mp4", tmp_path / "o" / "r.mp4", "원본 10분", "A", tmp_path / "m.mp3")
+    assert len(calls) == 1 and "--mute-short" in calls[0]

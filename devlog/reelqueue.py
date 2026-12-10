@@ -1,12 +1,17 @@
 """전후 비교 릴스 대기열: 쌓기, 고르기, 쓴 짝 세기."""
 import json
+import os
 import shutil
 from datetime import datetime, timezone
 from pathlib import Path
 
 QUEUE = "queue"
 POSTED = "beforeafter"
+FAILED = "failed"
+MAX_FAILURES = 2
 _FILES = ("reel.mp4", "caption.txt", "meta.json")
+_HOLD = ("published.json", "publishing.json")  # 있으면 자동으로 다시 올리지 않는다(사람 확인)
+_KEYS = ("source", "short_id", "made_at")
 
 
 def add(base: Path, source: str, short_id: str, reel: Path, caption: str, meta: dict,
@@ -18,21 +23,65 @@ def add(base: Path, source: str, short_id: str, reel: Path, caption: str, meta: 
     (folder / "caption.txt").write_text(caption, encoding="utf-8")
     made_at = (now or datetime.now(timezone.utc)).isoformat()
     full = {**meta, "source": source, "short_id": short_id, "made_at": made_at}
-    (folder / "meta.json").write_text(json.dumps(full, ensure_ascii=False, indent=2), encoding="utf-8")
+    _write_meta(folder, full)
     return folder
+
+
+def _write_meta(folder: Path, meta: dict) -> None:
+    """임시 파일에 쓰고 이름을 바꿔 반쯤 쓴 meta.json이 보이지 않게 한다."""
+    tmp = folder / "meta.json.tmp"
+    tmp.write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
+    os.replace(tmp, folder / "meta.json")
 
 
 def _meta(folder: Path) -> dict:
     return json.loads((folder / "meta.json").read_text(encoding="utf-8"))
 
 
-def items(base: Path) -> list[Path]:
-    """세 파일이 모두 있는 항목을 만든 시각 순으로 돌려준다."""
+def read_meta(folder: Path) -> dict | None:
+    """읽지 못하거나 필요한 키가 없으면 None."""
+    try:
+        meta = _meta(folder)
+    except (OSError, ValueError):
+        return None
+    return meta if isinstance(meta, dict) and all(k in meta for k in _KEYS) else None
+
+
+def _complete(base: Path) -> list[Path]:
     root = base / QUEUE
     if not root.is_dir():
         return []
-    done = [d for d in root.iterdir() if d.is_dir() and all((d / f).exists() for f in _FILES)]
-    return sorted(done, key=lambda d: _meta(d)["made_at"])
+    return [d for d in root.iterdir() if d.is_dir() and d.name != FAILED and all((d / f).exists() for f in _FILES)]
+
+
+def _ready(folder: Path) -> bool:
+    return not any((folder / f).exists() for f in _HOLD) and read_meta(folder) is not None
+
+
+def items(base: Path) -> list[Path]:
+    """올릴 수 있는 항목(세 파일, 읽히는 meta, 게시 표시 없음)을 만든 시각 순으로 돌려준다."""
+    return sorted((d for d in _complete(base) if _ready(d)), key=lambda d: _meta(d)["made_at"])
+
+
+def held(base: Path) -> list[Path]:
+    """세 파일은 있지만 게시 표시가 있거나 meta가 깨져 사람이 봐야 하는 항목."""
+    return sorted(d for d in _complete(base) if not _ready(d))
+
+
+def fail(folder: Path) -> bool:
+    """게시 실패를 meta에 센다. MAX_FAILURES번째면 queue/failed/로 옮기고 True.
+
+    publishing.json이 남은 항목은 올라갔을 수 있어 옮기지 않는다(held로 사람에게 알린다).
+    """
+    meta = _meta(folder)
+    meta["failures"] = meta.get("failures", 0) + 1
+    _write_meta(folder, meta)
+    if meta["failures"] < MAX_FAILURES or (folder / "publishing.json").exists():
+        return False
+    dest = folder.parent / FAILED / folder.name
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    shutil.move(str(folder), str(dest))
+    return True
 
 
 def pick(base: Path, last_source: str | None) -> Path | None:
@@ -45,8 +94,10 @@ def pick(base: Path, last_source: str | None) -> Path | None:
 
 
 def used(base: Path) -> set[tuple[str, str]]:
-    """대기열과 게시 기록에 남은 (source, short_id) 짝."""
-    pairs = {(m["source"], m["short_id"]) for m in map(_meta, items(base))}
+    """대기열(실패해 옮긴 항목 포함)과 게시 기록에 남은 (source, short_id) 짝."""
+    failed = [d for d in (base / QUEUE / FAILED).glob("*") if d.is_dir()]
+    metas = [m for m in map(read_meta, _complete(base) + failed) if m]
+    pairs = {(m["source"], m["short_id"]) for m in metas}
     for path in (base / POSTED).glob("*/published.json"):
         rec = json.loads(path.read_text(encoding="utf-8"))
         if "source" in rec and "short_id" in rec:

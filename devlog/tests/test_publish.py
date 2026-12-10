@@ -203,3 +203,42 @@ def test_load_config_requires_access_token(tmp_path, monkeypatch):
         monkeypatch.delenv(k, raising=False)
     with pytest.raises(PublishError, match="IG_ACCESS_TOKEN"):
         publish.load_config(env)
+
+
+def test_publish_keeps_media_id_when_r2_delete_fails(tmp_path, capsys):
+    fake, out = FakeMeta(), _out(tmp_path)
+
+    def broken_delete(request):
+        if request.method == "DELETE":
+            raise httpx.ConnectError("끊김")
+        return fake(request)
+
+    assert publish.publish(out, _config(tmp_path), _client(broken_delete), sleep=lambda s: None, now=NOW) == "M1"
+    assert json.loads((out / "published.json").read_text())["media_id"] == "M1"
+    assert not (out / "publishing.json").exists()
+    assert "R2" in capsys.readouterr().err
+
+
+def test_publish_warns_on_r2_delete_status(tmp_path, capsys):
+    fake, out = FakeMeta(), _out(tmp_path)
+
+    def bad_delete(request):
+        return httpx.Response(500) if request.method == "DELETE" else fake(request)
+
+    assert publish.publish(out, _config(tmp_path), _client(bad_delete), sleep=lambda s: None, now=NOW) == "M1"
+    assert "R2" in capsys.readouterr().err
+
+
+def test_publish_leaves_publishing_marker_when_media_publish_fails(tmp_path):
+    fake, out = FakeMeta(), _out(tmp_path)
+
+    def broken_publish(request):
+        if request.url.path.endswith("/media_publish"):
+            raise httpx.ReadTimeout("늦음")
+        return fake(request)
+
+    with pytest.raises(httpx.ReadTimeout):
+        publish.publish(out, _config(tmp_path), _client(broken_publish), sleep=lambda s: None, now=NOW)
+    marker = json.loads((out / "publishing.json").read_text())
+    assert marker == {"container": "C1", "at": NOW.isoformat()}
+    assert not (out / "published.json").exists()

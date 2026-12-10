@@ -63,3 +63,39 @@ def test_used_counts_queue_and_posted(tmp_path):
     assert reelqueue.used(base) == {("camping", "s2"), ("camping", "short-1")}
     assert reelqueue.source_count(base, "camping") == 2
     assert reelqueue.source_count(base, "barcelona") == 0
+
+
+def test_items_skip_published_publishing_and_broken_meta(tmp_path):
+    base = tmp_path / "out"
+    ok = put(base, tmp_path, "camping", "s1", 0)
+    manual = put(base, tmp_path, "camping", "s2", 1)
+    (manual / "published.json").write_text(json.dumps({"how": "manual"}))
+    pending = put(base, tmp_path, "camping", "s3", 2)
+    (pending / "publishing.json").write_text(json.dumps({"container": "C1"}))
+    broken = put(base, tmp_path, "camping", "s4", 3)
+    (broken / "meta.json").write_text("{깨짐")
+    assert reelqueue.items(base) == [ok]
+    assert reelqueue.held(base) == [manual, pending, broken]
+    assert reelqueue.used(base) == {("camping", "s1"), ("camping", "s2"), ("camping", "s3")}
+
+
+def test_add_writes_meta_atomically(tmp_path, monkeypatch):
+    base = tmp_path / "out"
+    replaced = []
+    real = reelqueue.os.replace
+    monkeypatch.setattr(reelqueue.os, "replace", lambda a, b: (replaced.append((a, b)), real(a, b)))
+    d = put(base, tmp_path, "camping", "s1", 0)
+    assert replaced == [(d / "meta.json.tmp", d / "meta.json")]
+    assert not (d / "meta.json.tmp").exists()
+
+
+def test_fail_counts_then_moves_to_failed(tmp_path):
+    base = tmp_path / "out"
+    d = put(base, tmp_path, "camping", "s1", 0)
+    assert reelqueue.fail(d) is False
+    assert reelqueue._meta(d)["failures"] == 1 and reelqueue.items(base) == [d]
+    assert reelqueue.fail(d) is True
+    moved = base / "queue" / reelqueue.FAILED / d.name
+    assert not d.exists() and reelqueue._meta(moved)["failures"] == 2
+    assert reelqueue.items(base) == [] and reelqueue.held(base) == []
+    assert reelqueue.used(base) == {("camping", "s1")}

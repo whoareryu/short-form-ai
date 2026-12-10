@@ -87,7 +87,8 @@ def duration(path: Path) -> float:
 def make_reel(source: Path, short: Path, out: Path, source_label: str, credit: str, music: Path) -> Path:
     out.parent.mkdir(parents=True, exist_ok=True)
     subprocess.run([sys.executable, str(ROOT / "devlog/scripts/demo_reel.py"), str(source), str(short), str(out),
-                    "--source-label", source_label, "--credit", f"원본: {credit}", "--music", str(music)],
+                    "--source-label", source_label, "--credit", f"원본: {credit}", "--music", str(music),
+                    "--mute-short"],
                    check=True)
     return out
 
@@ -108,6 +109,9 @@ def build(name: str, base: Path, *, root: Path = ROOT, local=_run_local, face=ha
     room = MAX_PER_SOURCE - reelqueue.source_count(base, name)
     if room <= 0:
         print(f"{name}: 이미 {MAX_PER_SOURCE}편이 있어 더 만들지 않는다")
+        return []
+    if face(source):
+        print(f"원본 {name}에 사람이 보여 만들지 않는다(사람 없는 원본만 쓴다)")
         return []
     work = root / WORK / name
     local(source, work)

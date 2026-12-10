@@ -160,7 +160,7 @@ def test_post_recovers_published_queue_item(tmp_path):
     assert not item.exists() and rec["date"] == "2026-12-11" and rec["source"] == "old" and rec["short_id"] == "9"
     posts = _read(tmp_path)
     assert posts[0] == {"date": "2026-12-11", "kind": "beforeafter", "media_id": "OLD", "source": "old"}
-    assert send.calls == [(other.name, "reel.mp4")] or send.calls[0][1] == "devlog.mp4"
+    assert send.calls == [(other.name, "reel.mp4")]
     assert posts[-1]["date"] == "2026-12-12"
 
 
@@ -192,3 +192,142 @@ def test_post_refuses_existing_destination(tmp_path, capsys):
     assert post.run(TODAY, tmp_path, send) == 1
     assert send.calls == [] and item.exists() and "이미 있다" in capsys.readouterr().err
     assert list((tmp_path / reelqueue.POSTED / "2026-12-12").iterdir()) == []
+
+
+class RealishSender(Sender):
+    """실제 publish처럼 published.json이 이미 있으면 None을 돌려준다."""
+
+    def __call__(self, folder, video):
+        if (folder / "published.json").exists():
+            self.calls.append((folder.name, video))
+            return None
+        return super().__call__(folder, video)
+
+
+def test_post_skips_manual_published_queue_item(tmp_path, capsys):
+    manual = _queue(tmp_path, "camping", "1")
+    (manual / "published.json").write_text(json.dumps({"how": "manual"}))
+    other = _queue(tmp_path, "barcelona", "2")
+    send = RealishSender()
+    assert post.run(TODAY, tmp_path, send) == 0
+    assert send.calls == [(other.name, "reel.mp4")] and manual.exists()
+    assert f"대기열 항목 {manual.name}: 사람 확인 필요" in capsys.readouterr().err
+    assert _read(tmp_path)[-1]["source"] == "barcelona"
+
+
+def test_post_manual_queue_item_falls_back_to_devlog(tmp_path):
+    manual = _queue(tmp_path)
+    (manual / "published.json").write_text(json.dumps({"how": "manual"}))
+    _devlog(tmp_path)
+    send = RealishSender()
+    assert post.run(TODAY, tmp_path, send) == 0
+    assert send.calls == [(YESTERDAY, "devlog.mp4")]
+
+
+def test_post_send_none_tries_next_kind(tmp_path):
+    item = _queue(tmp_path)
+    _devlog(tmp_path)
+    _posts(tmp_path, [{"date": "2026-12-11", "kind": "beforeafter", "media_id": "X", "source": "t"}])
+    send = Sender()
+    inner = send.__call__
+
+    def none_for_devlog(folder, video):
+        if video == "devlog.mp4":
+            send.calls.append((folder.name, video))
+            return None
+        return inner(folder, video)
+
+    assert post.run(TODAY, tmp_path, none_for_devlog) == 0
+    assert send.calls == [(YESTERDAY, "devlog.mp4"), (item.name, "reel.mp4")]
+    assert _read(tmp_path)[-1]["kind"] == "beforeafter"
+
+
+def test_post_manual_published_today_counts(tmp_path):
+    today = date(2026, 12, 10)
+    d = tmp_path / "2026-12-09"
+    d.mkdir()
+    (d / "devlog.mp4").write_bytes(b"d")
+    (d / "caption.txt").write_text("c", encoding="utf-8")
+    (tmp_path / "2026-12-10").mkdir()
+    (tmp_path / "2026-12-10" / "published.json").write_text(json.dumps({"how": "manual"}))
+    send = Sender()
+    assert post.run(today, tmp_path, send) == 0
+    assert send.calls == []
+
+
+def test_post_api_published_at_counts_in_kst(tmp_path):
+    out = _devlog(tmp_path, name="2026-12-10")
+    (out / "published.json").write_text(json.dumps({"how": "api", "media_id": "X", "at": "2026-12-11T15:30:00+00:00"}))
+    _devlog(tmp_path)
+    send = Sender()
+    assert post.run(TODAY, tmp_path, send) == 0
+    assert send.calls == []
+
+
+def test_post_beforeafter_folder_counts(tmp_path):
+    done = tmp_path / reelqueue.POSTED / "2026-12-12"
+    done.mkdir(parents=True)
+    (done / "published.json").write_text(json.dumps({"how": "manual"}))
+    _devlog(tmp_path)
+    send = Sender()
+    assert post.run(TODAY, tmp_path, send) == 0
+    assert send.calls == []
+
+
+def test_post_beforeafter_failure_tries_devlog(tmp_path, capsys):
+    item = _queue(tmp_path)
+    out = _devlog(tmp_path)
+    send = Sender()
+    inner = send.__call__
+
+    def fail_reel(folder, video):
+        if video == "reel.mp4":
+            send.calls.append((folder.name, video))
+            raise PublishError("깨짐")
+        return inner(folder, video)
+
+    assert post.run(TODAY, tmp_path, fail_reel) == 0
+    assert send.calls == [(item.name, "reel.mp4"), (YESTERDAY, "devlog.mp4")]
+    assert (out / "published.json").exists() and reelqueue._meta(item)["failures"] == 1
+    assert "게시 실패: 깨짐" in capsys.readouterr().err
+
+
+def test_post_second_failure_moves_item_to_failed(tmp_path):
+    item = _queue(tmp_path)
+    other = _queue(tmp_path, "t", "2")
+    send = Sender(PublishError("깨짐"))
+    assert post.run(TODAY, tmp_path, send) == 1
+    _posts(tmp_path, [])
+    assert post.run(TODAY, tmp_path, send) == 1
+    assert not item.exists() and (tmp_path / "queue" / reelqueue.FAILED / item.name / "reel.mp4").exists()
+    assert reelqueue.items(tmp_path) == [other]
+    ok = Sender()
+    assert post.run(TODAY, tmp_path, ok) == 0
+    assert ok.calls == [(other.name, "reel.mp4")]
+
+
+def test_post_both_kinds_fail_returns_error(tmp_path):
+    item = _queue(tmp_path)
+    _devlog(tmp_path)
+    send = Sender(httpx.ConnectError("끊김"))
+    assert post.run(TODAY, tmp_path, send) == 1
+    assert send.calls == [(item.name, "reel.mp4"), (YESTERDAY, "devlog.mp4")]
+    assert not (tmp_path / post.POSTS).exists()
+
+
+def test_post_skips_item_left_publishing(tmp_path, capsys):
+    stuck = _queue(tmp_path, "camping", "1")
+    (stuck / "publishing.json").write_text(json.dumps({"container": "C1", "at": "2026-12-11T10:00:00+00:00"}))
+    other = _queue(tmp_path, "barcelona", "2")
+    send = Sender()
+    assert post.run(TODAY, tmp_path, send) == 0
+    assert send.calls == [(other.name, "reel.mp4")] and stuck.exists()
+    assert f"대기열 항목 {stuck.name}: 사람 확인 필요" in capsys.readouterr().err
+
+
+def test_post_skips_devlog_left_publishing(tmp_path):
+    out = _devlog(tmp_path)
+    (out / "publishing.json").write_text(json.dumps({"container": "C1", "at": "2026-12-11T10:00:00+00:00"}))
+    send = Sender()
+    assert post.run(TODAY, tmp_path, send) == 0
+    assert send.calls == []

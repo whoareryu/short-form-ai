@@ -64,6 +64,30 @@ def outro_card(last_frame: Path, credit: str, path: Path) -> None:
     im.save(path)
 
 
+def filter_graph(dur: float, short_len: float, music_volume: float, blur_intro: bool, mute_short: bool) -> str:
+    """ffmpeg 그래프. 입력 0 원본, 1 숏폼, 2~4 겹칠 그림, 5 음악. mute_short면 숏폼 소리를 빼고 음악만 쓴다."""
+    total = INTRO + short_len + OUTRO
+    rate = INTRO * FPS / dur  # 원본을 INTRO초에 고르게 훑는다
+    music = (f"[5:a]aresample=48000,volume='if(between(t,{INTRO},{INTRO + short_len}),{music_volume},0.35)':eval=frame,"
+             f"atrim=duration={total},afade=t=in:d=0.5,afade=t=out:st={total - 1.5}:d=1.5")
+    if mute_short:
+        audio = f"{music},loudnorm=I=-16:TP=-2[a]"
+    else:
+        audio = (f"[1:a]aresample=48000,adelay={int(INTRO * 1000)}:all=1,apad[amb];{music}[mus];"
+                 f"[amb][mus]amix=inputs=2:duration=longest:normalize=0,atrim=duration={total},loudnorm=I=-16:TP=-2[a]")
+    return (
+        f"[0:v]fps={rate:.6f},settb=1/{FPS},setpts=N,scale={W}:-2,setsar=1{',boxblur=10' if blur_intro else ''}[src];"
+        f"[src]split[s1][s2];"
+        f"[s1]scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},boxblur=30,eq=brightness=-0.25[bg];"
+        f"[bg][s2]overlay=(W-w)/2:(H-h)/2,trim=duration={INTRO},fps={FPS}[ib];"
+        f"[ib][2:v]overlay=0:0,setsar=1,format=yuv420p[intro];"
+        f"[1:v]fps={FPS},scale={W}:{H},setsar=1[sv];[sv][3:v]overlay=0:0,format=yuv420p[short];"
+        f"[4:v]loop=-1:1,trim=duration={OUTRO},fps={FPS},setsar=1,format=yuv420p[outro];"
+        f"[intro][short][outro]concat=n=3:v=1:a=0[v];"
+        f"{audio}"
+    )
+
+
 def main() -> None:
     p = argparse.ArgumentParser()
     p.add_argument("source", type=Path)
@@ -76,6 +100,7 @@ def main() -> None:
     p.add_argument("--pick-label", default="AI가 장면을 보고 고른")
     p.add_argument("--pick-top", type=int, default=250, help="숏폼 위 문구 상자의 위쪽 y(훅 제목을 피한다)")
     p.add_argument("--pick-scale", type=float, default=1.0)
+    p.add_argument("--mute-short", action="store_true", help="숏폼 소리(원본 음악이 섞일 수 있다)를 빼고 우리 음악만")
     p.add_argument("--blur-intro", action="store_true", help="원본 훑기를 흐리게(사람 얼굴이 나오는 원본)")
     a = p.parse_args()
     dur = float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0",
@@ -90,21 +115,7 @@ def main() -> None:
                         str(t / "last.png")], check=True)
         outro_card(t / "last.png", a.credit, t / "outro.png")
         total = INTRO + short_len + OUTRO
-        rate = INTRO * FPS / dur  # 원본을 INTRO초에 고르게 훑는다
-        graph = (
-            f"[0:v]fps={rate:.6f},settb=1/{FPS},setpts=N,scale={W}:-2,setsar=1{',boxblur=10' if a.blur_intro else ''}[src];"
-            f"[src]split[s1][s2];"
-            f"[s1]scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},boxblur=30,eq=brightness=-0.25[bg];"
-            f"[bg][s2]overlay=(W-w)/2:(H-h)/2,trim=duration={INTRO},fps={FPS}[ib];"
-            f"[ib][2:v]overlay=0:0,setsar=1,format=yuv420p[intro];"
-            f"[1:v]fps={FPS},scale={W}:{H},setsar=1[sv];[sv][3:v]overlay=0:0,format=yuv420p[short];"
-            f"[4:v]loop=-1:1,trim=duration={OUTRO},fps={FPS},setsar=1,format=yuv420p[outro];"
-            f"[intro][short][outro]concat=n=3:v=1:a=0[v];"
-            f"[1:a]aresample=48000,adelay={int(INTRO * 1000)}:all=1,apad[amb];"
-            f"[5:a]aresample=48000,volume='if(between(t,{INTRO},{INTRO + short_len}),{a.music_volume},0.35)':eval=frame,atrim=duration={total},"
-            f"afade=t=in:d=0.5,afade=t=out:st={total - 1.5}:d=1.5[mus];"
-            f"[amb][mus]amix=inputs=2:duration=longest:normalize=0,atrim=duration={total},loudnorm=I=-16:TP=-2[a]"
-        )
+        graph = filter_graph(dur, short_len, a.music_volume, a.blur_intro, a.mute_short)
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(a.source), "-i", str(a.short),
                         "-i", str(t / "intro.png"), "-i", str(t / "short.png"), "-i", str(t / "outro.png"),
                         "-i", str(a.music), "-filter_complex", graph, "-map", "[v]", "-map", "[a]",
