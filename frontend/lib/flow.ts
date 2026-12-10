@@ -48,7 +48,7 @@ export function stepperOf(p: Project): StepperState | undefined {
   };
   if (p.status === "failed") {
     if (p.failed_stage === null) return undefined;
-    const failedAt = { preprocess: 1, analyze: analyzeStep, plan: 3, render: 3 }[p.failed_stage];
+    const failedAt = { preprocess: 1, analyze: analyzeStep, plan: 3, render: 3, compose: 3, promo_render: 3 }[p.failed_stage];
     return { step: failedAt, skipped, failedAt };
   }
   return { step: step[p.status], skipped, failedAt: -1 };

@@ -16,6 +16,11 @@ class ProjectStatus(StrEnum):
     FAILED = "failed"
 
 
+class ProjectKind(StrEnum):
+    VIDEO = "video"
+    PHOTO = "photo"
+
+
 class MediaKind(StrEnum):
     SPEECH = "speech"
     SILENT = "silent"
@@ -31,6 +36,8 @@ class JobKind(StrEnum):
     ANALYZE = "analyze"
     PLAN = "plan"
     RENDER = "render"
+    COMPOSE = "compose"
+    PROMO_RENDER = "promo_render"
 
 
 class JobStatus(StrEnum):

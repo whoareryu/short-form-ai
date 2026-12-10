@@ -10,7 +10,7 @@ from apps.editing.app.dtos.text import Text
 
 MAX_ARTIFACT_URLS = 50
 WorkerId = Annotated[Text, Field(min_length=1, max_length=100)]
-JobKindName = Literal["preprocess", "analyze", "plan", "render"]  # 도메인 JobKind와 같은 값
+JobKindName = Literal["preprocess", "analyze", "plan", "render", "compose", "promo_render"]  # 도메인 JobKind와 같은 값
 
 
 class ClaimJobRequest(BaseModel):

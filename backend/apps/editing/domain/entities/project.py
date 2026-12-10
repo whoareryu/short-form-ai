@@ -19,14 +19,23 @@ from apps.editing.domain.errors import (
 from apps.editing.domain.value_objects.artifact_name import validate_artifact_name
 from apps.editing.domain.value_objects.end_card import EndCard
 from apps.editing.domain.value_objects.person import Person
+from apps.editing.domain.value_objects.photo import PHOTO_TYPES, Photo
 from apps.editing.domain.value_objects.short import Short
-from apps.editing.domain.value_objects.statuses import FailureCode, JobKind, MediaKind, ProjectStatus
+from apps.editing.domain.value_objects.statuses import (
+    FailureCode,
+    JobKind,
+    MediaKind,
+    ProjectKind,
+    ProjectStatus,
+)
 from apps.editing.domain.value_objects.transcript import TranscriptSegment
 
 S = ProjectStatus
 MAX_FILENAME_LENGTH = 255
 _VIDEO_CONTENT_TYPE = re.compile(r"video/[a-z0-9][a-z0-9.+-]{0,100}")
 MAX_PROTAGONISTS = 20
+MAX_PHOTOS = 5
+MAX_PROMPT_LENGTH = 500
 # 주인공을 고른 뒤의 상태(실패 제외). 같은 선택을 다시 보내면 멱등 처리한다.
 _AFTER_PROTAGONIST = (S.ANALYZING, S.AWAITING_TRANSCRIPT_REVIEW, S.PLANNING, S.RENDERING, S.DONE)
 # 실패한 단계를 다시 시도할 때 돌아갈 상태
@@ -35,6 +44,8 @@ _STAGE_STATUS = {
     JobKind.ANALYZE: S.ANALYZING,
     JobKind.PLAN: S.PLANNING,
     JobKind.RENDER: S.RENDERING,
+    JobKind.COMPOSE: S.PLANNING,
+    JobKind.PROMO_RENDER: S.RENDERING,
 }
 _FAILURE_MESSAGES = {
     FailureCode.JOB_FAILED: "{stage} 단계 처리에 실패했습니다",
@@ -72,6 +83,9 @@ class Project:
         retry_count: int,
         created_at: datetime,
         updated_at: datetime,
+        kind: ProjectKind = ProjectKind.VIDEO,
+        prompt: str | None = None,
+        photos: Sequence[Photo] = (),
     ) -> None:
         self._id = id
         self._owner_id = owner_id
@@ -92,6 +106,9 @@ class Project:
         self._retry_count = retry_count
         self._created_at = created_at
         self._updated_at = updated_at
+        self._kind = kind
+        self._prompt = prompt
+        self._photos = tuple(photos)
 
     @classmethod
     def create(
@@ -133,6 +150,56 @@ class Project:
             updated_at=now,
         )
 
+    @classmethod
+    def create_photo(
+        cls,
+        *,
+        project_id: UUID,
+        owner_id: UUID,
+        prompt: str,
+        photos: Sequence[tuple[str, str, int]],
+        max_photo_bytes: int,
+        now: datetime,
+    ) -> "Project":
+        """photos는 (파일 이름, 형식, 크기) 1~5개. 저장 이름은 inputs/{순번}.{확장자}."""
+        if not 1 <= len(prompt) <= MAX_PROMPT_LENGTH:
+            raise InvalidUpload(f"프롬프트는 1~{MAX_PROMPT_LENGTH}자여야 한다")
+        if not 1 <= len(photos) <= MAX_PHOTOS:
+            raise InvalidUpload(f"사진은 1~{MAX_PHOTOS}장이어야 한다")
+        items: list[Photo] = []
+        for n, (filename, content_type, size) in enumerate(photos, start=1):
+            if not 1 <= len(filename) <= MAX_FILENAME_LENGTH:
+                raise InvalidUpload("파일 이름은 1~255자여야 한다")
+            if content_type not in PHOTO_TYPES:
+                raise InvalidUpload("사진 형식은 jpeg, png, webp만 된다")
+            if not 0 < size <= max_photo_bytes:
+                raise InvalidUpload(f"사진 크기는 1~{max_photo_bytes}바이트여야 한다")
+            items.append(Photo(f"inputs/{n}.{PHOTO_TYPES[content_type]}", content_type, size))
+        return cls(
+            id=project_id,
+            owner_id=owner_id,
+            filename=photos[0][0],
+            content_type="image/*",
+            size_bytes=sum(p.size_bytes for p in items),
+            status=S.AWAITING_UPLOAD,
+            media_kind=None,
+            persons=(),
+            protagonist_person_ids=(),
+            blur_enabled=False,
+            transcript=(),
+            shorts=(),
+            end_card=None,
+            failure_code=None,
+            failure_reason=None,
+            failed_stage=None,
+            retry_count=0,
+            created_at=now,
+            updated_at=now,
+            kind=ProjectKind.PHOTO,
+            prompt=prompt,
+            photos=items,
+        )
+
     # 저장소 키
     @property
     def source_key(self) -> str:
@@ -150,13 +217,31 @@ class Project:
         self._status = status
         self._updated_at = now
 
+    def _require_kind(self, kind: ProjectKind) -> None:
+        if self._kind != kind:
+            raise InvalidStateTransition(f"{self._kind} 프로젝트에서 할 수 없는 동작")
+
     def mark_uploaded(self, actual_size: int | None, now: datetime) -> None:
+        self._require_kind(ProjectKind.VIDEO)
         self._require(S.AWAITING_UPLOAD)
         if actual_size is None or actual_size != self._size_bytes:
             raise UploadIncomplete("올린 파일 크기가 선언한 크기와 다르다")
         self._move(S.UPLOADED, now)
 
+    def mark_photos_uploaded(self, actual_sizes: Sequence[int | None], now: datetime) -> None:
+        self._require_kind(ProjectKind.PHOTO)
+        self._require(S.AWAITING_UPLOAD)
+        if list(actual_sizes) != [p.size_bytes for p in self._photos]:
+            raise UploadIncomplete("올린 사진 크기가 선언한 크기와 다르다")
+        self._move(S.UPLOADED, now)
+
+    def start_composing(self, now: datetime) -> None:
+        self._require_kind(ProjectKind.PHOTO)
+        self._require(S.UPLOADED)
+        self._move(S.PLANNING, now)
+
     def start_preprocessing(self, now: datetime) -> None:
+        self._require_kind(ProjectKind.VIDEO)
         self._require(S.UPLOADED)
         self._move(S.PREPROCESSING, now)
 
@@ -270,6 +355,18 @@ class Project:
         return stage
 
     # 읽기 전용
+    @property
+    def kind(self) -> ProjectKind:
+        return self._kind
+
+    @property
+    def prompt(self) -> str | None:
+        return self._prompt
+
+    @property
+    def photos(self) -> tuple[Photo, ...]:
+        return self._photos
+
     @property
     def id(self) -> UUID:
         return self._id

@@ -18,7 +18,7 @@ export type ProjectStatus =
 export type MediaKind = "speech" | "silent";
 export type SubtitleStyle = "full_subtitle" | "highlight";
 export type FailureCode = "job_failed" | "lease_expired";
-export type JobKind = "preprocess" | "analyze" | "plan" | "render";
+export type JobKind = "preprocess" | "analyze" | "plan" | "render" | "compose" | "promo_render";
 
 export type Person = { person_id: string; thumbnail_url: string };
 
