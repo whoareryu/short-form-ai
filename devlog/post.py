@@ -68,8 +68,9 @@ def run(today: date, base: Path, send: Callable[[Path, str], str | None] = _send
         print(f"{today} 이미 게시함")
         return 0
     last = records[-1] if records else {}
+    last_source = next((r["source"] for r in reversed(records) if r["kind"] == "beforeafter"), None)
     for kind in next_kinds(last.get("kind")):
-        found = _find(kind, today, base, last.get("source"))
+        found = _find(kind, today, base, last_source)
         if found:
             break
     else:

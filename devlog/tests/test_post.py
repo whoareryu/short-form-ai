@@ -132,3 +132,13 @@ def test_next_kinds():
     assert post.next_kinds(None) == ["beforeafter", "devlog"]
     assert post.next_kinds("devlog") == ["beforeafter", "devlog"]
     assert post.next_kinds("beforeafter") == ["devlog", "beforeafter"]
+
+
+def test_post_avoids_same_source_across_devlog(tmp_path):
+    camping = _queue(tmp_path, "camping", "1")
+    barcelona = _queue(tmp_path, "barcelona", "2")
+    _posts(tmp_path, [{"date": "2026-12-10", "kind": "beforeafter", "media_id": "X", "source": "camping"},
+                      {"date": "2026-12-11", "kind": "devlog", "media_id": "Y", "source": None}])
+    send = Sender()
+    assert post.run(TODAY, tmp_path, send) == 0
+    assert send.calls == [(barcelona.name, "reel.mp4")] and camping.exists()
