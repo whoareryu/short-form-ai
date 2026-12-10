@@ -10,14 +10,35 @@ EXPAND = 0.1  # 상자를 사방으로 폭·높이의 10%씩 키운다(흐림 �
 FEATHER = 0.15  # 타원 바깥으로 반지름의 15%만큼 서서히 옅어진다
 HOLD = 0.3  # 트랙 앞뒤로 0.3초 더 흐린다(깜빡여 얼굴이 드러나지 않게)
 
+NEXT = 0.25  # 이웃 표본 간격이 이 초 이하일 때만 섞는다(표본은 0.2초마다, 놓친 곳은 건너뛴다)
+
 Boxes = list[list[float]]  # [[초, x, y, w, h], …] 시간순
 
 
+def smooth(boxes: Boxes) -> Boxes:
+    """상자 떨림을 줄인다: 앞·뒤 표본이 바로 이웃이면 중심과 크기를 1:2:1로 섞는다. 가운데 기준이라 고르게 움직이는
+    얼굴을 늦게 따라가지 않는다. 원래 상자 네 귀퉁이가 흐림 타원 밖으로 나가면 그만큼 키운다. 끝 표본과 놓친 곳 옆 표본은 그대로 둔다."""
+    out = [list(b) for b in boxes]
+    for k in range(1, len(boxes) - 1):
+        a, b, c = boxes[k - 1], boxes[k], boxes[k + 1]
+        if b[0] - a[0] > NEXT or c[0] - b[0] > NEXT:
+            continue
+        mid = [[p[1] + p[3] / 2, p[2] + p[4] / 2, p[3], p[4]] for p in (a, b, c)]
+        cx, cy, w, h = ((p + 2 * q + r) / 4 for p, q, r in zip(*mid))
+        # 원래 상자 네 귀퉁이가 흐림 타원(완전히 흐린 부분) 밖이면 그만큼 키운다
+        rx, ry = w * (1 + 2 * EXPAND) / 2 ** 0.5, h * (1 + 2 * EXPAND) / 2 ** 0.5  # 타원 반지름
+        reach = (abs(mid[1][0] - cx) + b[3] / 2) / rx, (abs(mid[1][1] - cy) + b[4] / 2) / ry
+        grow = max(1.0, (reach[0] ** 2 + reach[1] ** 2) ** 0.5)
+        w, h = w * grow, h * grow
+        out[k] = [b[0], cx - w / 2, cy - h / 2, w, h]
+    return out
+
+
 def blur_tracks(doc: dict, protagonist_ids: list[str]) -> list[Boxes]:
-    """주인공이 아닌 트랙(person_id가 null인 트랙 포함)의 상자 목록. null이어도 near_person_id가 주인공이면
+    """주인공이 아닌 트랙(person_id가 null인 트랙 포함)의 상자 목록(떨림을 줄인 것). null이어도 near_person_id가 주인공이면
     (주인공의 잘린 얼굴) 흐리지 않는다."""
     keep = set(protagonist_ids)
-    return [sorted(t["boxes"]) for t in doc.get("tracks", [])
+    return [smooth(sorted(t["boxes"])) for t in doc.get("tracks", [])
             if t["boxes"] and t.get("person_id") not in keep and t.get("near_person_id") not in keep]
 
 

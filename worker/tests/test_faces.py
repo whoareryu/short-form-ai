@@ -8,7 +8,7 @@ import pytest
 from faces import models
 from faces.models import Det, load_models
 from faces.persons import ATTACH_SAME, NEAR_KEEP, assign_persons, faces_doc, group, near_persons
-from faces.timeline import FEATHER, Timeline, blur_frame, blur_tracks, box_at, cut_frames, source_time
+from faces.timeline import EXPAND, FEATHER, Timeline, smooth, blur_frame, blur_tracks, box_at, cut_frames, source_time
 from faces.tracks import GOOD_SCORE, is_clear, scan
 
 W, H = 200, 100
@@ -280,6 +280,36 @@ def test_box_at_expands_interpolates_and_holds():
     assert box_at(boxes, 2.29) == pytest.approx((0.18, -0.02, 0.24, 0.24))  # 뒤로 0.3초 유지
     assert box_at(boxes, 0.69) is None
     assert box_at(boxes, 2.31) is None
+
+
+def test_smooth_damps_zigzag_keeps_linear_motion_and_ends():
+    zig = [[i * 0.2, 0.5 + (0.01 if i % 2 else -0.01), 0.3, 0.1, 0.1] for i in range(6)]
+    out = smooth(zig)
+    assert out[0] == zig[0] and out[-1] == zig[-1]  # 끝은 이웃이 한쪽뿐이라 그대로
+    assert all(abs(b[1] - 0.5) <= 0.0051 for b in out[1:-1])  # 좌우 흔들림이 절반 이하로
+    line = [[i * 0.2, 0.1 + 0.02 * i, 0.3, 0.1 + 0.01 * i, 0.1] for i in range(5)]
+    assert sum(smooth(line), []) == pytest.approx(sum(line, []))  # 고르게 움직이면 늦지 않는다(가운데 기준)
+
+
+def test_smooth_ellipse_always_covers_raw_box_corners():
+    jump = [[0.0, 0.1, 0.1, 0.1, 0.1], [0.2, 0.4, 0.1, 0.1, 0.1], [0.4, 0.1, 0.1, 0.1, 0.1]]
+    _, x, y, w, h = smooth(jump)[1]
+    # 흐림은 상자를 EXPAND만큼 키워 그 귀퉁이를 지나는 타원(반지름 = 반폭·√2)으로 완전히 덮는다
+    a, b = w * (1 + 2 * EXPAND) / 2 * 2 ** 0.5, h * (1 + 2 * EXPAND) / 2 * 2 ** 0.5
+    cx, cy = x + w / 2, y + h / 2
+    for px, py in ((0.4, 0.1), (0.5, 0.1), (0.4, 0.2), (0.5, 0.2)):  # 튀는 표본의 원래 상자 귀퉁이
+        assert ((px - cx) / a) ** 2 + ((py - cy) / b) ** 2 <= 1 + 1e-9
+
+
+def test_smooth_skips_samples_across_gaps():
+    boxes = [[0.0, 0.1, 0.1, 0.1, 0.1], [0.2, 0.3, 0.1, 0.1, 0.1], [1.0, 0.5, 0.1, 0.1, 0.1]]
+    assert smooth(boxes) == boxes  # 표본이 빠진 곳(0.2→1.0초)을 사이에 둔 이웃은 섞지 않는다
+
+
+def test_blur_tracks_returns_smoothed_boxes():
+    zig = [[i * 0.2, 0.5 + (0.01 if i % 2 else -0.01), 0.3, 0.1, 0.1] for i in range(4)]
+    doc = {"tracks": [{"track_id": "t1", "person_id": None, "boxes": zig}]}
+    assert blur_tracks(doc, []) == [smooth(zig)]
 
 
 def test_source_time_maps_output_frame_through_cuts():
