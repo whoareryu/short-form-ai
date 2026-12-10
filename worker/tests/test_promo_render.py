@@ -1,17 +1,21 @@
 """promo_render 테스트. 단색 사진과 실제 FFmpeg로 홍보 영상 시간표·화면 크기·문구 위치를 확인한다."""
 
+import logging
+import math
 import shutil
 import subprocess
+import wave
 
 import pytest
 from PIL import Image
 
 from media.probe import probe
-from render.overlays import CAPTION_TOP_CENTER
-from render.promo import MOTIONS, build_promo_command, promo_overlays, scene_frame
+from render.overlays import CAPTION_TOP_CENTER, SUB_CENTER
+from render.promo import MOTIONS, build_promo_command, narration_plan, promo_overlays, scene_frame
 from runner.handlers import HANDLERS
 from runner.handlers.promo_render import handle_promo_render
 from runner.jobs import Context, Job
+from tts.fit import fit_storyboard
 
 pytestmark = pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="ffmpeg 없음")
 
@@ -43,7 +47,7 @@ def test_handler_renders_promo(tmp_path):
     urls = lambda put, get: {"put": {n: (out / n).as_uri() for n in put},  # noqa: E731
                              "get": {n: (tmp_path / "in" / n.removeprefix("inputs/")).as_uri() for n in get}}
     result = HANDLERS["promo_render"](job, Context(job=job, artifact_urls=urls))
-    assert result == {"outputs": [{"short_id": "promo-1", "output_name": "shorts/promo-1.mp4"}]}
+    assert result == {"outputs": [{"short_id": "promo-1", "output_name": "shorts/promo-1.mp4", "duration": 16.0}]}
     info = probe(out / "shorts/promo-1.mp4")
     assert (info.width, info.height) == (1080, 1920)
     assert info.duration == pytest.approx(16.0, abs=0.2)  # 훅 1.5 + 4×3 + 끝 카드 2.5
@@ -111,7 +115,130 @@ def test_caption_positions(tmp_path):
     board["scenes"][2]["caption"] = ""
     overlays = promo_overlays(board, tmp_path)
     times = {png.name: (start, end) for png, start, end in overlays}
-    assert times == {"hook.png": (0.0, 1.5), "caption-0.png": (1.5, 5.5), "caption-1.png": (5.5, 9.5),
+    assert times == {"hook.png": (0.0, 1.5), "caption-0.png": (0.0, 5.5), "caption-1.png": (5.5, 9.5),
                      "end.png": (13.5, 16.0)}
-    assert text_center_y(tmp_path / "caption-0.png") == pytest.approx(CAPTION_TOP_CENTER, abs=80)
     assert text_center_y(tmp_path / "caption-1.png") > 1300  # bottom은 지금 자막 위치
+    board["scenes"][1]["caption_at"] = "top"
+    promo_overlays(board, tmp_path)
+    assert text_center_y(tmp_path / "caption-1.png") == pytest.approx(CAPTION_TOP_CENTER, abs=80)
+
+
+class FakeVoice:
+    """길이는 글자 수/4.5초, wav는 그 길이의 1kHz 사인파."""
+
+    def seconds(self, text):
+        return len(text) / 4.5
+
+    def synth(self, text, dest):
+        rate = 24000
+        n = round(self.seconds(text) * rate)
+        with wave.open(str(dest), "wb") as w:
+            w.setnchannels(1)
+            w.setsampwidth(2)
+            w.setframerate(rate)
+            w.writeframes(b"".join(round(8000 * math.sin(2 * math.pi * 1000 * i / rate)).to_bytes(2, "little",
+                                                                                                  signed=True)
+                                   for i in range(n)))
+        return dest
+
+
+def test_narration_plan_times():
+    board = storyboard(["static"] * 3, seconds=3.0)
+    board["scenes"][1]["caption"] = " "
+    board["scenes"][2]["seconds"] = 5.0
+    board["end_card"]["seconds"] = 4.0
+    plan = narration_plan(board)
+    assert len(plan) == 3
+    assert plan[0] == ("장면 1", 0.0, pytest.approx(0.2), 4.5)
+    text, caption_start, voice_start, slot_end = plan[1]
+    assert (text, caption_start, slot_end) == ("장면 3", 1.5 + 3.0 + 3.0, 12.5)
+    assert voice_start == pytest.approx(caption_start + 0.2)
+    assert plan[2] == ("카페 소소, 지금 확인해 보세요", 12.5, pytest.approx(12.7), 16.5)
+
+
+@pytest.mark.parametrize("voice", [None, FakeVoice()])
+def test_first_scene_caption_at_bottom_from_zero(tmp_path, voice):
+    board = storyboard(["static"] * 3, caption_at="top")
+    overlays = promo_overlays(board, tmp_path, voice.seconds if voice else None)
+    first = [(png, start, end) for png, start, end in overlays if png.name.startswith("caption-0")]
+    assert first[0][1] == 0.0
+    assert all(text_center_y(png) == pytest.approx(SUB_CENTER, abs=80) for png, _, _ in first)
+
+
+def test_voice_caption_chunks_fill_slot(tmp_path):
+    board = storyboard(["static"] * 3)
+    board["scenes"][1]["caption"] = "오늘 새로 나온 말차 라떼를 소개합니다 진하고 부드러운 맛을 매장에서 직접 느껴 보세요"
+    board = fit_storyboard(board, FakeVoice().seconds)  # 48자 → 10.67초 + 0.6 → 11.3초
+    overlays = promo_overlays(board, tmp_path, FakeVoice().seconds)
+    chunks = [(start, end) for png, start, end in overlays if png.name.startswith("caption-1")]
+    assert len(chunks) > 1
+    assert chunks[0][0] == pytest.approx(5.5) and chunks[-1][1] == pytest.approx(5.5 + 11.3)
+    assert all(start < end for start, end in chunks)
+    assert all(a[1] == pytest.approx(b[0]) for a, b in zip(chunks, chunks[1:]))
+
+
+def test_overlays_have_ai_badge_only_with_voice(tmp_path):
+    board = storyboard(["static"] * 3)
+    without = promo_overlays(board, tmp_path)
+    with_voice = promo_overlays(board, tmp_path, FakeVoice().seconds)
+    assert not any(png.name == "ai-voice.png" for png, _, _ in without)
+    assert [(s, e) for png, s, e in with_voice if png.name == "ai-voice.png"] == [(0.0, 16.0)]
+
+
+def test_command_mixes_narration_with_ducking(tmp_path):
+    board = storyboard(["static"] * 3)
+    narration = [(tmp_path / "v0.wav", 0.2), (tmp_path / "v1.wav", 5.7)]
+    cmd = " ".join(build_promo_command(board, [tmp_path / "f.png"] * 3, [], (tmp_path / "m.mp3", 0.0),
+                                       tmp_path / "o.mp4", narration))
+    assert "adelay=delays=200:all=1" in cmd and "adelay=delays=5700:all=1" in cmd
+    assert "sidechaincompress" in cmd
+    assert "loudnorm=I=-16" in cmd
+    voice_only = " ".join(build_promo_command(board, [tmp_path / "f.png"] * 3, [], None, tmp_path / "o.mp4",
+                                              narration))
+    assert "sidechaincompress" not in voice_only and "loudnorm=I=-16" in voice_only
+    assert "anullsrc" not in voice_only
+
+
+def render(tmp_path, board, voice_loader):
+    inputs, out = tmp_path / "in", tmp_path / "out"
+    inputs.mkdir()
+    for n, color in enumerate(COLORS, 1):
+        photo(inputs / f"{n}.jpg", color=color)
+    payload = {"storyboard": board, "photos": [f"inputs/{n}.jpg" for n in (1, 2, 3)]}
+    job = Job(job_id="j1", project_id="p1", kind="promo_render", attempt=1, payload=payload,
+              source_url="https://example.invalid/source")
+    urls = lambda put, get: {"put": {n: (out / n).as_uri() for n in put},  # noqa: E731
+                             "get": {n: (inputs / n.removeprefix("inputs/")).as_uri() for n in get}}
+    result = handle_promo_render(job, Context(job=job, artifact_urls=urls), voice_loader=voice_loader)
+    return result, probe(out / "shorts/promo-1.mp4")
+
+
+def test_render_with_fake_voice(tmp_path):
+    board = storyboard(["zoom_in", "pan_left", "static"], seconds=3.0)
+    board["scenes"][0]["caption"] = "말차 라떼가 새로 나왔어요 한 번 드셔 보세요"  # 25자 → 5.56초 + 0.6 → 6.2초
+    result, info = render(tmp_path, board, FakeVoice)
+    # 훅 1.5 + 6.2 + 3 + 3 + 끝 카드("카페 소소, 지금 확인해 보세요" 17자 → 3.78 + 0.5 → 4.3)
+    expected = 18.0
+    assert result["outputs"][0]["duration"] == expected
+    assert (info.width, info.height) == (1080, 1920)
+    assert info.has_audio
+    assert info.duration == pytest.approx(expected, abs=0.2)
+
+
+def test_render_old_storyboard_long_after_fit(tmp_path):
+    board = storyboard(["static", "zoom_in"])
+    for scene in board["scenes"]:
+        scene["caption"] = "가" * 30 + " " + "나" * 29  # 60자 → 13.3초 + 0.6
+    assert "seconds" not in board["end_card"]
+    result, info = render(tmp_path, board, FakeVoice)
+    assert result["outputs"][0]["duration"] > 30
+    assert info.duration == pytest.approx(result["outputs"][0]["duration"], abs=0.2)
+
+
+def test_render_without_model_has_no_voice(tmp_path, caplog):
+    board = storyboard(["static"] * 3)
+    with caplog.at_level(logging.WARNING):
+        result, info = render(tmp_path, board, lambda: None)
+    assert result["outputs"][0]["duration"] == 16.0
+    assert info.duration == pytest.approx(16.0, abs=0.2)
+    assert "음성 모델" in caplog.text

@@ -148,3 +148,23 @@ def end_card_png(text: str, dest: Path) -> Path:
     _draw_block(ImageDraw.Draw(img), lines, font, H / 2)
     img.save(dest)
     return dest
+
+
+AI_BADGE_TOP = 660  # "AI 음성" 표시 윗변: 훅 띠(160~460)와 위쪽 문구(가운데 520, 두 줄) 아래, 인스타 상단 UI 밖
+AI_BADGE_RIGHT = 40
+
+
+def ai_voice_badge_png(dest: Path) -> Path:
+    """오른쪽 위 작은 "AI 음성" 글자, 반투명 어두운 둥근 바탕."""
+    img = _canvas()
+    draw = ImageDraw.Draw(img)
+    font = _font(34)
+    text = "AI 음성"
+    left, top, right, bottom = draw.textbbox((0, 0), text, font=font)
+    pad_x, pad_y = 22, 12
+    box_w, box_h = right - left + 2 * pad_x, bottom - top + 2 * pad_y
+    x0, y0 = W - AI_BADGE_RIGHT - box_w, AI_BADGE_TOP
+    draw.rounded_rectangle((x0, y0, x0 + box_w, y0 + box_h), radius=box_h // 2, fill=(0, 0, 0, 150))
+    draw.text((x0 + pad_x - left, y0 + pad_y - top), text, font=font, fill=WHITE)
+    img.save(dest)
+    return dest

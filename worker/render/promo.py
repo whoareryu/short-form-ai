@@ -1,25 +1,34 @@
 """사진 홍보 영상: 장면 사진 1080×1920 만들기, 훅·문구·끝 카드 PNG, FFmpeg 명령(docs/design/promo-video.md 7장).
 
-시간표는 훅 1.5초(첫 장면 사진 위에 훅 띠) → 장면들(각 seconds) → 끝 카드 2.5초(마지막 장면 사진 위). 그래서 첫 장면은
+시간표는 훅 1.5초(첫 장면 사진 위에 훅 띠) → 장면들(각 seconds) → 끝 카드(end_card.seconds, 없으면 2.5초, 마지막 장면
+사진 위). 첫 장면 문구는 훅과 함께 0초부터 아래 자리에 뜬다. AI 음성이 있으면 문구가 뜬 뒤 0.2초에 그 문장을 읽고
+(docs/design/promo-narration.md), 배경음악은 음성을 기준으로 줄인다. 그래서 첫 장면은
 훅만큼, 마지막 장면은 끝 카드만큼 길게 보여 준다. 장면 사이는 0.3초 xfade로 겹치는데, 전체 길이가 줄지 않도록 앞 장면
 입력을 0.3초 더 길게 넣는다. 움직임은 zoompan(30fps)이고, 2배로 키운 뒤 잘라 정수 좌표 떨림을 줄인다.
 """
 
+from collections.abc import Callable
 from pathlib import Path
 
 from PIL import Image, ImageFilter, ImageOps
 
-from llm.compose import END_CARD_SECONDS, HOOK_SECONDS
+from llm.compose import HOOK_SECONDS
+from plan.subtitles import chunk_sentence
 from render.compose import FG_BOTTOM, FG_TOP, THREADS, _finish, _num, video_encoder
-from render.overlays import CAPTION_TOP_CENTER, SUB_CENTER, H, W, end_card_png, hook_title_png, subtitle_png
+from render.overlays import (CAPTION_TOP_CENTER, SUB_CENTER, H, W, ai_voice_badge_png, end_card_png, hook_title_png,
+                             subtitle_png)
+from tts.fit import END_CARD_DEFAULT, VOICE_DELAY, end_card_line
 
 FPS = 30
 FADE = 0.3  # 장면 사이 xfade
 ZOOM = 0.12  # 확대 1.0 → 1.12
 PAN = 0.08  # 이동 폭: 화면 폭의 8%
 PORTRAIT_MAX = 3 / 4  # 가로/세로가 이 값 이하(휴대폰 세로 사진 3:4까지)면 가운데를 잘라 채운다
-LOUDNESS = -16  # 배경음악만 있는 영상(LUFS, devlog/video.py와 같다)
+LOUDNESS = -16  # 전체 소리(LUFS, devlog/video.py와 같다)
 MUSIC_FADE_IN, MUSIC_FADE_OUT = 0.5, 1.5
+MUSIC_UNDER_VOICE = 0.5  # 음성과 섞을 때 음악 크기(시험본 sample-F1 값)
+VOICE_GAIN = 1.6
+DUCK = "sidechaincompress=threshold=0.03:ratio=8:attack=20:release=400"  # 음성이 나올 때 음악을 줄인다(시험본 값)
 MOTIONS = ["zoom_in", "zoom_out", "pan_left", "pan_right", "pan_up", "pan_down", "static"]
 
 
@@ -42,27 +51,55 @@ def scene_frame(photo: Path, dest: Path) -> Path:
     return dest
 
 
-def _lengths(scenes: list[dict]) -> list[float]:
+def _end_card_seconds(storyboard: dict) -> float:
+    return float(storyboard["end_card"].get("seconds", END_CARD_DEFAULT))
+
+
+def _lengths(storyboard: dict) -> list[float]:
     """장면마다 화면에 보이는 길이. 첫 장면에 훅, 마지막 장면에 끝 카드 시간을 더한다."""
-    lengths = [float(s["seconds"]) for s in scenes]
+    lengths = [float(s["seconds"]) for s in storyboard["scenes"]]
     lengths[0] += HOOK_SECONDS
-    lengths[-1] += END_CARD_SECONDS
+    lengths[-1] += _end_card_seconds(storyboard)
     return lengths
 
 
-def promo_overlays(storyboard: dict, work: Path) -> list[tuple[Path, float, float]]:
-    """훅 띠(0~1.5초), 장면 문구(그 장면 동안, 빈 문구는 뺀다), 끝 카드(마지막 2.5초) PNG와 시간 구간."""
-    overlays = [(hook_title_png(storyboard["hook_title"], work / "hook.png"), 0.0, HOOK_SECONDS)]
+def total_seconds(storyboard: dict) -> float:
+    return sum(_lengths(storyboard))
+
+
+def narration_plan(storyboard: dict) -> list[tuple[str, float, float, float]]:
+    """읽을 문장마다 (문장, 문구가 뜨는 초, 음성 시작 초, 그 장면이나 끝 카드가 끝나는 초). 빈 문구 장면은 뺀다."""
+    plan = []
     at = HOOK_SECONDS
     for i, scene in enumerate(storyboard["scenes"]):
-        end = at + scene["seconds"]
+        start, at = (0.0 if i == 0 else at), at + scene["seconds"]
         if scene["caption"].strip():
-            center = CAPTION_TOP_CENTER if scene["caption_at"] == "top" else SUB_CENTER
-            overlays.append((subtitle_png(scene["caption"], [], work / f"caption-{i}.png", center), at, end))
-        at = end
+            plan.append((scene["caption"], start, start + VOICE_DELAY, at))
+    plan.append((end_card_line(storyboard["end_card"]), at, at + VOICE_DELAY, at + _end_card_seconds(storyboard)))
+    return plan
+
+
+def promo_overlays(storyboard: dict, work: Path,
+                   voice_seconds: Callable[[str], float] | None = None) -> list[tuple[Path, float, float]]:
+    """훅 띠(0~1.5초), 장면 문구(첫 장면은 0초부터 아래 자리, 빈 문구는 뺀다), 끝 카드 PNG와 시간 구간.
+    voice_seconds(문장 → 음성 길이)를 주면 문구를 음성 구간에 맞춘 조각으로 나눠 띄우고 "AI 음성" 표시를 내내 띄운다."""
+    overlays = [(hook_title_png(storyboard["hook_title"], work / "hook.png"), 0.0, HOOK_SECONDS)]
+    scenes = [(i, s) for i, s in enumerate(storyboard["scenes"]) if s["caption"].strip()]
+    for (i, scene), (text, start, voice_start, end) in zip(scenes, narration_plan(storyboard)):
+        center = CAPTION_TOP_CENTER if scene["caption_at"] == "top" and i > 0 else SUB_CENTER
+        if voice_seconds is None:
+            overlays.append((subtitle_png(text, [], work / f"caption-{i}.png", center), start, end))
+            continue
+        cues = chunk_sentence(text, voice_start, voice_start + voice_seconds(text), None)
+        for k, cue in enumerate(cues):  # 첫 조각은 문구가 뜨는 때부터, 마지막 조각은 장면 끝까지
+            overlays.append((subtitle_png(cue.text, cue.emphasis_words, work / f"caption-{i}-{k}.png", center),
+                             start if k == 0 else cue.start, end if k == len(cues) - 1 else cue.end))
     card = storyboard["end_card"]
     text = "\n".join(t for t in (card["title"], card["cta"]) if t.strip())
-    overlays.append((end_card_png(text, work / "end.png"), at, at + END_CARD_SECONDS))
+    total = total_seconds(storyboard)
+    overlays.append((end_card_png(text, work / "end.png"), total - _end_card_seconds(storyboard), total))
+    if voice_seconds is not None:
+        overlays.append((ai_voice_badge_png(work / "ai-voice.png"), 0.0, total))
     return overlays
 
 
@@ -84,10 +121,12 @@ def _zoompan(motion: str, frames: int) -> str:
 
 
 def build_promo_command(storyboard: dict, frames: list[Path], overlays: list[tuple[Path, float, float]],
-                        music: tuple[Path, float] | None, out: Path) -> list[str]:
-    """frames[n-1]은 사진 n의 장면 화면. music은 (곡, 시작 초), 없으면 무음 트랙."""
+                        music: tuple[Path, float] | None, out: Path,
+                        narration: list[tuple[Path, float]] = ()) -> list[str]:
+    """frames[n-1]은 사진 n의 장면 화면. music은 (곡, 시작 초), narration은 (음성 wav, 시작 초) 목록.
+    음성이 있으면 음성을 모아 음악을 그 기준으로 줄이고 섞은 뒤 전체를 −16 LUFS로 맞춘다. 둘 다 없으면 무음 트랙."""
     scenes = storyboard["scenes"]
-    lengths = _lengths(scenes)
+    lengths = _lengths(storyboard)
     total = sum(lengths)
     cmd = ["ffmpeg", "-v", "error", "-y", "-threads", THREADS]
     graph = []
@@ -107,15 +146,29 @@ def build_promo_command(storyboard: dict, frames: list[Path], overlays: list[tup
     for png, _, _ in overlays:
         cmd += ["-i", str(png)]
     graph = _finish(graph, overlays, len(scenes))
-    audio = len(scenes) + len(overlays)
+    audio = len(scenes) + len(overlays)  # 소리 입력 순서: 음악, 음성들
     if music:
         path, start = music
         cmd += ["-ss", _num(start), "-i", str(path)]
+        under = f",volume={MUSIC_UNDER_VOICE},aformat=channel_layouts=stereo[mus]"  # 음성과 섞을 때는 낮춰 둔다
         graph.append(f"[{audio}:a]atrim=0:{_num(total)},asetpts=PTS-STARTPTS,"
                      f"loudnorm=I={LOUDNESS}:TP=-1.5:LRA=11,aresample=48000,"
                      f"afade=t=in:d={MUSIC_FADE_IN},afade=t=out:st={_num(total - MUSIC_FADE_OUT)}:d={MUSIC_FADE_OUT}"
-                     f"[aout]")
-    else:
+                     + (under if narration else "[aout]"))
+    if narration:
+        first = audio + (1 if music else 0)
+        for k, (wav, start) in enumerate(narration):
+            cmd += ["-i", str(wav)]
+            graph.append(f"[{first + k}:a]aresample=48000,adelay=delays={round(start * 1000)}:all=1[n{k}]")
+        graph.append(f"{''.join(f'[n{k}]' for k in range(len(narration)))}amix=inputs={len(narration)}:normalize=0,"
+                     f"volume={VOICE_GAIN},aformat=channel_layouts=stereo,apad,atrim=0:{_num(total)}[voice]")
+        done = f"loudnorm=I={LOUDNESS}:TP=-1.5,aresample=48000[aout]"
+        if music:
+            graph += ["[voice]asplit[nar][key]", f"[mus][key]{DUCK}[duck]",
+                      f"[duck][nar]amix=inputs=2:normalize=0,{done}"]
+        else:
+            graph.append(f"[voice]{done}")
+    elif not music:
         cmd += ["-f", "lavfi", "-t", _num(total), "-i", "anullsrc=r=48000:cl=stereo"]
         graph.append(f"[{audio}:a]anull[aout]")
     return cmd + ["-filter_complex", ";".join(graph), "-filter_complex_threads", THREADS,
