@@ -13,6 +13,18 @@ class CreateProjectCommand(BaseModel):
     size_bytes: int
 
 
+class PhotoInput(BaseModel):
+    filename: str
+    content_type: str
+    size_bytes: int
+
+
+class CreatePhotoProjectCommand(BaseModel):
+    owner_id: UUID
+    prompt: str
+    photos: list[PhotoInput]
+
+
 class PersonDto(BaseModel):
     person_id: str
     thumbnail_url: str
@@ -20,6 +32,8 @@ class PersonDto(BaseModel):
 
 class ProjectDto(BaseModel):
     id: UUID
+    kind: str
+    prompt: str | None  # 사진 프로젝트의 프롬프트
     filename: str
     content_type: str
     size_bytes: int
@@ -41,6 +55,17 @@ class CreatedProjectDto(BaseModel):
     project: ProjectDto
     upload_url: str
     upload_headers: dict[str, str]
+
+
+class PhotoUploadDto(BaseModel):
+    name: str  # inputs/{n}.{ext}
+    upload_url: str
+    upload_headers: dict[str, str]
+
+
+class CreatedPhotoProjectDto(BaseModel):
+    project: ProjectDto
+    uploads: list[PhotoUploadDto]  # 사진 순서대로
 
 
 class SelectProtagonistCommand(BaseModel):

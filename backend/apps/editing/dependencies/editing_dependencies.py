@@ -19,6 +19,7 @@ from apps.editing.app.dtos.settings import EditingSettings
 from apps.editing.app.ports.input.project_use_cases import (
     CompleteUpload,
     ConfirmTranscript,
+    CreatePhotoProject,
     CreateProject,
     EditHookTitle,
     GetProject,
@@ -41,6 +42,7 @@ from apps.editing.app.ports.output.object_storage import ObjectStorage
 from apps.editing.app.use_cases.project_use_cases import (
     CompleteUploadService,
     ConfirmTranscriptService,
+    CreatePhotoProjectService,
     CreateProjectService,
     EditHookTitleService,
     GetProjectService,
@@ -102,6 +104,11 @@ ClockDep = Annotated[Clock, Depends(get_clock)]
 def get_create_project(session: SessionDep, storage: StorageDep, clock: ClockDep,
                        settings: SettingsDep) -> CreateProject:
     return CreateProjectService(SqlAlchemyProjectRepository(session), storage, clock, settings)
+
+
+def get_create_photo_project(session: SessionDep, storage: StorageDep, clock: ClockDep,
+                             settings: SettingsDep) -> CreatePhotoProject:
+    return CreatePhotoProjectService(SqlAlchemyProjectRepository(session), storage, clock, settings)
 
 
 def get_complete_upload(session: SessionDep, storage: StorageDep, clock: ClockDep,

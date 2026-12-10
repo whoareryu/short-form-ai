@@ -14,12 +14,14 @@ from apps.editing.app.dtos.job_dtos import (
 )
 from apps.editing.app.dtos.job_results import (
     AnalyzeResult,
+    ComposeResult,
     PlanResult,
     PreprocessResult,
     RenderResult,
     parse_job_result,
 )
 from apps.editing.app.dtos.settings import EditingSettings
+from apps.editing.app.dtos.storyboard import validate_storyboard
 from apps.editing.app.ports.input.worker_use_cases import (
     ClaimJob,
     CompleteJob,
@@ -36,6 +38,7 @@ from apps.editing.app.use_cases._shared import (
     fail_project,
     load_project,
     plan_payload,
+    promo_render_payload,
     reap_expired_job,
     render_payload,
 )
@@ -51,7 +54,13 @@ from apps.editing.domain.errors import (
 )
 from apps.editing.domain.value_objects.person import Person
 from apps.editing.domain.value_objects.short import Short
-from apps.editing.domain.value_objects.statuses import FailureCode, JobKind, MediaKind, ProjectStatus
+from apps.editing.domain.value_objects.statuses import (
+    FailureCode,
+    JobKind,
+    MediaKind,
+    ProjectStatus,
+    SubtitleStyle,
+)
 from apps.editing.domain.value_objects.transcript import TranscriptSegment
 
 
@@ -146,6 +155,8 @@ class CompleteJobService(CompleteJob):
             JobKind.ANALYZE: self._record_analyze,
             JobKind.PLAN: self._record_plan,
             JobKind.RENDER: self._record_render,
+            JobKind.COMPOSE: self._record_compose,
+            JobKind.PROMO_RENDER: self._record_render,  # 출력 promo-1 하나, 렌더 결과와 같은 형식
         }
 
     def execute(self, cmd: CompleteJobCommand) -> None:
@@ -195,6 +206,14 @@ class CompleteJobService(CompleteJob):
                   for i, s in enumerate(result.shorts)]
         project.record_plan(shorts, now)
         self._enqueue(project, JobKind.RENDER, render_payload(project, project.shorts))
+
+    def _record_compose(self, project: Project, data: dict, now) -> None:
+        """장면 구성표를 숏폼 promo-1 하나의 edl로 둔다(훅 제목 고치기·결과 목록을 그대로 쓰게)."""
+        sb = parse_job_result(ComposeResult, data).storyboard
+        validate_storyboard(sb, len(project.photos))
+        short = Short("promo-1", 0, sb.hook_title, SubtitleStyle.HIGHLIGHT, 0, sb.duration(), sb.model_dump())
+        project.record_plan([short], now)
+        self._enqueue(project, JobKind.PROMO_RENDER, promo_render_payload(project))
 
     def _record_render(self, project: Project, data: dict, now) -> None:
         result = parse_job_result(RenderResult, data)

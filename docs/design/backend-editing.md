@@ -61,6 +61,8 @@ running ─리스 만료 + attempts >= max→ failed(claim 또는 프로젝트 �
 | `analyze` | 주인공 선택 | `media_kind`, `protagonist_person_ids`, `blur_enabled` | `transcript[]`(silent는 빈 목록) | speech: 자막 검토 대기 / silent: plan 작업 생성 |
 | `plan` | 자막 확정 또는 silent 분석 완료 | `media_kind`, `transcript[]` | `shorts[]`(EDL 포함, 1~`max_shorts`개, 각 출력 길이 `max_short_seconds`초 이하) | render 작업 생성 |
 | `render` | plan 완료 | `protagonist_person_ids`, `blur_enabled`, `shorts[]` | `outputs[]` | done |
+| `compose` | 사진 프로젝트 업로드 완료(사진마다 `head`로 크기 확인) | `prompt`, `photos[]`(`inputs/{n}.{ext}`) | `storyboard`(사진 번호·길이 15~30초 검사, 어기면 `InvalidJobResult`) | 숏폼 `promo-1` 하나(edl = 구성표, 0~영상 길이)로 저장, promo_render 작업 생성 |
+| `promo_render` | compose 완료 또는 사진 프로젝트 훅 제목 고침 | `storyboard`, `photos[]` | `outputs[]`(`render`와 같은 형식, `promo-1`) | done |
 
 재시도(`RetryProject`)는 같은 종류의 마지막 작업과 같은 payload로 새 작업을 만든다.
 

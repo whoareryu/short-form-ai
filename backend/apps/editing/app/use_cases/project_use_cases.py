@@ -5,10 +5,13 @@ from uuid import UUID, uuid4
 from apps.editing.app.dtos.project_dtos import (
     ConfirmTranscriptCommand,
     CutDto,
+    CreatedPhotoProjectDto,
     CreatedProjectDto,
+    CreatePhotoProjectCommand,
     CreateProjectCommand,
     EditHookTitleCommand,
     PersonDto,
+    PhotoUploadDto,
     ProjectDto,
     ProjectPageDto,
     ProjectSummaryDto,
@@ -20,6 +23,7 @@ from apps.editing.app.dtos.settings import EditingSettings
 from apps.editing.app.ports.input.project_use_cases import (
     CompleteUpload,
     ConfirmTranscript,
+    CreatePhotoProject,
     CreateProject,
     EditHookTitle,
     GetProject,
@@ -35,10 +39,12 @@ from apps.editing.app.ports.output.job_repository import JobRepository
 from apps.editing.app.ports.output.object_storage import ObjectStorage
 from apps.editing.app.ports.output.project_repository import ProjectRepository
 from apps.editing.app.use_cases._shared import (
+    compose_payload,
     enqueue_job,
     load_project,
     media_kind_of,
     plan_payload,
+    promo_render_payload,
     reap_expired_job,
     render_payload,
     transcript_payload,
@@ -46,7 +52,7 @@ from apps.editing.app.use_cases._shared import (
 from apps.editing.domain.entities.project import Project
 from apps.editing.domain.errors import InvalidStateTransition, InvalidValue, JobNotFound
 from apps.editing.domain.value_objects.end_card import EndCard
-from apps.editing.domain.value_objects.statuses import JobKind, ProjectStatus
+from apps.editing.domain.value_objects.statuses import JobKind, ProjectKind, ProjectStatus
 
 
 def _to_project_dto(project: Project, storage: ObjectStorage, settings: EditingSettings) -> ProjectDto:
@@ -60,10 +66,13 @@ def _to_project_dto(project: Project, storage: ObjectStorage, settings: EditingS
         for p in project.persons
     ]
     source_url = None
-    if project.status != ProjectStatus.AWAITING_UPLOAD:  # 업로드 전에는 원본이 없다
+    # 업로드 전에는 원본이 없다. 사진 프로젝트는 원본 영상이 없다
+    if project.kind == ProjectKind.VIDEO and project.status != ProjectStatus.AWAITING_UPLOAD:
         source_url = storage.presign_get(project.source_key, expires_seconds=settings.presign_expires_seconds)
     return ProjectDto(
         id=project.id,
+        kind=project.kind.value,
+        prompt=project.prompt,
         filename=project.filename,
         content_type=project.content_type,
         size_bytes=project.size_bytes,
@@ -119,6 +128,42 @@ class CreateProjectService(CreateProject):
         return _to_created_dto(project, self._storage, self._settings)
 
 
+class CreatePhotoProjectService(CreatePhotoProject):
+    """사진 프로젝트를 만들고 사진마다 presigned PUT URL을 붙인다."""
+
+    def __init__(self, projects: ProjectRepository, storage: ObjectStorage, clock: Clock,
+                 settings: EditingSettings) -> None:
+        self._projects = projects
+        self._storage = storage
+        self._clock = clock
+        self._settings = settings
+
+    def execute(self, cmd: CreatePhotoProjectCommand) -> CreatedPhotoProjectDto:
+        project = Project.create_photo(
+            project_id=uuid4(),
+            owner_id=cmd.owner_id,
+            prompt=cmd.prompt,
+            photos=[(p.filename, p.content_type, p.size_bytes) for p in cmd.photos],
+            max_photo_bytes=self._settings.max_photo_bytes,
+            now=self._clock.now(),
+        )
+        self._projects.add(project)
+        uploads = [
+            PhotoUploadDto(
+                name=p.name,
+                upload_url=self._storage.presign_put(
+                    project.artifact_key(p.name),
+                    content_type=p.content_type,
+                    content_length=p.size_bytes,
+                    expires_seconds=self._settings.presign_expires_seconds,
+                ),
+                upload_headers={"Content-Type": p.content_type},
+            )
+            for p in project.photos
+        ]
+        return CreatedPhotoProjectDto(project=_to_project_dto(project, self._storage, self._settings), uploads=uploads)
+
+
 class CompleteUploadService(CompleteUpload):
     def __init__(self, projects: ProjectRepository, jobs: JobRepository, storage: ObjectStorage,
                  clock: Clock, settings: EditingSettings) -> None:
@@ -132,8 +177,15 @@ class CompleteUploadService(CompleteUpload):
         project = load_project(self._projects, project_id, for_update=True, owner_id=owner_id)
         if project.status != ProjectStatus.AWAITING_UPLOAD:
             return _to_project_dto(project, self._storage, self._settings)  # 재전송은 멱등 처리
-        actual_size = self._storage.head(project.source_key)
         now = self._clock.now()
+        if project.kind == ProjectKind.PHOTO:
+            sizes = [self._storage.head(project.artifact_key(p.name)) for p in project.photos]
+            project.mark_photos_uploaded(sizes, now)
+            project.start_composing(now)
+            self._projects.save(project)
+            enqueue_job(self._jobs, project, JobKind.COMPOSE, compose_payload(project), self._clock, self._settings)
+            return _to_project_dto(project, self._storage, self._settings)
+        actual_size = self._storage.head(project.source_key)
         project.mark_uploaded(actual_size, now)
         project.start_preprocessing(now)
         self._projects.save(project)
@@ -278,6 +330,10 @@ class EditHookTitleService(EditHookTitle):
         if not project.edit_hook_title(cmd.short_id, cmd.hook_title, self._clock.now()):
             return _to_project_dto(project, self._storage, self._settings)  # 같은 값
         self._projects.save(project)
+        if project.kind == ProjectKind.PHOTO:
+            enqueue_job(self._jobs, project, JobKind.PROMO_RENDER, promo_render_payload(project), self._clock,
+                        self._settings)
+            return _to_project_dto(project, self._storage, self._settings)
         edited = tuple(s for s in project.shorts if s.short_id == cmd.short_id)
         enqueue_job(self._jobs, project, JobKind.RENDER, render_payload(project, edited), self._clock,
                     self._settings)
@@ -316,6 +372,8 @@ class IssueUploadUrlService(IssueUploadUrl):
 
     def execute(self, project_id: UUID, owner_id: UUID) -> CreatedProjectDto:
         project = load_project(self._projects, project_id, owner_id=owner_id)
+        if project.kind == ProjectKind.PHOTO:
+            raise InvalidStateTransition("사진 프로젝트는 영상 업로드 URL을 받지 않는다")
         if project.status != ProjectStatus.AWAITING_UPLOAD:
             raise InvalidStateTransition(f"업로드 대기 상태가 아니다({project.status})")
         return _to_created_dto(project, self._storage, self._settings)

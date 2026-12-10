@@ -8,7 +8,9 @@ from fastapi import APIRouter, Depends, Query, status
 from apps.editing.adapter.inbound.api.schemas.error_schemas import ErrorResponse, ValidationErrorResponse
 from apps.editing.adapter.inbound.api.schemas.project_schemas import (
     ConfirmTranscriptRequest,
+    CreatedPhotoProjectResponse,
     CreatedProjectResponse,
+    CreatePhotoProjectRequest,
     CreateProjectRequest,
     EditHookTitleRequest,
     ProjectListResponse,
@@ -21,6 +23,7 @@ from apps.editing.adapter.inbound.mappers import project_mappers as m
 from apps.editing.app.ports.input.project_use_cases import (
     CompleteUpload,
     ConfirmTranscript,
+    CreatePhotoProject,
     CreateProject,
     EditHookTitle,
     GetProject,
@@ -35,6 +38,7 @@ from apps.editing.dependencies.editing_dependencies import (
     CurrentUserIdDep,
     get_complete_upload,
     get_confirm_transcript,
+    get_create_photo_project,
     get_create_project,
     get_edit_hook_title,
     get_get_project,
@@ -74,6 +78,16 @@ def create_project(
     use_case: Annotated[CreateProject, Depends(get_create_project)],
 ) -> CreatedProjectResponse:
     return m.to_created_response(use_case.execute(m.to_create_command(req, user_id)))
+
+
+@router.post("/photo", status_code=status.HTTP_201_CREATED, responses=_errors(422, 503))
+def create_photo_project(
+    req: CreatePhotoProjectRequest,
+    user_id: CurrentUserIdDep,
+    use_case: Annotated[CreatePhotoProject, Depends(get_create_photo_project)],
+) -> CreatedPhotoProjectResponse:
+    """사진 1~5장과 프롬프트로 홍보 영상 프로젝트를 만든다. 사진마다 업로드 URL을 준다."""
+    return m.to_created_photo_response(use_case.execute(m.to_create_photo_command(req, user_id)))
 
 
 @router.get("", responses=_errors(422))

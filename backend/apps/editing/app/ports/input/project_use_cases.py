@@ -5,7 +5,9 @@ from uuid import UUID
 
 from apps.editing.app.dtos.project_dtos import (
     ConfirmTranscriptCommand,
+    CreatedPhotoProjectDto,
     CreatedProjectDto,
+    CreatePhotoProjectCommand,
     CreateProjectCommand,
     EditHookTitleCommand,
     ProjectDto,
@@ -19,6 +21,11 @@ from apps.editing.app.dtos.project_dtos import (
 class CreateProject(ABC):
     @abstractmethod
     def execute(self, cmd: CreateProjectCommand) -> CreatedProjectDto: ...
+
+
+class CreatePhotoProject(ABC):
+    @abstractmethod
+    def execute(self, cmd: CreatePhotoProjectCommand) -> CreatedPhotoProjectDto: ...
 
 
 class CompleteUpload(ABC):

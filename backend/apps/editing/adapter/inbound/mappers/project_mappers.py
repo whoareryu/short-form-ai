@@ -4,7 +4,9 @@ from uuid import UUID
 
 from apps.editing.adapter.inbound.api.schemas.project_schemas import (
     ConfirmTranscriptRequest,
+    CreatedPhotoProjectResponse,
     CreatedProjectResponse,
+    CreatePhotoProjectRequest,
     CreateProjectRequest,
     EditHookTitleRequest,
     ProjectListResponse,
@@ -17,10 +19,13 @@ from apps.editing.adapter.inbound.api.schemas.project_schemas import (
 )
 from apps.editing.app.dtos.project_dtos import (
     ConfirmTranscriptCommand,
+    CreatedPhotoProjectDto,
     CreatedProjectDto,
+    CreatePhotoProjectCommand,
     CreateProjectCommand,
     EditHookTitleCommand,
     EndCardInput,
+    PhotoInput,
     ProjectDto,
     ProjectPageDto,
     SegmentEdit,
@@ -32,6 +37,11 @@ from apps.editing.app.dtos.project_dtos import (
 
 def to_create_command(req: CreateProjectRequest, owner_id: UUID) -> CreateProjectCommand:
     return CreateProjectCommand(owner_id=owner_id, filename=req.filename, content_type=req.content_type, size_bytes=req.size_bytes)
+
+
+def to_create_photo_command(req: CreatePhotoProjectRequest, owner_id: UUID) -> CreatePhotoProjectCommand:
+    photos = [PhotoInput(**p.model_dump()) for p in req.photos]
+    return CreatePhotoProjectCommand(owner_id=owner_id, prompt=req.prompt, photos=photos)
 
 
 def to_select_command(project_id: UUID, owner_id: UUID, req: SelectProtagonistRequest) -> SelectProtagonistCommand:
@@ -62,6 +72,10 @@ def to_project_list_response(dto: ProjectPageDto) -> ProjectListResponse:
 
 def to_created_response(dto: CreatedProjectDto) -> CreatedProjectResponse:
     return CreatedProjectResponse.model_validate(dto.model_dump())
+
+
+def to_created_photo_response(dto: CreatedPhotoProjectDto) -> CreatedPhotoProjectResponse:
+    return CreatedPhotoProjectResponse.model_validate(dto.model_dump())
 
 
 def to_transcript_response(dtos: list[TranscriptSegmentDto]) -> TranscriptResponse:

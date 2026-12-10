@@ -8,6 +8,7 @@ from apps.editing.adapter.inbound.api.schemas.job_schemas import JobKindName
 from apps.editing.adapter.inbound.api.schemas.project_schemas import (
     FailureCodeName,
     MediaKindName,
+    ProjectKindName,
     ProjectStatusName,
     SubtitleStyleName,
 )
@@ -15,6 +16,7 @@ from apps.editing.domain.value_objects.statuses import (
     FailureCode,
     JobKind,
     MediaKind,
+    ProjectKind,
     ProjectStatus,
     SubtitleStyle,
 )
@@ -26,6 +28,7 @@ from apps.editing.domain.value_objects.statuses import (
     (SubtitleStyleName, SubtitleStyle),
     (FailureCodeName, FailureCode),
     (JobKindName, JobKind),
+    (ProjectKindName, ProjectKind),
 ])
 def test_literal_matches_domain_enum(literal, enum):
     assert get_args(literal) == tuple(e.value for e in enum)

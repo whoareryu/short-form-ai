@@ -78,3 +78,13 @@ def render_payload(project: Project, shorts: tuple[Short, ...]) -> dict:
             for s in shorts
         ],
     }
+
+
+def compose_payload(project: Project) -> dict:
+    return {"prompt": project.prompt, "photos": [p.name for p in project.photos]}
+
+
+def promo_render_payload(project: Project) -> dict:
+    """사진 프로젝트의 숏폼은 promo-1 하나이고 그 edl이 장면 구성표다."""
+    [short] = project.shorts
+    return {"storyboard": dict(short.edl), "photos": [p.name for p in project.photos]}

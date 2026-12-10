@@ -346,7 +346,8 @@ class Project:
         if stage is None:  # 마이그레이션 전부터 실패였던 행
             raise InvalidStateTransition("실패한 단계를 알 수 없어 재시도할 수 없다")
         if self._retry_count >= max_retries:  # 사용자에게 그대로 보여 주는 문구
-            raise RetryLimitExceeded(f"다시 시도는 {max_retries}번까지 할 수 있어요. 영상을 다시 올려 주세요.")
+            what = "사진" if self._kind == ProjectKind.PHOTO else "영상"
+            raise RetryLimitExceeded(f"다시 시도는 {max_retries}번까지 할 수 있어요. {what}을 다시 올려 주세요.")
         self._retry_count += 1
         self._failure_code = None
         self._failure_reason = None

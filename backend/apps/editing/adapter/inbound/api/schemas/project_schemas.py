@@ -14,6 +14,7 @@ ProjectStatusName = Literal[
     "awaiting_upload", "uploaded", "preprocessing", "awaiting_protagonist", "analyzing",
     "awaiting_transcript_review", "planning", "rendering", "done", "failed",
 ]
+ProjectKindName = Literal["video", "photo"]
 MediaKindName = Literal["speech", "silent"]
 SubtitleStyleName = Literal["full_subtitle", "highlight"]
 FailureCodeName = Literal["job_failed", "lease_expired"]
@@ -29,6 +30,25 @@ class CreateProjectRequest(BaseModel):
     size_bytes: int = Field(gt=0)
 
 
+class PhotoRequest(BaseModel):
+    """형식(jpeg·png·webp)과 크기(장당 15MB) 검사는 도메인이 한다."""
+
+    model_config = _FORBID
+
+    filename: Text = Field(min_length=1, max_length=255)
+    content_type: str = Field(min_length=1, max_length=255)
+    size_bytes: int = Field(gt=0)
+
+
+class CreatePhotoProjectRequest(BaseModel):
+    """사진 1~5장과 프롬프트 1~500자."""
+
+    model_config = _FORBID
+
+    prompt: Text = Field(min_length=1, max_length=500)
+    photos: list[PhotoRequest] = Field(min_length=1, max_length=5)
+
+
 class PersonResponse(BaseModel):
     person_id: str
     thumbnail_url: str
@@ -36,6 +56,8 @@ class PersonResponse(BaseModel):
 
 class ProjectResponse(BaseModel):
     id: UUID
+    kind: ProjectKindName
+    prompt: str | None  # 사진 프로젝트의 프롬프트. 영상 프로젝트는 null
     filename: str
     content_type: str
     size_bytes: int
@@ -73,6 +95,17 @@ class CreatedProjectResponse(BaseModel):
     project: ProjectResponse
     upload_url: str
     upload_headers: dict[str, str]
+
+
+class PhotoUploadResponse(BaseModel):
+    name: str  # 저장 이름 inputs/{n}.{ext}
+    upload_url: str
+    upload_headers: dict[str, str]
+
+
+class CreatedPhotoProjectResponse(BaseModel):
+    project: ProjectResponse
+    uploads: list[PhotoUploadResponse]  # 요청한 사진 순서대로
 
 
 class SelectProtagonistRequest(BaseModel):

@@ -5,6 +5,7 @@ from pydantic import BaseModel
 
 class EditingSettings(BaseModel):
     max_upload_bytes: int
+    max_photo_bytes: int = 15 * 1024 * 1024  # 사진 한 장 상한
     presign_expires_seconds: int
     job_lease_seconds: int
     job_max_attempts: int
