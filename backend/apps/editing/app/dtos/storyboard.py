@@ -1,0 +1,53 @@
+"""사진 홍보 영상의 장면 구성표. 원본 계약은 `docs/spec/job-results.schema.json`의 `storyboard`다."""
+
+from typing import Annotated, Literal
+
+from pydantic import BaseModel, Field
+
+from apps.editing.app.dtos.edl import STRICT
+from apps.editing.app.dtos.text import Text
+from apps.editing.domain.errors import InvalidValue
+
+HOOK_SECONDS = 1.5
+END_CARD_SECONDS = 2.5
+MIN_TOTAL_SECONDS = 15
+MAX_TOTAL_SECONDS = 30
+
+
+class Scene(BaseModel):
+    model_config = STRICT
+    photo: Annotated[int, Field(ge=1, strict=True)]  # 1부터, 사진 수 이하는 validate_storyboard가 본다
+    motion: Literal["zoom_in", "zoom_out", "pan_left", "pan_right", "pan_up", "pan_down", "static"]
+    caption: Annotated[Text, Field(max_length=30)]
+    caption_at: Literal["top", "bottom"]
+    seconds: Annotated[float, Field(ge=2, le=5, strict=True)]
+
+
+class EndCardText(BaseModel):
+    model_config = STRICT
+    title: Annotated[Text, Field(min_length=1, max_length=20)]
+    cta: Annotated[Text, Field(max_length=25)]
+
+
+class Storyboard(BaseModel):
+    model_config = STRICT
+    hook_title: Annotated[Text, Field(min_length=1, max_length=40)]
+    scenes: Annotated[list[Scene], Field(min_length=3, max_length=8)]
+    end_card: EndCardText
+    music: Literal["calm", "bright", "upbeat"]
+
+    def duration(self) -> float:
+        """훅 + 장면 + 끝 카드를 더한 영상 길이(초)."""
+        return sum(s.seconds for s in self.scenes) + HOOK_SECONDS + END_CARD_SECONDS
+
+
+def validate_storyboard(sb: Storyboard, photo_count: int) -> None:
+    """사진 번호와 전체 길이 규칙. 어기면 InvalidValue."""
+    used = {s.photo for s in sb.scenes}
+    if max(used) > photo_count:
+        raise InvalidValue(f"없는 사진 번호가 있다(사진 {photo_count}장)")
+    if len(used) < photo_count:
+        raise InvalidValue("모든 사진이 한 번 이상 나와야 한다")
+    total = sb.duration()
+    if not MIN_TOTAL_SECONDS <= total <= MAX_TOTAL_SECONDS:
+        raise InvalidValue(f"영상 길이는 {MIN_TOTAL_SECONDS}~{MAX_TOTAL_SECONDS}초여야 한다(지금 {total}초)")

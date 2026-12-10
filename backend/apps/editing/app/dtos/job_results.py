@@ -6,6 +6,7 @@ from pydantic import BaseModel, Field, ValidationError, field_validator, model_v
 
 from apps.editing.app.dtos.edl import STRICT as _STRICT
 from apps.editing.app.dtos.edl import Edl, Seconds
+from apps.editing.app.dtos.storyboard import Storyboard
 from apps.editing.app.dtos.text import Text
 from apps.editing.domain.errors import InvalidArtifactName, InvalidJobResult
 from apps.editing.domain.value_objects.artifact_name import validate_artifact_name
@@ -81,6 +82,11 @@ class OutputResult(BaseModel):
 class RenderResult(BaseModel):
     model_config = _STRICT
     outputs: list[OutputResult]
+
+
+class ComposeResult(BaseModel):
+    model_config = _STRICT
+    storyboard: Storyboard
 
 
 def parse_job_result(model: type[M], data: dict[str, Any]) -> M:

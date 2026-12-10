@@ -7,6 +7,7 @@ import pytest
 from pydantic import BaseModel
 
 from apps.editing.app.dtos import job_results as r
+from apps.editing.app.dtos import storyboard as sb
 from apps.editing.app.dtos.edl import Cut, Edl, ReframeKey, StickerCue, SubtitleCue
 from tests.pure.editing.test_edl import SAMPLE
 
@@ -47,6 +48,8 @@ def test_job_results_schema_matches_models():
         ("analyze", r.AnalyzeResult), ("segment", r.SegmentResult),
         ("plan", r.PlanResult), ("short", r.ShortResult),
         ("render", r.RenderResult), ("output", r.OutputResult),
+        ("compose", r.ComposeResult), ("storyboard", sb.Storyboard),
+        ("scene", sb.Scene), ("end_card_text", sb.EndCardText),
     ]
     for name, model in pairs:
         assert_same_keys(defs[name], model)

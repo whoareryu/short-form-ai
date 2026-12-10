@@ -7,7 +7,8 @@
     {"$ref": "#/$defs/preprocess"},
     {"$ref": "#/$defs/analyze"},
     {"$ref": "#/$defs/plan"},
-    {"$ref": "#/$defs/render"}
+    {"$ref": "#/$defs/render"},
+    {"$ref": "#/$defs/compose"}
   ],
   "$defs": {
     "id": {"type": "string", "minLength": 1, "maxLength": 100},
@@ -92,6 +93,47 @@
       "properties": {
         "short_id": {"$ref": "#/$defs/id"},
         "output_name": {"$ref": "#/$defs/artifact_name"}
+      }
+    },
+    "compose": {
+      "description": "사진 홍보 영상의 장면 구성표. 사진 번호는 payload photos 수 이하이고 모든 사진이 한 번 이상 나온다. 훅 1.5초 + 장면 합 + 끝 카드 2.5초가 15~30초.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["storyboard"],
+      "properties": {
+        "storyboard": {"$ref": "#/$defs/storyboard"}
+      }
+    },
+    "storyboard": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["hook_title", "scenes", "end_card", "music"],
+      "properties": {
+        "hook_title": {"type": "string", "minLength": 1, "maxLength": 40},
+        "scenes": {"type": "array", "minItems": 3, "maxItems": 8, "items": {"$ref": "#/$defs/scene"}},
+        "end_card": {"$ref": "#/$defs/end_card_text"},
+        "music": {"enum": ["calm", "bright", "upbeat"]}
+      }
+    },
+    "scene": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["photo", "motion", "caption", "caption_at", "seconds"],
+      "properties": {
+        "photo": {"type": "integer", "minimum": 1},
+        "motion": {"enum": ["zoom_in", "zoom_out", "pan_left", "pan_right", "pan_up", "pan_down", "static"]},
+        "caption": {"type": "string", "maxLength": 30},
+        "caption_at": {"enum": ["top", "bottom"]},
+        "seconds": {"type": "number", "minimum": 2, "maximum": 5}
+      }
+    },
+    "end_card_text": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["title", "cta"],
+      "properties": {
+        "title": {"type": "string", "minLength": 1, "maxLength": 20},
+        "cta": {"type": "string", "maxLength": 25}
       }
     }
   }

@@ -41,6 +41,8 @@ payload는 작업을 만들 때의 스냅숏이다. 같은 작업을 다시 받�
 | `analyze` | `{media_kind: "speech" \| "silent", protagonist_person_ids: [person_id], blur_enabled: bool}` |
 | `plan` | `{media_kind, transcript: [{segment_id, start, end, text}], end_card: {channel_name: string \| null, video_url: string \| null}}` |
 | `render` | `{protagonist_person_ids: [person_id], blur_enabled, shorts: [{short_id, index, title, style, start, end, edl}]}` |
+| `compose` | `{prompt: string, photos: ["inputs/1.jpg", …]}` |
+| `promo_render` | `{storyboard: Storyboard, photos: ["inputs/1.jpg", …]}` |
 
 - `plan`의 `end_card`는 사용자가 자막 확정 때 적은 마지막 안내 화면 입력이다. 채널 이름(30자 이하, 이모지 없음)과 영상 링크(200자 이하, `http://`·`https://`만)이고, 입력이 없으면 둘 다 `null`이다.
 - `protagonist_person_ids`는 0~20개다. 여러 개면 사용자가 "같은 사람"으로 합친 인물 군집이다. 빈 목록이면 주인공이 없고 모든 얼굴이 블러 대상이다.
@@ -51,7 +53,7 @@ payload는 작업을 만들 때의 스냅숏이다. 같은 작업을 다시 받�
 
 ## 4. 작업 종류별 결과 (complete의 `result`)
 
-형식은 `docs/spec/job-results.schema.json`의 `$defs`(`preprocess`, `analyze`, `plan`, `render`)를 따른다.
+형식은 `docs/spec/job-results.schema.json`의 `$defs`(`preprocess`, `analyze`, `plan`, `render`, `compose`)를 따른다.
 
 | kind | result | 스키마 밖의 규칙 |
 | --- | --- | --- |
@@ -59,6 +61,8 @@ payload는 작업을 만들 때의 스냅숏이다. 같은 작업을 다시 받�
 | `analyze` | `{transcript: [{segment_id, start, end, text}]}`(기본 빈 목록) | silent면 빈 목록. segment_id 중복 금지. `0 <= start < end` |
 | `plan` | `{shorts: [{short_id, title, style, start, end, edl}]}` | 1~5개(`max_shorts`), 숏폼마다 출력 길이(`edl.cuts` 길이 합) `<= 180`초(`max_short_seconds`). `start`~`end`는 원본에서 컷이 걸친 범위라 이보다 길 수 있다(무음 영상은 원본 곳곳의 장면을 이어 붙인다). short_id 중복 금지. 배열 순서가 index다 |
 | `render` | `{outputs: [{short_id, output_name}]}` | payload `shorts`의 short_id마다 정확히 하나씩. 모든 `output_name`이 저장소에 있어야 한다 |
+| `compose` | `{storyboard: {hook_title, scenes: [{photo, motion, caption, caption_at, seconds}], end_card: {title, cta}, music}}` | 사진 번호는 1~payload `photos` 수, 모든 사진이 한 번 이상. 훅 1.5초 + 장면 합 + 끝 카드 2.5초가 15~30초 |
+| `promo_render` | `render`와 같은 형식, `{outputs: [{short_id: "promo-1", output_name: "shorts/promo-1.mp4"}]}` | `output_name`이 저장소에 있어야 한다 |
 
 규칙을 어기거나 산출물이 없으면 422 `InvalidJobResult`이고 작업은 running으로 남는다(고쳐서 다시 complete하거나 fail한다).
 
@@ -71,6 +75,7 @@ payload는 작업을 만들 때의 스냅숏이다. 같은 작업을 다시 받�
 | 인물 대표 썸네일 | `persons/{person_id}.jpg` |
 | 분석 결과(트랙, 샷 경계, STT 원본 등) | `analysis/*.json` |
 | 숏폼 결과 영상 | `shorts/{short_id}.mp4` |
+| 사진 홍보 영상의 입력 사진(사용자가 올린 것) | `inputs/{번호}.{확장자}` (번호는 1부터) |
 
 규약은 문서로만 정한다. 서버는 이름 형식과, complete 때 결과에 적힌 썸네일·출력 영상이 실제로 있는지만 확인한다.
 
