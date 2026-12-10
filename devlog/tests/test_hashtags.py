@@ -113,3 +113,24 @@ def test_rotate_no_waiting_left(tmp_path):
     fill(tmp_path, {"A": [100] * 3, "B": [90] * 3, "C": [10] * 3})
     assert hashtags.rotate(tmp_path, date(2026, 12, 20)) is None
     assert hashtags.load_state(tmp_path)["active"] == ["A", "B", "C"]
+
+
+def test_collect_skips_result_without_views(tmp_path):
+    d = day(tmp_path, "2026-12-11", "A", "m1")
+    assert hashtags.collect(tmp_path, lambda m: {}, NOW) == 0
+    assert not (d / "insights.json").exists()
+
+
+def test_collect_calls_at_exactly_72_hours(tmp_path):
+    day(tmp_path, "2026-12-17", "A", "m1", at="2026-12-17T12:00:00+00:00")
+    calls = []
+    assert hashtags.collect(tmp_path, lambda m: calls.append(m) or {"views": 1, "reach": 1},
+                            datetime(2026, 12, 20, 12, 0, tzinfo=timezone.utc)) == 1
+    assert calls == ["m1"]
+
+
+def test_choose_does_not_count_manual_day(tmp_path):
+    day(tmp_path, "2026-12-01", "A", manual=True)
+    today = tmp_path / "2026-12-03"
+    today.mkdir()
+    assert hashtags.choose(tmp_path, today) == "A"

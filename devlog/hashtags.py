@@ -79,7 +79,7 @@ def collect(base: Path, fetch: Callable[[str], dict | None], now: datetime) -> i
         if now - datetime.fromisoformat(pub["at"]) < INSIGHT_DELAY:
             continue
         result = fetch(pub["media_id"])
-        if result is None:
+        if not result or "views" not in result:
             continue
         (d / "insights.json").write_text(json.dumps(result), encoding="utf-8")
         saved += 1
