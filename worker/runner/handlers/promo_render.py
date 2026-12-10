@@ -20,6 +20,7 @@ from tts.voice import load_voice
 
 SHORT_ID = "promo-1"
 OUTPUT = f"shorts/{SHORT_ID}.mp4"
+MAX_RENDER_SECONDS = 60  # 백엔드가 받는 duration 상한
 
 log = logging.getLogger(__name__)
 
@@ -30,7 +31,13 @@ def handle_promo_render(job: Job, ctx: Context, *, voice_loader=load_voice) -> d
     if voice is None:
         log.warning("음성 모델이 없어 AI 음성 없이 만든다")
     else:
-        storyboard = fit_storyboard(storyboard, voice.seconds)
+        fitted = fit_storyboard(storyboard, voice.seconds)
+        seconds = total_seconds(fitted)
+        if seconds > MAX_RENDER_SECONDS:  # 옛 구성표나 모델 없이 쓴 구성표. 백엔드가 거부하지 않게 음성을 뺀다
+            log.warning("맞춘 길이 %.1f초가 %d초를 넘어 AI 음성 없이 만든다", seconds, MAX_RENDER_SECONDS)
+            voice = None
+        else:
+            storyboard = fitted
     with tempfile.TemporaryDirectory(prefix="cutpick-promo-") as tmp:
         work = Path(tmp)
         frames = [scene_frame(get_artifact(ctx, name, work / f"photo-{n}{Path(name).suffix}"), work / f"frame-{n}.png")

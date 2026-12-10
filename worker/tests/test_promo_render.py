@@ -46,7 +46,7 @@ def test_handler_renders_promo(tmp_path):
               source_url="https://example.invalid/source")  # 사진 프로젝트의 원본은 없다. 쓰지 않는다
     urls = lambda put, get: {"put": {n: (out / n).as_uri() for n in put},  # noqa: E731
                              "get": {n: (tmp_path / "in" / n.removeprefix("inputs/")).as_uri() for n in get}}
-    result = HANDLERS["promo_render"](job, Context(job=job, artifact_urls=urls))
+    result = HANDLERS["promo_render"](job, Context(job=job, artifact_urls=urls), voice_loader=lambda: None)
     assert result == {"outputs": [{"short_id": "promo-1", "output_name": "shorts/promo-1.mp4", "duration": 16.0}]}
     info = probe(out / "shorts/promo-1.mp4")
     assert (info.width, info.height) == (1080, 1920)
@@ -233,6 +233,22 @@ def test_render_old_storyboard_long_after_fit(tmp_path):
     result, info = render(tmp_path, board, FakeVoice)
     assert result["outputs"][0]["duration"] > 30
     assert info.duration == pytest.approx(result["outputs"][0]["duration"], abs=0.2)
+
+
+def test_render_over_60_seconds_after_fit_drops_voice(tmp_path, caplog, monkeypatch):
+    import runner.handlers.promo_render as handler
+
+    overlays = []
+    monkeypatch.setattr(handler, "promo_overlays", lambda *a: overlays.extend(promo_overlays(*a)) or overlays)
+    board = storyboard(["static"] * 4)  # 원래 1.5 + 4×4 + 2.5 = 20초
+    for scene in board["scenes"]:
+        scene["caption"] = "가" * 30 + " " + "나" * 29  # 맞추면 장면마다 14초 → 60초를 넘는다
+    with caplog.at_level(logging.WARNING):
+        result, info = render(tmp_path, board, FakeVoice)
+    assert result["outputs"][0]["duration"] == 20.0
+    assert info.duration == pytest.approx(20.0, abs=0.2)
+    assert "60초를 넘어 AI 음성 없이" in caplog.text
+    assert not any(png.name == "ai-voice.png" for png, _, _ in overlays)
 
 
 def test_render_without_model_has_no_voice(tmp_path, caplog):

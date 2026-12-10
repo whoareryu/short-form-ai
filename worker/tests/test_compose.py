@@ -175,7 +175,8 @@ def test_handler_downloads_photos_by_name_not_source(tmp_path, photos):
         return {"put": {}, "get": {n: (store / n).as_uri() for n in get}}
 
     run = FakeRun(storyboard())
-    assert handle_compose(job, Context(job, urls), run=run) == {"storyboard": storyboard()}
+    out = handle_compose(job, Context(job, urls), run=run, voice_loader=lambda: None)  # 모델 유무와 떼어 둔다
+    assert out == {"storyboard": storyboard()}
     assert asked == names
     assert len(_images(run.content())) == 5
     assert HANDLERS["compose"] is handle_compose
