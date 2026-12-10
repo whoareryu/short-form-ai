@@ -8,6 +8,7 @@ GPU 작업자. 백엔드와는 HTTP(`docs/spec/editing-worker-contract.md`)와 R
 - `llm/`: LLM 단계(숏폼 구간 분할, 분위기 판정, 말 영상 판정, 무음 영상 장면 고르기(이미지), 사진 홍보 영상 장면 구성표(`compose.py`)). `claude -p`를 헤드리스로 부른다. 설계는 `docs/design/worker-llm.md`
 - `plan/`: plan 처리기가 쓰는 자막 조각 나누기(두 줄 이하), 마지막 안내 화면 문구, 무음 영상 후보 장면·대표 프레임(`docs/design/worker-silent-plan.md`)
 - `render/`: render 처리기가 쓰는 훅 제목·자막·안내 화면 PNG(Pillow)와 FFmpeg 명령(Pretendard, SIL OFL). 사진 홍보 영상의 장면 화면·FFmpeg 명령(`promo.py`)과 배경음악 목록(`music.py`)은 promo_render 처리기가 쓴다(`docs/design/promo-video.md`)
+- `tts/`: 사진 홍보 영상 AI 음성(Supertonic 3 ONNX, `voice.py`의 `load_voice`는 모델이 없으면 `None`). 모델은 `scripts/fetch_tts.sh`로 받는다(설치 승인 뒤). 모델 라이선스는 `tts/MODEL_LICENSE.txt`
 - `stt/`: mlx-whisper 받아쓰기와 가짜 문장 거르기(`requirements-mac.txt`, 맥 전용)
 - `faces/`: 얼굴 찾기(YuNet·SFace 어댑터, `cv2`·모델 없으면 건너뜀)·트랙·인물 묶기·`analysis/faces.json`·흐림 시간선. 설계는 `docs/design/worker-face-blur.md`
 - `media/`: ffprobe·무음 구간 등 영상 정보
