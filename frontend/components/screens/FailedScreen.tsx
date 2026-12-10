@@ -15,6 +15,7 @@ function stamp(iso: string): string {
 }
 
 const RETRY_LIMIT_FALLBACK = "다시 시도 횟수를 모두 썼어요. 영상을 다시 올려 주세요.";
+const PHOTO_RETRY_LIMIT_FALLBACK = "다시 시도 횟수를 모두 썼어요. 사진을 다시 올려 주세요.";
 
 /**
  * 6a/6b: failed. 실패한 단계(failed_stage)를 알면 그 단계부터 다시 시도할 수 있다.
@@ -24,7 +25,8 @@ const RETRY_LIMIT_FALLBACK = "다시 시도 횟수를 모두 썼어요. 영상�
 export function FailedScreen({ project, onChange }: ScreenProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
-  const [limitMessage, setLimitMessage] = useState<string | null>(project.retries_left === 0 ? RETRY_LIMIT_FALLBACK : null);
+  const fallback = project.kind === "photo" ? PHOTO_RETRY_LIMIT_FALLBACK : RETRY_LIMIT_FALLBACK;
+  const [limitMessage, setLimitMessage] = useState<string | null>(project.retries_left === 0 ? fallback : null);
   const stage = project.failed_stage;
   const name = stage ? STAGE_INFO[stage].name : null;
   const retryable = stage !== null && limitMessage === null;
@@ -47,7 +49,7 @@ export function FailedScreen({ project, onChange }: ScreenProps) {
       }
       // 429: 재시도 횟수를 모두 썼다. 영상을 다시 올려야 한다.
       if (e instanceof ApiError && e.status === 429) {
-        setLimitMessage(typeof e.detail === "string" ? e.detail : RETRY_LIMIT_FALLBACK);
+        setLimitMessage(typeof e.detail === "string" ? e.detail : fallback);
         return;
       }
       setError(true);

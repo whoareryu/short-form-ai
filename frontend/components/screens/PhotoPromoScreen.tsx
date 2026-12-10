@@ -239,8 +239,8 @@ export function PhotoPromoScreen() {
               <span className="text-[13px] text-fg-subtle">상품이 잘 보이는 사진을 골라 주세요. 여기에 끌어다 놓아도 돼요.</span>
               {issues.length > 0 && (
                 <ul aria-live="polite" className="m-0 flex list-none flex-col gap-1 p-0 text-[14px] font-medium text-danger">
-                  {issues.map((t) => (
-                    <li key={t}>
+                  {issues.map((t, i) => (
+                    <li key={`${i}-${t}`}>
                       <span aria-hidden="true">! </span>
                       {t}
                     </li>

@@ -27,7 +27,7 @@ function download(url: string) {
   a.remove();
 }
 
-/** 5. 결과(5a, 5c): 숏폼 카드와 다운로드. 다운로드 전에는 항상 5b 확인 창을 거친다. */
+/** 5. 결과(5a, 5c): 숏폼 카드와 다운로드. 영상 프로젝트는 다운로드 전에 항상 5b 확인 창을 거친다(사진 프로젝트는 바로 내려받는다). */
 export function ResultScreen({ project, onChange }: ScreenProps) {
   const [shorts, setShorts] = useState<Short[] | null>(null);
   const [loadError, setLoadError] = useState(false);
@@ -63,6 +63,9 @@ export function ResultScreen({ project, onChange }: ScreenProps) {
     }
   };
 
+  // 사진 프로젝트는 얼굴 흐림 단계가 없어 블러 확인 창 없이 바로 내려받는다.
+  const ask = (p: Pending) => (photo ? void run(p) : setPending(p));
+
   const ready = shorts !== null && list.length > 0;
   const accentBtn = "flex items-center justify-center rounded-md bg-accent font-bold text-accent-ink transition-transform active:scale-[0.98] disabled:opacity-40";
 
@@ -82,7 +85,7 @@ export function ResultScreen({ project, onChange }: ScreenProps) {
           {!photo && <span className="hidden text-[15px] text-fg-muted md:inline">원본 {project.filename}</span>}
         </div>
         <div className="hidden gap-2.5 md:flex">
-          <button type="button" disabled={!ready} onClick={() => setPending({ kind: "all" })} className={`${accentBtn} h-12 px-6 text-[15px]`}>
+          <button type="button" disabled={!ready} onClick={() => ask({ kind: "all" })} className={`${accentBtn} h-12 px-6 text-[15px]`}>
             모두 다운로드
           </button>
         </div>
@@ -113,7 +116,7 @@ export function ResultScreen({ project, onChange }: ScreenProps) {
               ? [0, 1, 2].map((i) => <div key={i} className="aspect-[9/16] w-[272px] flex-none rounded-sm bg-raised md:w-[266px]" />)
               : list.map((s) => (
                   <div key={s.short_id} className="flex w-[272px] flex-none snap-start flex-col gap-3 md:w-[266px] md:gap-4">
-                    <ShortCard short={s} sourceDuration={sourceDuration} promo={photo} onDownload={() => setPending({ kind: "one", short: s })} />
+                    <ShortCard short={s} sourceDuration={sourceDuration} promo={photo} onDownload={() => ask({ kind: "one", short: s })} />
                     {s.hook_title !== null && (
                       <HookTitle projectId={project.id} short={s} hookTitle={s.hook_title} onChange={onChange} />
                     )}
@@ -130,7 +133,7 @@ export function ResultScreen({ project, onChange }: ScreenProps) {
           )}
 
           <div className="flex flex-col gap-2.5 px-5 md:hidden">
-            <button type="button" disabled={!ready} onClick={() => setPending({ kind: "all" })} className={`${accentBtn} h-12 text-base`}>
+            <button type="button" disabled={!ready} onClick={() => ask({ kind: "all" })} className={`${accentBtn} h-12 text-base`}>
               모두 다운로드
             </button>
           </div>
