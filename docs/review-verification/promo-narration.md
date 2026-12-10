@@ -2,7 +2,7 @@
 
 허브: [루트 CLAUDE.md](../../CLAUDE.md)
 
-> 작성일: 2026-12-10 · 대상: 홍보 영상에 AI 음성과 음악 자동 줄이기 · 설계: `docs/design/promo-narration.md` · 계획: `docs/plans/promo-narration.md` · 커밋 범위: `46ed91b..b56976d`
+> 작성일: 2026-12-10 · 대상: 홍보 영상에 AI 음성과 음악 자동 줄이기 · 설계: `docs/design/promo-narration.md` · 계획: `docs/plans/promo-narration.md` · 커밋 범위: `46ed91b..` 최종 수정 커밋(`fix(worker): AI 음성의 BMP 밖 문자와 캐시 상한, 대본 길이 지시`)
 > 이 문서에는 실제로 실행한 것과 그 결과만 적었다. 하지 않은 것은 4장에 따로 적었다.
 
 ## 1. 자동 검사
@@ -13,6 +13,8 @@
 - 작업 5(약관)는 프론트 타입 검사를 통과했다.
 - 시험 환경에 `onnxruntime`이 없으면 음성 실제 동작 테스트는 건너뛴다(작업자 2 skipped 중 해당).
 - 사용자 승인 뒤(2026-12-10) 작업자 가상환경에 `onnxruntime==1.32.0`을 설치하고 `worker/scripts/fetch_tts.sh`로 모델 7개를 받았다(sha256 모두 확인, 409MB). 그 뒤 `tests/test_tts_voice.py` 2 passed(실제 모델 테스트 포함), `./scripts/check.sh` 종료 코드 0: 백엔드 583 passed(경고 1개), 작업자 320 passed 1 skipped, 하네스 57 passed, 프론트 타입 통과.
+- 최종 검토 수정(BMP 밖 문자): "🆕 신메뉴 출시"가 `OverflowError`로 터지는 것을 실제 모델 테스트로 먼저 확인(RED)했다. `tts.voice`에서 `ord > 0xFFFF` 문자를 지운 뒤 `tests/test_tts_voice.py` 7 passed(실제 모델 포함). 지운 결과가 비면 0.1초 무음으로 다룬다(0초 wav는 ffmpeg가 멈춰서 `seconds`와 `synth`가 같은 0.1초).
+- 최종 검토 수정(캐시 상한): 문장 캐시를 최대 64개 LRU로 바꿨고, 65번째 문장에서 가장 오래 안 쓴 것이 빠지는 것을 가짜 엔진 테스트로 확인했다. 수정 뒤 `./scripts/check.sh` 통과: 백엔드 583 passed, 작업자 325 passed 1 skipped, 하네스 57 passed, 프론트 타입 통과.
 
 ## 2. 실제 모델로 확인한 것
 컨트롤러가 시험용 가상환경(`onnxruntime` 1.32.0)과 시험 모델 사본을 빌려 직접 돌렸다. 이때는 작업자 가상환경에 아직 설치하기 전이었다.

@@ -64,7 +64,7 @@ Supertonic 모델은 BigScience Open RAIL-M 라이선스다. 두 가지를 지�
 - 운영 작업자는 맥(Apple Silicon, macOS)에서 CPU로 돈다. `onnxruntime`은 CPU 기본 패키지를 쓴다. 가져올 코드는 `github.com/supertone-inc/supertonic` 커밋 `1e9799e964ea4c0dad7cde993b65c3c813a7b373`(시험 때 쓴 것)이다.
 - 모델 파일(약 395MB, `huggingface.co/supertone-oss-archive/supertonic-3`의 `onnx/`와 `voice_styles/F1.json`)은 `worker/assets/models/supertonic/`(git 무시)에 둔다. 받기 스크립트 `worker/scripts/fetch_tts.sh`를 두고 sha256을 확인한다(곡 받기 스크립트와 같은 방식: `.part`로 받아 확인한 뒤 옮긴다). 받는 것은 사용자 승인 뒤에 한다.
 - 모델이 없을 때(Claude 결정): 곡이 없을 때와 같이 음성 없이 렌더하고 경고를 남긴다. CI와 모델을 받지 않은 작업자에서도 돌아야 해서다. `compose`에서 길이를 못 재면 Claude가 쓴 `seconds`를 그대로 쓴다. 운영 작업자에 모델을 받아 두는 것은 출시의 선행 조건이다. 계획의 마지막 확인에서 운영 작업자가 모델을 찾는지 시작 로그로 본다.
-- 배포 순서: 백엔드(새 상한, `end_card.seconds`, `duration`)를 먼저 올리고 운영에 뜬 것을 확인한 뒤 작업자를 다시 켠다. 백엔드 구성표 검사가 엄격해서 새 작업자가 먼저 돌면 새 키를 거부한다. 계약 문서·스키마·`test_contracts.py`는 백엔드와 같은 커밋에서 바꾼다.
+- 배포 순서: 백엔드(새 상한, `end_card.seconds`, `duration`)를 먼저 올리고 운영에 뜬 것을 확인한 뒤 작업자를 다시 켠다. 백엔드 구성표 검사가 엄격해서 새 작업자가 먼저 돌면 새 키를 거부한다. 작업자 맥에서 `git pull`은 운영 백엔드 반영을 확인한 뒤에 한다(새 작업자 + 옛 백엔드면 422로 프로젝트가 바로 실패). 계약 문서·스키마·`test_contracts.py`는 백엔드와 같은 커밋에서 바꾼다.
 - `promo_render`:
   - 장면마다 문장을 wav로 만든다. 음성은 장면 문구가 뜨는 시점 + 0.2초에 시작한다(첫 장면은 0.2초, 4장). 끝 카드 음성은 끝 카드 시작 + 0.2초.
   - 소리 섞기: 음성 트랙을 하나로 모으고, 배경음악은 음성을 기준으로 자동으로 줄인다(FFmpeg `sidechaincompress`). 마지막에 전체를 `-16 LUFS`로 맞춘다. 시험본(`sample-F1.mp4`) 값이 출발점이다.

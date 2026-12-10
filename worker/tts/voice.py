@@ -1,6 +1,7 @@
 """사진 홍보 영상 AI 음성. 모델(Supertonic 3, 목소리 F1)이 없으면 load_voice가 None을 준다."""
 
 import wave
+from collections import OrderedDict
 from pathlib import Path
 
 import numpy as np
@@ -18,20 +19,34 @@ MODEL_FILES = (
 LANG = "ko"
 STEPS = 8
 SPEED = 1.05
+CACHE_SIZE = 64
+SILENCE_SECONDS = 0.1  # 읽을 글자가 없는 문장(이모지뿐 등)이 내는 무음 길이. 0초 wav는 ffmpeg가 멈춘다
 
 _loaded: dict[Path, "Voice"] = {}
+
+
+def strip_unsupported(text: str) -> str:
+    """엔진이 못 다루는 BMP 밖 문자(이모지 등)를 지우고 공백을 다듬는다."""
+    return " ".join("".join(c for c in text if ord(c) <= 0xFFFF).split())
 
 
 class Voice:
     def __init__(self, engine, style):
         self._engine = engine
         self._style = style
-        self._cache: dict[str, np.ndarray] = {}
+        self._cache: OrderedDict[str, np.ndarray] = OrderedDict()
 
     def _wav(self, text: str) -> np.ndarray:
-        if text not in self._cache:
+        text = strip_unsupported(text)
+        if not text:
+            return np.zeros(round(self._engine.sample_rate * SILENCE_SECONDS), dtype="float32")
+        if text in self._cache:
+            self._cache.move_to_end(text)
+        else:
             wav, dur = self._engine(text, LANG, self._style, STEPS, SPEED)
             self._cache[text] = wav[0, : int(self._engine.sample_rate * float(dur[0]))]
+            if len(self._cache) > CACHE_SIZE:
+                self._cache.popitem(last=False)
         return self._cache[text]
 
     def seconds(self, text: str) -> float:

@@ -157,6 +157,8 @@ def test_system_prompt_rules():
     assert "지금 확인해 보세요" in COMPOSE_SYSTEM
     assert "프롬프트에 있을 때만" in COMPOSE_SYSTEM
     assert "첫 장면" in COMPOSE_SYSTEM
+    assert "끝 카드(2.5~5초)" in COMPOSE_SYSTEM
+    assert "36자 안팎을 넘지 않게" in COMPOSE_SYSTEM
 
 
 def test_handler_downloads_photos_by_name_not_source(tmp_path, photos):
