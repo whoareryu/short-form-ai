@@ -331,3 +331,60 @@ def test_post_skips_devlog_left_publishing(tmp_path):
     send = Sender()
     assert post.run(TODAY, tmp_path, send) == 0
     assert send.calls == []
+
+
+def _ambiguous(folder, video, send):
+    send.calls.append((folder.name, video))
+    (folder / "publishing.json").write_text(json.dumps({"container": "C1", "at": "2026-12-12T10:00:00+00:00"}))
+    raise httpx.ReadTimeout("늦음")
+
+
+def test_post_ambiguous_failure_stops_other_kind(tmp_path, capsys):
+    for records in ([], [{"date": "2026-12-11", "kind": "beforeafter", "media_id": "X", "source": "t"}]):
+        base = tmp_path / str(len(records))
+        base.mkdir()
+        _queue(base)
+        _devlog(base)
+        _posts(base, records)
+        send = Sender()
+        assert post.run(TODAY, base, lambda f, v: _ambiguous(f, v, send)) == 1
+        assert len(send.calls) == 1
+        assert "게시 결과를 알 수 없다, 사람 확인 필요" in capsys.readouterr().err
+        assert _read(base) == records
+
+
+def test_post_publishing_marker_today_counts(tmp_path):
+    stuck = _queue(tmp_path, "camping", "1")
+    (stuck / "publishing.json").write_text(json.dumps({"container": "C1", "at": "2026-12-12T01:00:00+00:00"}))
+    _queue(tmp_path, "barcelona", "2")
+    send = Sender()
+    assert post.run(TODAY, tmp_path, send) == 0
+    assert send.calls == []
+
+
+def test_post_counts_manual_queue_marker_today(tmp_path):
+    manual = _queue(tmp_path, "camping", "1")
+    (manual / "published.json").write_text(json.dumps({"how": "manual", "date": "2026-12-12"}))
+    _queue(tmp_path, "barcelona", "2")
+    send = Sender()
+    assert post.run(TODAY, tmp_path, send) == 0
+    assert send.calls == []
+
+
+def test_post_bad_manual_at_uses_folder_date(tmp_path):
+    (tmp_path / "2026-12-12").mkdir()
+    (tmp_path / "2026-12-12" / "published.json").write_text(json.dumps({"how": "manual", "at": "어제 저녁"}))
+    _devlog(tmp_path)
+    send = Sender()
+    assert post.run(TODAY, tmp_path, send) == 0
+    assert send.calls == []
+
+
+def test_post_manual_date_wins_over_folder_name(tmp_path):
+    old = tmp_path / "2026-12-10"
+    old.mkdir()
+    (old / "published.json").write_text(json.dumps({"how": "manual", "date": "2026-12-12"}))
+    _devlog(tmp_path)
+    send = Sender()
+    assert post.run(TODAY, tmp_path, send) == 0
+    assert send.calls == []

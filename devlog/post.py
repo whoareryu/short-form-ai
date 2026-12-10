@@ -81,18 +81,28 @@ def _is_day(name: str) -> bool:
 
 
 def _post_day(marker: Path) -> str | None:
-    """게시 날짜: at이 있으면 한국 시간 날짜, 없으면(손으로 올린 표시) 날짜 폴더 이름이나 date 값."""
+    """게시 날짜: 읽히는 at이 있으면 한국 시간 날짜, 없으면(손으로 올린 표시) date 값, 그다음 날짜 폴더 이름."""
     rec = _marker(marker)
-    if rec.get("at"):
+    try:
         return datetime.fromisoformat(rec["at"]).astimezone(KST).date().isoformat()
-    return marker.parent.name if _is_day(marker.parent.name) else rec.get("date")
+    except (KeyError, TypeError, ValueError):
+        pass
+    if isinstance(rec.get("date"), str) and _is_day(rec["date"]):
+        return rec["date"]
+    return marker.parent.name if _is_day(marker.parent.name) else None
 
 
 def _posted_today(base: Path, today: date, records: list[dict]) -> bool:
-    """posts.json이나 개발 일지·전후 비교 폴더의 published.json(손으로 올린 것 포함)에 오늘 게시가 있는지."""
+    """posts.json이나 개발 일지·전후 비교·대기열 폴더의 published.json·publishing.json에 오늘 게시가 있는지.
+
+    손으로 올린 표시와 결과를 모르는 게시(publishing.json)도 오늘 게시로 센다.
+    """
     if any(r["date"] == today.isoformat() for r in records):
         return True
-    markers = [m for m in base.glob("*/published.json") if _is_day(m.parent.name)]
+    markers = []
+    for name in ("published.json", "publishing.json"):
+        markers += [m for m in base.glob(f"*/{name}") if _is_day(m.parent.name)]
+        markers += list((base / reelqueue.QUEUE).glob(f"*/{name}"))
     markers += list((base / reelqueue.POSTED).glob("*/published.json"))
     return any(_post_day(m) == today.isoformat() for m in markers)
 
@@ -146,6 +156,9 @@ def run(today: date, base: Path, send: Callable[[Path, str], str | None] = _send
             media_id = send(folder, video)
         except (PublishError, httpx.HTTPError) as e:
             print(f"게시 실패: {e}", file=sys.stderr)
+            if (folder / "publishing.json").exists():  # 올라갔을 수 있다. 다른 종류까지 올리면 하루 두 편이 된다
+                print(f"{folder.name}: 게시 결과를 알 수 없다, 사람 확인 필요", file=sys.stderr)
+                return 1
             failed = True
             if kind == "beforeafter" and reelqueue.fail(folder):
                 print(f"대기열 항목 {folder.name}: {reelqueue.MAX_FAILURES}번 실패해 failed로 옮김", file=sys.stderr)
