@@ -1,5 +1,5 @@
 import json
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 
 import httpx
 import pytest
@@ -21,7 +21,7 @@ def test_presign_matches_aws_example():
 
 def _config(tmp_path) -> Config:
     return Config(r2_endpoint="https://acc.r2.cloudflarestorage.com", r2_bucket="media", r2_access_key="AK",
-                  r2_secret_key="SK", ig_user_id="178", token_file=tmp_path / "token.json", env_token="T0")
+                  r2_secret_key="SK", ig_user_id="178", token="T0")
 
 
 def _out(tmp_path, caption: str = f"본문\n{HASHTAGS}\n") -> object:
@@ -44,8 +44,7 @@ class FakeMeta:
         self.calls.append((request.method, f"{host}{path}"))
         if host.endswith("r2.cloudflarestorage.com"):
             return httpx.Response(200 if request.method == "PUT" else 204)
-        if path.endswith("/refresh_access_token"):
-            return httpx.Response(200, json={"access_token": "T1", "expires_in": 5184000})
+        assert host == "graph.facebook.com" and request.headers["authorization"] == "Bearer T0"
         if path.endswith("/178/media"):
             body = json.loads(request.content)
             assert body["media_type"] == "REELS" and "X-Amz-Signature" in body["video_url"]
@@ -103,25 +102,11 @@ def test_publish_gives_up_after_five_status_checks(tmp_path):
     assert sum(u.endswith("/C1") for _, u in fake.calls) == 5
 
 
-def test_token_refreshes_when_older_than_a_week_and_is_saved(tmp_path):
-    cfg = _config(tmp_path)
-    cfg.token_file.write_text(json.dumps({"access_token": "T0", "refreshed_at": (NOW - timedelta(days=8)).isoformat()}))
-    fake = FakeMeta()
-    assert publish.access_token(cfg, _client(fake), NOW) == "T1"
-    saved = json.loads(cfg.token_file.read_text())
-    assert saved["access_token"] == "T1" and saved["refreshed_at"] == NOW.isoformat()
-    assert oct(cfg.token_file.stat().st_mode & 0o777) == "0o600"
-
-
-def test_token_recent_is_used_as_is(tmp_path):
-    cfg = _config(tmp_path)
-    cfg.token_file.write_text(json.dumps({"access_token": "T0", "refreshed_at": (NOW - timedelta(days=2)).isoformat()}))
-    fake = FakeMeta()
-    assert publish.access_token(cfg, _client(fake), NOW) == "T0"
-    assert fake.calls == []
-
-
-def test_token_first_run_takes_env_token_and_tries_refresh(tmp_path):
-    cfg, fake = _config(tmp_path), FakeMeta()
-    assert publish.access_token(cfg, _client(fake), NOW) == "T1"
-    assert json.loads(cfg.token_file.read_text())["access_token"] == "T1"
+def test_load_config_requires_access_token(tmp_path, monkeypatch):
+    env = tmp_path / ".env"
+    env.write_text("R2_ENDPOINT_URL=https://acc.r2.cloudflarestorage.com\nR2_BUCKET=media\nR2_ACCESS_KEY_ID=AK\n"
+                   "R2_SECRET_ACCESS_KEY=SK\nIG_USER_ID=178\n")
+    for k in ("R2_ENDPOINT_URL", "R2_BUCKET", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "IG_USER_ID", "IG_ACCESS_TOKEN"):
+        monkeypatch.delenv(k, raising=False)
+    with pytest.raises(PublishError, match="IG_ACCESS_TOKEN"):
+        publish.load_config(env)

@@ -1,7 +1,7 @@
-"""개발 일지 릴스를 인스타그램에 게시한다(Instagram API with Instagram Login).
+"""개발 일지 릴스를 인스타그램에 게시한다(Instagram API, 비즈니스용 Facebook 로그인의 시스템 사용자 토큰).
 
 인스타그램 서버가 video_url을 직접 내려받으므로 영상을 R2(devlog/<날짜>.mp4)에 올리고 1시간짜리 서명 GET 주소를 준다.
-게시가 끝나거나 실패하면 R2 영상을 지운다. 비밀 값은 devlog/.env(git 무시)에서 읽고, 갱신한 토큰은 token_file에 둔다.
+게시가 끝나거나 실패하면 R2 영상을 지운다. 비밀 값은 devlog/.env(git 무시)에서 읽는다. 토큰은 만료되지 않아 갱신하지 않는다.
 설계: docs/design/devlog-shorts.md 8절.
 """
 
@@ -12,7 +12,7 @@ import os
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import quote, urlsplit
 
@@ -21,11 +21,9 @@ import httpx
 from devlog import ROOT
 from devlog.make import HASHTAGS
 
-GRAPH = "https://graph.instagram.com"
+GRAPH = "https://graph.facebook.com"
 VERSION = "v27.0"
 ENV_FILE = ROOT / "devlog" / ".env"
-TOKEN_FILE = ROOT / "devlog" / "state" / "instagram-token.json"  # git 무시
-REFRESH_AFTER = timedelta(days=7)  # 장기 토큰 60일, 발급 24시간 뒤부터 갱신 가능
 LINK_SECONDS = 3600
 STATUS_CHECKS, STATUS_EVERY = 5, 60  # 문서 권장: 1분마다, 5분 넘게 묻지 않는다
 
@@ -41,21 +39,19 @@ class Config:
     r2_access_key: str
     r2_secret_key: str
     ig_user_id: str
-    token_file: Path
-    env_token: str
+    token: str
 
 
-def load_config(env_file: Path = ENV_FILE, token_file: Path = TOKEN_FILE) -> Config:
+def load_config(env_file: Path = ENV_FILE) -> Config:
     from runner.config import load_env_file  # worker의 KEY=VALUE 읽기(이미 있는 환경 변수가 이긴다)
 
     load_env_file(env_file)
-    keys = ("R2_ENDPOINT_URL", "R2_BUCKET", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "IG_USER_ID")
+    keys = ("R2_ENDPOINT_URL", "R2_BUCKET", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "IG_USER_ID", "IG_ACCESS_TOKEN")
     missing = [k for k in keys if not os.environ.get(k)]
     if missing:
         raise PublishError(f"devlog/.env에 {', '.join(missing)}를 채운다")
     return Config(os.environ["R2_ENDPOINT_URL"].rstrip("/"), os.environ["R2_BUCKET"], os.environ["R2_ACCESS_KEY_ID"],
-                  os.environ["R2_SECRET_ACCESS_KEY"], os.environ["IG_USER_ID"], token_file,
-                  os.environ.get("IG_ACCESS_TOKEN", ""))
+                  os.environ["R2_SECRET_ACCESS_KEY"], os.environ["IG_USER_ID"], os.environ["IG_ACCESS_TOKEN"])
 
 
 def _hmac(key: bytes, msg: str) -> bytes:
@@ -84,32 +80,6 @@ def _r2(cfg: Config, method: str, key: str, now: datetime, expires: int = LINK_S
                        access_key=cfg.r2_access_key, secret_key=cfg.r2_secret_key, expires=expires, now=now)
 
 
-def _save_token(cfg: Config, token: str, now: datetime) -> None:
-    cfg.token_file.parent.mkdir(parents=True, exist_ok=True)
-    cfg.token_file.write_text(json.dumps({"access_token": token, "refreshed_at": now.isoformat()}))
-    cfg.token_file.chmod(0o600)
-
-
-def access_token(cfg: Config, client: httpx.Client, now: datetime) -> str:
-    """저장한 장기 토큰. 처음이거나 7일이 지났으면 갱신해 저장한다(갱신이 안 되면 지금 토큰을 쓴다)."""
-    if cfg.token_file.exists():
-        saved = json.loads(cfg.token_file.read_text())
-        token, refreshed = saved["access_token"], datetime.fromisoformat(saved["refreshed_at"])
-        if now - refreshed < REFRESH_AFTER:
-            return token
-    elif cfg.env_token:
-        token = cfg.env_token
-    else:
-        raise PublishError("devlog/.env에 IG_ACCESS_TOKEN(장기 토큰)을 채운다")
-    r = client.get(f"{GRAPH}/refresh_access_token", params={"grant_type": "ig_refresh_token", "access_token": token})
-    if r.status_code == 200:
-        token = r.json()["access_token"]
-    elif cfg.token_file.exists():  # 저장한 토큰을 갱신하지 못하면 곧 만료된다
-        raise PublishError(f"토큰 갱신 실패({r.status_code}): {r.text[:200]}")
-    _save_token(cfg, token, now)
-    return token
-
-
 def check_caption(text: str) -> None:
     if HASHTAGS not in text:
         raise PublishError("캡션에 고정 해시태그가 없다")
@@ -130,8 +100,7 @@ def publish(out: Path, cfg: Config, client: httpx.Client, sleep: Callable[[float
     if put.status_code != 200:
         raise PublishError(f"R2 올리기 실패({put.status_code})")
     try:
-        token = access_token(cfg, client, now)
-        auth = {"Authorization": f"Bearer {token}"}
+        auth = {"Authorization": f"Bearer {cfg.token}"}
         base = f"{GRAPH}/{VERSION}/{cfg.ig_user_id}"
         made = client.post(f"{base}/media", headers=auth, json={
             "media_type": "REELS", "video_url": _r2(cfg, "GET", key, now), "caption": caption, "share_to_feed": True})
