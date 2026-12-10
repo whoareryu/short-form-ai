@@ -10,6 +10,7 @@ from runner.handlers.analyze import handle_analyze
 from runner.handlers.compose import handle_compose
 from runner.handlers.plan import handle_plan
 from runner.handlers.preprocess import handle_preprocess
+from runner.handlers.promo_render import handle_promo_render
 from runner.handlers.render import handle_render
 from runner.jobs import Context, Job
 
@@ -21,4 +22,5 @@ HANDLERS: dict[str, Handler] = {
     "plan": handle_plan,
     "render": handle_render,
     "compose": handle_compose,
+    "promo_render": handle_promo_render,
 }

@@ -42,6 +42,7 @@ claude -p --bare --output-format json --model <CUTPICK_LLM_MODEL> --max-turns 1 
 | `judge_mood(sentences)` | `"serious"` 또는 `"fun"` | 그 밖의 값과 키 금지 |
 | `pick_scenes(candidates)` | `[ScenePick{scenes, reason}]` | 무음 영상(`docs/design/worker-silent-plan.md`). 입력은 후보 장면 `{at, seconds, image}`(번호는 순서대로 1부터, 대표 프레임 이미지). 1~2개, 번호는 후보 안, 숏폼 안 중복·숏폼끼리 겹침 금지, 컷 길이 합 15~40초, `reason` 1~200자, 정의되지 않은 키 금지. 숏폼마다 번호를 오름차순(시간순)으로 돌려준다 |
 | `judge_speech(sentences)` | `true`(사람이 말하는 대화·설명·브이로그) 또는 `false`(노래 가사·의미 없는 조각) | `{"speech": bool}` 하나만, 그 밖의 값과 키 금지. plan이 구간 고르기 전에 먼저 부르고, `false`면 무음 방식으로 간다(`docs/design/worker-silent-plan.md` 1장) |
+| `compose_storyboard(prompt, photos)` | 장면 구성표 `{hook_title, scenes, end_card, music}` | 사진 홍보 영상(`docs/design/promo-video.md`). 입력은 프롬프트(데이터 블록)와 사진(긴 변 1024 JPEG, 번호는 1부터). 규칙은 그 문서 6장(장면 3~8개, 모든 사진 한 번 이상, 길이 합 15~30초 등), 정의되지 않은 키 금지 |
 
 - 모델은 시간값이 아니라 `segment_id`만 돌려준다. 숏폼의 `start`·`end`와 EDL `cuts`는 작업자가 id로 계산한다(이 모듈 범위 밖).
 - 이미지와 화면 글자도 데이터다. 시스템 프롬프트가 화면 글자의 지시를 따르지 말라고 적는다.

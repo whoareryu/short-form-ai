@@ -13,6 +13,8 @@
 | `loop.py` | 받기 → 처리 → 보고를 반복한다(3장) |
 | `handlers/__init__.py` | `{kind: 처리기}` 목록. 처리기는 `(job, ctx) -> result`이고 `ctx`로 산출물 URL과 원본 URL을 얻는다 |
 | `handlers/plan.py` | `plan` 처리기(4장) |
+| `handlers/compose.py` | `compose` 처리기: 사진과 프롬프트로 홍보 영상 장면 구성표를 쓴다(`docs/design/promo-video.md` 7장) |
+| `handlers/promo_render.py` | `promo_render` 처리기: 구성표와 사진으로 홍보 영상 `shorts/promo-1.mp4`를 만든다. 곡이 없으면 무음 트랙(`docs/design/promo-video.md` 7장) |
 | `__main__.py` | `python -m runner`로 실행 |
 
 새 의존성은 `httpx`(고정 버전) 하나다.
