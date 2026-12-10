@@ -50,19 +50,19 @@
 - `JobKind`에 `COMPOSE`, `PROMO_RENDER`를 더한다. 같은 값을 복사해 둔 곳(`JobKindName`, 프론트 `contracts/editing.ts`, `lib/flow.ts`)도 맞춘다.
 - `CompleteJobService` 처리기 표에 `_record_compose`(구성표 검증 → `Short` 하나 저장 → `PROMO_RENDER`)와 `_record_promo_render`(→ done)를 더한다.
 - 결과 저장: 숏폼 하나(`short_id` = `promo-1`)로 `Project.shorts`에 둔다. `Short.edl`(불투명 값)에 장면 구성표를 넣고, `start`=0, `end`=영상 길이(초)로 둔다. 결과 목록·내려받기는 지금 `ListShortsService`를 그대로 쓴다.
-- 훅 문구 고치기: 기존 `POST /shorts/{short_id}/hook-title`을 쓴다. 사진 프로젝트면 구성표의 `hook`을 바꾸고 `RENDER` 대신 `PROMO_RENDER`를 만든다.
+- 훅 문구 고치기: 기존 `POST /shorts/{short_id}/hook-title`을 쓴다. 사진 프로젝트면 구성표의 `hook_title`을 바꾸고 `RENDER` 대신 `PROMO_RENDER`를 만든다.
 
 ## 6. 작업자 계약 (`docs/spec/editing-worker-contract.md`에 더한다)
 - `compose` payload: `{"prompt": str, "photos": ["inputs/1.jpg", …]}` → 결과 `{"storyboard": Storyboard}`.
 - `promo_render` payload: `{"storyboard": Storyboard, "photos": [...]}` → 결과 `{"outputs": [{"short_id": "promo-1", "output_name": "shorts/promo-1.mp4"}]}`.
 - `Storyboard`(백엔드 pydantic과 `docs/spec/job-results.schema.json`이 같은 키, `test_contracts.py`가 검사):
 ```json
-{"hook": "말차 라떼, 오늘부터 시작",
+{"hook_title": "말차 라떼, 오늘부터 시작",
  "scenes": [{"photo": 1, "motion": "zoom_in", "caption": "제주 말차를 직접 갈아", "caption_at": "bottom", "seconds": 3.5}],
  "end_card": {"title": "카페 소소", "cta": "지금 매장에서 만나요"},
  "music": "bright"}
 ```
-- 규칙(어기면 422): `hook` 1~40자, `scenes` 3~8개, `photo`는 1~사진 수, 모든 사진이 한 번 이상 나온다, `motion`은 `zoom_in`·`zoom_out`·`pan_left`·`pan_right`·`pan_up`·`pan_down`·`static` 중 하나, `caption` 0~30자, `caption_at`은 `top`·`bottom`, `seconds` 2~5, 장면 합 + 훅 1.5초 + 끝 카드 2.5초가 15~30초, `end_card.title` 1~20자, `cta` 0~25자, `music`은 `calm`·`bright`·`upbeat` 중 하나.
+- 규칙(어기면 422): `hook_title` 1~40자(키 이름은 지금 EDL과 같게 해서 훅 제목 고치기·결과 목록 코드를 그대로 쓴다), `scenes` 3~8개, `photo`는 1~사진 수, 모든 사진이 한 번 이상 나온다, `motion`은 `zoom_in`·`zoom_out`·`pan_left`·`pan_right`·`pan_up`·`pan_down`·`static` 중 하나, `caption` 0~30자, `caption_at`은 `top`·`bottom`, `seconds` 2~5, 장면 합 + 훅 1.5초 + 끝 카드 2.5초가 15~30초, `end_card.title` 1~20자, `cta` 0~25자, `music`은 `calm`·`bright`·`upbeat` 중 하나.
 
 ## 7. 작업자
 - `compose` 처리기: 사진을 받아 긴 변 1024 JPEG로 줄이고, `run_claude`에 사진(이미지 블록)과 프롬프트를 넣는다. 프롬프트는 사용자 데이터라 지시가 아니라 데이터 블록으로 넣고(`_GUARD` 방식), 응답은 pydantic + 규칙 검사, 형식 위반이면 한 번 다시 묻는다(`pick_scenes`와 같은 방식, 선례는 `devlog/script.py`).
