@@ -8,7 +8,7 @@ from devlog import publish
 from devlog.publish import Config, PublishError, presign_url
 
 NOW = datetime(2026, 12, 10, 15, 0, tzinfo=timezone.utc)
-HASHTAGS = "#CutPick #개발일지 #영상편집자동화 #숏폼편집 #모자이크편집"
+TAGS = "#CutPick #개발일지 #영상편집자동화 #숏폼편집 #모자이크편집"
 
 
 def test_presign_matches_aws_example():
@@ -24,7 +24,7 @@ def _config(tmp_path) -> Config:
                   r2_secret_key="SK", ig_user_id="178", token="T0")
 
 
-def _out(tmp_path, caption: str = f"본문\n{HASHTAGS}\n") -> object:
+def _out(tmp_path, caption: str = f"본문\n{TAGS}\n") -> object:
     out = tmp_path / "2026-12-11"
     out.mkdir()
     (out / "devlog.mp4").write_bytes(b"mp4")
@@ -48,7 +48,7 @@ class FakeMeta:
         if path.endswith("/178/media"):
             body = json.loads(request.content)
             assert body["media_type"] == "REELS" and "X-Amz-Signature" in body["video_url"]
-            assert HASHTAGS in body["caption"]
+            assert TAGS in body["caption"]
             return httpx.Response(200, json={"id": "C1"})
         if path.endswith("/C1"):
             return httpx.Response(200, json={"status_code": self.statuses.pop(0)})

@@ -1,3 +1,5 @@
+import json
+from datetime import datetime, timedelta, timezone
 from datetime import date
 
 from devlog import daily
@@ -59,3 +61,46 @@ def test_daily_collect_failure_still_posts(tmp_path, capsys):
                      post=lambda o: calls.append("post") or "M1", collect=collect) == 0
     assert calls == ["make", "post"]
     assert "인사이트 건너뜀: 권한 없음" in capsys.readouterr().err
+
+
+def _posted(base, name, set_id, media_id, views=None, age=timedelta(days=4)):
+    d = base / name
+    d.mkdir()
+    (d / "hashtags.json").write_text(json.dumps({"set": set_id, "tags": ""}))
+    at = (datetime.now(timezone.utc) - age).isoformat()
+    (d / "published.json").write_text(json.dumps({"media_id": media_id, "at": at}))
+    if views is not None:
+        (d / "insights.json").write_text(json.dumps({"views": views, "reach": 1}))
+    return d
+
+
+def _patch_cfg(monkeypatch, fetch):
+    monkeypatch.setattr(daily, "load_config", lambda: object())
+    monkeypatch.setattr(daily, "fetch_insights", lambda cfg, client, media_id: fetch(media_id))
+
+
+def test_collect_saves_insights_and_rotates(monkeypatch, tmp_path, capsys):
+    # A 100x3, B 90x3 있고 C는 2번 + 3일 지난 새 날(views 10)로 3번째가 채워져 꼴찌 교체
+    for i, (s, v) in enumerate([("A", 100)] * 3 + [("B", 90)] * 3 + [("C", 70)] * 2):
+        _posted(tmp_path, f"2026-11-{i + 1:02d}", s, f"M{i}", views=v)
+    new = _posted(tmp_path, "2026-11-20", "C", "MN")
+    _patch_cfg(monkeypatch, lambda media_id: {"views": 10, "reach": 5})
+    daily._collect(tmp_path)
+    assert json.loads((new / "insights.json").read_text()) == {"views": 10, "reach": 5}
+    assert "해시태그 묶음 C 빼고 D 넣음" in capsys.readouterr().out
+    assert json.loads((tmp_path / "hashtag-sets.json").read_text())["active"] == ["A", "B", "D"]
+
+
+def test_collect_one_failed_post_does_not_stop_others(monkeypatch, tmp_path, capsys):
+    bad = _posted(tmp_path, "2026-11-01", "A", "BAD")
+    good = _posted(tmp_path, "2026-11-02", "B", "GOOD")
+
+    def fetch(media_id):
+        if media_id == "BAD":
+            raise daily.PublishError("삭제된 게시물(400)")
+        return {"views": 7, "reach": 3}
+
+    _patch_cfg(monkeypatch, fetch)
+    daily._collect(tmp_path)
+    assert not (bad / "insights.json").exists() and (good / "insights.json").exists()
+    assert "인사이트 건너뜀(BAD): 삭제된 게시물(400)" in capsys.readouterr().err

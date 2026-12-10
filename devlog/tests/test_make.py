@@ -1,7 +1,11 @@
+import json
 from datetime import date
 from pathlib import Path
 
-from devlog import music
+from PIL import Image
+
+from devlog import hashtags, music
+from devlog import make as make_mod
 from devlog.make import caption
 from devlog.script import MIN_SCENES, Scene, Script
 from devlog.sources import Materials, Picture
@@ -38,3 +42,40 @@ def test_caption_credits_only_used_sources():
 def test_caption_without_sources_has_no_source_line():
     text = caption(_script(["i1", None, None]), _materials(), music.TRACKS[0], TAGS)
     assert "원본 영상" not in text
+
+
+def _stub_heavy(monkeypatch, tmp_path):
+    jpg = tmp_path / "still.jpg"
+    Image.new("RGB", (8, 8)).save(jpg)
+    m = _materials()
+    m.commits = ["c"]
+    monkeypatch.setattr(make_mod, "gather", lambda root, day, work, run: m)
+    monkeypatch.setattr(make_mod, "write_script", lambda m, run: _script([None, None, None]))
+    monkeypatch.setattr(make_mod, "picture_for", lambda *a: Image.new("RGB", (8, 8)))
+    monkeypatch.setattr(make_mod.frames, "scene_still", lambda *a: jpg)
+    monkeypatch.setattr(make_mod.frames, "end_still", lambda *a: jpg)
+    monkeypatch.setattr(make_mod.music, "path", lambda t: jpg)
+    monkeypatch.setattr(make_mod.video, "build_command", lambda *a: ["ffmpeg"])
+
+
+def _tag_lines(out):
+    return [l for l in (out / "caption.txt").read_text(encoding="utf-8").splitlines() if l.startswith("#CutPick")]
+
+
+def test_make_records_set_and_reuses_it_on_rerun(monkeypatch, tmp_path):
+    _stub_heavy(monkeypatch, tmp_path)
+    base = tmp_path / "out"
+    out = base / "2026-12-11"
+    make_mod.make(date(2026, 12, 11), out, run=lambda *a, **k: None)
+    first = _tag_lines(out)
+    chosen = json.loads((out / "hashtags.json").read_text(encoding="utf-8"))
+    assert first == [hashtags.tag_line(chosen["set"])] and chosen["tags"] == first[0]
+    # 다른 날 게시 기록이 쌓여 같은 날 다시 골랐다면 달라질 상황에서도 그대로
+    other = base / "2026-12-09"
+    other.mkdir()
+    (other / "hashtags.json").write_text(json.dumps({"set": chosen["set"], "tags": ""}))
+    (other / "published.json").write_text(json.dumps({"media_id": "M0"}))
+    make_mod.make(date(2026, 12, 11), out, run=lambda *a, **k: None)
+    assert _tag_lines(out) == first
+    assert json.loads((out / "hashtags.json").read_text(encoding="utf-8")) == chosen
+    assert not (out / "hashtag-sets.json").exists()  # 상태 파일은 out이 아니라 out.parent 기준

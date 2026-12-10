@@ -26,7 +26,14 @@ def _post(out: Path) -> str | None:
 def _collect(base: Path) -> None:
     cfg = load_config()
     with httpx.Client(timeout=60) as client:
-        hashtags.collect(base, lambda media_id: fetch_insights(cfg, client, media_id), datetime.now(timezone.utc))
+        def fetch(media_id: str) -> dict | None:
+            try:
+                return fetch_insights(cfg, client, media_id)
+            except (PublishError, httpx.HTTPError) as e:  # 한 게시물 때문에 나머지를 멈추지 않는다
+                print(f"인사이트 건너뜀({media_id}): {e}", file=sys.stderr)
+                return None
+
+        hashtags.collect(base, fetch, datetime.now(timezone.utc))
     message = hashtags.rotate(base, datetime.now(KST).date())
     if message:
         print(message)
