@@ -53,7 +53,14 @@ def has_face(video: Path, models=None, frames=None) -> bool:
         from media.probe import probe
         frames = sample_frames(video, probe(video), 1)
     detect = models[0]
-    return any(detect(frame) for frame in frames)
+    seen = False
+    for frame in frames:
+        seen = True
+        if detect(frame):
+            return True
+    if not seen:
+        raise RuntimeError("프레임을 읽지 못해 사람이 나오는지 확인할 수 없다")
+    return False
 
 
 def write_blurb(source_credit: str, hook_title: str | None, run=subprocess.run) -> str:

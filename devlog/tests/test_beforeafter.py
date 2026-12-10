@@ -43,8 +43,13 @@ def test_has_face_true_when_any_detection():
     assert beforeafter.has_face("v", fake_models([False, True]), frames=iter([1, 2, 3]))
 
 
-def test_has_face_false_on_empty_frames():
-    assert not beforeafter.has_face("v", fake_models([]), frames=iter([]))
+def test_has_face_false_when_frames_have_no_face():
+    assert not beforeafter.has_face("v", fake_models([False, False]), frames=iter([1, 2]))
+
+
+def test_has_face_raises_on_empty_frames():
+    with pytest.raises(RuntimeError, match="프레임을 읽지 못해"):
+        beforeafter.has_face("v", fake_models([]), frames=iter([]))
 
 
 def test_has_face_without_models(monkeypatch):
@@ -133,15 +138,6 @@ def test_write_blurb_falls_back_to_empty():
         raise LlmError("x")
 
     assert beforeafter.write_blurb("c", "h", run=failing) == ""
-
-
-def ok(text):
-    import subprocess
-
-    def run(cmd, **kw):
-        out = json.dumps({"type": "result", "result": json.dumps({"blurb": text}, ensure_ascii=False)})
-        return subprocess.CompletedProcess(cmd, 0, stdout=out, stderr="")
-    return run
 
 
 def test_write_blurb_checks_text(monkeypatch):
