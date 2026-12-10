@@ -1,0 +1,26 @@
+사진 홍보 영상 배경음악 목록 (곡 파일은 git이 무시한다. 받기: worker/scripts/fetch_music.sh)
+
+고른 기준: CC0(퍼블릭 도메인 헌정)만. 출처: Free Music Archive. 곡·URL·sha256은 devlog/music/LICENSES.txt와 같다.
+라이선스 확인(2026-12-10): 각 곡 페이지의 문구 "<곡> by <작가> is licensed under a CC0 1.0 Universal License."
+와 rel="license" 링크 https://creativecommons.org/publicdomain/zero/1.0/ 를 직접 확인했다.
+분위기: calm=projector-screen(6.0초부터), bright=doodles, upbeat=pop-city.
+
+1. doodles.mp3
+   곡: Doodles ( LoFi , Happy ) / 작가: HoliznaCC0 / 앨범: Public Domain Lofi
+   페이지: https://freemusicarchive.org/music/holiznacc0/public-domain-lofi/doodles-lofi-happy-mp3/
+   라이선스: CC0 1.0 Universal
+   sha256: 84db72387b14fa51294ba76a0bb3f72f39172527e5eb7964da8567596561ae72
+
+2. projector-screen.mp3
+   곡: Projector Screen ( LoFi , Happy ) / 작가: HoliznaCC0 / 앨범: Public Domain Lofi
+   페이지: https://freemusicarchive.org/music/holiznacc0/public-domain-lofi/projector-screen-lofi-happy-mp3/
+   라이선스: CC0 1.0 Universal
+   sha256: b757435f375fc9290483e6ffabf763598664b1bb37fcd4644712529ba3dd5e04
+
+3. pop-city.mp3
+   곡: Pop City / 작가: Komiku / 앨범: Helice Awesome Dance Adventure !!
+   페이지: https://freemusicarchive.org/music/Komiku/Helice_Awesome_Dance_Adventure_/pop-city/
+   라이선스: CC0 1.0 Universal
+   sha256: 56f23e70d986b5f2b2757d9a45c77de73e6b64250c74c2b5e6cd39462c31b2e4
+
+CC0라 출처 표기 의무는 없다.
