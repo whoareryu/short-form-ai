@@ -316,11 +316,14 @@ class Project:
         for name in outputs.values():
             validate_artifact_name(name)
         durations = durations or {}
-        self._shorts = tuple(
-            replace(s.with_output(outputs[s.short_id]),
-                    **({"end": s.start + durations[s.short_id]} if s.short_id in durations else {}))
-            if s.short_id in outputs else s
-            for s in self._shorts)
+        updated = []
+        for s in self._shorts:
+            if s.short_id in outputs:
+                s = s.with_output(outputs[s.short_id])
+                if s.short_id in durations:
+                    s = replace(s, end=s.start + durations[s.short_id])
+            updated.append(s)
+        self._shorts = tuple(updated)
         self._move(S.DONE, now)
 
     def edit_hook_title(self, short_id: str, hook_title: str, now: datetime) -> bool:

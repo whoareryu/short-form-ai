@@ -180,6 +180,17 @@ def test_promo_render_결과로_완료된다(env):
     assert project.shorts[0].output_name == "shorts/promo-1.mp4"
 
 
+def test_promo_render_결과의_duration이_숏폼_end에_반영된다(env):
+    project = env.uploaded(THREE)
+    env.complete(env.claim().job_id, {"storyboard": storyboard()})
+    render = env.claim()
+    env.put(project.id, "shorts/promo-1.mp4", 1)
+    env.complete(render.job_id, {"outputs": [
+        {"short_id": "promo-1", "output_name": "shorts/promo-1.mp4", "duration": 18.4}]})
+    assert project.status == ProjectStatus.DONE
+    assert project.shorts[0].end == 18.4
+
+
 def test_훅_제목을_고치면_promo_render를_다시_만든다(env):
     project = env.done()
     cmd = EditHookTitleCommand(project_id=project.id, owner_id=OWNER, short_id="promo-1", hook_title="새 제목")
