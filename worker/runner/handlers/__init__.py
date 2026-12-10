@@ -7,6 +7,7 @@
 from collections.abc import Callable
 
 from runner.handlers.analyze import handle_analyze
+from runner.handlers.compose import handle_compose
 from runner.handlers.plan import handle_plan
 from runner.handlers.preprocess import handle_preprocess
 from runner.handlers.render import handle_render
@@ -19,4 +20,5 @@ HANDLERS: dict[str, Handler] = {
     "analyze": handle_analyze,
     "plan": handle_plan,
     "render": handle_render,
+    "compose": handle_compose,
 }
