@@ -14,14 +14,23 @@ pop-city.mp3 rHag2n5asnsKq7wtlIIgmthyjjgRytATpuRAxLia.mp3 56f23e70d986b5f2b2757d
 
 echo "$TRACKS" | while read -r name file sha; do
   [ -n "$name" ] || continue
-  if [ ! -f "$name" ]; then
+  if [ -f "$name" ]; then
+    got=$(shasum -a 256 "$name" | cut -d' ' -f1)
+    if [ "$got" != "$sha" ]; then
+      rm -f "$name"
+      echo "sha256 불일치, 파일을 지웠다(다시 실행하면 새로 받는다): $name ($got)" >&2
+      exit 1
+    fi
+  else
+    # 검증이 끝난 파일만 최종 이름으로 둔다
     curl -sSfL -o "$name.part" "$BASE/$file"
+    got=$(shasum -a 256 "$name.part" | cut -d' ' -f1)
+    if [ "$got" != "$sha" ]; then
+      rm -f "$name.part"
+      echo "sha256 불일치, 받은 파일을 지웠다: $name ($got)" >&2
+      exit 1
+    fi
     mv "$name.part" "$name"
-  fi
-  got=$(shasum -a 256 "$name" | cut -d' ' -f1)
-  if [ "$got" != "$sha" ]; then
-    echo "sha256 불일치: $name ($got)" >&2
-    exit 1
   fi
   echo "확인: $name"
 done
