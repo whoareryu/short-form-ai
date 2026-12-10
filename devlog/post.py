@@ -49,21 +49,49 @@ def _find(kind: str, today: date, base: Path, last_source: str | None) -> tuple[
     return None
 
 
-def _move_to_posted(folder: Path, today: date) -> dict:
-    """게시한 대기열 항목을 beforeafter/<오늘>/로 옮기고 published.json에 출처를 더한다."""
+def _move_to_posted(folder: Path, day: date) -> None:
+    """게시한 대기열 항목을 beforeafter/<날짜>/로 옮기고 published.json에 출처를 더한다."""
     meta = json.loads((folder / "meta.json").read_text(encoding="utf-8"))
-    dest = folder.parents[1] / reelqueue.POSTED / today.isoformat()
+    dest = _dest(folder.parents[1], day)
     dest.parent.mkdir(parents=True, exist_ok=True)
     shutil.move(str(folder), str(dest))
     marker = dest / "published.json"
     rec = json.loads(marker.read_text(encoding="utf-8"))
-    rec.update(date=today.isoformat(), source=meta["source"], short_id=meta["short_id"])
+    rec.update(date=day.isoformat(), source=meta["source"], short_id=meta["short_id"])
     marker.write_text(json.dumps(rec, ensure_ascii=False) + "\n", encoding="utf-8")
-    return meta
+
+
+def _dest(base: Path, day: date) -> Path:
+    return base / reelqueue.POSTED / day.isoformat()
+
+
+def _recover(base: Path, records: list[dict]) -> list[dict]:
+    """올라갔는데 대기열에 남은 항목(published.json에 media_id)을 기록하고 옮겨 마무리한다."""
+    for folder in reelqueue.items(base):
+        marker = folder / "published.json"
+        if not marker.exists():
+            continue
+        rec = json.loads(marker.read_text(encoding="utf-8"))
+        if not rec.get("media_id"):
+            continue
+        day = datetime.fromisoformat(rec["at"]).astimezone(KST).date()
+        if _dest(base, day).exists():
+            raise FileExistsError(f"{_dest(base, day)} 이미 있다")
+        if not any(r["media_id"] == rec["media_id"] for r in records):
+            source = json.loads((folder / "meta.json").read_text(encoding="utf-8"))["source"]
+            records = records + [{"date": day.isoformat(), "kind": "beforeafter", "media_id": rec["media_id"],
+                                  "source": source}]
+            _write(base, records)
+        _move_to_posted(folder, day)
+    return records
 
 
 def run(today: date, base: Path, send: Callable[[Path, str], str | None] = _send) -> int:
-    records = _read(base)
+    try:
+        records = _recover(base, _read(base))
+    except FileExistsError as e:
+        print(f"게시 실패: {e}", file=sys.stderr)
+        return 1
     if any(r["date"] == today.isoformat() for r in records):
         print(f"{today} 이미 게시함")
         return 0
@@ -77,6 +105,9 @@ def run(today: date, base: Path, send: Callable[[Path, str], str | None] = _send
         print(f"{today} 올릴 것이 없다")
         return 0
     folder, video = found
+    if kind == "beforeafter" and _dest(base, today).exists():
+        print(f"게시 실패: {_dest(base, today)} 이미 있다", file=sys.stderr)
+        return 1
     try:
         media_id = send(folder, video)
     except (PublishError, httpx.HTTPError) as e:
@@ -85,8 +116,10 @@ def run(today: date, base: Path, send: Callable[[Path, str], str | None] = _send
     if media_id is None:  # 이미 올라간 폴더. 기록은 남기지 않는다
         print(f"{folder.name} 이미 게시됨")
         return 0
-    source = _move_to_posted(folder, today)["source"] if kind == "beforeafter" else None
+    source = json.loads((folder / "meta.json").read_text(encoding="utf-8"))["source"] if kind == "beforeafter" else None
     _write(base, records + [{"date": today.isoformat(), "kind": kind, "media_id": media_id, "source": source}])
+    if kind == "beforeafter":
+        _move_to_posted(folder, today)
     print(f"{today} 게시함({kind}): {media_id}")
     return 0
 

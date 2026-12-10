@@ -142,3 +142,53 @@ def test_post_avoids_same_source_across_devlog(tmp_path):
     send = Sender()
     assert post.run(TODAY, tmp_path, send) == 0
     assert send.calls == [(barcelona.name, "reel.mp4")] and camping.exists()
+
+
+def _leftover(base, at):
+    item = _queue(base, "old", "9")
+    (item / "published.json").write_text(json.dumps({"date": item.name, "how": "api", "media_id": "OLD", "at": at}))
+    return item
+
+
+def test_post_recovers_published_queue_item(tmp_path):
+    item = _leftover(tmp_path, "2026-12-11T03:00:00+00:00")
+    other = _queue(tmp_path, "new", "1")
+    send = Sender()
+    assert post.run(TODAY, tmp_path, send) == 0
+    moved = tmp_path / reelqueue.POSTED / "2026-12-11"
+    rec = json.loads((moved / "published.json").read_text())
+    assert not item.exists() and rec["date"] == "2026-12-11" and rec["source"] == "old" and rec["short_id"] == "9"
+    posts = _read(tmp_path)
+    assert posts[0] == {"date": "2026-12-11", "kind": "beforeafter", "media_id": "OLD", "source": "old"}
+    assert send.calls == [(other.name, "reel.mp4")] or send.calls[0][1] == "devlog.mp4"
+    assert posts[-1]["date"] == "2026-12-12"
+
+
+def test_post_recovered_today_counts_as_posted(tmp_path):
+    _leftover(tmp_path, "2026-12-12T03:00:00+00:00")
+    _devlog(tmp_path)
+    send = Sender()
+    assert post.run(TODAY, tmp_path, send) == 0
+    assert send.calls == [] and (tmp_path / reelqueue.POSTED / "2026-12-12").exists()
+
+
+def test_post_records_before_move(tmp_path, monkeypatch):
+    import pytest
+    _queue(tmp_path)
+
+    def boom(folder, day):
+        raise OSError("디스크")
+
+    monkeypatch.setattr(post, "_move_to_posted", boom)
+    with pytest.raises(OSError):
+        post.run(TODAY, tmp_path, Sender())
+    assert _read(tmp_path)[0]["date"] == "2026-12-12"
+
+
+def test_post_refuses_existing_destination(tmp_path, capsys):
+    item = _queue(tmp_path)
+    (tmp_path / reelqueue.POSTED / "2026-12-12").mkdir(parents=True)
+    send = Sender()
+    assert post.run(TODAY, tmp_path, send) == 1
+    assert send.calls == [] and item.exists() and "이미 있다" in capsys.readouterr().err
+    assert list((tmp_path / reelqueue.POSTED / "2026-12-12").iterdir()) == []
