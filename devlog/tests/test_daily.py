@@ -95,3 +95,17 @@ def test_collect_one_failed_post_does_not_stop_others(monkeypatch, tmp_path, cap
     daily._collect(tmp_path)
     assert not (bad / "insights.json").exists() and (good / "insights.json").exists()
     assert "인사이트 건너뜀(BAD): 삭제된 게시물(400)" in capsys.readouterr().err
+
+
+def test_daily_collect_includes_beforeafter(tmp_path, monkeypatch):
+    import contextlib
+    from devlog import hashtags, report
+    calls = []
+    monkeypatch.setattr(daily, "load_config", lambda: object())
+    monkeypatch.setattr(daily.httpx, "Client", lambda **kw: contextlib.nullcontext(object()))
+    monkeypatch.setattr(daily, "fetch_insights", lambda cfg, client, mid: {"views": 1})
+    monkeypatch.setattr(hashtags, "collect", lambda b, f, n: calls.append(("devlog", f("m"))))
+    monkeypatch.setattr(report, "collect_beforeafter", lambda b, f, n: calls.append(("beforeafter", f("m"))))
+    monkeypatch.setattr(hashtags, "rotate", lambda b, d: None)
+    daily._collect(tmp_path)
+    assert calls == [("devlog", {"views": 1}), ("beforeafter", {"views": 1})]

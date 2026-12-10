@@ -12,7 +12,7 @@ from pathlib import Path
 
 import httpx
 
-from devlog import ROOT, hashtags
+from devlog import ROOT, hashtags, report
 from devlog.make import make as make_video
 from devlog.publish import PublishError, fetch_insights, load_config
 from devlog.sources import KST
@@ -28,7 +28,9 @@ def _collect(base: Path) -> None:
                 print(f"인사이트 건너뜀({media_id}): {e}", file=sys.stderr)
                 return None
 
-        hashtags.collect(base, fetch, datetime.now(timezone.utc))
+        now = datetime.now(timezone.utc)
+        hashtags.collect(base, fetch, now)
+        report.collect_beforeafter(base, fetch, now)
     message = hashtags.rotate(base, datetime.now(KST).date())
     if message:
         print(message)
