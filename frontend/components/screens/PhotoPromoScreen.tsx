@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type DragEvent } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AppHeader } from "@/components/AppHeader";
 import { EntryCards } from "@/components/screens/UploadScreen";
@@ -307,6 +308,13 @@ export function PhotoPromoScreen() {
                   {view.k === "error" ? "다시 시도" : "홍보 영상 만들기"}
                 </button>
                 {issues.length === 0 && !text && <span className="text-center text-[13px] text-fg-subtle">무엇을 홍보할지 적어 주세요</span>}
+                <span className="text-center text-[13px] text-fg-subtle">
+                  만들기를 누르면{" "}
+                  <Link href="/terms" className="underline underline-offset-[3px]">
+                    이용 약관
+                  </Link>
+                  에 동의합니다. 영상에는 AI 음성이 들어갑니다.
+                </span>
               </div>
             )}
           </form>
