@@ -10,7 +10,7 @@ import pytest
 from PIL import Image
 
 from media.probe import probe
-from render.overlays import CAPTION_TOP_CENTER, SUB_CENTER
+from render.overlays import CAPTION_TOP_CENTER, HOOK_BAND, SUB_CENTER
 from render.promo import MOTIONS, build_promo_command, narration_plan, promo_overlays, scene_frame
 from runner.handlers import HANDLERS
 from runner.handlers.promo_render import handle_promo_render
@@ -121,6 +121,21 @@ def test_caption_positions(tmp_path):
     board["scenes"][1]["caption_at"] = "top"
     promo_overlays(board, tmp_path)
     assert text_center_y(tmp_path / "caption-1.png") == pytest.approx(CAPTION_TOP_CENTER, abs=80)
+    for text in ("장면 2", "구간 고르기부터 자막까지 알아서 해 드리는 서비스예요"):  # 한 줄, 두 줄 모두
+        board["scenes"][1]["caption"] = text
+        promo_overlays(board, tmp_path)
+        with Image.open(tmp_path / "caption-1.png") as img:
+            box = img.getchannel("A").getbbox()
+        assert HOOK_BAND[0] <= box[1] and box[3] <= HOOK_BAND[1]  # 사진 자리(훅 띠 아래)를 가리지 않는다
+
+
+def test_end_card_blurs_scene_behind(tmp_path):
+    board = storyboard(["static"] * 2)
+    overlays = promo_overlays(board, tmp_path)
+    cmd = build_promo_command(board, [tmp_path / "f.png"] * 3, overlays, None, tmp_path / "o.mp4")
+    graph = cmd[cmd.index("-filter_complex") + 1]
+    end_start = next(start for png, start, _ in overlays if png.name == "end.png")
+    assert f"boxblur=20:enable='gte(t,{end_start:.3f})'" in graph
 
 
 class FakeVoice:

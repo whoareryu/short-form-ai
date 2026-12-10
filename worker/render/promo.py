@@ -138,11 +138,13 @@ def build_promo_command(storyboard: dict, frames: list[Path], overlays: list[tup
     last, at = "s0", 0.0
     for i in range(1, len(scenes)):
         at += lengths[i - 1]
-        pad = "o0" if i == len(scenes) - 1 else f"x{i}"
+        pad = "base" if i == len(scenes) - 1 else f"x{i}"
         graph.append(f"[{last}][s{i}]xfade=transition=fade:duration={FADE}:offset={_num(at)}[{pad}]")
         last = pad
     if len(scenes) == 1:
-        graph.append("[s0]null[o0]")
+        graph.append("[s0]null[base]")
+    # 끝 카드 동안 뒤 장면을 흐려 안내 문구가 사진 속 글자·로고와 겹쳐 보이지 않게 한다
+    graph.append(f"[base]boxblur=20:enable='gte(t,{_num(total - _end_card_seconds(storyboard))})'[o0]")
     for png, _, _ in overlays:
         cmd += ["-i", str(png)]
     graph = _finish(graph, overlays, len(scenes))

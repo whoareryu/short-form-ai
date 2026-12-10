@@ -19,7 +19,7 @@ WHITE, BLACK, YELLOW = (255, 255, 255, 255), (0, 0, 0, 255), (0xF2, 0xC1, 0x4E, 
 HOOK_BAND = (160, 460)  # 위쪽 반투명 띠의 세로 범위
 SUB_TOP = H * 2 // 3  # 자막은 아래쪽 1/3 안에만
 SUB_CENTER = 1460  # 자막 덩어리의 세로 가운데(화면 맨 아래 앱 버튼을 피한다)
-CAPTION_TOP_CENTER = 520  # 홍보 영상 위쪽 문구의 세로 가운데(훅 띠 바로 아래)
+CAPTION_TOP_CENTER = sum(HOOK_BAND) // 2  # 홍보 영상 위쪽 문구의 세로 가운데: 훅 띠 자리(훅은 첫 1.5초뿐, 첫 장면 문구는 늘 아래). 사진 자리(460~)를 가리지 않는다
 SUB_STROKE = 10
 SUB_SHADOW = (6, 10, 0.6)  # 자막 그림자: 아래로 6px, 흐림 반경 10, 진하기 60%
 
@@ -150,7 +150,7 @@ def end_card_png(text: str, dest: Path) -> Path:
     return dest
 
 
-AI_BADGE_TOP = 660  # "AI 음성" 표시 윗변: 훅 띠(160~460)와 위쪽 문구(가운데 520, 두 줄) 아래, 인스타 상단 UI 밖
+AI_BADGE_TOP = 660  # "AI 음성" 표시 윗변: 훅 띠(160~460, 위쪽 문구도 이 안) 아래, 인스타 상단 UI 밖
 AI_BADGE_RIGHT = 40
 
 
