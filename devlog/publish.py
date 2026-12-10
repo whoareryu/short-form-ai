@@ -23,6 +23,8 @@ from devlog.hashtags import CORE
 
 GRAPH = "https://graph.facebook.com"
 VERSION = "v27.0"
+METRICS = "views,reach,ig_reels_avg_watch_time,reels_skip_rate"
+BASIC_METRICS = "views,reach"
 ENV_FILE = ROOT / "devlog" / ".env"
 LINK_SECONDS = 3600
 STATUS_CHECKS, STATUS_EVERY = 5, 60  # 문서 권장: 1분마다, 5분 넘게 묻지 않는다
@@ -85,17 +87,26 @@ def check_caption(text: str) -> None:
         raise PublishError("캡션에 고정 해시태그가 없다")
 
 
+def _get_insights(cfg: Config, client: httpx.Client, media_id: str, metric: str) -> httpx.Response:
+    return client.get(f"{GRAPH}/{VERSION}/{media_id}/insights", headers={"Authorization": f"Bearer {cfg.token}"},
+                      params={"metric": metric})
+
+
 def fetch_insights(cfg: Config, client: httpx.Client, media_id: str) -> dict | None:
-    """게시물의 조회수·도달. 값이 아직 없으면(빈 data) 또는 views가 없으면 None."""
-    res = client.get(f"{GRAPH}/{VERSION}/{media_id}/insights", headers={"Authorization": f"Bearer {cfg.token}"},
-                     params={"metric": "views,reach"})
+    """게시물의 조회수·도달·평균 시청 시간·건너뛴 비율. 넓은 요청이 실패하면 views,reach만 다시 부른다.
+
+    값이 아직 없으면(빈 data) 또는 views가 없으면 None.
+    """
+    res = _get_insights(cfg, client, media_id, METRICS)
+    if res.status_code != 200:
+        res = _get_insights(cfg, client, media_id, BASIC_METRICS)
     if res.status_code != 200:
         raise PublishError(f"인사이트 불러오기 실패({res.status_code}): {res.text[:300]}")
     found = {}
     for item in res.json().get("data", []):
         values = item.get("values") or [{}]
         value = values[0].get("value")
-        if item.get("name") in ("views", "reach") and isinstance(value, int) and not isinstance(value, bool):
+        if item.get("name") in METRICS.split(",") and isinstance(value, (int, float)) and not isinstance(value, bool):
             found[item["name"]] = value
     return found if "views" in found else None
 

@@ -12,7 +12,7 @@ import httpx
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from devlog import ROOT  # noqa: E402
-from devlog.publish import GRAPH, VERSION, load_config  # noqa: E402
+from devlog.publish import BASIC_METRICS, GRAPH, METRICS, VERSION, load_config  # noqa: E402
 
 
 def latest_media_id(base: Path) -> tuple[str, str] | None:
@@ -32,12 +32,17 @@ def main() -> int:
         return 1
     day, media_id = found
     cfg = load_config()
-    res = httpx.get(f"{GRAPH}/{VERSION}/{media_id}/insights", headers={"Authorization": f"Bearer {cfg.token}"},
-                    params={"metric": "views,reach"}, timeout=60)
-    print(f"{day} 상태 코드 {res.status_code}")
+    headers = {"Authorization": f"Bearer {cfg.token}"}
+    url = f"{GRAPH}/{VERSION}/{media_id}/insights"
+    res = httpx.get(url, headers=headers, params={"metric": METRICS}, timeout=60)
+    print(f"{day} 넓은 지표 상태 코드 {res.status_code}")
     if res.status_code != 200:
         print(res.text[:300])
-        return 1
+        res = httpx.get(url, headers=headers, params={"metric": BASIC_METRICS}, timeout=60)
+        print(f"{day} 기본 지표 상태 코드 {res.status_code}")
+        if res.status_code != 200:
+            print(res.text[:300])
+            return 1
     for item in res.json().get("data", []):
         print(item.get("name"), [v.get("value") for v in item.get("values", [])])
     return 0

@@ -121,6 +121,49 @@ def test_fetch_insights_error_raises_without_token(tmp_path):
     assert "403" in str(e.value) and "T0" not in str(e.value) and len(str(e.value)) < 400
 
 
+def test_fetch_insights_reads_extended_metrics(tmp_path):
+    seen = []
+
+    def handler(r):
+        seen.append(r.url.params["metric"])
+        return httpx.Response(200, json={"data": [
+            {"name": "views", "values": [{"value": 120}]}, {"name": "reach", "values": [{"value": 90}]},
+            {"name": "ig_reels_avg_watch_time", "values": [{"value": 8123}]},
+            {"name": "reels_skip_rate", "values": [{"value": 41.5}]}]})
+
+    got = publish.fetch_insights(_config(tmp_path), _client(handler), "M1")
+    assert got == {"views": 120, "reach": 90, "ig_reels_avg_watch_time": 8123, "reels_skip_rate": 41.5}
+    assert seen == [publish.METRICS]
+
+
+def test_fetch_insights_falls_back_to_basic_metrics(tmp_path):
+    seen = []
+
+    def handler(r):
+        seen.append(r.url.params["metric"])
+        if r.url.params["metric"] == publish.METRICS:
+            return httpx.Response(400, text="metric 지원 안 함")
+        return httpx.Response(200, json={"data": [
+            {"name": "views", "values": [{"value": 120}]}, {"name": "reach", "values": [{"value": 90}]}]})
+
+    assert publish.fetch_insights(_config(tmp_path), _client(handler), "M1") == {"views": 120, "reach": 90}
+    assert seen == [publish.METRICS, publish.BASIC_METRICS]
+
+
+def test_fetch_insights_error_after_fallback_raises(tmp_path):
+    calls = []
+    client = _client(lambda r: calls.append(1) or httpx.Response(403, text="권한 없음"))
+    with pytest.raises(PublishError) as e:
+        publish.fetch_insights(_config(tmp_path), client, "M1")
+    assert len(calls) == 2 and "403" in str(e.value) and "T0" not in str(e.value)
+
+
+def test_fetch_insights_drops_bool_values(tmp_path):
+    body = {"data": [{"name": "views", "values": [{"value": 5}]}, {"name": "reels_skip_rate", "values": [{"value": True}]}]}
+    client = _client(lambda r: httpx.Response(200, json=body))
+    assert publish.fetch_insights(_config(tmp_path), client, "M1") == {"views": 5}
+
+
 def test_publish_stops_on_container_error_without_publishing(tmp_path):
     fake, out = FakeMeta(statuses=("ERROR",)), _out(tmp_path)
     with pytest.raises(PublishError):
