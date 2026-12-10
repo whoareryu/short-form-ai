@@ -11,6 +11,8 @@ from PIL import Image
 from llm import LlmOutputError
 from llm.compose import COMPOSE_SYSTEM, compose_storyboard
 from runner.handlers import HANDLERS
+import logging
+
 from runner.handlers.compose import handle_compose
 from runner.jobs import Context, Job
 
@@ -20,7 +22,7 @@ def storyboard(photos=(1, 2, 3, 4, 5), seconds=3.0):
         "hook_title": "말차 라떼, 오늘부터 시작",
         "scenes": [{"photo": p, "motion": "zoom_in", "caption": "제주 말차를 직접 갈아", "caption_at": "bottom",
                     "seconds": seconds} for p in photos],
-        "end_card": {"title": "카페 소소", "cta": "지금 확인해 보세요"},
+        "end_card": {"title": "카페 소소", "cta": "지금 확인해 보세요", "seconds": 2.5},
         "music": "bright",
     }
 
@@ -109,7 +111,10 @@ def test_raises_after_two_bad_answers(photos, bad):
 @pytest.mark.parametrize("change", [
     lambda sb: sb.update(extra=1),
     lambda sb: sb["scenes"][0].update(motion="spin"),
-    lambda sb: sb["scenes"][0].update(caption="가" * 31),
+    lambda sb: sb["scenes"][0].update(caption="가" * 61),
+    lambda sb: sb["scenes"][0].update(seconds=8.5),
+    lambda sb: sb["end_card"].update(seconds=5.5),
+    lambda sb: sb["end_card"].update(seconds=2.0),
     lambda sb: sb["scenes"][0].update(caption_at="middle"),
     lambda sb: sb["scenes"][0].update(seconds=1.5),
     lambda sb: sb["scenes"][0].update(photo=True),
@@ -174,3 +179,45 @@ def test_handler_downloads_photos_by_name_not_source(tmp_path, photos):
     assert asked == names
     assert len(_images(run.content())) == 5
     assert HANDLERS["compose"] is handle_compose
+
+
+def test_compose_fits_lengths_with_voice(photos):
+    sb = storyboard(seconds=3.0)  # 맞추기 전 합이 15초 이상이어야 첫 검사를 통과한다
+    for s in sb["scenes"]:
+        s["caption"] = "가" * 18
+    run = FakeRun(sb)
+    result = compose_storyboard("홍보", photos, run=run, voice_seconds=lambda t: len(t) / 4.5)
+    assert all(s["seconds"] == 4.6 for s in result["scenes"])  # 4.0 + 0.6
+
+
+def test_compose_reasks_when_fit_exceeds_30s(photos):
+    long = storyboard(seconds=3.0)  # 맞추기 전엔 1.5 + 15 + 2.5 = 19초
+    for s in long["scenes"]:
+        s["caption"] = "가" * 25  # 맞추면 장면당 6.2초라 합이 30초를 넘는다
+    ok = storyboard(seconds=3.0)  # 문구 12자라 장면당 3.3초
+    run = FakeRun(long, ok)
+    result = compose_storyboard("홍보", photos, run=run, voice_seconds=lambda t: len(t) / 4.5)
+    assert len(run.calls) == 2
+    assert all(s["seconds"] == 3.3 for s in result["scenes"])
+
+
+def test_compose_without_voice_keeps_seconds(photos):
+    sb = storyboard(seconds=2.0)
+    sb["scenes"][0]["seconds"] = 3.0
+    result = compose_storyboard("홍보", photos, run=FakeRun(sb), voice_seconds=None)
+    assert result["scenes"][0]["seconds"] == 3.0 and result["scenes"][1]["seconds"] == 2.0
+
+
+def test_handle_compose_warns_without_model(tmp_path, photos, caplog):
+    store = tmp_path / "store"
+    (store / "inputs").mkdir(parents=True)
+    names = []
+    for n, p in enumerate(photos, 1):
+        (store / "inputs" / f"{n}.jpg").write_bytes(p.read_bytes())
+        names.append(f"inputs/{n}.jpg")
+    job = Job("j1", "p1", "compose", 1, {"prompt": "홍보", "photos": names}, source_url="file:///x")
+    ctx = Context(job, lambda put, get: {"put": {}, "get": {n: (store / n).as_uri() for n in get}})
+    with caplog.at_level(logging.WARNING):
+        out = handle_compose(job, ctx, run=FakeRun(storyboard()), voice_loader=lambda: None)
+    assert out == {"storyboard": storyboard()}
+    assert "음성 모델이 없어 장면 길이를 맞추지 않는다" in caplog.text
