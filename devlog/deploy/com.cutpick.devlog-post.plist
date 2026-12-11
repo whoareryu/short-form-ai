@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!--
-  전후 비교 릴스와 어제 만든 개발 일지를 번갈아 매일 19:00(맥 시간, 한국 시간 기준)에 인스타그램에 게시하는 launchd 설정.
-  만들기는 com.cutpick.devlog(23:55). 맥이 잠들어 있었으면 깨어난 뒤 한 번 돈다. 하루 한 번만 올린다(devlog/out/posts.json).
+  매일 19:00(맥 시간, 한국 시간 기준)에 그날 개발 일지를 만들고 바로 인스타그램에 게시하는 launchd 설정(2026-12-11부터).
+  전후 비교 릴스는 com.cutpick.devlog-beforeafter(12:00). 맥이 잠들어 있었으면 깨어난 뒤 한 번 돈다.
+  종류마다 하루 한 번만 올린다(devlog/out/posts.json).
   등록할 때: 경로를 확인하고 ~/Library/LaunchAgents/에 복사한 뒤
     launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.cutpick.devlog-post.plist
   끄기: launchctl bootout gui/$(id -u)/com.cutpick.devlog-post

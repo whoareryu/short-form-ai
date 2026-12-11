@@ -1,6 +1,8 @@
-"""매일 19:00: 전후 비교 릴스와 어제 만든 개발 일지를 번갈아 올린다. python -m devlog.post [--date YYYY-MM-DD]
+"""개발 일지와 전후 비교 릴스를 종류마다 하루 한 편씩 올린다. python -m devlog.post [--kind devlog|beforeafter] [--date YYYY-MM-DD]
 
-차례는 posts.json의 마지막 기록으로 정한다. 차례인 쪽이 없거나 실패하면 다른 쪽을 올리고, 둘 다 없으면 아무것도 하지 않는다.
+- devlog(19:00, 기본): 그날 개발 일지를 devlog.daily로 만든 뒤 바로 올린다(2026-12-11 사용자 결정).
+- beforeafter(12:00): 전후 비교 대기열에서 하나를 올린다.
+종류마다 그날 이미 올렸으면 아무것도 하지 않는다. 기록은 posts.json.
 """
 
 import argparse
@@ -8,12 +10,12 @@ import json
 import shutil
 import sys
 from collections.abc import Callable
-from datetime import date, datetime, timedelta
+from datetime import date, datetime
 from pathlib import Path
 
 import httpx
 
-from devlog import ROOT, reelqueue
+from devlog import ROOT, daily, reelqueue
 from devlog.publish import PublishError, load_config, publish
 from devlog.sources import KST
 
@@ -23,11 +25,6 @@ POSTS = "posts.json"
 def _send(folder: Path, video: str) -> str | None:
     with httpx.Client(timeout=120) as client:
         return publish(folder, load_config(), client, video=video)
-
-
-def next_kinds(last: str | None) -> list[str]:
-    """직전 종류의 반대가 먼저."""
-    return ["devlog", "beforeafter"] if last == "beforeafter" else ["beforeafter", "devlog"]
 
 
 def _read(base: Path) -> list[dict]:
@@ -43,7 +40,7 @@ def _find(kind: str, today: date, base: Path, last_source: str | None) -> tuple[
     if kind == "beforeafter":
         folder = reelqueue.pick(base, last_source)
         return (folder, "reel.mp4") if folder else None
-    folder = base / (today - timedelta(days=1)).isoformat()
+    folder = base / today.isoformat()
     if (folder / "publishing.json").exists():
         print(f"개발 일지 {folder.name}: 사람 확인 필요(publishing.json)", file=sys.stderr)
         return None
@@ -92,18 +89,20 @@ def _post_day(marker: Path) -> str | None:
     return marker.parent.name if _is_day(marker.parent.name) else None
 
 
-def _posted_today(base: Path, today: date, records: list[dict]) -> bool:
-    """posts.json이나 개발 일지·전후 비교·대기열 폴더의 published.json·publishing.json에 오늘 게시가 있는지.
-
-    손으로 올린 표시와 결과를 모르는 게시(publishing.json)도 오늘 게시로 센다.
+def _posted_today(base: Path, today: date, records: list[dict], kind: str) -> bool:
+    """posts.json이나 그 종류 폴더(개발 일지는 날짜 폴더, 전후 비교는 대기열·게시 폴더)의 published.json·publishing.json에
+    오늘 게시가 있는지. 손으로 올린 표시와 결과를 모르는 게시(publishing.json)도 오늘 게시로 센다.
     """
-    if any(r["date"] == today.isoformat() for r in records):
+    if any(r["date"] == today.isoformat() and r["kind"] == kind for r in records):
         return True
     markers = []
     for name in ("published.json", "publishing.json"):
-        markers += [m for m in base.glob(f"*/{name}") if _is_day(m.parent.name)]
-        markers += list((base / reelqueue.QUEUE).glob(f"*/{name}"))
-    markers += list((base / reelqueue.POSTED).glob("*/published.json"))
+        if kind == "devlog":
+            markers += [m for m in base.glob(f"*/{name}") if _is_day(m.parent.name)]
+        else:
+            markers += list((base / reelqueue.QUEUE).glob(f"*/{name}"))
+    if kind == "beforeafter":
+        markers += list((base / reelqueue.POSTED).glob("*/published.json"))
     return any(_post_day(m) == today.isoformat() for m in markers)
 
 
@@ -129,59 +128,56 @@ def _recover(base: Path, records: list[dict]) -> list[dict]:
     return records
 
 
-def run(today: date, base: Path, send: Callable[[Path, str], str | None] = _send) -> int:
+def run(today: date, base: Path, send: Callable[[Path, str], str | None] = _send, kind: str = "devlog") -> int:
     try:
         records = _recover(base, _read(base))
     except FileExistsError as e:
         print(f"게시 실패: {e}", file=sys.stderr)
         return 1
-    for folder in reelqueue.held(base):
-        print(f"대기열 항목 {folder.name}: 사람 확인 필요", file=sys.stderr)
-    if _posted_today(base, today, records):
-        print(f"{today} 이미 게시함")
+    if kind == "beforeafter":
+        for folder in reelqueue.held(base):
+            print(f"대기열 항목 {folder.name}: 사람 확인 필요", file=sys.stderr)
+    if _posted_today(base, today, records, kind):
+        print(f"{today} {kind} 이미 게시함")
         return 0
-    last = records[-1] if records else {}
     last_source = next((r["source"] for r in reversed(records) if r["kind"] == "beforeafter"), None)
-    failed = False
-    for kind in next_kinds(last.get("kind")):
-        found = _find(kind, today, base, last_source)
-        if not found:
-            continue
-        folder, video = found
-        if kind == "beforeafter" and _dest(base, today).exists():
-            print(f"게시 실패: {_dest(base, today)} 이미 있다", file=sys.stderr)
-            failed = True
-            continue
-        try:
-            media_id = send(folder, video)
-        except (PublishError, httpx.HTTPError) as e:
-            print(f"게시 실패: {e}", file=sys.stderr)
-            if (folder / "publishing.json").exists():  # 올라갔을 수 있다. 다른 종류까지 올리면 하루 두 편이 된다
-                print(f"{folder.name}: 게시 결과를 알 수 없다, 사람 확인 필요", file=sys.stderr)
-                return 1
-            failed = True
-            if kind == "beforeafter" and reelqueue.fail(folder):
-                print(f"대기열 항목 {folder.name}: {reelqueue.MAX_FAILURES}번 실패해 failed로 옮김", file=sys.stderr)
-            continue
-        if media_id is None:  # 이미 올라간 폴더. 기록 없이 다음 종류로
-            print(f"{folder.name} 이미 게시됨")
-            continue
-        source = reelqueue.read_meta(folder)["source"] if kind == "beforeafter" else None
-        _write(base, records + [{"date": today.isoformat(), "kind": kind, "media_id": media_id, "source": source}])
-        if kind == "beforeafter":
-            _move_to_posted(folder, today)
-        print(f"{today} 게시함({kind}): {media_id}")
+    found = _find(kind, today, base, last_source)
+    if not found:
+        print(f"{today} 올릴 {kind}이 없다")
         return 0
-    if not failed:
-        print(f"{today} 올릴 것이 없다")
-    return 1 if failed else 0
+    folder, video = found
+    if kind == "beforeafter" and _dest(base, today).exists():
+        print(f"게시 실패: {_dest(base, today)} 이미 있다", file=sys.stderr)
+        return 1
+    try:
+        media_id = send(folder, video)
+    except (PublishError, httpx.HTTPError) as e:
+        print(f"게시 실패: {e}", file=sys.stderr)
+        if (folder / "publishing.json").exists():
+            print(f"{folder.name}: 게시 결과를 알 수 없다, 사람 확인 필요", file=sys.stderr)
+        elif kind == "beforeafter" and reelqueue.fail(folder):
+            print(f"대기열 항목 {folder.name}: {reelqueue.MAX_FAILURES}번 실패해 failed로 옮김", file=sys.stderr)
+        return 1
+    if media_id is None:  # 이미 올라간 폴더
+        print(f"{folder.name} 이미 게시됨")
+        return 0
+    source = reelqueue.read_meta(folder)["source"] if kind == "beforeafter" else None
+    _write(base, records + [{"date": today.isoformat(), "kind": kind, "media_id": media_id, "source": source}])
+    if kind == "beforeafter":
+        _move_to_posted(folder, today)
+    print(f"{today} 게시함({kind}): {media_id}")
+    return 0
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="전후 비교 릴스와 개발 일지를 번갈아 인스타그램에 게시한다")
+    parser = argparse.ArgumentParser(description="개발 일지(19:00)나 전후 비교 릴스(12:00)를 인스타그램에 게시한다")
+    parser.add_argument("--kind", choices=["devlog", "beforeafter"], default="devlog")
     parser.add_argument("--date", type=date.fromisoformat, default=datetime.now(KST).date())
     args = parser.parse_args(argv)
-    return run(args.date, ROOT / "devlog" / "out")
+    base = ROOT / "devlog" / "out"
+    if args.kind == "devlog":
+        daily.run(args.date, base)  # 그날 일지를 먼저 만든다(이미 게시한 날·커밋 없는 날은 건너뜀)
+    return run(args.date, base, kind=args.kind)
 
 
 if __name__ == "__main__":

@@ -1,6 +1,6 @@
 """매일 실행: 인사이트를 모으고 오늘(한국 시간) 개발 일지 숏츠를 만들기만 한다. python -m devlog.daily [--date YYYY-MM-DD]
 
-게시는 다음 날 19:00 devlog.post가 한다. 이미 게시한 날(published.json)은 건너뛰고, 커밋이 없는 날은 만들지 않는다.
+19:00 devlog.post가 이것을 먼저 부르고 바로 올린다. 23:55 실행은 인사이트 모으기와, 19:00 뒤 게시하지 못한 날의 만들기다. 이미 게시한 날(published.json)은 건너뛰고, 커밋이 없는 날은 만들지 않는다.
 launchd 예시는 devlog/deploy/.
 """
 
