@@ -14,6 +14,12 @@
 <dict>
   <key>Label</key>
   <string>com.cutpick.devlog-post</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <!-- claude는 ~/.local/bin에 있고 그 경로는 ~/.zshrc(대화형 셸)에서만 더해져 zsh -lc가 못 찾는다(2026-12-11 19:00 실패) -->
+    <key>PATH</key>
+    <string>/Users/ryujun/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+  </dict>
   <key>ProgramArguments</key>
   <array>
     <string>/bin/zsh</string>

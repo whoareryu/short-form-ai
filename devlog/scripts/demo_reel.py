@@ -54,24 +54,26 @@ def intro_overlay(label: str, path: Path) -> None:
     im.save(path)
 
 
-def short_overlay(seconds: float, pick_label: str, top: int, scale: float, path: Path) -> None:
+def short_overlay(seconds: float, pick_label: str, top: int, scale: float, path: Path,
+                  result: str = "예고편") -> None:
     im = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     d = ImageDraw.Draw(im)
     pad = round(30 * scale)
     d.rounded_rectangle((60, top, W - 60, top + round(220 * scale)), radius=28, fill=(0, 0, 0, 150))
     y = centered(d, top + pad, pick_label, round(60 * scale), WHITE)
-    centered(d, y + round(20 * scale), f"{round(seconds)}초 예고편", round(72 * scale), YELLOW)
+    centered(d, y + round(20 * scale), f"{round(seconds)}초 {result}", round(72 * scale), YELLOW)
     im.save(path)
 
 
-def outro_card(last_frame: Path, credit: str, path: Path) -> None:
+def outro_card(last_frame: Path, credit: str, path: Path,
+               lines: tuple[str, str] = ("긴 영상 하나만 올리세요", "숏츠는 CutPick이 만들어요")) -> None:
     bg = Image.open(last_frame).convert("RGB").resize((W, H)).filter(ImageFilter.GaussianBlur(40))
     im = Image.blend(bg, Image.new("RGB", (W, H), BG), 0.7)
     logo = Image.open(LOGO).convert("RGBA").resize((220, 220), Image.LANCZOS)
     im.paste(logo, ((W - 220) // 2, 560), logo)
     d = ImageDraw.Draw(im)
-    y = centered(d, 860, "긴 영상 하나만 올리세요", 70, WHITE)
-    y = centered(d, y + 40, "숏츠는 CutPick이 만들어요", 52, SUB)
+    y = centered(d, 860, lines[0], 70, WHITE)
+    y = centered(d, y + 40, lines[1], 52, SUB)
     centered(d, y + 90, "@cutpick.devlog", 56, YELLOW)
     centered(d, 1660, wrap(credit, 30, W - 120), 30, SUB, spacing=10)
     im.save(path)
@@ -113,6 +115,9 @@ def main() -> None:
     p.add_argument("--pick-label", default="AI가 장면을 보고 고른")
     p.add_argument("--pick-top", type=int, default=250, help="숏폼 위 문구 상자의 위쪽 y(훅 제목을 피한다)")
     p.add_argument("--pick-scale", type=float, default=1.0)
+    p.add_argument("--result-label", default="예고편", help="문구 상자 둘째 줄의 'N초' 뒤 낱말(사진 홍보 영상은 '홍보 영상')")
+    p.add_argument("--outro", nargs=2, default=["긴 영상 하나만 올리세요", "숏츠는 CutPick이 만들어요"],
+                   metavar=("큰줄", "작은줄"), help="마무리 카드 문구 두 줄")
     p.add_argument("--mute-short", action="store_true", help="숏폼 소리(원본 음악이 섞일 수 있다)를 빼고 우리 음악만")
     p.add_argument("--blur-intro", action="store_true", help="원본 훑기를 흐리게(사람 얼굴이 나오는 원본)")
     a = p.parse_args()
@@ -123,10 +128,10 @@ def main() -> None:
     with tempfile.TemporaryDirectory() as tmp:
         t = Path(tmp)
         intro_overlay(a.source_label, t / "intro.png")
-        short_overlay(short_len, a.pick_label, a.pick_top, a.pick_scale, t / "short.png")
+        short_overlay(short_len, a.pick_label, a.pick_top, a.pick_scale, t / "short.png", a.result_label)
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-sseof", "-0.6", "-i", str(a.short), "-frames:v", "1",
                         str(t / "last.png")], check=True)
-        outro_card(t / "last.png", a.credit, t / "outro.png")
+        outro_card(t / "last.png", a.credit, t / "outro.png", tuple(a.outro))
         total = INTRO + short_len + OUTRO
         graph = filter_graph(dur, short_len, a.music_volume, a.blur_intro, a.mute_short)
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(a.source), "-i", str(a.short),
