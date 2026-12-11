@@ -98,6 +98,8 @@
 `worker/render/overlays.py`에 `sticker_png(tag, x, y, scale, dest)`를 더해 1080×1920 투명 캔버스에 스티커 그림을 붙인다. 그러면 `_finish`의 `overlay=0:0` 사슬을 그대로 쓴다. 모르는 태그는 render를 실패시킨다(plan이 목록 안에서만 내므로 생기면 버그다).
 
 ## 5. LUT (준MVP)
+상태: 구현함(2026-12-11, 사용자 요청으로 MVP 뒤 첫 항목). 결과와 속도는 `docs/review-verification/worker-style-assets.md`.
+
 추천: 스티커보다 먼저, 그래도 MVP 뒤에. 바뀌는 곳이 FFmpeg 필터 한 줄이고 라이선스 걱정이 없도록 .cube를 직접 만든다.
 
 - 프리셋 3개: `warm`(빨강 조금 올림·파랑 조금 내림), `cool`(반대), `vivid`(채도 1.15배). `worker/render/luts.py`가 numpy로 17×17×17 .cube를 만든다(곡선 몇 줄, 파일을 저장소에 넣지 않고 렌더 때 작업 폴더에 쓴다).

@@ -226,6 +226,20 @@ def test_reframed_hook_shows_only_first_seconds(make_video, tmp_path, monkeypatc
     assert {png.stem: (a, b) for png, a, b in seen}["hook"] == (0.0, 2.0)
 
 
+def test_filter_writes_lut_and_passes_it(make_video, tmp_path, monkeypatch):
+    import runner.handlers.render as render
+
+    seen = []
+    real = render.build_command
+    monkeypatch.setattr(render, "build_command", lambda *a: (seen.append(a[6]), real(*a))[1])
+    edl = {"version": 1, "cuts": [{"start": 0, "end": 1}], "subtitles": [], "hook_title": None, "end_card": None}
+    run(make_video(2), tmp_path / "plain", edl)
+    run(make_video(2), tmp_path / "warm", {**edl, "filter": "warm"})
+    assert seen[0] is None and seen[1].name == "filter.cube"
+    with pytest.raises(ValueError, match="sepia"):
+        run(make_video(2), tmp_path / "bad", {**edl, "filter": "sepia"})
+
+
 def overlay_spans(make_video, tmp_path, monkeypatch, style, word_times):
     import runner.handlers.render as render
 

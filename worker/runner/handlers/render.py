@@ -18,6 +18,7 @@ from faces.timeline import Boxes, Timeline, blur_frame, blur_tracks
 from media.probe import probe
 from render.compose import (base_size, build_command, build_decode_command, build_encode_command, crop_xs, rate,
                             to_base_pixels, write_reframe_cmds)
+from render.luts import write_lut
 from render.overlays import end_card_png, highlight_pngs, hook_title_png, subtitle_png
 from runner.handlers.preprocess import FACES_ARTIFACT
 from runner.io import download_source, get_artifact, put_artifact
@@ -33,14 +34,14 @@ def _ffmpeg_error(code: int, stderr: bytes) -> RuntimeError:
 
 
 def render_blurred(src: Path, info, edl: dict, overlays: list, timeline: Timeline, out: Path, work: Path,
-                   cmds: Path | None = None) -> None:
-    """두 단계 렌더. 프레임은 하나씩 흘려보낸다(전체를 메모리에 두지 않는다). cmds는 리프레이밍 sendcmd 파일."""
+                   cmds: Path | None = None, lut: Path | None = None) -> None:
+    """두 단계 렌더. 프레임은 하나씩 흘려보낸다(전체를 메모리에 두지 않는다). cmds는 리프레이밍 sendcmd 파일, lut는 .cube."""
     w, h = base_size(info.width, info.height, bool(cmds))
     size = w * h * 3
     xs = crop_xs(edl, info) if cmds else None  # 출력 프레임별 크롭 x(FFmpeg와 1~2px 어긋나도 EXPAND가 덮는다)
     with (work / "decode.log").open("w+b") as dlog, (work / "encode.log").open("w+b") as elog:
         dec = subprocess.Popen(build_decode_command(src, info, edl, cmds), stdout=subprocess.PIPE, stderr=dlog)
-        enc = subprocess.Popen(build_encode_command(src, info, edl, overlays, out, bool(cmds)),
+        enc = subprocess.Popen(build_encode_command(src, info, edl, overlays, out, bool(cmds), lut),
                                stdin=subprocess.PIPE, stderr=elog)
         try:
             n = 0
@@ -104,12 +105,13 @@ def render_short(src: Path, info, edl: dict, work: Path, blur: list[Boxes] | Non
         overlays.append((end_card_png(edl["end_card"], work / "end.png"), card_start, length))
     out = work / "out.mp4"
     cmds = write_reframe_cmds(edl, info, work / "reframe.cmd") if edl.get("reframe") else None
+    lut = write_lut(edl["filter"], work / "filter.cube") if edl.get("filter") else None
     timeline = Timeline(blur or [], edl["cuts"], eval_rate(rate(info.fps)))
     if timeline:
-        render_blurred(src, info, edl, overlays, timeline, out, work, cmds)
+        render_blurred(src, info, edl, overlays, timeline, out, work, cmds, lut)
         return out
     try:
-        subprocess.run(build_command(src, info, edl, overlays, out, cmds), check=True, capture_output=True)
+        subprocess.run(build_command(src, info, edl, overlays, out, cmds, lut), check=True, capture_output=True)
     except subprocess.CalledProcessError as e:  # 실패 사유에 ffmpeg가 남긴 까닭이 남도록
         raise _ffmpeg_error(e.returncode, e.stderr) from e
     return out

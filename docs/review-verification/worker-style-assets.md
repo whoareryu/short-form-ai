@@ -31,3 +31,12 @@
 | 2차 2 | 22.9초 | 25.4초 |
 
 같은 맥에서 다른 작업(받아쓰기 측정)이 CPU를 함께 쓰던 때라 회차마다 흔들렸다. 조용했던 1차 0·1회차 기준 하이라이트가 약 1.14배 느리다. 설계의 기준(2배)보다 작아 PNG 자르기는 하지 않았다. 바탕 그림(테두리·흐린 그림자)은 조각마다 한 번만 그리고 낱말마다 노란 바탕만 더한다.
+
+## LUT 프리셋 3개(2026-12-11)
+- `worker/render/luts.py`가 `warm`·`cool`·`vivid` 17×17×17 .cube를 렌더 때 작업 폴더에 쓰고, `render/compose.py`가 9:16 화면 직후·덧씌우기 전에 `lut3d`를 넣는다. plan은 `fun`이면 `filter: "warm"`, `serious`면 `null`.
+- `worker/tests/test_luts.py`: 회색(0x808080) 화면을 실제 FFmpeg `lut3d`에 넣어 `warm`은 빨강이 오르고 파랑이 내리며 초록은 2 이내, `cool`은 반대, `vivid`는 색 화면(0xb06040)의 채널 폭이 1.08배 넘게 벌어지고 회색은 회색으로 남는 것을 확인했다. 모르는 id는 `ValueError`.
+- `worker/tests/test_render_handler.py`의 `test_filter_writes_lut_and_passes_it`: `filter`가 있으면 `filter.cube`가 `build_command`로 넘어가고 실제 렌더가 끝나며, `sepia`는 실패한다. `test_plan_handler.py`가 분위기별 `filter`를 본다.
+- 눈 확인: `worker/samples/ba-flowers-macro.mp4` 30~34초를 네 가지(없음·warm·cool·vivid)로 렌더해 2초 프레임을 나란히 봤다. warm은 노랗게, cool은 청록으로, vivid는 꽃 색이 조금 진해졌고 훅·자막 흰 글자는 네 장 모두 같았다.
+- 속도(같은 원본 30초 숏폼, 맥북 M5, `THREADS`=4, videotoolbox, 두 번씩): LUT 없음 4.1·4.0초, `warm` 9.0·9.2초, `vivid` 8.9·9.0초로 약 2.2배다.
+  - `interp=trilinear`(9.0초)와 `lut3d` 뒤 `format=yuv420p`(9.5초)는 줄이지 못해 기본값으로 뒀다.
+  - FFmpeg 단독(스레드 제한 없음)으로 같은 30초에 `scale`만 3.5초, `lut3d`를 더하면 5.8초였다. 4스레드 제한에서 화소당 계산이 그대로 드러난 것으로 본다(원인을 따로 재지는 않았다).

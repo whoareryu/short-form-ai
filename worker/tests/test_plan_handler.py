@@ -117,6 +117,7 @@ def test_plan_handler_builds_marketing_edl(store):
     assert edl["cuts"] == [{"start": 10.0, "end": 27.0}]
     assert edl["hook_title"] == "사표 던진 그날 무슨 일이?"
     assert edl["end_card"] == "퇴사일기에서 전체 영상 보기"
+    assert edl["filter"] == "warm"  # fun은 따뜻한 LUT(docs/design/worker-style-assets.md 5장)
     assert_subtitles_inside(edl)
     subs = edl["subtitles"]
     # 고치지 않은 s0는 단어 시각(출력 기준 초)을 쓰고 강조 단어가 들어간다
@@ -204,6 +205,7 @@ def test_one_short_is_cut_to_60_seconds(store):
 def test_serious_mood_uses_full_subtitles(store):
     result = run_plan(PAYLOAD, FakeRun(SPEECH, SPLIT, {"mood": "serious"}), store)
     assert {s["style"] for s in result["shorts"]} == {"full_subtitle"}
+    assert {s["edl"]["filter"] for s in result["shorts"]} == {None}
 
 
 def test_llm_run_failure_is_retryable(store):

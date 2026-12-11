@@ -141,11 +141,18 @@ def _cuts(cuts: list[dict], info: MediaInfo, video: str | None, audio: str | Non
     return graph
 
 
-def _finish(graph: list[str], overlays: list[tuple[Path, float, float]], first_png: int) -> list[str]:
-    """[o0] 위에 PNG(입력 first_png번부터)를 시간 구간마다 덧씌워 [vout]으로."""
+def _finish(graph: list[str], overlays: list[tuple[Path, float, float]], first_png: int,
+            lut: Path | None = None) -> list[str]:
+    """[o0]에 LUT(있으면)를 먼저 입히고, 그 위에 PNG(입력 first_png번부터)를 시간 구간마다 덧씌워 [vout]으로.
+    LUT가 글자보다 먼저라 자막 색은 바뀌지 않는다."""
+    base = "o0"
+    if lut:
+        graph.append(f"[o0]lut3d=file='{lut}'[lut]")
+        base = "lut"
     for k, (_, start, end) in enumerate(overlays):
-        graph.append(f"[o{k}][{k + first_png}:v]overlay=0:0:enable='between(t,{_num(start)},{_num(end)})'[o{k + 1}]")
-    graph.append(f"[o{len(overlays)}]format=yuv420p[vout]")
+        src = base if k == 0 else f"o{k}"
+        graph.append(f"[{src}][{k + first_png}:v]overlay=0:0:enable='between(t,{_num(start)},{_num(end)})'[o{k + 1}]")
+    graph.append(f"[{f'o{len(overlays)}' if overlays else base}]format=yuv420p[vout]")
     return graph
 
 
@@ -156,8 +163,9 @@ def _encode(cmd: list[str], graph: list[str], audio: bool, out: Path) -> list[st
 
 
 def build_command(src: Path, info: MediaInfo, edl: dict, overlays: list[tuple[Path, float, float]],
-                  out: Path, cmds: Path | None = None) -> list[str]:
-    """한 단계: 원본에서 바로 숏폼을 만든다(흐릴 얼굴이 없을 때). cmds는 리프레이밍 sendcmd 파일(없으면 지금 배치)."""
+                  out: Path, cmds: Path | None = None, lut: Path | None = None) -> list[str]:
+    """한 단계: 원본에서 바로 숏폼을 만든다(흐릴 얼굴이 없을 때). cmds는 리프레이밍 sendcmd 파일(없으면 지금 배치),
+    lut는 EDL filter로 만든 .cube."""
     audio = info.has_audio
     graph = _cuts(edl["cuts"], info, "0:v", "0:a" if audio else None)
     if cmds:
@@ -167,7 +175,7 @@ def build_command(src: Path, info: MediaInfo, edl: dict, overlays: list[tuple[Pa
     cmd = ["ffmpeg", "-v", "error", "-y", "-threads", THREADS, "-i", str(src)]
     for png, _, _ in overlays:
         cmd += ["-i", str(png)]
-    return _encode(cmd, _finish(graph, overlays, 1), audio, out)
+    return _encode(cmd, _finish(graph, overlays, 1, lut), audio, out)
 
 
 # --- 두 단계: 얼굴을 흐릴 때(docs/design/worker-face-blur.md 4장) ---
@@ -220,7 +228,7 @@ def build_decode_command(src: Path, info: MediaInfo, edl: dict, cmds: Path | Non
 
 
 def build_encode_command(src: Path, info: MediaInfo, edl: dict, overlays: list[tuple[Path, float, float]],
-                         out: Path, reframe: bool = False) -> list[str]:
+                         out: Path, reframe: bool = False, lut: Path | None = None) -> list[str]:
     """둘째 단계: 표준 입력의 흐린 raw RGB + 원본 오디오 컷 → 한 단계와 같은 화면 만들기·덧씌우기·인코딩.
     리프레이밍이면 흐린 배경 없이 크롭을 1080×1920으로 키우기만 한다."""
     w, h = base_size(info.width, info.height, reframe)
@@ -233,4 +241,4 @@ def build_encode_command(src: Path, info: MediaInfo, edl: dict, overlays: list[t
            "-s", f"{w}x{h}", "-r", rate(info.fps), "-i", "-", "-i", str(src)]
     for png, _, _ in overlays:
         cmd += ["-i", str(png)]
-    return _encode(cmd, _finish(graph, overlays, 2), audio, out)
+    return _encode(cmd, _finish(graph, overlays, 2, lut), audio, out)

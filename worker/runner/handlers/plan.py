@@ -37,6 +37,7 @@ from stt.whisper import Word
 log = logging.getLogger(__name__)
 
 STYLE_BY_MOOD = {"serious": "full_subtitle", "fun": "highlight"}
+FILTER_BY_MOOD = {"serious": None, "fun": "warm"}  # LUT 프리셋(render/luts.py)
 STT_ARTIFACT = "analysis/stt.json"
 # 문장 시간 합 / 원본 길이가 이보다 작으면 말 영상이 아니다. 실제 말 영상 3개는 0.77~0.80, 음악 가사 영상은 0.33,
 # 주변 소리만 있는 영상은 0.03이었다(docs/design/worker-silent-plan.md 1장). 가사는 LLM 판정이 거른다.
@@ -173,6 +174,7 @@ def handle_plan(job: Job, ctx: Context, *, run: Runner = subprocess.run) -> dict
             "start": start,
             "end": end,
             "edl": {"version": 1, "cuts": [{"start": start, "end": end}], "subtitles": subtitles,
-                    "hook_title": plan.hook_title, "end_card": end_card},
+                    "hook_title": plan.hook_title, "end_card": end_card,
+                    "filter": FILTER_BY_MOOD[mood]},
         })
     return {"shorts": add_reframe(ctx, payload, shorts, info)}
