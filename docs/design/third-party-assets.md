@@ -1,0 +1,50 @@
+# 외부 모델·자산 목록 (모델 레지스트리와 라이선스)
+
+허브: [루트 CLAUDE.md](../../CLAUDE.md)
+
+서비스와 개발 일지가 쓰는 남의 모델·폰트·음악·영상을 한곳에 모은다. 새로 넣을 때는 쓰기 전에 라이선스를 직접 확인하고 이 표에 한 줄을 더한다. 파일 자체는 git에 넣지 않고 받기 스크립트가 sha256을 확인한다. 해시의 원본은 각 스크립트이고 이 문서에는 옮겨 적지 않는다(두 곳이 어긋나지 않게).
+
+## 1. 모델
+
+| 쓰임 | 이름·버전 | 출처 | 라이선스 | 받기·해시 고정 |
+| --- | --- | --- | --- | --- |
+| 얼굴 찾기 | YuNet `face_detection_yunet_2023mar.onnx` | opencv_zoo | MIT | `worker/scripts/fetch_models.sh` |
+| 같은 사람 판정 | SFace `face_recognition_sface_2021dec.onnx` | opencv_zoo | Apache 2.0 | `worker/scripts/fetch_models.sh` |
+| 홍보 영상 AI 음성 | Supertonic 3 (onnx 4개, 설정 2개, 목소리 F1) | huggingface.co/supertone-oss-archive/supertonic-3 | BigScience Open RAIL-M (사용 제한 조항, 원문 `worker/tts/MODEL_LICENSE.txt`) | `worker/scripts/fetch_tts.sh` |
+| 받아쓰기(맥) | `mlx-community/whisper-large-v3-turbo` | Hugging Face(mlx-whisper가 처음 쓸 때 받음) | MIT(OpenAI Whisper 가중치) | 고정 없음. 받은 캐시를 그대로 씀 |
+| 구간 고르기·대본·장면 구성 | Claude(`claude -p`) | Anthropic | 서비스 이용 약관(모델 파일 없음) | 해당 없음 |
+
+- InsightFace는 가중치가 비상업 라이선스라 쓰지 않는다(`docs/design/worker-face-blur.md` 2장).
+- GPU 장비용 받아쓰기(faster-whisper)와 번호판 모델은 아직 없다. 들일 때 이 표에 더한다.
+- 모델 파일을 R2 `models/`에 버전별로 올려 두는 일은 GPU 장비 설치 때 한다(planA 10장).
+
+## 2. 폰트
+
+| 파일 | 출처 | 라이선스 |
+| --- | --- | --- |
+| `worker/assets/fonts/Pretendard-ExtraBold.otf` | github.com/orioncactus/pretendard | SIL Open Font License 1.1 (원문 `worker/assets/fonts/LICENSE.txt`). 폰트만 따로 팔 수 없고 이름 Pretendard는 예약됨 |
+
+## 3. 음악
+
+모두 Free Music Archive의 CC0 1.0 곡이다. 곡 페이지의 라이선스 문구를 2026-12-10에 직접 확인했다.
+
+| 곡 | 작가 | 쓰는 곳 | 목록·해시 |
+| --- | --- | --- | --- |
+| Doodles | HoliznaCC0 | 홍보 영상, 개발 일지 | `worker/assets/music/LICENSES.txt`, `devlog/music/LICENSES.txt` |
+| Projector Screen | HoliznaCC0 | 홍보 영상, 개발 일지 | 위와 같음 |
+| Pop City | Komiku | 홍보 영상, 개발 일지 | 위와 같음 |
+| Bubbles | HoliznaCC0 | 개발 일지 | `devlog/music/LICENSES.txt` |
+
+## 4. 개발 일지 원본 영상
+
+YouTube에서 "Creative Commons Attribution license (reuse allowed)"로 올라온 영상만 쓰고, 캡션과 끝 카드에 출처를 붙인다. 사람이 나오는 영상은 쓰지 않는다(원본 얼굴 검사와 4초 간격 눈 확인, 손도 사람으로 본다). 목록과 출처 문구의 원본은 `devlog/sources.py`의 `SOURCE_CREDITS`다.
+
+## 5. 주요 파이썬 패키지
+
+| 패키지 | 라이선스 | 고정 위치 |
+| --- | --- | --- |
+| opencv-python-headless | Apache 2.0 | `worker/requirements-mac.txt` |
+| mlx, mlx-whisper | MIT | `worker/requirements-mac.txt` |
+| onnxruntime | MIT | `worker/requirements.txt` |
+| Pillow | MIT-CMU(HPND) | `worker/requirements.txt` |
+| FFmpeg(시스템 설치) | LGPL/GPL(빌드 옵션에 따름). 실행 파일을 따로 불러 쓰고 함께 배포하지 않는다 | 해당 없음 |

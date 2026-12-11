@@ -3,7 +3,7 @@
 허브: [루트 CLAUDE.md](../../CLAUDE.md)
 
 > 상태: 개인 프로젝트(2026-12-08 결정, 처음에는 5인 팀 기획이었다). 혼자 진행하고 `main` 하나로 작업한다.
-> 웹·백엔드·로그인·배포와 작업자 폴링 루프·`plan` 단계는 구현됐다. 남은 일은 8·9장. 새 기능은 `docs/CLAUDE.md` 규칙대로 설계를 정한 뒤 구현한다.
+> 웹·백엔드·로그인·배포, 작업자의 맥북 경로(전처리·얼굴 블러·받아쓰기·plan·렌더·무음 영상), 사진 홍보 영상은 구현됐다(2026-12-11 표 갱신). 남은 일은 8·9장. 새 기능은 `docs/CLAUDE.md` 규칙대로 설계를 정한 뒤 구현한다.
 
 ---
 
@@ -166,7 +166,7 @@
 
 - **추천: A로 시작한다.** 필요하면 `pg_dump`로 B나 C로 옮긴다. 다만 API가 온프레미스에 있는 동안에는 관리형 DB로 옮겨도 "서버가 꺼지면 서비스가 멈추는" 문제는 해결되지 않는다.
 - 미디어는 DB가 아니라 R2에 두고, DB에는 키만 저장한다.
-- A로 정해 Mac의 Docker Postgres로 운영 중이다. 백업(`pg_dump` 주기 실행)은 아직 없다.
+- A로 정해 Mac의 Docker Postgres로 운영 중이다. 백업은 매일 04:30 `pg_dump`로 맥 로컬 `~/Backups/cutpick-db/`에 14개까지 남긴다(`backend/scripts/backup_db.sh`, launchd `backend/deploy/com.cutpick.db-backup.plist`). 같은 맥 안이라 디스크 고장에는 약하다.
 
 ## 8. 작업 영역과 진행 상황
 
@@ -175,11 +175,14 @@
 | 웹 화면 | 완료 | 업로드, 인물 선택, 자막 검토, 결과 화면, 로그인·닉네임(`docs/design/frontend-screens.md`, `docs/design/identity-auth.md`) |
 | 백엔드 | 완료 | `editing`·`identity` BC, DB, R2, jobs 큐, 작업자 내부 API, 운영 배포(Cloudflare Tunnel, Watchtower) |
 | 작업자 뼈대 | 완료 | 폴링 루프, `plan` 처리기(LLM 구간 분할·분위기 판정), GPU PC 실행 안내(`docs/design/worker-runner.md`) |
-| 전처리 | 일부 완료 | 맥북 경로: 음성/무음 판정까지 됨. 얼굴 검출·추적·군집·인물 리스트·썸네일은 남음(지금은 인물 없음으로 넘어간다) (`preprocess` 처리기) |
-| 분석 | 일부 완료 | 맥북 경로: mlx-whisper 받아쓰기와 가짜 문장 거르기 됨. 번호판 검출, 블러 대상 트랙, 리프레이밍 키프레임은 남음 (`analyze` 처리기) |
-| 무음 영상 구간 | 남음(맥북 경로도 아직 없음) | 장면·위치 분할로 숏폼 구간 정하기(`plan`의 무음 분기) |
-| 렌더 | 일부 완료 | 맥북 경로: 중앙 9:16 크롭, 훅 제목, 자막, 안내 화면, 인코딩 됨. 블러 합성은 남음 (`render` 처리기). 실행 기록은 `docs/review-verification/worker-mac-pipeline.md` |
-| 스타일 자산 | 남음 | ASS 자막 템플릿 2종, (준MVP) 스티커·LUT |
+| 전처리 | 완료(맥북 경로) | 음성/무음 판정, 얼굴 검출·추적·군집·인물 리스트·썸네일(YuNet·SFace, CPU) (`preprocess` 처리기, `docs/design/worker-face-blur.md`) |
+| 분석 | 일부 완료 | 맥북 경로: mlx-whisper 받아쓰기와 가짜 문장 거르기, 얼굴 블러 대상 트랙 됨. 리프레이밍 키프레임은 남음. 번호판은 범위 밖(`docs/plans/decisions-2026-12-11.md` 2번). GPU·CPU 대체용 받아쓰기(faster-whisper)는 없음 (`analyze` 처리기) |
+| 무음 영상 구간 | 완료(다른 방식) | PySceneDetect 대신 화소 차이로 장면을 나누고 Claude가 장면 프레임을 보고 고른다(`worker/plan/silent.py`). 위치 분할 F1은 재지 않음 |
+| 렌더 | 일부 완료 | 맥북 경로: 중앙 9:16 크롭(가로 원본은 흐린 배경 위), 훅 제목, 자막, 안내 화면, 얼굴 블러 합성, 인코딩 됨. 리프레이밍 적용, NVENC 분기는 남음 (`render` 처리기). 실행 기록은 `docs/review-verification/worker-mac-pipeline.md` |
+| 스타일 자산 | 남음 | 자막 템플릿 2종(지금은 Pillow로 그린 한 종류), (준MVP) 스티커·LUT. EDL의 `stickers`·`filter` 필드는 있으나 렌더가 무시함 |
+| 사진 홍보 영상 | 완료(기획서 밖) | 사진 1~5장과 설명으로 AI 음성·음악이 든 홍보 영상(`docs/design/promo-video.md`) |
+| GPU PC 실행 | 남음 | 안내 글과 systemd 예시만 있음. 리눅스용 requirements, CUDA 받아쓰기, NVENC, 작업자 Docker 이미지 없음 |
+| 외부 모델·자산 목록 | 완료 | `docs/design/third-party-assets.md`(모델 레지스트리를 겸함, 해시는 받기 스크립트가 원본) |
 
 - 블러는 분석 단계가 "누구를 블러할지"(트랙)를 정하고, 렌더 단계가 "실제로 블러를 입힌다".
 - GPU를 쓰는 작업(학습, 실험, 작업자)은 한 번에 하나만 돌린다.

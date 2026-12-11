@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  운영 Postgres를 매일 04:30(맥 시간)에 ~/Backups/cutpick-db/로 백업하는 launchd 설정. 최근 14개만 남긴다.
+  맥이 잠들어 있었으면 깨어난 뒤 한 번 돈다.
+  등록할 때: ~/Library/LaunchAgents/에 복사한 뒤
+    launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.cutpick.db-backup.plist
+  끄기: launchctl bootout gui/$(id -u)/com.cutpick.db-backup
+  로그인 셸(zsh -l)로 돌려 PATH의 docker를 찾는다.
+-->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.cutpick.db-backup</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/zsh</string>
+    <string>-lc</string>
+    <string>"$HOME/Documents/short-form/backend/scripts/backup_db.sh"</string>
+  </array>
+  <key>StartCalendarInterval</key>
+  <dict>
+    <key>Hour</key>
+    <integer>4</integer>
+    <key>Minute</key>
+    <integer>30</integer>
+  </dict>
+  <key>StandardOutPath</key>
+  <string>/Users/ryujun/Library/Logs/cutpick-db-backup.log</string>
+  <key>StandardErrorPath</key>
+  <string>/Users/ryujun/Library/Logs/cutpick-db-backup.log</string>
+</dict>
+</plist>
