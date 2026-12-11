@@ -64,6 +64,9 @@ def plan_payload(project: Project) -> dict:
         "media_kind": media_kind_of(project).value,
         "transcript": transcript_payload(project.transcript),
         "end_card": {"channel_name": card.channel_name if card else None, "video_url": card.video_url if card else None},
+        # 리프레이밍(주인공 얼굴을 따라 자르기)은 plan이 EDL reframe으로 계산한다(docs/design/worker-reframe.md 4.1)
+        "protagonist_person_ids": list(project.protagonist_person_ids),
+        "reframe_enabled": project.reframe_enabled,
     }
 
 

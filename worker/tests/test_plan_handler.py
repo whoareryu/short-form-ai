@@ -220,3 +220,36 @@ def test_lyrics_or_fragments_fall_back_to_silent_plan(store):
     assert shorts and all(s["title"].startswith("장면 모음") for s in shorts)
     assert all(s["edl"]["subtitles"] == [] and s["edl"]["hook_title"] is None for s in shorts)
     assert shorts[0]["edl"]["end_card"] == "퇴사일기에서 전체 영상 보기"
+
+
+FACES = {"version": 1, "sample_fps": 5, "tracks": [  # 원본 내내 왼쪽(중심 x 0.3)에 주인공 p1
+    {"track_id": "t1", "person_id": "p1", "boxes": [[k / 5, 0.25, 0.2, 0.1, 0.3] for k in range(301)]}]}
+
+
+def write_faces(store):
+    path = store / "analysis" / "faces.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(FACES), encoding="utf-8")
+
+
+def test_reframe_follows_protagonist_when_enabled(store):
+    write_stt(store)
+    write_faces(store)
+    payload = {**PAYLOAD, "protagonist_person_ids": ["p1"], "reframe_enabled": True}
+    shorts = run_plan(payload, FakeRun(SPEECH, SPLIT, {"mood": "fun"}), store)["shorts"]
+    for short in shorts:
+        assert short["edl"]["reframe"] == [{"t": 0.0, "cx": 0.3, "cy": 0.5}]
+
+
+@pytest.mark.parametrize("extra, faces", [
+    ({"protagonist_person_ids": ["p1"], "reframe_enabled": False}, True),  # 화면에서 껐다
+    ({"protagonist_person_ids": [], "reframe_enabled": True}, True),  # 주인공 없음
+    ({"protagonist_person_ids": ["p1"], "reframe_enabled": True}, False),  # faces.json 없음(모델 설치 전)
+    ({}, True),  # 옛 payload
+])
+def test_no_reframe_keeps_current_layout(store, extra, faces):
+    write_stt(store)
+    if faces:
+        write_faces(store)
+    shorts = run_plan({**PAYLOAD, **extra}, FakeRun(SPEECH, SPLIT, {"mood": "fun"}), store)["shorts"]
+    assert all("reframe" not in s["edl"] for s in shorts)

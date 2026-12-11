@@ -81,6 +81,7 @@ def _to_project_dto(project: Project, storage: ObjectStorage, settings: EditingS
         persons=persons,
         protagonist_person_ids=list(project.protagonist_person_ids),
         blur_enabled=project.blur_enabled,
+        reframe_enabled=project.reframe_enabled,
         failure_code=project.failure_code.value if project.failure_code else None,
         failed_stage=project.failed_stage.value if project.failed_stage else None,
         failure_reason=project.failure_reason,
@@ -243,7 +244,8 @@ class SelectProtagonistService(SelectProtagonist):
 
     def execute(self, cmd: SelectProtagonistCommand) -> ProjectDto:
         project = load_project(self._projects, cmd.project_id, for_update=True, owner_id=cmd.owner_id)
-        if not project.select_protagonist(cmd.person_ids, cmd.blur_enabled, self._clock.now()):
+        if not project.select_protagonist(cmd.person_ids, cmd.blur_enabled, self._clock.now(),
+                                          cmd.reframe_enabled):
             return _to_project_dto(project, self._storage, self._settings)  # 같은 선택의 재전송
         self._projects.save(project)
         payload = {

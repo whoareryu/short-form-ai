@@ -39,12 +39,13 @@ payload는 작업을 만들 때의 스냅숏이다. 같은 작업을 다시 받�
 | --- | --- |
 | `preprocess` | `{}` |
 | `analyze` | `{media_kind: "speech" \| "silent", protagonist_person_ids: [person_id], blur_enabled: bool}` |
-| `plan` | `{media_kind, transcript: [{segment_id, start, end, text}], end_card: {channel_name: string \| null, video_url: string \| null}}` |
+| `plan` | `{media_kind, transcript: [{segment_id, start, end, text}], end_card: {channel_name: string \| null, video_url: string \| null}, protagonist_person_ids: [person_id], reframe_enabled: bool}` |
 | `render` | `{protagonist_person_ids: [person_id], blur_enabled, shorts: [{short_id, index, title, style, start, end, edl}]}` |
 | `compose` | `{prompt: string, photos: ["inputs/1.jpg", …]}` |
 | `promo_render` | `{storyboard: Storyboard, photos: ["inputs/1.jpg", …]}` |
 
 - `plan`의 `end_card`는 사용자가 자막 확정 때 적은 마지막 안내 화면 입력이다. 채널 이름(30자 이하, 이모지 없음)과 영상 링크(200자 이하, `http://`·`https://`만)이고, 입력이 없으면 둘 다 `null`이다.
+- `plan`의 `protagonist_person_ids`·`reframe_enabled`는 리프레이밍(주인공 얼굴을 따라 9:16으로 자르기)에 쓴다. `reframe_enabled`가 참이고 주인공이 있으며 숏폼이 조건에 맞을 때만 작업자가 EDL `reframe`을 채운다(`docs/design/worker-reframe.md` 2.1).
 - `protagonist_person_ids`는 0~20개다. 여러 개면 사용자가 "같은 사람"으로 합친 인물 군집이다. 빈 목록이면 주인공이 없고 모든 얼굴이 블러 대상이다.
 - `transcript[].text`가 빈 문자열이면 사용자가 그 세그먼트의 자막을 지운 것이다. 세그먼트(시간 구간)는 남는다.
 - `transcript`에는 사용자가 고친 텍스트가 그대로 들어간다. LLM에 넣을 때 프롬프트 인젝션 방어는 작업자 책임이다.
@@ -105,7 +106,7 @@ payload는 작업을 만들 때의 스냅숏이다. 같은 작업을 다시 받�
 | `stickers` | 200개 이하 `{tag(1~50자), start, end, x, y, scale=1}` | 출력 영상 기준 초. x·y는 0~1 화면 비율, scale은 0.05~3 |
 | `filter` | 50자 이하 문자열 또는 `null`(기본) | LUT 프리셋 id |
 | `blur_track_ids` | 1000개 이하, 각 100자 이하 | 블러할 얼굴·번호판 트랙 id |
-| `reframe` | 5000개 이하 `{t, cx, cy}` | 출력 영상 기준 t초의 9:16 크롭 중심(0~1). 비어 있으면 중앙 크롭 |
+| `reframe` | 5000개 이하 `{t, cx, cy}` | 출력 영상 기준 t초의 9:16 크롭 중심(0~1). `t` 오름차순이고, 같은 `t`인 키 두 개는 앞 값에서 뒤 값으로 순간 이동이다. 키 사이는 직선으로 잇는다. 비어 있으면 지금 배치(가로는 흐린 배경, 세로는 중앙 크롭) |
 | `hook_title` | 40자 이하 문자열 또는 `null`(기본) | 첫 장면에 크게 보여 줄 훅 제목 |
 | `end_card` | 100자 이하 문자열 또는 `null`(기본) | 마지막 안내 화면 문구 |
 

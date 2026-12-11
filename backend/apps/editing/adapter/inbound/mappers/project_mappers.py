@@ -46,7 +46,7 @@ def to_create_photo_command(req: CreatePhotoProjectRequest, owner_id: UUID) -> C
 
 def to_select_command(project_id: UUID, owner_id: UUID, req: SelectProtagonistRequest) -> SelectProtagonistCommand:
     return SelectProtagonistCommand(project_id=project_id, owner_id=owner_id, person_ids=req.person_ids,
-                                    blur_enabled=req.blur_enabled)
+                                    blur_enabled=req.blur_enabled, reframe_enabled=req.reframe_enabled)
 
 
 def to_confirm_command(project_id: UUID, owner_id: UUID, req: ConfirmTranscriptRequest) -> ConfirmTranscriptCommand:

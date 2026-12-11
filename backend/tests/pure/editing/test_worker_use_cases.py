@@ -235,7 +235,8 @@ def test_silent_analysis_creates_plan_job(env):
     assert project.status == ProjectStatus.PLANNING
     plan = env.claim()
     assert plan.kind == "plan" and plan.payload == {"media_kind": "silent", "transcript": [],
-                                                    "end_card": {"channel_name": None, "video_url": None}}
+                                                    "end_card": {"channel_name": None, "video_url": None},
+                                                    "protagonist_person_ids": [], "reframe_enabled": True}
 
 
 def test_complete_requires_ownership(env):

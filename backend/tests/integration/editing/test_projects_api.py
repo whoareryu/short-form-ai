@@ -47,6 +47,7 @@ def test_speech_flow_reaches_done_with_download_urls(client, storage):
     res = client.post(f"{PROJECTS}/{project_id}/protagonist", json={"person_ids": ["p1"]})
     assert res.status_code == 200
     assert res.json()["status"] == "analyzing" and res.json()["blur_enabled"] is True
+    assert res.json()["reframe_enabled"] is True  # 기본 켬
     assert res.json()["protagonist_person_ids"] == ["p1"] and res.json()["failure_code"] is None
 
     job = claim(client)
@@ -89,8 +90,9 @@ def test_silent_flow_skips_transcript_review(client, storage):
     job = claim(client)
     complete(client, storage, job, {"media_kind": "silent", "persons": []})
 
-    res = client.post(f"{PROJECTS}/{project_id}/protagonist", json={"person_ids": [], "blur_enabled": False})
-    assert res.status_code == 200 and res.json()["blur_enabled"] is False
+    res = client.post(f"{PROJECTS}/{project_id}/protagonist",
+                      json={"person_ids": [], "blur_enabled": False, "reframe_enabled": False})
+    assert res.status_code == 200 and res.json()["blur_enabled"] is False and res.json()["reframe_enabled"] is False
 
     job = claim(client)
     assert job["kind"] == "analyze"
@@ -99,6 +101,7 @@ def test_silent_flow_skips_transcript_review(client, storage):
 
     job = claim(client)
     assert job["kind"] == "plan" and job["payload"]["media_kind"] == "silent"
+    assert job["payload"]["protagonist_person_ids"] == [] and job["payload"]["reframe_enabled"] is False
     complete(client, storage, job, {"shorts": [
         {"short_id": "sh1", "title": "t", "style": "full_subtitle", "start": 0, "end": 2,
          "edl": {"version": 1, "cuts": [{"start": 0, "end": 2}]}},

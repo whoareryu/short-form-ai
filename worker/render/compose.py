@@ -3,6 +3,8 @@
 컷은 trim/atrim + concat으로 잇고 1080×1920 화면을 만든 뒤 PNG를 시간 구간마다 덧씌운다. 가로 원본(9:16보다 넓은
 영상)은 자르지 않고 훅 띠와 자막 영역 사이(1080×820)에 들어가게 줄여 세로 가운데에 두고, 위아래는 같은 영상을 화면 가득 키워 흐리게 깐다
 (docs/design/worker-mac-pipeline.md 5.1). 세로 원본은 가운데 9:16을 잘라 채운다.
+EDL reframe가 있으면 흐린 배경 없이 원본 높이 전체의 9:16 크롭을 주인공 얼굴을 따라 옮겨 화면을 채운다. 크롭 x는 sendcmd가
+출력 프레임마다 넣는다(docs/design/worker-reframe.md 4.2).
 FFmpeg는 회전 메타데이터를 보고 화면을 자동으로 세우므로 MediaInfo의 화면 크기(width·height)만 쓴다.
 """
 
@@ -10,8 +12,10 @@ import re
 import subprocess
 from fractions import Fraction
 from functools import lru_cache
+from math import ceil
 from pathlib import Path
 
+from faces.reframe import cx_at
 from media.probe import MediaInfo
 from render.overlays import HOOK_BAND, SUB_TOP
 
@@ -87,6 +91,34 @@ def _frame(width: int, height: int) -> str:
             f"[bg][fg]overlay=(W-w)/2:min(max((H-h)/2\\,{FG_TOP})\\,{FG_BOTTOM}-h)[o0]")
 
 
+def crop_xs(edl: dict, info: MediaInfo) -> list[int]:
+    """리프레이밍 크롭의 출력 프레임별 왼쪽 x(짝수 화소). 프레임 n은 출력 n/fps초다."""
+    fps = float(Fraction(rate(info.fps)))
+    length = sum(c["end"] - c["start"] for c in edl["cuts"])
+    cw, _ = _crop_size(info.width, info.height)
+    xs = []
+    for n in range(ceil(length * fps) + 1):
+        x = cx_at(edl["reframe"], n / fps) * info.width - cw / 2
+        x = int(min(max(x, 0), info.width - cw))
+        xs.append(x - x % 2)
+    return xs
+
+
+def write_reframe_cmds(edl: dict, info: MediaInfo, path: Path) -> Path:
+    """sendcmd 명령 파일. 0초와 x가 바뀌는 프레임마다 반 프레임 앞 시각에 `crop x`를 보낸다(시각 반올림에 밀리지
+    않게). 명령이 하나도 없으면 sendcmd가 실패하므로 0초 명령은 늘 둔다."""
+    fps = float(Fraction(rate(info.fps)))
+    xs = crop_xs(edl, info)
+    lines = [f"{max(0.0, (n - 0.5) / fps):.6f} crop x {x};" for n, x in enumerate(xs) if n == 0 or x != xs[n - 1]]
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return path
+
+
+def _moving_crop(info: MediaInfo, x0: int, cmds: Path) -> str:
+    cw, ch = _crop_size(info.width, info.height)
+    return f"sendcmd=f='{cmds}',crop={cw}:{ch}:{x0}:{(info.height - ch) // 2}"
+
+
 def _num(x: float) -> str:
     return f"{x:.3f}"  # 밀리초까지. 유효 숫자로 자르면(:g) 긴 영상에서 시각이 뭉개진다
 
@@ -124,11 +156,14 @@ def _encode(cmd: list[str], graph: list[str], audio: bool, out: Path) -> list[st
 
 
 def build_command(src: Path, info: MediaInfo, edl: dict, overlays: list[tuple[Path, float, float]],
-                  out: Path) -> list[str]:
-    """한 단계: 원본에서 바로 숏폼을 만든다(흐릴 얼굴이 없을 때)."""
+                  out: Path, cmds: Path | None = None) -> list[str]:
+    """한 단계: 원본에서 바로 숏폼을 만든다(흐릴 얼굴이 없을 때). cmds는 리프레이밍 sendcmd 파일(없으면 지금 배치)."""
     audio = info.has_audio
     graph = _cuts(edl["cuts"], info, "0:v", "0:a" if audio else None)
-    graph.append(_frame(info.width, info.height))
+    if cmds:
+        graph.append(f"[vc]{_moving_crop(info, crop_xs(edl, info)[0], cmds)},scale={OUT_W}:{OUT_H},setsar=1[o0]")
+    else:
+        graph.append(_frame(info.width, info.height))
     cmd = ["ffmpeg", "-v", "error", "-y", "-threads", THREADS, "-i", str(src)]
     for png, _, _ in overlays:
         cmd += ["-i", str(png)]
@@ -137,18 +172,25 @@ def build_command(src: Path, info: MediaInfo, edl: dict, overlays: list[tuple[Pa
 
 # --- 두 단계: 얼굴을 흐릴 때(docs/design/worker-face-blur.md 4장) ---
 
-def base_size(width: int, height: int) -> tuple[int, int]:
-    """첫 단계가 내보내는 앞 화면 크기. 세로 원본은 9:16을 잘라 1080×1920, 가로 원본은 폭 1080(높이 짝수)."""
+def base_size(width: int, height: int, reframe: bool = False) -> tuple[int, int]:
+    """첫 단계가 내보내는 앞 화면 크기. 리프레이밍은 키우지 않은 크롭 크기(16:9 1080p는 606×1080),
+    세로 원본은 9:16을 잘라 1080×1920, 가로 원본은 폭 1080(높이 짝수)."""
+    if reframe:
+        return _crop_size(width, height)
     if _portrait(width, height):
         return OUT_W, OUT_H
     return OUT_W, max(2, round(OUT_W * height / width / 2) * 2)
 
 
-def to_base_pixels(box: tuple[float, float, float, float], width: int, height: int) -> tuple[int, int, int, int]:
-    """원본 화면 비율 상자 (x, y, w, h)를 앞 화면 화소 (x0, y0, x1, y1)로."""
+def to_base_pixels(box: tuple[float, float, float, float], width: int, height: int,
+                   crop_x: int | None = None) -> tuple[int, int, int, int]:
+    """원본 화면 비율 상자 (x, y, w, h)를 앞 화면 화소 (x0, y0, x1, y1)로. crop_x는 그 프레임의 리프레이밍 크롭 x."""
     x, y, w, h = box
     bw, bh = base_size(width, height)
-    if _portrait(width, height):  # 가운데 9:16을 잘라 늘린다
+    if crop_x is not None:  # 리프레이밍: 키우지 않은 크롭이라 옮기기만 한다
+        _, ch = _crop_size(width, height)
+        ox, oy, sx, sy = float(crop_x), float((height - ch) // 2), 1.0, 1.0
+    elif _portrait(width, height):  # 가운데 9:16을 잘라 늘린다
         cw, ch = _crop_size(width, height)
         ox, oy, sx, sy = (width - cw) / 2, (height - ch) / 2, bw / cw, bh / ch
     else:
@@ -162,11 +204,13 @@ def rate(fps: float) -> str:
     return str(Fraction(fps or 30).limit_denominator(1001))
 
 
-def build_decode_command(src: Path, info: MediaInfo, edl: dict) -> list[str]:
-    """첫 단계: 컷 잇기(+HDR 변환) → 앞 화면 크기로 → 일정한 프레임 수의 raw RGB를 표준 출력으로."""
-    w, h = base_size(info.width, info.height)
+def build_decode_command(src: Path, info: MediaInfo, edl: dict, cmds: Path | None = None) -> list[str]:
+    """첫 단계: 컷 잇기(+HDR 변환) → 앞 화면 크기로(리프레이밍은 움직이는 크롭만) → 일정한 프레임 수의 raw RGB를 표준 출력으로."""
+    w, h = base_size(info.width, info.height, bool(cmds))
     graph = _cuts(edl["cuts"], info, "0:v", None)
-    if _portrait(info.width, info.height):
+    if cmds:
+        graph.append(f"[vc]{_moving_crop(info, crop_xs(edl, info)[0], cmds)},setsar=1[vb]")
+    elif _portrait(info.width, info.height):
         graph.append(f"[vc]{_crop(info.width, info.height)},scale={w}:{h},setsar=1[vb]")
     else:
         graph.append(f"[vc]scale={w}:{h},setsar=1[vb]")
@@ -176,14 +220,15 @@ def build_decode_command(src: Path, info: MediaInfo, edl: dict) -> list[str]:
 
 
 def build_encode_command(src: Path, info: MediaInfo, edl: dict, overlays: list[tuple[Path, float, float]],
-                         out: Path) -> list[str]:
-    """둘째 단계: 표준 입력의 흐린 raw RGB + 원본 오디오 컷 → 한 단계와 같은 화면 만들기·덧씌우기·인코딩."""
-    w, h = base_size(info.width, info.height)
+                         out: Path, reframe: bool = False) -> list[str]:
+    """둘째 단계: 표준 입력의 흐린 raw RGB + 원본 오디오 컷 → 한 단계와 같은 화면 만들기·덧씌우기·인코딩.
+    리프레이밍이면 흐린 배경 없이 크롭을 1080×1920으로 키우기만 한다."""
+    w, h = base_size(info.width, info.height, reframe)
     audio = info.has_audio
     graph = ["[0:v]null[vc]"]
     if audio:
         graph += _cuts(edl["cuts"], info, None, "1:a")
-    graph.append(_frame(w, h))
+    graph.append(f"[vc]scale={OUT_W}:{OUT_H},setsar=1[o0]" if reframe else _frame(w, h))
     cmd = ["ffmpeg", "-v", "error", "-y", "-threads", THREADS, "-f", "rawvideo", "-pix_fmt", "rgb24",
            "-s", f"{w}x{h}", "-r", rate(info.fps), "-i", "-", "-i", str(src)]
     for png, _, _ in overlays:

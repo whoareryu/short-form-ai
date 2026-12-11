@@ -42,6 +42,7 @@ class ProjectDto(BaseModel):
     persons: list[PersonDto]
     protagonist_person_ids: list[str]
     blur_enabled: bool
+    reframe_enabled: bool
     failure_code: str | None
     failed_stage: str | None
     failure_reason: str | None
@@ -75,6 +76,7 @@ class SelectProtagonistCommand(BaseModel):
     owner_id: UUID
     person_ids: list[str]
     blur_enabled: bool
+    reframe_enabled: bool = True
 
 
 class TranscriptSegmentDto(BaseModel):

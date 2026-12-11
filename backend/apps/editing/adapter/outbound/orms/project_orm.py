@@ -4,7 +4,7 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import BigInteger, Boolean, DateTime, Integer, String, Text, text
+from sqlalchemy import BigInteger, Boolean, DateTime, Integer, String, Text, text, true
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -24,6 +24,7 @@ class ProjectOrm(Base):
     persons: Mapped[list[dict[str, Any]]] = mapped_column(JSONB)
     protagonist_person_ids: Mapped[list[str]] = mapped_column(JSONB)
     blur_enabled: Mapped[bool] = mapped_column(Boolean)
+    reframe_enabled: Mapped[bool] = mapped_column(Boolean, server_default=true())  # 기존 행은 참
     transcript: Mapped[list[dict[str, Any]]] = mapped_column(JSONB)
     shorts: Mapped[list[dict[str, Any]]] = mapped_column(JSONB)
     end_card: Mapped[dict[str, Any] | None] = mapped_column(JSONB)  # {"channel_name", "video_url"}, 기존 행은 NULL

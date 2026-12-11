@@ -179,10 +179,10 @@ def awaiting_protagonist(env, media_kind=MediaKind.SPEECH):
     return project
 
 
-def select(env, project_id, person_ids=("p1",), blur=True):
+def select(env, project_id, person_ids=("p1",), blur=True, reframe=True):
     service = SelectProtagonistService(env.projects, env.jobs, env.storage, env.clock, SETTINGS)
     return service.execute(SelectProtagonistCommand(project_id=project_id, owner_id=OWNER, person_ids=list(person_ids),
-                                                    blur_enabled=blur))
+                                                    blur_enabled=blur, reframe_enabled=reframe))
 
 
 def test_select_protagonist_creates_analyze_job(env):
@@ -192,6 +192,16 @@ def test_select_protagonist_creates_analyze_job(env):
     job = env.jobs.for_project(project.id)[-1]
     assert job.kind == JobKind.ANALYZE
     assert job.payload == {"media_kind": "speech", "protagonist_person_ids": ["p1"], "blur_enabled": True}
+
+
+def test_select_reframe_off_is_kept_and_differs_on_repeat(env):
+    project = awaiting_protagonist(env)
+    assert project.reframe_enabled  # 기본 켬
+    dto = select(env, project.id, reframe=False)
+    assert dto.reframe_enabled is False and project.reframe_enabled is False
+    assert select(env, project.id, reframe=False).status == "analyzing"  # 같은 선택의 재전송
+    with pytest.raises(InvalidStateTransition):
+        select(env, project.id, reframe=True)
 
 
 def test_select_unknown_person(env):
@@ -245,6 +255,8 @@ def test_confirm_transcript_creates_plan_job(env):
             {"segment_id": "s2", "start": 1, "end": 2, "text": "YO"},
         ],
         "end_card": {"channel_name": None, "video_url": None},
+        "protagonist_person_ids": ["p1"],
+        "reframe_enabled": True,
     }
 
 

@@ -10,7 +10,7 @@ GPU 작업자. 백엔드와는 HTTP(`docs/spec/editing-worker-contract.md`)와 R
 - `render/`: render 처리기가 쓰는 훅 제목·자막·안내 화면 PNG(Pillow)와 FFmpeg 명령(Pretendard, SIL OFL). 사진 홍보 영상의 장면 화면·FFmpeg 명령(`promo.py`)과 배경음악 목록(`music.py`)은 promo_render 처리기가 쓴다(`docs/design/promo-video.md`)
 - `tts/`: 사진 홍보 영상 AI 음성(Supertonic 3 ONNX, `voice.py`의 `load_voice`는 모델이 없으면 `None`). 모델은 `scripts/fetch_tts.sh`로 받는다(설치 승인 뒤). 모델 라이선스는 `tts/MODEL_LICENSE.txt`
 - `stt/`: 받아쓰기와 가짜 문장 거르기. `default_transcriber`가 `CUTPICK_STT_BACKEND`(auto|mlx|faster)로 맥 mlx-whisper(`requirements-mac.txt`)나 faster-whisper GPU·CPU(`faster.py`, `requirements-gpu.txt`·`requirements-cpu.txt`)를 고른다. 설계는 `docs/design/worker-linux-gpu.md`
-- `faces/`: 얼굴 찾기(YuNet·SFace 어댑터, `cv2`·모델 없으면 건너뜀)·트랙·인물 묶기·`analysis/faces.json`·흐림 시간선. 설계는 `docs/design/worker-face-blur.md`
+- `faces/`: 얼굴 찾기(YuNet·SFace 어댑터, `cv2`·모델 없으면 건너뜀)·트랙·인물 묶기·`analysis/faces.json`·흐림 시간선(`docs/design/worker-face-blur.md`), plan이 쓰는 리프레이밍 키(`reframe.py`, `docs/design/worker-reframe.md`)
 - `media/`: ffprobe·무음 구간 등 영상 정보
 - `assets/`: 글꼴(`assets/fonts/`), 얼굴 모델(`assets/models/`, git 무시)
 - `scripts/`: 얼굴 모델(`fetch_models.sh`)·faster-whisper 가중치(`fetch_whisper.sh`) 받기. 설치 승인 뒤 실행

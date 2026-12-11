@@ -197,8 +197,8 @@ def test_hook_and_subtitles_end_before_end_card(make_video, tmp_path, monkeypatc
 
     seen = []
     real = render.build_command
-    monkeypatch.setattr(render, "build_command", lambda src, info, edl, overlays, out: (
-        seen.extend(overlays), real(src, info, edl, overlays, out))[1])
+    monkeypatch.setattr(render, "build_command", lambda src, info, edl, overlays, out, *rest: (
+        seen.extend(overlays), real(src, info, edl, overlays, out, *rest))[1])
     run(make_video(5), tmp_path / "out", {
         "version": 1, "cuts": [{"start": 0, "end": 4}], "hook_title": "훅", "end_card": "끝",
         "subtitles": [{"start": 0, "end": 1.5, "text": "하나", "emphasis_words": []},
@@ -208,13 +208,31 @@ def test_hook_and_subtitles_end_before_end_card(make_video, tmp_path, monkeypatc
     assert spans == {"hook": (0.0, 2.0), "sub-0": (0, 1.5), "sub-1": (1.5, 2.0), "end": (2.0, 4)}
 
 
+def test_reframed_hook_shows_only_first_seconds(make_video, tmp_path, monkeypatch):
+    """리프레이밍이면 얼굴이 크게 차서 훅 띠가 눈을 가리므로 처음 3초만 보인다(docs/design/worker-reframe.md 7장 4번)."""
+    import runner.handlers.render as render
+
+    seen = []
+    real = render.build_command
+    monkeypatch.setattr(render, "build_command", lambda src, info, edl, overlays, out, *rest: (
+        seen.extend(overlays), real(src, info, edl, overlays, out, *rest))[1])
+    reframe = [{"t": 0.0, "cx": 0.5, "cy": 0.5}]
+    run(make_video(7), tmp_path / "long", {"version": 1, "cuts": [{"start": 0, "end": 6}], "hook_title": "훅",
+                                           "end_card": "끝", "subtitles": [], "reframe": reframe})
+    assert {png.stem: (a, b) for png, a, b in seen}["hook"] == (0.0, 3.0)
+    seen.clear()  # 안내 화면이 3초보다 먼저 오면 안내 화면까지
+    run(make_video(5), tmp_path / "short", {"version": 1, "cuts": [{"start": 0, "end": 4}], "hook_title": "훅",
+                                            "end_card": "끝", "subtitles": [], "reframe": reframe})
+    assert {png.stem: (a, b) for png, a, b in seen}["hook"] == (0.0, 2.0)
+
+
 def overlay_spans(make_video, tmp_path, monkeypatch, style, word_times):
     import runner.handlers.render as render
 
     seen = []
     real = render.build_command
-    monkeypatch.setattr(render, "build_command", lambda src, info, edl, overlays, out: (
-        seen.extend(overlays), real(src, info, edl, overlays, out))[1])
+    monkeypatch.setattr(render, "build_command", lambda src, info, edl, overlays, out, *rest: (
+        seen.extend(overlays), real(src, info, edl, overlays, out, *rest))[1])
     run(make_video(5), tmp_path / "out", {
         "version": 1, "cuts": [{"start": 0, "end": 4}], "hook_title": "훅", "end_card": "끝",
         "subtitles": [{"start": 0, "end": 1.5, "text": "하나 둘", "emphasis_words": [],

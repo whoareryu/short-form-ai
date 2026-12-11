@@ -6,6 +6,9 @@
 자막은 analysis/stt.json의 단어 시각으로 두 줄 이하 조각으로 나눈다. 자막 검토에서 고친 문장과
 stt.json이 없는 옛 프로젝트는 문장 시간 범위를 글자 수 비율로 나눈다. 조각마다 낱말 시각(word_times, 출력 기준 초)을
 함께 넣는다(하이라이트 자막용, docs/design/worker-style-assets.md 2.3).
+
+리프레이밍이 켜져 있고 주인공이 있으면 숏폼마다 analysis/faces.json으로 EDL reframe(주인공 얼굴을 따라가는 크롭 키)를
+채운다. 맞지 않는 숏폼과 faces.json이 없는 경우는 빈 목록이다(docs/design/worker-reframe.md 4.1).
 """
 
 import json
@@ -20,11 +23,13 @@ import httpx
 from llm import (LlmError, LlmOutputError, SceneCandidate, ShortPlan, judge_mood, judge_speech, pick_scenes,
                  split_shorts)
 from llm.claude_cli import Runner
+from faces.reframe import reframe_keys
 from llm.tasks import MAX_SHORT_SECONDS, MIN_SHORT_SECONDS, Segment
-from media.probe import probe
+from media.probe import MediaInfo, probe
 from plan.end_card import end_card_text
 from plan.silent import MAX_SHORT, SAMPLE_FPS, candidates, extract_frames, read_samples
 from plan.subtitles import chunk_sentence
+from runner.handlers.preprocess import FACES_ARTIFACT
 from runner.io import download_source, get_artifact
 from runner.jobs import Context, Job, Retryable
 from stt.whisper import Word
@@ -103,6 +108,23 @@ def _ask_llm(segments: list[Segment], run: Runner) -> tuple[list[ShortPlan], str
     return _llm(ask)
 
 
+def add_reframe(ctx: Context, payload: dict, shorts: list[dict[str, Any]], info: MediaInfo) -> list[dict[str, Any]]:
+    """숏폼마다 EDL reframe를 채운다. 꺼졌거나 주인공이 없거나 세로 원본이면 faces.json을 받지도 않는다."""
+    ids = payload.get("protagonist_person_ids") or []
+    if not (payload.get("reframe_enabled") and ids) or info.width * 16 <= info.height * 9:
+        return shorts
+    with tempfile.TemporaryDirectory(prefix="cutpick-plan-") as tmp:
+        try:
+            path = get_artifact(ctx, FACES_ARTIFACT, Path(tmp) / "faces.json")
+        except FileNotFoundError:
+            return shorts  # 얼굴 모델 설치 전
+        doc = json.loads(path.read_text(encoding="utf-8"))
+    for short in shorts:
+        short["edl"]["reframe"] = reframe_keys(doc, ids, short["edl"]["cuts"], info.width, info.height)
+        log.info("%s 리프레이밍 키 %d개", short["short_id"], len(short["edl"]["reframe"]))
+    return shorts
+
+
 def handle_plan(job: Job, ctx: Context, *, run: Runner = subprocess.run) -> dict[str, Any]:
     payload = job.payload
     card = payload.get("end_card") or {}
@@ -112,13 +134,14 @@ def handle_plan(job: Job, ctx: Context, *, run: Runner = subprocess.run) -> dict
         segments = [Segment(**s) for s in payload.get("transcript", []) if s.get("text", "").strip()]
     with tempfile.TemporaryDirectory(prefix="cutpick-plan-") as tmp:
         src = download_source(ctx, Path(tmp) / "source")
+        info = probe(src)
         # 무음 영상, 받아쓰기 거르기에서 모두 빠졌거나 남은 문장이 너무 드문 경우
-        if not segments or _speech_share(segments, probe(src).duration) < MIN_SPEECH_SHARE:
-            return {"shorts": silent_shorts(src, end_card, run)}
+        if not segments or _speech_share(segments, info.duration) < MIN_SPEECH_SHARE:
+            return {"shorts": add_reframe(ctx, payload, silent_shorts(src, end_card, run), info)}
         stt = load_stt(ctx) or {}  # LLM 비용을 쓰기 전에 받는다
         picked = _ask_llm(segments, run)
         if picked is None:  # 노래 가사나 의미 없는 조각
-            return {"shorts": silent_shorts(src, end_card, run)}
+            return {"shorts": add_reframe(ctx, payload, silent_shorts(src, end_card, run), info)}
     plans, mood = picked
     by_id = {s.segment_id: s for s in segments}
 
@@ -152,4 +175,4 @@ def handle_plan(job: Job, ctx: Context, *, run: Runner = subprocess.run) -> dict
             "edl": {"version": 1, "cuts": [{"start": start, "end": end}], "subtitles": subtitles,
                     "hook_title": plan.hook_title, "end_card": end_card},
         })
-    return {"shorts": shorts}
+    return {"shorts": add_reframe(ctx, payload, shorts, info)}

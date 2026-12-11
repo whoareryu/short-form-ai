@@ -66,6 +66,7 @@ class ProjectResponse(BaseModel):
     persons: list[PersonResponse]
     protagonist_person_ids: list[str]
     blur_enabled: bool
+    reframe_enabled: bool  # 주인공 얼굴을 따라 꽉 차게 자르기
     failure_code: FailureCodeName | None
     failed_stage: JobKindName | None
     failure_reason: str | None
@@ -115,6 +116,7 @@ class SelectProtagonistRequest(BaseModel):
 
     person_ids: list[Annotated[str, Field(min_length=1, max_length=100)]] = Field(max_length=20)
     blur_enabled: bool = True
+    reframe_enabled: bool = True
 
 
 class TranscriptSegmentResponse(BaseModel):

@@ -1,8 +1,9 @@
-"""render 처리기: EDL대로 컷을 잇고 9:16 1080×1920 화면(가로 원본은 흐린 배경 위에 통째로)에 훅 제목·자막·안내 화면을 덧씌워 숏폼을 만든다.
+"""render 처리기: EDL대로 컷을 잇고 9:16 1080×1920 화면(가로 원본은 흐린 배경 위에 통째로, 리프레이밍이면 얼굴을 따라 자른 화면)에 훅 제목·자막·안내 화면을 덧씌워 숏폼을 만든다.
 
-훅 제목은 안내 화면 전까지 내내, 자막은 조각마다(안내 화면 전까지), 안내 화면은 마지막 2초. 숏폼 하나가 끝나면 그 PNG와 영상을 지운다.
+훅 제목은 안내 화면 전까지 내내(리프레이밍이면 처음 3초만), 자막은 조각마다(안내 화면 전까지), 안내 화면은 마지막 2초. 숏폼 하나가 끝나면 그 PNG와 영상을 지운다.
 얼굴 흐림이 켜져 있고 analysis/faces.json에 그 숏폼 구간의 흐릴 얼굴이 있으면 두 단계로 만든다
 (ffmpeg로 앞 화면 raw RGB → Python이 프레임마다 흐림 → ffmpeg로 배경·덧씌우기·인코딩, docs/design/worker-face-blur.md 4장).
+EDL reframe가 있으면 흐린 배경 대신 주인공을 따라 움직이는 9:16 크롭으로 화면을 채운다(docs/design/worker-reframe.md 4.2).
 """
 
 import json
@@ -15,14 +16,15 @@ import numpy as np
 
 from faces.timeline import Boxes, Timeline, blur_frame, blur_tracks
 from media.probe import probe
-from render.compose import (base_size, build_command, build_decode_command, build_encode_command, rate,
-                            to_base_pixels)
+from render.compose import (base_size, build_command, build_decode_command, build_encode_command, crop_xs, rate,
+                            to_base_pixels, write_reframe_cmds)
 from render.overlays import end_card_png, highlight_pngs, hook_title_png, subtitle_png
 from runner.handlers.preprocess import FACES_ARTIFACT
 from runner.io import download_source, get_artifact, put_artifact
 from runner.jobs import Context, Job
 
 END_CARD_SECONDS = 2.0
+REFRAME_HOOK_SECONDS = 3.0  # 리프레이밍은 얼굴이 크게 차 훅 띠가 눈을 가리므로 처음 몇 초만 보인다
 
 
 def _ffmpeg_error(code: int, stderr: bytes) -> RuntimeError:
@@ -30,21 +32,24 @@ def _ffmpeg_error(code: int, stderr: bytes) -> RuntimeError:
     return RuntimeError(f"ffmpeg 실패(종료 코드 {code}): {tail}")
 
 
-def render_blurred(src: Path, info, edl: dict, overlays: list, timeline: Timeline, out: Path, work: Path) -> None:
-    """두 단계 렌더. 프레임은 하나씩 흘려보낸다(전체를 메모리에 두지 않는다)."""
-    w, h = base_size(info.width, info.height)
+def render_blurred(src: Path, info, edl: dict, overlays: list, timeline: Timeline, out: Path, work: Path,
+                   cmds: Path | None = None) -> None:
+    """두 단계 렌더. 프레임은 하나씩 흘려보낸다(전체를 메모리에 두지 않는다). cmds는 리프레이밍 sendcmd 파일."""
+    w, h = base_size(info.width, info.height, bool(cmds))
     size = w * h * 3
+    xs = crop_xs(edl, info) if cmds else None  # 출력 프레임별 크롭 x(FFmpeg와 1~2px 어긋나도 EXPAND가 덮는다)
     with (work / "decode.log").open("w+b") as dlog, (work / "encode.log").open("w+b") as elog:
-        dec = subprocess.Popen(build_decode_command(src, info, edl), stdout=subprocess.PIPE, stderr=dlog)
-        enc = subprocess.Popen(build_encode_command(src, info, edl, overlays, out), stdin=subprocess.PIPE,
-                               stderr=elog)
+        dec = subprocess.Popen(build_decode_command(src, info, edl, cmds), stdout=subprocess.PIPE, stderr=dlog)
+        enc = subprocess.Popen(build_encode_command(src, info, edl, overlays, out, bool(cmds)),
+                               stdin=subprocess.PIPE, stderr=elog)
         try:
             n = 0
             while len(chunk := dec.stdout.read(size)) == size:
                 boxes = timeline.boxes(n)
                 if boxes:
                     frame = np.frombuffer(chunk, np.uint8).reshape(h, w, 3).copy()
-                    blur_frame(frame, [to_base_pixels(b, info.width, info.height) for b in boxes])
+                    crop_x = xs[min(n, len(xs) - 1)] if xs else None
+                    blur_frame(frame, [to_base_pixels(b, info.width, info.height, crop_x) for b in boxes])
                     chunk = frame.tobytes()
                 enc.stdin.write(chunk)
                 n += 1
@@ -83,7 +88,8 @@ def render_short(src: Path, info, edl: dict, work: Path, blur: list[Boxes] | Non
     card_start = max(0.0, length - END_CARD_SECONDS) if edl.get("end_card") else length
     overlays = []
     if edl.get("hook_title") and card_start > 0:
-        overlays.append((hook_title_png(edl["hook_title"], work / "hook.png"), 0.0, card_start))
+        hook_end = min(card_start, REFRAME_HOOK_SECONDS) if edl.get("reframe") else card_start
+        overlays.append((hook_title_png(edl["hook_title"], work / "hook.png"), 0.0, hook_end))
     for i, sub in enumerate(edl.get("subtitles") or []):
         if not (sub["text"].strip() and sub["start"] < card_start):
             continue
@@ -97,12 +103,13 @@ def render_short(src: Path, info, edl: dict, work: Path, blur: list[Boxes] | Non
     if edl.get("end_card"):
         overlays.append((end_card_png(edl["end_card"], work / "end.png"), card_start, length))
     out = work / "out.mp4"
+    cmds = write_reframe_cmds(edl, info, work / "reframe.cmd") if edl.get("reframe") else None
     timeline = Timeline(blur or [], edl["cuts"], eval_rate(rate(info.fps)))
     if timeline:
-        render_blurred(src, info, edl, overlays, timeline, out, work)
+        render_blurred(src, info, edl, overlays, timeline, out, work, cmds)
         return out
     try:
-        subprocess.run(build_command(src, info, edl, overlays, out), check=True, capture_output=True)
+        subprocess.run(build_command(src, info, edl, overlays, out, cmds), check=True, capture_output=True)
     except subprocess.CalledProcessError as e:  # 실패 사유에 ffmpeg가 남긴 까닭이 남도록
         raise _ffmpeg_error(e.returncode, e.stderr) from e
     return out

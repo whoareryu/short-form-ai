@@ -136,3 +136,31 @@ def test_decode_frames_match_timeline_source_times(tmp_path):
     seen = [round(float(f[..., 1].mean()) * 219 / 255 / 6) for f in frames]  # 녹색 ≈ 밝기(회색)
     assert len(frames) == sum(b - a for a, b in (cut_frames(c, 10) for c in cuts))
     assert seen == [round(source_time(cuts, n, 10) * 10) for n in range(len(frames))]
+
+
+def test_to_base_pixels_with_reframe_crop_only_shifts():
+    from render.compose import base_size, to_base_pixels
+
+    assert base_size(1920, 1080, reframe=True) == (606, 1080)
+    # 크롭 x 656: 원본 화소에서 656을 빼기만 한다(키우지 않는다)
+    assert to_base_pixels((0.4, 0.25, 0.1, 0.5), 1920, 1080, 656) == (112, 270, 304, 810)
+
+
+# 리프레이밍 + 흐림: 640×360 원본의 202×360 크롭(x 26, cx 0.2)을 1080×1920으로 약 5.35배 키운다
+REFRAME_FACES = {"version": 1, "sample_fps": 5, "tracks": [
+    {"track_id": "t1", "person_id": "p2", "boxes": [[t / 5, 0.1, 0.4, 0.08, 0.2] for t in range(13)]},
+]}
+R_FACE = (slice(850, 1050), slice(267, 417))  # 흐릴 상자 안쪽(원본 x 64~115 → 크롭 38~89)
+R_OUTSIDE = (slice(850, 1050), slice(802, 1042))  # 크롭 안이지만 얼굴 밖(크롭 150~195)
+
+
+def test_blur_with_reframe_uses_crop_pixels(checker_video, tmp_path):
+    edl = {"version": 1, "cuts": CUTS, "hook_title": "훅", "reframe": [{"t": 0.0, "cx": 0.2, "cy": 0.5}]}
+    plain = run(checker_video, tmp_path / "a", blur=False, faces=REFRAME_FACES, edl=dict(edl))
+    blurred = run(checker_video, tmp_path / "b", blur=True, faces=REFRAME_FACES, edl=dict(edl))
+    assert (probe(blurred).width, probe(blurred).height) == (1080, 1920)
+    for t in (0.4, 1.5):
+        a, b = gray(plain, t), gray(blurred, t)
+        assert a[R_FACE].var() > 1000
+        assert b[R_FACE].var() < a[R_FACE].var() * 0.1
+        assert b[R_OUTSIDE].var() == pytest.approx(a[R_OUTSIDE].var(), rel=0.2)

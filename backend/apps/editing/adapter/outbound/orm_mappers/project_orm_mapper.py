@@ -50,6 +50,7 @@ def to_orm(project: Project) -> ProjectOrm:
         persons=[{"person_id": p.person_id, "thumbnail_name": p.thumbnail_name} for p in project.persons],
         protagonist_person_ids=list(project.protagonist_person_ids),
         blur_enabled=project.blur_enabled,
+        reframe_enabled=project.reframe_enabled,
         transcript=[
             {"segment_id": s.segment_id, "start": float(s.start), "end": float(s.end), "text": s.text}
             for s in project.transcript
@@ -83,6 +84,7 @@ def to_entity(row: ProjectOrm) -> Project:
         persons=[Person(p["person_id"], p["thumbnail_name"]) for p in row.persons],
         protagonist_person_ids=row.protagonist_person_ids,
         blur_enabled=row.blur_enabled,
+        reframe_enabled=row.reframe_enabled,
         transcript=[TranscriptSegment(s["segment_id"], s["start"], s["end"], s["text"]) for s in row.transcript],
         shorts=[_short_from_dict(s) for s in row.shorts],
         end_card=EndCard(row.end_card["channel_name"], row.end_card["video_url"]) if row.end_card else None,

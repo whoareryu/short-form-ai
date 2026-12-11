@@ -86,6 +86,7 @@ class Project:
         kind: ProjectKind = ProjectKind.VIDEO,
         prompt: str | None = None,
         photos: Sequence[Photo] = (),
+        reframe_enabled: bool = True,
     ) -> None:
         self._id = id
         self._owner_id = owner_id
@@ -109,6 +110,7 @@ class Project:
         self._kind = kind
         self._prompt = prompt
         self._photos = tuple(photos)
+        self._reframe_enabled = reframe_enabled
 
     @classmethod
     def create(
@@ -252,10 +254,12 @@ class Project:
         self._persons = tuple(persons)
         self._move(S.AWAITING_PROTAGONIST, now)
 
-    def select_protagonist(self, person_ids: Sequence[str], blur_enabled: bool, now: datetime) -> bool:
+    def select_protagonist(self, person_ids: Sequence[str], blur_enabled: bool, now: datetime,
+                           reframe_enabled: bool = True) -> bool:
         """여러 id를 고르면 같은 인물로 합친다. 이미 같은 값으로 골랐으면 바꾸지 않고 False."""
         if self._status in _AFTER_PROTAGONIST:
-            if sorted(person_ids) == sorted(self._protagonist_person_ids) and blur_enabled == self._blur_enabled:
+            if (sorted(person_ids) == sorted(self._protagonist_person_ids) and blur_enabled == self._blur_enabled
+                    and reframe_enabled == self._reframe_enabled):
                 return False
             raise InvalidStateTransition(f"이미 다른 주인공을 골랐다({self._status})")
         self._require(S.AWAITING_PROTAGONIST)
@@ -267,6 +271,7 @@ class Project:
             raise UnknownPerson("없는 인물 id가 있다")
         self._protagonist_person_ids = tuple(person_ids)
         self._blur_enabled = blur_enabled
+        self._reframe_enabled = reframe_enabled
         self._move(S.ANALYZING, now)
         return True
 
@@ -418,6 +423,11 @@ class Project:
     @property
     def blur_enabled(self) -> bool:
         return self._blur_enabled
+
+    @property
+    def reframe_enabled(self) -> bool:
+        """주인공 얼굴을 따라 9:16으로 꽉 차게 자를지(docs/design/worker-reframe.md 5장). 기본 참."""
+        return self._reframe_enabled
 
     @property
     def transcript(self) -> tuple[TranscriptSegment, ...]:
