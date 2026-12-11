@@ -176,12 +176,12 @@
 | 백엔드 | 완료 | `editing`·`identity` BC, DB, R2, jobs 큐, 작업자 내부 API, 운영 배포(Cloudflare Tunnel, Watchtower) |
 | 작업자 뼈대 | 완료 | 폴링 루프, `plan` 처리기(LLM 구간 분할·분위기 판정), GPU PC 실행 안내(`docs/design/worker-runner.md`) |
 | 전처리 | 완료(맥북 경로) | 음성/무음 판정, 얼굴 검출·추적·군집·인물 리스트·썸네일(YuNet·SFace, CPU) (`preprocess` 처리기, `docs/design/worker-face-blur.md`) |
-| 분석 | 일부 완료 | 맥북 경로: mlx-whisper 받아쓰기와 가짜 문장 거르기, 얼굴 블러 대상 트랙 됨. 리프레이밍 키프레임은 남음. 번호판은 범위 밖(`docs/plans/decisions-2026-12-11.md` 2번). GPU·CPU 대체용 받아쓰기(faster-whisper)는 없음 (`analyze` 처리기) |
+| 분석 | 일부 완료 | mlx-whisper(맥)·faster-whisper(리눅스 GPU·CPU, 맥 CPU에서만 측정) 받아쓰기와 가짜 문장 거르기, 얼굴 블러 대상 트랙, 리프레이밍 키프레임(`worker/faces/reframe.py`) 됨. CUDA 받아쓰기 실기 확인은 남음. 번호판은 범위 밖(`docs/plans/decisions-2026-12-11.md` 2번) (`analyze` 처리기) |
 | 무음 영상 구간 | 완료(다른 방식) | PySceneDetect 대신 화소 차이로 장면을 나누고 Claude가 장면 프레임을 보고 고른다(`worker/plan/silent.py`). 위치 분할 F1은 재지 않음 |
-| 렌더 | 일부 완료 | 맥북 경로: 중앙 9:16 크롭(가로 원본은 흐린 배경 위), 훅 제목, 자막, 안내 화면, 얼굴 블러 합성, 인코딩 됨. 리프레이밍 적용, NVENC 분기는 남음 (`render` 처리기). 실행 기록은 `docs/review-verification/worker-mac-pipeline.md` |
-| 스타일 자산 | 남음 | 자막 템플릿 2종(지금은 Pillow로 그린 한 종류), (준MVP) 스티커·LUT. EDL의 `stickers`·`filter` 필드는 있으나 렌더가 무시함 |
+| 렌더 | 일부 완료 | 중앙 9:16 크롭(가로 원본은 흐린 배경 위), 주인공을 따라가는 리프레이밍(sendcmd 크롭, `docs/review-verification/worker-reframe.md`), 훅 제목, 자막, 안내 화면, 얼굴 블러 합성, 인코딩 됨. NVENC 분기는 코드만 있고 실기 확인은 남음 (`render` 처리기). 실행 기록은 `docs/review-verification/worker-mac-pipeline.md` |
+| 스타일 자산 | 일부 완료 | 자막 템플릿 2종(풀자막, 말하는 낱말 하이라이트) 됨(`docs/review-verification/worker-style-assets.md`). 스티커·LUT는 MVP 뒤(`docs/design/worker-style-assets.md`). EDL의 `stickers`·`filter` 필드는 있으나 렌더가 무시함 |
 | 사진 홍보 영상 | 완료(기획서 밖) | 사진 1~5장과 설명으로 AI 음성·음악이 든 홍보 영상(`docs/design/promo-video.md`) |
-| GPU PC 실행 | 남음 | 안내 글과 systemd 예시만 있음. 리눅스용 requirements, CUDA 받아쓰기, NVENC, 작업자 Docker 이미지 없음 |
+| GPU PC 실행 | 일부 완료 | 리눅스 GPU·CPU requirements, faster-whisper 받아쓰기, NVENC 시험 인코딩 분기, 가중치 받기 스크립트 됨(`docs/design/worker-linux-gpu.md`). 장비(2026-12-14 도착 예정)에서 설치·CUDA·NVENC·10분 영상 측정이 남음. 작업자 Docker 이미지는 만들지 않음(systemd+venv) |
 | 외부 모델·자산 목록 | 완료 | `docs/design/third-party-assets.md`(모델 레지스트리를 겸함, 해시는 받기 스크립트가 원본) |
 
 - 블러는 분석 단계가 "누구를 블러할지"(트랙)를 정하고, 렌더 단계가 "실제로 블러를 입힌다".
