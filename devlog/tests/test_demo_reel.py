@@ -15,3 +15,16 @@ def test_graph_mixes_short_audio_by_default():
 def test_graph_mute_short_uses_only_music():
     graph = demo_reel.filter_graph(600.0, 30.0, music_volume=0.35, blur_intro=False, mute_short=True)
     assert "[1:a]" not in graph and "amix" not in graph and "[5:a]" in graph and graph.endswith("[a]")
+
+
+def test_long_credit_wraps_inside_screen():
+    credit = ("원본: LuciannFilm, Free to use 4k drone footage | Wicklow Mountains, Ireland"
+              " · youtu.be/PrltbUtix4g · CC BY")
+    lines = demo_reel.wrap(credit, 30, demo_reel.W - 120).split("\n")
+    assert len(lines) > 1 and " ".join(lines) == credit
+    f = demo_reel.font(30)
+    assert all(f.getlength(line) <= demo_reel.W - 120 for line in lines)
+
+
+def test_short_credit_stays_one_line():
+    assert demo_reel.wrap("원본: 짧은 출처 · CC BY", 30, demo_reel.W - 120) == "원본: 짧은 출처 · CC BY"

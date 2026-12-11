@@ -33,6 +33,17 @@ def centered(d: ImageDraw.ImageDraw, y: int, text: str, size: int, fill, spacing
     return y + box[3]
 
 
+def wrap(text: str, size: int, width: int) -> str:
+    """단어 단위로 끊어 한 줄이 width 픽셀을 넘지 않게 한다."""
+    f, lines = font(size), []
+    for word in text.split(" "):
+        if lines and f.getlength(f"{lines[-1]} {word}") <= width:
+            lines[-1] += f" {word}"
+        else:
+            lines.append(word)
+    return "\n".join(lines)
+
+
 def intro_overlay(label: str, path: Path) -> None:
     im = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     d = ImageDraw.Draw(im)
@@ -60,7 +71,7 @@ def outro_card(last_frame: Path, credit: str, path: Path) -> None:
     y = centered(d, 860, "긴 영상 하나만 올리세요", 70, WHITE)
     y = centered(d, y + 40, "숏츠는 CutPick이 만들어요", 52, SUB)
     centered(d, y + 90, "@cutpick.devlog", 56, YELLOW)
-    centered(d, 1700, credit, 30, SUB, spacing=10)
+    centered(d, 1660, wrap(credit, 30, W - 120), 30, SUB, spacing=10)
     im.save(path)
 
 
