@@ -85,7 +85,7 @@ def test_shorts_first_of_latest_result_per_credited_source_without_artifacts(tmp
 
 
 def test_source_credits_name_link_and_license():
-    assert set(SOURCE_CREDITS) == {"silent-camping", "silent-barcelona", "ba-wicklow-mountains"}
+    assert set(SOURCE_CREDITS) == {"silent-camping", "silent-barcelona", "ba-wicklow-mountains", "ba-flowers-macro"}
     assert all("youtu.be/" in c and "CC BY" in c for c in SOURCE_CREDITS.values())
 
 

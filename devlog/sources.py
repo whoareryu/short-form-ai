@@ -24,6 +24,7 @@ SOURCE_CREDITS = {
     "silent-camping": "Andrei Lazăr, Silent Camping & Sunrise Hike · youtu.be/W59wcBSNHRU · CC BY",
     "silent-barcelona": "Alex Ray, BARCELONA - Fujifilm X-T50 · youtu.be/ploYMRDX3Ns · CC BY",
     "ba-wicklow-mountains": "LuciannFilm, Free to use 4k drone footage | Wicklow Mountains, Ireland · youtu.be/PrltbUtix4g · CC BY",
+    "ba-flowers-macro": "Not in Potato Quality(Efrain Lopez), 4K - Macro with flowers · youtu.be/FXhnu4kzgI0 · CC BY",
 }
 IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png"}
 MIN_IMAGE_SIDE = 720  # 긴 변이 이보다 작은 이미지(얼굴 썸네일, 축소 프레임)는 화면에 키우면 뭉개진다
