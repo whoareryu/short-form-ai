@@ -2,11 +2,14 @@
 
 from pathlib import Path
 
+import pytest
 from PIL import Image
 
 from media.probe import MediaInfo
 from render.compose import build_command
-from render.overlays import HOOK_BAND, SUB_TOP, YELLOW, end_card_png, highlight_pngs, hook_title_png, subtitle_png
+import render.overlays as overlays
+from render.overlays import (HOOK_BAND, STICKER_TAGS, SUB_TOP, YELLOW, end_card_png, highlight_pngs, hook_title_png,
+                             sticker_png, subtitle_png)
 
 W, H = 1080, 1920
 
@@ -145,3 +148,32 @@ def test_build_command_portrait_still_crops():
     graph = build_command(Path("in.mp4"), info, {"cuts": [{"start": 0, "end": 2}]}, [], Path("out.mp4"))
     graph = graph[graph.index("-filter_complex") + 1]
     assert "crop=1080:1920" in graph and "boxblur" not in graph
+
+
+@pytest.fixture
+def fake_stickers(tmp_path, monkeypatch):
+    """받은 그림 대신 불투명 빨간 정사각형(256px) 그림을 둔다. 그림 파일이 없는 CI에서도 돈다."""
+    folder = tmp_path / "stickers"
+    folder.mkdir()
+    for tag in STICKER_TAGS:
+        Image.new("RGBA", (256, 256), (255, 0, 0, 255)).save(folder / f"{tag}.png")
+    monkeypatch.setattr(overlays, "STICKER_DIR", folder)
+    return folder
+
+
+def test_sticker_png_puts_picture_at_its_place(fake_stickers, tmp_path):
+    png = sticker_png("laugh", 0.8, 0.32, 0.5, tmp_path / "st.png")
+    img = Image.open(png)
+    assert img.size == (W, H) and img.mode == "RGBA"
+    # 한 변 128px, 가운데 (864, 614.4)
+    assert alpha_bbox(png) == (800, 550, 928, 678)
+    assert img.getpixel((864, 614)) == (255, 0, 0, 255)
+    assert img.getpixel((799, 614))[3] == 0 and img.getpixel((864, 549))[3] == 0
+
+
+def test_sticker_png_rejects_unknown_tag_and_missing_picture(fake_stickers, tmp_path):
+    with pytest.raises(ValueError, match="sparkle"):
+        sticker_png("sparkle", 0.5, 0.5, 1, tmp_path / "a.png")
+    (fake_stickers / "fire.png").unlink()
+    with pytest.raises(FileNotFoundError, match="fetch_stickers"):
+        sticker_png("fire", 0.5, 0.5, 1, tmp_path / "b.png")

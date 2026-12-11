@@ -305,3 +305,66 @@ def test_render_styles_with_real_ffmpeg(tmp_path, style):
     else:
         assert l1 > 5000 and l1 > 4 * r1  # 첫 낱말(왼쪽)
         assert r2 > 5000 and r2 > 4 * l2  # 둘째 낱말(오른쪽)
+
+
+@pytest.fixture
+def fake_stickers(tmp_path, monkeypatch):
+    """받은 그림 대신 불투명 빨간 정사각형 그림. 그림 파일이 없는 CI에서도 돈다."""
+    from PIL import Image
+
+    import render.overlays as overlays
+
+    folder = tmp_path / "stickers"
+    folder.mkdir()
+    for tag in overlays.STICKER_TAGS:
+        Image.new("RGBA", (256, 256), (255, 0, 0, 255)).save(folder / f"{tag}.png")
+    monkeypatch.setattr(overlays, "STICKER_DIR", folder)
+    return folder
+
+
+def sticker(tag, start, end):
+    return {"tag": tag, "start": start, "end": end, "x": 0.8, "y": 0.32, "scale": 1.0}
+
+
+def test_stickers_overlay_until_end_card_and_reuse_png(make_video, tmp_path, monkeypatch, fake_stickers):
+    import runner.handlers.render as render
+
+    seen = []
+    real = render.build_command
+    monkeypatch.setattr(render, "build_command", lambda src, info, edl, overlays, out, *rest: (
+        seen.extend(overlays), real(src, info, edl, overlays, out, *rest))[1])
+    run(make_video(5), tmp_path / "out", {
+        "version": 1, "cuts": [{"start": 0, "end": 4}], "hook_title": None, "end_card": "끝", "subtitles": [],
+        "stickers": [sticker("laugh", 0, 1), sticker("fire", 1, 1.5), sticker("laugh", 1.5, 3),
+                     sticker("clap", 2.5, 3)]})
+    # 안내 화면(2초~) 전에서 끊고, 그 뒤에 시작하는 스티커는 없다. 같은 태그·자리는 그림 한 장을 다시 쓴다
+    assert [(png.stem, a, b) for png, a, b in seen] == [
+        ("sticker-0", 0, 1), ("sticker-1", 1, 1.5), ("sticker-0", 1.5, 2.0), ("end", 2.0, 4)]
+
+
+def test_unknown_sticker_tag_or_missing_picture_fails_render(make_video, tmp_path, fake_stickers):
+    edl = {"version": 1, "cuts": [{"start": 0, "end": 1}], "subtitles": [], "hook_title": None, "end_card": None}
+    with pytest.raises(ValueError, match="sparkle"):
+        run(make_video(2), tmp_path / "bad", {**edl, "stickers": [sticker("sparkle", 0, 1)]})
+    (fake_stickers / "heart.png").unlink()
+    with pytest.raises(FileNotFoundError):
+        run(make_video(2), tmp_path / "missing", {**edl, "stickers": [sticker("heart", 0, 1)]})
+
+
+def test_render_sticker_with_real_ffmpeg(tmp_path, fake_stickers):
+    src = tmp_path / "black.mp4"
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "color=c=black:s=640x360:r=10:d=2",
+                    "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", str(src)],
+                   check=True, capture_output=True)
+    out = tmp_path / "out"
+    run(src, out, {"version": 1, "cuts": [{"start": 0, "end": 2}], "subtitles": [],
+                   "stickers": [sticker("heart", 0, 1)]})
+    import numpy as np
+
+    def red_at(t):
+        rgb = np.frombuffer(frame_rgb(out / "shorts/short-1.mp4", t), np.uint8).reshape(1920, 1080, 3).astype(int)
+        return rgb[614, 864, 0] - rgb[614, 864, 1], rgb[614, 300, 0]  # 스티커 가운데의 빨강 우세, 왼쪽 화면 빨강
+
+    (center_on, left_on), (center_off, _) = red_at(0.5), red_at(1.5)
+    assert center_on > 150 and left_on < 40  # 스티커 자리만 빨갛다
+    assert center_off < 40  # 스티커 구간이 끝나면 사라진다

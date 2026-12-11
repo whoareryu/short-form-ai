@@ -5,15 +5,15 @@
 GPU 작업자. 백엔드와는 HTTP(`docs/spec/editing-worker-contract.md`)와 R2로만 만난다. `backend/` 코드를 import하지 않는다.
 
 ## 폴더
-- `llm/`: LLM 단계(숏폼 구간 분할, 분위기 판정, 말 영상 판정, 무음 영상 장면 고르기(이미지), 사진 홍보 영상 장면 구성표(`compose.py`)). `claude -p`를 헤드리스로 부른다. 설계는 `docs/design/worker-llm.md`
+- `llm/`: LLM 단계(숏폼 구간 분할, 분위기 판정, 말 영상 판정, 무음 영상 장면 고르기(이미지), 재미 숏폼 스티커 붙일 곳 고르기, 사진 홍보 영상 장면 구성표(`compose.py`)). `claude -p`를 헤드리스로 부른다. 설계는 `docs/design/worker-llm.md`
 - `plan/`: plan 처리기가 쓰는 자막 조각 나누기(두 줄 이하), 마지막 안내 화면 문구, 무음 영상 후보 장면·대표 프레임(`docs/design/worker-silent-plan.md`)
-- `render/`: render 처리기가 쓰는 훅 제목·자막·안내 화면 PNG(Pillow)와 FFmpeg 명령(Pretendard, SIL OFL), EDL `filter`의 LUT 프리셋 .cube(`luts.py`, 직접 만듦). 사진 홍보 영상의 장면 화면·FFmpeg 명령(`promo.py`)과 배경음악 목록(`music.py`)은 promo_render 처리기가 쓴다(`docs/design/promo-video.md`)
+- `render/`: render 처리기가 쓰는 훅 제목·자막·안내 화면 PNG(Pillow)와 FFmpeg 명령(Pretendard, SIL OFL), EDL `filter`의 LUT 프리셋 .cube(`luts.py`, 직접 만듦), EDL `stickers`의 스티커 PNG(`sticker_png`). 사진 홍보 영상의 장면 화면·FFmpeg 명령(`promo.py`)과 배경음악 목록(`music.py`)은 promo_render 처리기가 쓴다(`docs/design/promo-video.md`)
 - `tts/`: 사진 홍보 영상 AI 음성(Supertonic 3 ONNX, `voice.py`의 `load_voice`는 모델이 없으면 `None`). 모델은 `scripts/fetch_tts.sh`로 받는다(설치 승인 뒤). 모델 라이선스는 `tts/MODEL_LICENSE.txt`
 - `stt/`: 받아쓰기와 가짜 문장 거르기. `default_transcriber`가 `CUTPICK_STT_BACKEND`(auto|mlx|faster)로 맥 mlx-whisper(`requirements-mac.txt`)나 faster-whisper GPU·CPU(`faster.py`, `requirements-gpu.txt`·`requirements-cpu.txt`)를 고른다. 설계는 `docs/design/worker-linux-gpu.md`
 - `faces/`: 얼굴 찾기(YuNet·SFace 어댑터, `cv2`·모델 없으면 건너뜀)·트랙·인물 묶기·`analysis/faces.json`·흐림 시간선(`docs/design/worker-face-blur.md`), plan이 쓰는 리프레이밍 키(`reframe.py`, `docs/design/worker-reframe.md`)
 - `media/`: ffprobe·무음 구간 등 영상 정보
-- `assets/`: 글꼴(`assets/fonts/`), 얼굴 모델(`assets/models/`, git 무시)
-- `scripts/`: 얼굴 모델(`fetch_models.sh`)·faster-whisper 가중치(`fetch_whisper.sh`) 받기. 설치 승인 뒤 실행
+- `assets/`: 글꼴(`assets/fonts/`), 얼굴 모델(`assets/models/`, git 무시), 스티커 그림(`assets/stickers/`, 그림은 git 무시, 출처·라이선스는 `LICENSES.txt`)
+- `scripts/`: 얼굴 모델(`fetch_models.sh`)·faster-whisper 가중치(`fetch_whisper.sh`)·스티커 그림(`fetch_stickers.sh`) 받기. 설치 승인 뒤 실행
 - `runner/`: 폴링 루프(`python -m runner`)와 작업 종류별 처리기(`runner/handlers/`). `python -m runner.local`은 영상 한 개를 로컬에서 숏츠로. 설계와 GPU PC·맥북 실행 안내는 `docs/design/worker-runner.md`
 - `deploy/`: GPU PC 상시 실행 예시(systemd)
 - `tests/`: 작업자 테스트. `scripts/check.sh`가 돌린다

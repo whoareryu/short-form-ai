@@ -2,7 +2,7 @@
 
 허브: [루트 CLAUDE.md](../../CLAUDE.md)
 
-서비스와 개발 일지가 쓰는 남의 모델·폰트·음악·영상을 한곳에 모은다. 새로 넣을 때는 쓰기 전에 라이선스를 직접 확인하고 이 표에 한 줄을 더한다. 파일 자체는 git에 넣지 않고 받기 스크립트가 sha256을 확인한다. 해시의 원본은 각 스크립트이고 이 문서에는 옮겨 적지 않는다(두 곳이 어긋나지 않게).
+서비스와 개발 일지가 쓰는 남의 모델·폰트·음악·스티커·영상을 한곳에 모은다. 새로 넣을 때는 쓰기 전에 라이선스를 직접 확인하고 이 표에 한 줄을 더한다. 파일 자체는 git에 넣지 않고 받기 스크립트가 sha256을 확인한다. 해시의 원본은 각 스크립트이고 이 문서에는 옮겨 적지 않는다(두 곳이 어긋나지 않게).
 
 ## 1. 모델
 
@@ -38,11 +38,19 @@
 | Pop City | Komiku | 홍보 영상, 개발 일지 | 위와 같음 |
 | Bubbles | HoliznaCC0 | 개발 일지 | `devlog/music/LICENSES.txt` |
 
-## 4. 개발 일지 원본 영상
+## 4. 스티커
+
+Fluent Emoji(Microsoft) 3D PNG 8개를 커밋 `1ffb34c752ecf5d402f04cfb4b392c77f57c54bc`로 고정해 받는다. 저장소 `LICENSE`(MIT)를 2026-12-11에 직접 읽었다. 영상 안 출처 표기 의무는 없고 저작권·허락 고지를 보관한다.
+
+| 태그 | 그림 | 라이선스 | 목록·해시 |
+| --- | --- | --- | --- |
+| `laugh`, `clap`, `heart`, `fire`, `surprise`, `idea`, `thumbs_up`, `question` | Face with tears of joy, Clapping hands, Red heart, Fire, Astonished face, Light bulb, Thumbs up, Red question mark | MIT (원문 `worker/assets/stickers/LICENSES.txt`) | `worker/scripts/fetch_stickers.sh` |
+
+## 5. 개발 일지 원본 영상
 
 YouTube에서 "Creative Commons Attribution license (reuse allowed)"로 올라온 영상만 쓰고, 캡션과 끝 카드에 출처를 붙인다. 사람이 나오는 영상은 쓰지 않는다(원본 얼굴 검사와 4초 간격 눈 확인, 손도 사람으로 본다). 목록과 출처 문구의 원본은 `devlog/sources.py`의 `SOURCE_CREDITS`다.
 
-## 5. 주요 파이썬 패키지
+## 6. 주요 파이썬 패키지
 
 | 패키지 | 라이선스 | 고정 위치 |
 | --- | --- | --- |

@@ -40,3 +40,17 @@
 - 속도(같은 원본 30초 숏폼, 맥북 M5, `THREADS`=4, videotoolbox, 두 번씩): LUT 없음 4.1·4.0초, `warm` 9.0·9.2초, `vivid` 8.9·9.0초로 약 2.2배다.
   - `interp=trilinear`(9.0초)와 `lut3d` 뒤 `format=yuv420p`(9.5초)는 줄이지 못해 기본값으로 뒀다.
   - FFmpeg 단독(스레드 제한 없음)으로 같은 30초에 `scale`만 3.5초, `lut3d`를 더하면 5.8초였다. 4스레드 제한에서 화소당 계산이 그대로 드러난 것으로 본다(원인을 따로 재지는 않았다).
+
+## 스티커 8개(2026-12-11)
+- 출처 확인: `gh api repos/microsoft/fluentui-emoji/license`가 `MIT`, 커밋 `1ffb34c752ecf5d402f04cfb4b392c77f57c54bc`의 `LICENSE` 원문(raw.githubusercontent.com)을 읽어 MIT 전문을 확인했다. README에는 라이선스 문단이 따로 없다. 같은 커밋의 파일 목록에서 태그마다 3D PNG 경로를 찾았다.
+- 받기: `worker/scripts/fetch_stickers.sh`로 8개를 받았다. `file`로 모두 `PNG image data, 256 x 256, 8-bit/color RGBA`를 확인한 뒤 한 줄로 이어 붙여 직접 봤다. laugh=웃다 우는 얼굴, clap=박수, heart=빨간 하트, fire=불꽃, surprise=놀란 얼굴, idea=전구, thumbs_up=엄지, question=빨간 물음표로 태그와 맞았다. 그림은 git이 무시하고 `worker/assets/stickers/LICENSES.txt`(출처, 해시, MIT 원문)만 넣는다.
+- 자동 테스트(가짜 LLM 실행기, 가짜 그림을 tmp에 만들어 `STICKER_DIR`을 바꿔 끼움):
+  - `worker/tests/test_llm.py`: `pick_stickers`가 맞는 응답을 받고, 없는 번호·없는 태그·같은 조각 중복을 버리고 3개로 자른다. 형식 오류는 한 번 다시 묻고 빈 목록, CLI 실패도 빈 목록, 조각이 없으면 부르지 않는다. 자막은 `<transcript_json>` 블록 안에만 있고 닫는 태그를 흉내 내지 못한다.
+  - `worker/tests/test_plan_handler.py`: `fun` 숏폼은 고른 조각의 시각과 고정 자리로 EDL `stickers`가 들어가고, `serious`는 스티커를 묻지 않으며(LLM 호출 3번), 스티커 LLM이 실패해도 plan은 스티커 없이 끝난다.
+  - `worker/tests/test_overlays.py`: `sticker_png`가 1080×1920 RGBA이고 그림 자리(128px 정사각형)만 불투명, 바깥은 투명. 모르는 태그는 `ValueError`, 그림 없음은 `FileNotFoundError`.
+  - `worker/tests/test_render_handler.py`: 덧씌우기 목록에서 스티커가 안내 화면 전에 끊기고 그 뒤에 시작하는 것은 빠지며, 같은 태그·자리는 PNG 한 장을 다시 쓴다. 모르는 태그·그림 없음은 render 실패. 실제 FFmpeg 렌더에서 스티커 구간에만 그 자리가 빨갛다.
+- 눈 확인: `worker/out/RUdr1uxnZwk/artifacts/edl/short-4.json`(면접 삼행시, 16.7초, 자막 조각 11개)의 자막으로 `pick_stickers`를 실제 `claude -p`(내 로그인)로 한 번 불렀다. 결과는 6번 "아 김세기 하지 마십시오", 8번 "민원 들어오고 있잖아요", 10번 "우짤라고?"에 모두 `laugh`. 이 EDL에 `filter: warm`을 넣어 `render_short(style="highlight")`로 렌더했다(15.4초, 옛 EDL이라 `word_times`가 없어 자막은 풀자막 모양).
+  - 처음 자리 `x=0.8, y=0.32, scale=1.0`(256px): 스티커 아래쪽 약 86px가 가로 원본 앞 화면 윗변(y 656)에 걸쳐 면접관 머리 바로 위에 닿았다. 얼굴은 가리지 않았지만 붙어 보였다.
+  - 바꾼 자리 `x=0.8, y=0.29, scale=0.7`(179px, y 467~646): 훅 띠와 앞 화면 사이의 흐린 배경 안에만 놓여 얼굴·훅 제목·자막을 가리지 않았다. 1초 간격 contact sheet(`fps=1,scale=270:-1,tile=6x3`)에서 9~12초와 14초 프레임에 스티커가 보이고 안내 화면(14.7초~)에는 없다. 파일은 git에 넣지 않는 임시 폴더에 두었다.
+  - 같은 태그가 0.6~0.9초 틈을 두고 세 번 나와 깜빡이듯 다시 뜬다.
+- 리프레이밍 화면(얼굴이 화면을 채움)과 세로 원본에서 이 자리가 얼굴을 가리는지는 렌더해 보지 않았다.

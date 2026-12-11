@@ -86,6 +86,7 @@ SPLIT = {"shorts": [
      "emphasis": {"s0": ["사표를"]}},
     {"title": "월급날", "hook_title": "첫 월급날 생긴 일", "segment_ids": ["s2", "s3"], "emphasis": {}},
 ]}
+NO_STICKERS = [{"stickers": []}] * 2  # fun 숏폼마다 스티커 고르기 응답(숏폼 2개)
 PAYLOAD = {"media_kind": "speech", "transcript": TRANSCRIPT,
            "end_card": {"channel_name": "퇴사일기", "video_url": "https://youtu.be/abc"}}
 
@@ -108,7 +109,7 @@ def assert_subtitles_inside(edl):
 
 def test_plan_handler_builds_marketing_edl(store):
     write_stt(store)
-    fake = FakeRun(SPEECH, SPLIT, {"mood": "fun"})
+    fake = FakeRun(SPEECH, SPLIT, {"mood": "fun"}, *NO_STICKERS)
     first, second = run_plan(PAYLOAD, fake, store)["shorts"]
 
     assert (first["short_id"], first["title"], first["style"], first["start"], first["end"]) == (
@@ -141,7 +142,7 @@ def test_plan_handler_builds_marketing_edl(store):
 
 
 def test_missing_stt_splits_every_sentence_by_chars(store):
-    result = run_plan({"media_kind": "speech", "transcript": TRANSCRIPT}, FakeRun(SPEECH, SPLIT, {"mood": "fun"}), store)
+    result = run_plan({"media_kind": "speech", "transcript": TRANSCRIPT}, FakeRun(SPEECH, SPLIT, {"mood": "fun"}, *NO_STICKERS), store)
     edl = result["shorts"][0]["edl"]
     assert_subtitles_inside(edl)
     assert [(s["start"], s["end"]) for s in edl["subtitles"]] == [(0.0, 6.0), (6.5, 17.0)]  # 문장 시간 그대로
@@ -176,7 +177,7 @@ def test_stt_is_loaded_before_spending_on_llm(store, monkeypatch):
     def fail(ctx):
         raise Retryable("저장소 잠깐 안 됨")
     monkeypatch.setattr("runner.handlers.plan.load_stt", fail)
-    fake = FakeRun(SPEECH, SPLIT, {"mood": "fun"})
+    fake = FakeRun(SPEECH, SPLIT, {"mood": "fun"}, *NO_STICKERS)
     with pytest.raises(Retryable):
         run_plan(PAYLOAD, fake, store)
     assert fake.prompts == []
@@ -186,7 +187,7 @@ def test_word_running_past_sentence_end_does_not_overlap_next(store):
     data = json.loads(json.dumps(STT))
     data["segments"][0]["words"][-1]["end"] = 18.5  # s0(끝 16.0)의 마지막 단어가 s1 시작(16.5)을 넘는다
     write_stt(store, data)
-    subs = run_plan(PAYLOAD, FakeRun(SPEECH, SPLIT, {"mood": "fun"}), store)["shorts"][0]["edl"]["subtitles"]
+    subs = run_plan(PAYLOAD, FakeRun(SPEECH, SPLIT, {"mood": "fun"}, *NO_STICKERS), store)["shorts"][0]["edl"]["subtitles"]
     assert subs[0]["end"] == 6.0
     assert all(a["end"] <= b["start"] for a, b in zip(subs, subs[1:]))
 
@@ -195,7 +196,7 @@ def test_one_short_is_cut_to_60_seconds(store):
     transcript = [{"segment_id": "a", "start": 5.0, "end": 95.0, "text": "아주 " * 40 + "긴 말"}]
     result = run_plan({"media_kind": "speech", "transcript": transcript},
                       FakeRun(SPEECH, {"shorts": [{"title": "t", "hook_title": "h", "segment_ids": ["a"]}]},
-                              {"mood": "fun"}), store)
+                              {"mood": "fun"}, *NO_STICKERS), store)
     (short,) = result["shorts"]
     assert (short["start"], short["end"]) == (5.0, 65.0)
     assert short["edl"]["cuts"] == [{"start": 5.0, "end": 65.0}]
@@ -238,7 +239,7 @@ def test_reframe_follows_protagonist_when_enabled(store):
     write_stt(store)
     write_faces(store)
     payload = {**PAYLOAD, "protagonist_person_ids": ["p1"], "reframe_enabled": True}
-    shorts = run_plan(payload, FakeRun(SPEECH, SPLIT, {"mood": "fun"}), store)["shorts"]
+    shorts = run_plan(payload, FakeRun(SPEECH, SPLIT, {"mood": "fun"}, *NO_STICKERS), store)["shorts"]
     for short in shorts:
         assert short["edl"]["reframe"] == [{"t": 0.0, "cx": 0.3, "cy": 0.5}]
 
@@ -253,5 +254,33 @@ def test_no_reframe_keeps_current_layout(store, extra, faces):
     write_stt(store)
     if faces:
         write_faces(store)
-    shorts = run_plan({**PAYLOAD, **extra}, FakeRun(SPEECH, SPLIT, {"mood": "fun"}), store)["shorts"]
+    shorts = run_plan({**PAYLOAD, **extra}, FakeRun(SPEECH, SPLIT, {"mood": "fun"}, *NO_STICKERS), store)["shorts"]
     assert all("reframe" not in s["edl"] for s in shorts)
+
+
+def test_fun_shorts_get_stickers_at_cue_times(store):
+    """fun 숏폼은 LLM이 고른 자막 조각 시각에 고정 자리 스티커를 넣는다(docs/design/worker-style-assets.md 4장)."""
+    write_stt(store)
+    picks = {"stickers": [{"cue": 2, "tag": "surprise"}, {"cue": 9, "tag": "fire"}, {"cue": 1, "tag": "sparkle"}]}
+    fake = FakeRun(SPEECH, SPLIT, {"mood": "fun"}, picks, {"stickers": []})
+    first, second = run_plan(PAYLOAD, fake, store)["shorts"]
+    cue = first["edl"]["subtitles"][1]
+    # 없는 조각 번호(9)와 없는 태그(sparkle)는 버린다
+    assert first["edl"]["stickers"] == [{"tag": "surprise", "start": cue["start"], "end": cue["end"],
+                                         "x": 0.8, "y": 0.29, "scale": 0.7}]
+    assert second["edl"]["stickers"] == []
+    assert "<transcript_json>" in fake.prompts[3] and "그날 무슨 일이 있었냐면요" in fake.prompts[3]
+
+
+def test_serious_shorts_do_not_ask_for_stickers(store):
+    fake = FakeRun(SPEECH, SPLIT, {"mood": "serious"})
+    result = run_plan(PAYLOAD, fake, store)
+    assert [s["edl"]["stickers"] for s in result["shorts"]] == [[], []]
+    assert len(fake.prompts) == 3  # 말 영상 판정, 구간, 분위기만
+
+
+def test_sticker_llm_failure_keeps_plan_without_stickers(store):
+    bad = {"stickers": "laugh"}  # 형식 오류: 한 번 다시 묻고도 틀리면 스티커 없이 간다
+    result = run_plan(PAYLOAD, FakeRun(SPEECH, SPLIT, {"mood": "fun"}, bad, bad, bad, bad), store)
+    assert [s["edl"]["stickers"] for s in result["shorts"]] == [[], []]
+    assert {s["style"] for s in result["shorts"]} == {"highlight"}

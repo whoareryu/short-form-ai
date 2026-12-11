@@ -62,3 +62,7 @@ devlog/state/
 # 사진 홍보 영상 배경음악(worker/scripts/fetch_music.sh로 받는다)
 worker/assets/music/*.mp3
 worker/assets/music/*.part
+
+# 스티커 그림(worker/scripts/fetch_stickers.sh로 받는다)
+worker/assets/stickers/*.png
+worker/assets/stickers/*.part

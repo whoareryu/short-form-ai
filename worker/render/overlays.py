@@ -1,4 +1,4 @@
-"""훅 제목·자막·안내 화면을 1080×1920 투명 PNG로 그린다(docs/design/worker-mac-pipeline.md 5.1).
+"""훅 제목·자막·안내 화면·스티커를 1080×1920 투명 PNG로 그린다(docs/design/worker-mac-pipeline.md 5.1).
 
 FFmpeg에 글자 그리기 기능이 없어 Pillow로 그리고 overlay로 덧씌운다. 글꼴(Pretendard)에 없는 글자(이모지 등)는
 빈 상자로 그리지 않고 뺀다.
@@ -203,6 +203,29 @@ def highlight_pngs(text: str, emphasis_words: list[str], word_times: list, start
         img.save(png)
         out.append((png, a, b))
     return out
+
+
+# 스티커 태그 8개와 그림(Fluent Emoji 3D PNG, MIT, worker/scripts/fetch_stickers.sh, docs/design/worker-style-assets.md 4장)
+STICKER_TAGS = ("laugh", "clap", "heart", "fire", "surprise", "idea", "thumbs_up", "question")
+STICKER_DIR = Path(__file__).resolve().parent.parent / "assets/stickers"
+STICKER_SIZE = 256  # scale 1일 때 그림 한 변(px, 받은 그림 크기)
+
+
+def sticker_png(tag: str, x: float, y: float, scale: float, dest: Path) -> Path:
+    """투명 캔버스의 (x, y) 화면 비율 자리를 가운데로 스티커 그림(한 변 STICKER_SIZE*scale px)을 붙인다.
+
+    모르는 태그는 ValueError, 그림 파일이 없으면 FileNotFoundError(fetch_stickers.sh를 안 돌린 경우)."""
+    if tag not in STICKER_TAGS:
+        raise ValueError(f"모르는 스티커 태그: {tag}")
+    src = STICKER_DIR / f"{tag}.png"
+    if not src.is_file():
+        raise FileNotFoundError(f"스티커 그림이 없다(worker/scripts/fetch_stickers.sh): {src}")
+    side = max(1, round(STICKER_SIZE * scale))
+    art = Image.open(src).convert("RGBA").resize((side, side), Image.Resampling.LANCZOS)
+    img = _canvas()
+    img.paste(art, (round(x * W - side / 2), round(y * H - side / 2)))  # 빈 캔버스라 알파를 그대로 옮긴다
+    img.save(dest)
+    return dest
 
 
 def end_card_png(text: str, dest: Path) -> Path:

@@ -9,6 +9,9 @@ stt.json이 없는 옛 프로젝트는 문장 시간 범위를 글자 수 비율
 
 리프레이밍이 켜져 있고 주인공이 있으면 숏폼마다 analysis/faces.json으로 EDL reframe(주인공 얼굴을 따라가는 크롭 키)를
 채운다. 맞지 않는 숏폼과 faces.json이 없는 경우는 빈 목록이다(docs/design/worker-reframe.md 4.1).
+
+재미(fun) 숏폼은 LLM이 고른 자막 조각에 스티커를 붙인다(그 조각 시각, 고정 자리). LLM이 실패하면 스티커 없이 간다
+(docs/design/worker-style-assets.md 4장).
 """
 
 import json
@@ -21,7 +24,7 @@ from typing import Any
 import httpx
 
 from llm import (LlmError, LlmOutputError, SceneCandidate, ShortPlan, judge_mood, judge_speech, pick_scenes,
-                 split_shorts)
+                 pick_stickers, split_shorts)
 from llm.claude_cli import Runner
 from faces.reframe import reframe_keys
 from llm.tasks import MAX_SHORT_SECONDS, MIN_SHORT_SECONDS, Segment
@@ -29,6 +32,7 @@ from media.probe import MediaInfo, probe
 from plan.end_card import end_card_text
 from plan.silent import MAX_SHORT, SAMPLE_FPS, candidates, extract_frames, read_samples
 from plan.subtitles import chunk_sentence
+from render.overlays import STICKER_TAGS
 from runner.handlers.preprocess import FACES_ARTIFACT
 from runner.io import download_source, get_artifact
 from runner.jobs import Context, Job, Retryable
@@ -39,6 +43,9 @@ log = logging.getLogger(__name__)
 STYLE_BY_MOOD = {"serious": "full_subtitle", "fun": "highlight"}
 FILTER_BY_MOOD = {"serious": None, "fun": "warm"}  # LUT 프리셋(render/luts.py)
 STT_ARTIFACT = "analysis/stt.json"
+# 스티커 고정 자리(화면 비율, 그림 가운데)와 크기: 훅 띠(160~460px) 아래 오른쪽. 179px 그림이 y 467~646에 놓여
+# 16:9 가로 원본의 앞 화면(y 656~)에 걸치지 않는다(얼굴을 가리지 않게, 눈 확인 docs/review-verification/worker-style-assets.md)
+STICKER_X, STICKER_Y, STICKER_SCALE = 0.8, 0.29, 0.7
 # 문장 시간 합 / 원본 길이가 이보다 작으면 말 영상이 아니다. 실제 말 영상 3개는 0.77~0.80, 음악 가사 영상은 0.33,
 # 주변 소리만 있는 영상은 0.03이었다(docs/design/worker-silent-plan.md 1장). 가사는 LLM 판정이 거른다.
 MIN_SPEECH_SHARE = 0.2
@@ -167,6 +174,12 @@ def handle_plan(job: Job, ctx: Context, *, run: Runner = subprocess.run) -> dict
                                       "emphasis_words": cue.emphasis_words,
                                       # 낱말 하나에 공백이 든 경우처럼 개수가 어긋나면 비운다(render가 풀자막으로 그린다)
                                       "word_times": times if len(times) == len(cue.text.split()) else None})
+        stickers = []
+        if mood == "fun":
+            for p in pick_stickers([c["text"] for c in subtitles], STICKER_TAGS, run=run):
+                cue = subtitles[p.cue - 1]
+                stickers.append({"tag": p.tag, "start": cue["start"], "end": cue["end"],
+                                 "x": STICKER_X, "y": STICKER_Y, "scale": STICKER_SCALE})
         shorts.append({
             "short_id": f"short-{i}",
             "title": plan.title,
@@ -175,6 +188,6 @@ def handle_plan(job: Job, ctx: Context, *, run: Runner = subprocess.run) -> dict
             "end": end,
             "edl": {"version": 1, "cuts": [{"start": start, "end": end}], "subtitles": subtitles,
                     "hook_title": plan.hook_title, "end_card": end_card,
-                    "filter": FILTER_BY_MOOD[mood]},
+                    "stickers": stickers, "filter": FILTER_BY_MOOD[mood]},
         })
     return {"shorts": add_reframe(ctx, payload, shorts, info)}

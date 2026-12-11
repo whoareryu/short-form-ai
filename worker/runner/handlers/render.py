@@ -1,6 +1,6 @@
 """render 처리기: EDL대로 컷을 잇고 9:16 1080×1920 화면(가로 원본은 흐린 배경 위에 통째로, 리프레이밍이면 얼굴을 따라 자른 화면)에 훅 제목·자막·안내 화면을 덧씌워 숏폼을 만든다.
 
-훅 제목은 안내 화면 전까지 내내(리프레이밍이면 처음 3초만), 자막은 조각마다(안내 화면 전까지), 안내 화면은 마지막 2초. 숏폼 하나가 끝나면 그 PNG와 영상을 지운다.
+훅 제목은 안내 화면 전까지 내내(리프레이밍이면 처음 3초만), 자막·스티커는 조각마다(안내 화면 전까지), 안내 화면은 마지막 2초. 숏폼 하나가 끝나면 그 PNG와 영상을 지운다.
 얼굴 흐림이 켜져 있고 analysis/faces.json에 그 숏폼 구간의 흐릴 얼굴이 있으면 두 단계로 만든다
 (ffmpeg로 앞 화면 raw RGB → Python이 프레임마다 흐림 → ffmpeg로 배경·덧씌우기·인코딩, docs/design/worker-face-blur.md 4장).
 EDL reframe가 있으면 흐린 배경 대신 주인공을 따라 움직이는 9:16 크롭으로 화면을 채운다(docs/design/worker-reframe.md 4.2).
@@ -19,7 +19,7 @@ from media.probe import probe
 from render.compose import (base_size, build_command, build_decode_command, build_encode_command, crop_xs, rate,
                             to_base_pixels, write_reframe_cmds)
 from render.luts import write_lut
-from render.overlays import end_card_png, highlight_pngs, hook_title_png, subtitle_png
+from render.overlays import end_card_png, highlight_pngs, hook_title_png, sticker_png, subtitle_png
 from runner.handlers.preprocess import FACES_ARTIFACT
 from runner.io import download_source, get_artifact, put_artifact
 from runner.jobs import Context, Job
@@ -101,6 +101,14 @@ def render_short(src: Path, info, edl: dict, work: Path, blur: list[Boxes] | Non
         else:
             png = subtitle_png(sub["text"], sub.get("emphasis_words") or [], work / f"sub-{i}.png")
             overlays.append((png, sub["start"], end))
+    stickers: dict[tuple, Path] = {}  # 같은 그림·자리는 숏폼 안에서 한 번만 만든다
+    for st in edl.get("stickers") or []:
+        if st["start"] >= card_start:
+            continue
+        key = (st["tag"], st["x"], st["y"], st.get("scale", 1))
+        if key not in stickers:
+            stickers[key] = sticker_png(*key, work / f"sticker-{len(stickers)}.png")
+        overlays.append((stickers[key], st["start"], min(st["end"], card_start)))
     if edl.get("end_card"):
         overlays.append((end_card_png(edl["end_card"], work / "end.png"), card_start, length))
     out = work / "out.mp4"
