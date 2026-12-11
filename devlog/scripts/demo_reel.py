@@ -34,13 +34,15 @@ def centered(d: ImageDraw.ImageDraw, y: int, text: str, size: int, fill, spacing
 
 
 def wrap(text: str, size: int, width: int) -> str:
-    """단어 단위로 끊어 한 줄이 width 픽셀을 넘지 않게 한다."""
+    """단어 단위로 끊어 한 줄이 width 픽셀을 넘지 않게 한다. 주어진 줄바꿈은 그대로 둔다."""
     f, lines = font(size), []
-    for word in text.split(" "):
-        if lines and f.getlength(f"{lines[-1]} {word}") <= width:
-            lines[-1] += f" {word}"
-        else:
-            lines.append(word)
+    for given in text.split("\n"):
+        start = len(lines)
+        for word in given.split(" "):
+            if len(lines) > start and f.getlength(f"{lines[-1]} {word}") <= width:
+                lines[-1] += f" {word}"
+            else:
+                lines.append(word)
     return "\n".join(lines)
 
 

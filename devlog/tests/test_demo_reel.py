@@ -28,3 +28,12 @@ def test_long_credit_wraps_inside_screen():
 
 def test_short_credit_stays_one_line():
     assert demo_reel.wrap("원본: 짧은 출처 · CC BY", 30, demo_reel.W - 120) == "원본: 짧은 출처 · CC BY"
+
+
+def test_credit_keeps_given_line_breaks():
+    """사용 예처럼 줄바꿈을 넣은 출처는 그 줄을 지키고, 긴 줄만 더 나눈다."""
+    credit = "원본 영상: 스피드엑셀, 엑셀 고수되기 - 기본 함수 한번에 마스터하기\nyoutu.be/o-cbrGGb0bk · CC BY"
+    lines = demo_reel.wrap(credit, 30, demo_reel.W - 120).split("\n")
+    assert lines[-1] == "youtu.be/o-cbrGGb0bk · CC BY" and len(lines) >= 2
+    f = demo_reel.font(30)
+    assert all(f.getlength(line) <= demo_reel.W - 120 for line in lines)
