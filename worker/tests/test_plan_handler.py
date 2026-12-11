@@ -100,6 +100,10 @@ def assert_subtitles_inside(edl):
         assert 0 <= cue["start"] < cue["end"] <= length + 1e-6
         assert len(cue["text"].split("\n")) <= 2
         assert all(w in cue["text"] for w in cue["emphasis_words"])
+        times = cue["word_times"]
+        assert len(times) == len(cue["text"].split())
+        assert all(cue["start"] <= a <= b <= cue["end"] for a, b in times)
+        assert all(x[0] <= y[0] for x, y in zip(times, times[1:]))
 
 
 def test_plan_handler_builds_marketing_edl(store):
@@ -119,6 +123,9 @@ def test_plan_handler_builds_marketing_edl(store):
     assert subs[0]["text"] == "그래서 제가 회사에 사표를\n던지고 나왔습니다"
     assert (subs[0]["start"], subs[0]["end"]) == (0.0, pytest.approx(5.8))
     assert subs[0]["emphasis_words"] == ["사표를"]
+    # 낱말 시각도 출력 기준 초로 옮긴다(하이라이트 자막용)
+    flat = [t for pair in subs[0]["word_times"] for t in pair]
+    assert flat == pytest.approx([0.0, 0.6, 0.7, 1.2, 1.3, 2.0, 2.1, 3.0, 3.1, 4.0, 4.1, 5.8])
     # 고친 s1은 stt 원문과 달라 문장 시간 범위를 글자 비율로 나눈다
     assert subs[1]["text"] == "그날 무슨 일이 있었냐면요"
     assert (subs[1]["start"], subs[1]["end"]) == (6.5, 17.0)

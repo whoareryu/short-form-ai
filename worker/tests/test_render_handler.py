@@ -17,10 +17,11 @@ from runner.jobs import Context, Job
 pytestmark = pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="ffmpeg 없음")
 
 
-def run(video, out, edl):
-    payload = {"protagonist_person_ids": [], "blur_enabled": False,
-               "shorts": [{"short_id": "short-1", "index": 0, "title": "t", "style": "highlight",
-                           "start": 0, "end": 1, "edl": edl}]}
+def run(video, out, edl, style="highlight"):
+    short = {"short_id": "short-1", "index": 0, "title": "t", "style": style, "start": 0, "end": 1, "edl": edl}
+    if style is None:  # style이 없는 옛 payload
+        del short["style"]
+    payload = {"protagonist_person_ids": [], "blur_enabled": False, "shorts": [short]}
     job = Job(job_id="j1", project_id="p1", kind="render", attempt=1, payload=payload, source_url=video.as_uri())
     urls = lambda put, get: {"put": {n: (out / n).as_uri() for n in put}, "get": {}}  # noqa: E731
     return handle_render(job, Context(job=job, artifact_urls=urls))
@@ -205,3 +206,70 @@ def test_hook_and_subtitles_end_before_end_card(make_video, tmp_path, monkeypatc
                       {"start": 2.5, "end": 4, "text": "셋", "emphasis_words": []}]})
     spans = {png.stem: (a, b) for png, a, b in seen}
     assert spans == {"hook": (0.0, 2.0), "sub-0": (0, 1.5), "sub-1": (1.5, 2.0), "end": (2.0, 4)}
+
+
+def overlay_spans(make_video, tmp_path, monkeypatch, style, word_times):
+    import runner.handlers.render as render
+
+    seen = []
+    real = render.build_command
+    monkeypatch.setattr(render, "build_command", lambda src, info, edl, overlays, out: (
+        seen.extend(overlays), real(src, info, edl, overlays, out))[1])
+    run(make_video(5), tmp_path / "out", {
+        "version": 1, "cuts": [{"start": 0, "end": 4}], "hook_title": "훅", "end_card": "끝",
+        "subtitles": [{"start": 0, "end": 1.5, "text": "하나 둘", "emphasis_words": [],
+                       "word_times": word_times[0]},
+                      {"start": 1.5, "end": 3, "text": "셋 넷 다섯", "emphasis_words": [],
+                       "word_times": word_times[1]}]}, style)
+    return {png.stem: (a, b) for png, a, b in seen}
+
+
+WORD_TIMES = [[[0.2, 0.6], [0.8, 1.4]], [[1.5, 1.8], [1.9, 2.4], [2.5, 3]]]
+
+
+def test_highlight_overlays_word_by_word_until_end_card(make_video, tmp_path, monkeypatch):
+    spans = overlay_spans(make_video, tmp_path, monkeypatch, "highlight", WORD_TIMES)
+    # 첫 낱말 장은 조각 시작부터, 낱말 사이 빈틈은 앞 장이 덮는다. 안내 화면(2초~) 뒤 낱말은 장이 없다
+    assert spans == {"hook": (0.0, 2.0), "sub-0-0": (0, 0.8), "sub-0-1": (0.8, 1.5),
+                     "sub-1-0": (1.5, 1.9), "sub-1-1": (1.9, 2.0), "end": (2.0, 4)}
+
+
+@pytest.mark.parametrize("style,word_times", [
+    ("full_subtitle", WORD_TIMES),  # 풀자막은 낱말 시각이 있어도 조각마다 한 장
+    (None, WORD_TIMES),  # style이 없는 옛 payload
+    ("highlight", [None, None]),  # 낱말 시각이 없는 옛 EDL
+])
+def test_full_subtitle_and_fallbacks_draw_one_png_per_cue(make_video, tmp_path, monkeypatch, style, word_times):
+    spans = overlay_spans(make_video, tmp_path, monkeypatch, style, word_times)
+    assert spans == {"hook": (0.0, 2.0), "sub-0": (0, 1.5), "sub-1": (1.5, 2.0), "end": (2.0, 4)}
+
+
+def yellow_columns(raw, y0=1280, y1=1700):
+    """자막 영역에서 노란 바탕(말하는 낱말) 픽셀 수를 왼쪽 절반, 오른쪽 절반으로 센다."""
+    import numpy as np
+
+    rgb = np.frombuffer(raw, np.uint8).reshape(1920, 1080, 3)[y0:y1].astype(int)
+    r, g, b = rgb[..., 0], rgb[..., 1], rgb[..., 2]
+    hit = (abs(r - 0xF2) < 30) & (abs(g - 0xC1) < 30) & (abs(b - 0x4E) < 40)
+    return int(hit[:, :540].sum()), int(hit[:, 540:].sum())
+
+
+@pytest.mark.parametrize("style", ["full_subtitle", "highlight"])
+def test_render_styles_with_real_ffmpeg(tmp_path, style):
+    # 검은 바탕이라 자막의 노란색만 보인다. 하이라이트는 말하는 낱말을 따라 노란 바탕이 왼쪽에서 오른쪽으로 옮겨 간다
+    src = tmp_path / "black.mp4"
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "color=c=black:s=640x360:r=10:d=3",
+                    "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", str(src)],
+                   check=True, capture_output=True)
+    out = tmp_path / "out"
+    run(src, out, {"version": 1, "cuts": [{"start": 0, "end": 3}], "subtitles": [
+        {"start": 0, "end": 3, "text": "그래서요 사표를", "emphasis_words": [], "word_times": [[0, 1.5], [1.5, 3]]}]},
+        style)
+    dst = out / "shorts/short-1.mp4"
+    assert (probe(dst).width, probe(dst).height) == (1080, 1920)
+    (l1, r1), (l2, r2) = yellow_columns(frame_rgb(dst, 0.7)), yellow_columns(frame_rgb(dst, 2.2))
+    if style == "full_subtitle":
+        assert l1 + r1 + l2 + r2 < 500  # 강조 단어가 없으니 노란색이 없다
+    else:
+        assert l1 > 5000 and l1 > 4 * r1  # 첫 낱말(왼쪽)
+        assert r2 > 5000 and r2 > 4 * l2  # 둘째 낱말(오른쪽)

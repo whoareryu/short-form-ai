@@ -1,6 +1,7 @@
 """문장 하나를 화면에 띄울 자막 조각(두 줄 이하)으로 나눈다.
 
 고치지 않은 문장은 단어 시각을 쓰고, 고친 문장(words=None)은 문장 시간 범위를 글자 수 비율로 나눈다.
+조각마다 낱말 시각(word_times)도 같은 방식으로 남긴다(하이라이트 자막이 쓴다).
 """
 
 from collections.abc import Sequence
@@ -19,6 +20,7 @@ class Cue:
     end: float
     text: str  # 줄은 "\n"으로 나눈다
     emphasis_words: list[str]  # 조각 안 낱말의 앞부분과 같은 강조 낱말(여러 낱말 강조는 낱말별로 나눈다)
+    word_times: list[tuple[float, float]]  # text.split() 낱말마다 (시작, 끝). 조각 시각 안으로 자른다
 
 
 def chunk_sentence(text: str, start: float, end: float, words: list[Word] | None, *,
@@ -38,7 +40,9 @@ def chunk_sentence(text: str, start: float, end: float, words: list[Word] | None
     for (cue_start, cue_end), lines in zip(times, groups, strict=True):
         cue_text = "\n".join(_line(line) for line in lines)
         marked = [p for p in parts if has_word(cue_text, p)][:MAX_EMPHASIS_WORDS]
-        cues.append(Cue(cue_start, cue_end, cue_text, marked))
+        clip = lambda t: min(max(t, cue_start), cue_end)  # noqa: E731  조각 시각을 고친 만큼 낱말 시각도 안으로
+        times = [(clip(t[1]), max(clip(t[1]), clip(t[2]))) for line in lines for t in line]
+        cues.append(Cue(cue_start, cue_end, cue_text, marked, times))
     return cues
 
 

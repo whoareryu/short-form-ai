@@ -17,7 +17,7 @@ from faces.timeline import Boxes, Timeline, blur_frame, blur_tracks
 from media.probe import probe
 from render.compose import (base_size, build_command, build_decode_command, build_encode_command, rate,
                             to_base_pixels)
-from render.overlays import end_card_png, hook_title_png, subtitle_png
+from render.overlays import end_card_png, highlight_pngs, hook_title_png, subtitle_png
 from runner.handlers.preprocess import FACES_ARTIFACT
 from runner.io import download_source, get_artifact, put_artifact
 from runner.jobs import Context, Job
@@ -70,8 +70,13 @@ def eval_rate(text: str) -> float:
     return float(num) / float(den or 1)
 
 
-def render_short(src: Path, info, edl: dict, work: Path, blur: list[Boxes] | None = None) -> Path:
-    """숏폼 한 편을 work 안에 만든다. blur는 흐릴 트랙들(원본 시각·화면 비율 상자)."""
+def render_short(src: Path, info, edl: dict, work: Path, blur: list[Boxes] | None = None,
+                 style: str | None = None) -> Path:
+    """숏폼 한 편을 work 안에 만든다. blur는 흐릴 트랙들(원본 시각·화면 비율 상자).
+
+    style이 highlight이고 자막에 word_times가 있으면 말하는 낱말을 칠한 장을 낱말마다 덧씌운다.
+    그 밖(full_subtitle, style 없음, word_times 없음)은 조각마다 풀자막 한 장이다(docs/design/worker-style-assets.md 2장).
+    """
     work.mkdir(parents=True)
     length = sum(c["end"] - c["start"] for c in edl["cuts"])
     # 안내 화면이 나오는 동안에는 훅 제목과 자막을 내린다
@@ -80,9 +85,15 @@ def render_short(src: Path, info, edl: dict, work: Path, blur: list[Boxes] | Non
     if edl.get("hook_title") and card_start > 0:
         overlays.append((hook_title_png(edl["hook_title"], work / "hook.png"), 0.0, card_start))
     for i, sub in enumerate(edl.get("subtitles") or []):
-        if sub["text"].strip() and sub["start"] < card_start:
+        if not (sub["text"].strip() and sub["start"] < card_start):
+            continue
+        end = min(sub["end"], card_start)
+        if style == "highlight" and sub.get("word_times"):
+            overlays += highlight_pngs(sub["text"], sub.get("emphasis_words") or [], sub["word_times"],
+                                       sub["start"], end, work / f"sub-{i}")
+        else:
             png = subtitle_png(sub["text"], sub.get("emphasis_words") or [], work / f"sub-{i}.png")
-            overlays.append((png, sub["start"], min(sub["end"], card_start)))
+            overlays.append((png, sub["start"], end))
     if edl.get("end_card"):
         overlays.append((end_card_png(edl["end_card"], work / "end.png"), card_start, length))
     out = work / "out.mp4"
@@ -118,7 +129,8 @@ def handle_render(job: Job, ctx: Context) -> dict:
             short_id = short["short_id"]
             work = Path(tmp) / short_id
             name = f"shorts/{short_id}.mp4"
-            put_artifact(ctx, name, render_short(src, info, short["edl"], work, blur), "video/mp4")
+            out = render_short(src, info, short["edl"], work, blur, short.get("style"))
+            put_artifact(ctx, name, out, "video/mp4")
             shutil.rmtree(work)
             outputs.append({"short_id": short_id, "output_name": name})
     return {"outputs": outputs}

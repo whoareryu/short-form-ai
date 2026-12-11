@@ -46,6 +46,11 @@
         "emphasis_words": {
           "description": "자막 안에서 강조할 단어",
           "type": "array", "maxItems": 10, "default": [], "items": {"type": "string", "maxLength": 50}
+        },
+        "word_times": {
+          "description": "낱말마다 [start, end](출력 영상 기준 초). 개수는 text를 공백으로 나눈 낱말 수와 같고, start는 줄어들지 않으며 모두 자막 start~end 안이다. null이면 낱말 시각 없음",
+          "type": ["array", "null"], "maxItems": 250, "default": null,
+          "items": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "number", "minimum": 0}}
         }
       }
     },

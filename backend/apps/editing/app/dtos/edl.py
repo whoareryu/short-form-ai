@@ -14,6 +14,7 @@ OUTPUT_EPSILON = 1e-6
 # strict: "10"·true를 숫자로 바꾸지 않는다(JSON Schema와 같게). 정수는 실수로 받는다.
 Seconds = Annotated[float, Field(ge=0, strict=True)]
 Unit = Annotated[float, Field(ge=0, le=1, strict=True)]
+MAX_WORDS = 250  # 자막 text 500자 안의 낱말 수 상한
 
 
 def _span_ordered(model):
@@ -41,6 +42,22 @@ class SubtitleCue(BaseModel):
     text: Annotated[Text, Field(max_length=500)]
     emphasis: Annotated[bool, Field(strict=True)] = False
     emphasis_words: list[Annotated[Text, Field(max_length=50)]] = Field(default=[], max_length=10)
+    # 낱말마다 [start, end](출력 영상 기준 초). 하이라이트 자막이 말하는 낱말을 칠할 때 쓴다. 없으면 null
+    word_times: list[Annotated[list[Seconds], Field(min_length=2, max_length=2)]] | None = Field(
+        default=None, max_length=MAX_WORDS)
+
+    @model_validator(mode="after")
+    def _word_times_fit(self):
+        if self.word_times is None:
+            return self
+        if len(self.word_times) != len(self.text.split()):
+            raise ValueError("word_times는 text의 낱말 수와 같아야 한다")
+        prev = self.start
+        for start, end in self.word_times:
+            if not prev <= start <= end <= self.end:
+                raise ValueError("word_times는 시간순이고 자막 start~end 안에 있어야 한다")
+            prev = start
+        return self
 
 
 class StickerCue(BaseModel):

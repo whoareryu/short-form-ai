@@ -86,19 +86,23 @@ def _canvas() -> Image.Image:
 
 
 def _draw_block(draw: ImageDraw.ImageDraw, lines: list[str], font: ImageFont.FreeTypeFont, center_y: float,
-                colorize=lambda line: [(line, WHITE)], stroke: int = 0) -> None:
-    """줄들을 가로 가운데, 세로 center_y에 맞춰 그린다. 테두리를 먼저 다 그리고 글자를 덮어 그린다."""
+                colorize=lambda line: [(line, WHITE)], stroke: int = 0) -> list[tuple[float, float]]:
+    """줄들을 가로 가운데, 세로 center_y에 맞춰 그린다. 테두리를 먼저 다 그리고 글자를 덮어 그린다.
+    줄마다 그린 자리(x, y)를 돌려준다."""
     line_h = round(font.size * 1.25)
     ascent, descent = font.getmetrics()
     y0 = center_y - line_h * len(lines) / 2 + (line_h - ascent - descent) / 2
+    origins = []
     for i, line in enumerate(lines):
         x0, y = (W - font.getlength(line)) / 2, y0 + i * line_h
+        origins.append((x0, y))
         if stroke:
             draw.text((x0, y), line, font=font, fill=BLACK, stroke_width=stroke, stroke_fill=BLACK)
         x = x0
         for part, color in colorize(line):
             draw.text((x, y), part, font=font, fill=color)
             x += font.getlength(part)
+    return origins
 
 
 def hook_title_png(text: str, dest: Path) -> Path:
@@ -112,10 +116,8 @@ def hook_title_png(text: str, dest: Path) -> Path:
     return dest
 
 
-def subtitle_png(text: str, emphasis_words: list[str], dest: Path, center_y: int = SUB_CENTER) -> Path:
-    """아래쪽 1/3(center_y를 주면 그 높이)에 검은 테두리와 흐린 그림자를 깐 흰 글씨.
-    강조 단어(낱말 앞부분이 같은 것, plan과 같은 규칙)는 노란색."""
-    text = _clean(text)
+def _subtitle_layer(text: str, emphasis_words: list[str], center_y: int, size: int):
+    """검은 테두리와 흐린 그림자를 깐 흰 자막(강조 단어는 노란색). (그림, 글꼴, 줄, 줄마다 그린 자리)."""
     parts = sorted({p for w in emphasis_words if has_word(text, w) for p in w.split()}, key=len, reverse=True)
 
     def colorize(line: str) -> list[tuple[str, tuple]]:
@@ -126,9 +128,9 @@ def subtitle_png(text: str, emphasis_words: list[str], dest: Path, center_y: int
             out += [(sep, WHITE), (hit, YELLOW), (word[len(hit):], WHITE)]
         return [(s, c) for s, c in out if s]
 
-    font, lines = _fit(text, W - 2 * 60, 2, 80, 48)
+    font, lines = _fit(text, W - 2 * 60, 2, size, 48)
     text_layer = _canvas()
-    _draw_block(ImageDraw.Draw(text_layer), lines, font, center_y, colorize, stroke=SUB_STROKE)
+    origins = _draw_block(ImageDraw.Draw(text_layer), lines, font, center_y, colorize, stroke=SUB_STROKE)
     # 흐린 배경·밝은 화면에서도 읽히게 글자 모양을 아래로 밀어 흐린 반투명 그림자를 깐다
     dy, blur, strength = SUB_SHADOW
     silhouette = Image.new("L", (W, H), 0)
@@ -137,8 +139,70 @@ def subtitle_png(text: str, emphasis_words: list[str], dest: Path, center_y: int
     img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     img.putalpha(shadow_alpha)
     img.alpha_composite(text_layer)
-    img.save(dest)
+    return img, font, lines, origins
+
+
+def subtitle_png(text: str, emphasis_words: list[str], dest: Path, center_y: int = SUB_CENTER) -> Path:
+    """아래쪽 1/3(center_y를 주면 그 높이)에 검은 테두리와 흐린 그림자를 깐 흰 글씨.
+    강조 단어(낱말 앞부분이 같은 것, plan과 같은 규칙)는 노란색."""
+    _subtitle_layer(_clean(text), emphasis_words, center_y, 80)[0].save(dest)
     return dest
+
+
+HIGHLIGHT_SIZE = 92  # 하이라이트 자막 시작 글자 크기(풀자막 80)
+HIGHLIGHT_PAD = (16, 14)  # 말하는 낱말 노란 바탕이 글자 밖으로 나가는 폭(가로, 세로). 가로는 테두리(10)를 덮는다
+
+
+def highlight_pngs(text: str, emphasis_words: list[str], word_times: list, start: float, end: float,
+                   dest: Path) -> list[tuple[Path, float, float]]:
+    """하이라이트 자막: 말하는 낱말마다 한 장(노란 둥근 바탕 위 검은 글씨, 나머지는 풀자막 모양).
+
+    word_times는 text.split() 낱말마다 [시작, 끝]. 장마다 그 낱말 시작부터 다음 낱말 시작까지 보여 빈틈을 앞 장으로
+    메우고, 첫 장은 조각 start부터, 끝 장은 조각 end까지다. 글꼴에 없는 글자만 있는 낱말은 장을 만들지 않는다.
+    바탕 그림(테두리·그림자)은 한 번만 그리고 낱말마다 바탕 표시만 더한다. 파일은 dest-0.png, dest-1.png …
+    """
+    words = [_clean(w) for w in text.split()]
+    kept = [(k, t[0]) for k, (w, t) in enumerate(zip(words, word_times, strict=True)) if w]
+    if not kept:
+        return []
+    clean = _clean(text)
+    base, font, lines, origins = _subtitle_layer(clean, emphasis_words, SUB_CENTER, HIGHLIGHT_SIZE)
+    owner = [k for k, w in enumerate(words) for ch in w if ch != " "]  # 띄어쓰기를 뺀 글자마다 낱말 번호
+    # 낱말 번호 -> 줄마다 [(줄 번호, 글자 시작, 글자 끝)]. 긴 낱말은 줄을 넘어 갈라질 수 있다
+    spans: dict[int, list[tuple[int, int, int]]] = {}
+    n = 0
+    for li, line in enumerate(lines):
+        for ci, ch in enumerate(line):
+            if ch == " ":
+                continue
+            k = owner[n]
+            n += 1
+            runs = spans.setdefault(k, [])
+            if runs and runs[-1][0] == li and runs[-1][2] == ci:
+                runs[-1] = (li, runs[-1][1], ci + 1)
+            else:
+                runs.append((li, ci, ci + 1))
+    pad_x, pad_y = HIGHLIGHT_PAD
+    out = []
+    for j, (k, t0) in enumerate(kept):
+        a = start if j == 0 else max(start, t0)
+        b = end if j + 1 == len(kept) else min(end, kept[j + 1][1])
+        if b <= a or k not in spans:  # 앞 낱말과 같은 때 시작하거나 _fit이 버린 줄의 낱말
+            continue
+        img = base.copy()
+        draw = ImageDraw.Draw(img)
+        for li, c0, c1 in spans[k]:
+            x0, y = origins[li]
+            x = x0 + font.getlength(lines[li][:c0])
+            part = lines[li][c0:c1]
+            _, top, _, bottom = draw.textbbox((x0, y), lines[li], font=font)  # 줄의 글자 높이(낱말마다 같은 높이)
+            box = (x - pad_x, top - pad_y, x + font.getlength(part) + pad_x, bottom + pad_y)
+            draw.rounded_rectangle(box, radius=(box[3] - box[1]) // 4, fill=YELLOW)
+            draw.text((x, y), part, font=font, fill=BLACK)
+        png = dest.with_name(f"{dest.name}-{j}.png")
+        img.save(png)
+        out.append((png, a, b))
+    return out
 
 
 def end_card_png(text: str, dest: Path) -> Path:

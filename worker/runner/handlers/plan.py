@@ -4,7 +4,8 @@
 판정한 말 영상은 후보 장면의 대표 프레임을 Claude에게 보여 고른다(docs/design/worker-silent-plan.md).
 
 자막은 analysis/stt.json의 단어 시각으로 두 줄 이하 조각으로 나눈다. 자막 검토에서 고친 문장과
-stt.json이 없는 옛 프로젝트는 문장 시간 범위를 글자 수 비율로 나눈다.
+stt.json이 없는 옛 프로젝트는 문장 시간 범위를 글자 수 비율로 나눈다. 조각마다 낱말 시각(word_times, 출력 기준 초)을
+함께 넣는다(하이라이트 자막용, docs/design/worker-style-assets.md 2.3).
 """
 
 import json
@@ -136,8 +137,12 @@ def handle_plan(job: Job, ctx: Context, *, run: Runner = subprocess.run) -> dict
                 # 출력 영상 기준 초. 숏폼 범위 밖으로 나간 단어 시각은 자른다
                 cue_start, cue_end = max(0.0, cue.start - start), min(length, cue.end - start)
                 if cue_end > cue_start:
+                    clip = lambda t: min(max(t - start, cue_start), cue_end)  # noqa: E731
+                    times = [[clip(a), clip(b)] for a, b in cue.word_times]
                     subtitles.append({"start": cue_start, "end": cue_end, "text": cue.text,
-                                      "emphasis_words": cue.emphasis_words})
+                                      "emphasis_words": cue.emphasis_words,
+                                      # 낱말 하나에 공백이 든 경우처럼 개수가 어긋나면 비운다(render가 풀자막으로 그린다)
+                                      "word_times": times if len(times) == len(cue.text.split()) else None})
         shorts.append({
             "short_id": f"short-{i}",
             "title": plan.title,

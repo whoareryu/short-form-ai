@@ -117,9 +117,29 @@ CODEX_CASES = [
 ]
 
 
+def assert_word_times(cues):
+    for c in cues:
+        assert len(c.word_times) == len(c.text.split())
+        assert all(c.start <= a <= b <= c.end for a, b in c.word_times)
+        assert all(x[0] <= y[0] for x, y in zip(c.word_times, c.word_times[1:]))
+
+
+def test_chunk_word_times_follow_words():
+    small = chunk_sentence(TEXT, 1.0, 4.5, WORDS, max_chars=6)
+    assert [c.word_times for c in small] == [[(1.0, 1.4), (1.5, 1.9), (2.0, 2.6)], [(2.7, 3.2), (3.3, 3.8)],
+                                             [(3.9, 4.5)]]
+    assert_word_times(small)
+
+
+def test_chunk_edited_sentence_word_times_by_chars():
+    (cue,) = chunk_sentence("가나 다라마바", 0.0, 6.0, None)
+    assert cue.word_times == [(0.0, 2.0), (2.0, 6.0)]  # 글자 수 2:4
+
+
 @pytest.mark.parametrize("text,start,end,words,max_chars", CODEX_CASES)
 def test_chunk_cues_cover_text_in_order_without_overlap(text, start, end, words, max_chars):
     cues = chunk_sentence(text, start, end, words, max_chars=max_chars, max_lines=1)
+    assert_word_times(cues)
     assert "".join("".join(c.text.split()) for c in cues) == "".join(text.split())
     assert all(c.start < c.end for c in cues)
     assert all(start <= c.start and c.end <= end for c in cues)

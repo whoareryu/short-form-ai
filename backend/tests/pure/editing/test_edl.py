@@ -8,7 +8,8 @@ from apps.editing.app.dtos.edl import Edl
 SAMPLE = {
     "version": 1,
     "cuts": [{"start": 0, "end": 2}, {"start": 2, "end": 5}],
-    "subtitles": [{"start": 0, "end": 1, "text": "안녕", "emphasis": True, "emphasis_words": ["안녕"]}],
+    "subtitles": [{"start": 0, "end": 1, "text": "안녕", "emphasis": True, "emphasis_words": ["안녕"],
+                   "word_times": [[0.1, 0.9]]}],
     "stickers": [{"tag": "laugh", "start": 0, "end": 1, "x": 0.5, "y": 0.5, "scale": 1.2}],
     "filter": "warm",
     "blur_track_ids": ["t1"],
@@ -47,6 +48,29 @@ def test_minimal_edl_has_defaults():
     sub = Edl.model_validate({**SAMPLE, "subtitles": [{"start": 0, "end": 1, "text": ""}],
                               "stickers": [{"tag": "a", "start": 0, "end": 1, "x": 0, "y": 1}]})
     assert sub.subtitles[0].emphasis is False and sub.subtitles[0].emphasis_words == [] and sub.stickers[0].scale == 1
+    assert sub.subtitles[0].word_times is None  # 낱말 시각이 없는 옛 EDL도 받는다
+
+
+def test_word_times_match_words_in_order_inside_cue():
+    cue = {"start": 1, "end": 3, "text": "그래서 제가\n사표를"}
+    ok = Edl.model_validate(_with(subtitles=[{**cue, "word_times": [[1, 1.5], [1.5, 1.5], [2, 3]]}]))
+    assert ok.subtitles[0].word_times == [[1, 1.5], [1.5, 1.5], [2, 3]]
+    assert Edl.model_validate(_with(subtitles=[{**cue, "word_times": None}])).subtitles[0].word_times is None
+    for bad in (
+        [[1, 1.5], [2, 3]],  # 낱말 수(3)와 다름
+        [[1, 1.5], [2, 3], [2.5, 3], [2.8, 3]],
+        [[0.5, 1.5], [1.5, 2], [2, 3]],  # 자막 시작 전
+        [[1, 1.5], [1.5, 2], [2, 3.5]],  # 자막 끝 뒤
+        [[1, 1.5], [2, 2.5], [1.8, 3]],  # 역순
+        [[1, 1.5], [2, 1.8], [2, 3]],  # start > end
+        [[1, 1.5], [1.5, 2], [2]],  # 쌍이 아님
+        [[1, 1.5], [1.5, 2], ["2", 3]],  # 문자열
+    ):
+        with pytest.raises(ValidationError):
+            Edl.model_validate(_with(subtitles=[{**cue, "word_times": bad}]))
+    with pytest.raises(ValidationError):  # 250개 상한
+        Edl.model_validate(_with(cuts=[{"start": 0, "end": 300}], subtitles=[
+            {"start": 0, "end": 300, "text": "a " * 251, "word_times": [[0, 1]] * 251}]))
 
 
 def _with(**kw):

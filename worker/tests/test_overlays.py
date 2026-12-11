@@ -6,7 +6,7 @@ from PIL import Image
 
 from media.probe import MediaInfo
 from render.compose import build_command
-from render.overlays import HOOK_BAND, SUB_TOP, end_card_png, hook_title_png, subtitle_png
+from render.overlays import HOOK_BAND, SUB_TOP, YELLOW, end_card_png, highlight_pngs, hook_title_png, subtitle_png
 
 W, H = 1080, 1920
 
@@ -48,6 +48,41 @@ def test_subtitle_emphasis_word_is_yellow(tmp_path):
     assert yellow(subtitle_png("사표를 냈어요", [], tmp_path / "c.png")) == 0
 
 
+def yellow_boxes(png: Path):
+    """노란색(말하는 낱말 바탕, 강조 단어) 픽셀이 차지하는 범위."""
+    import numpy as np
+
+    rgba = np.asarray(Image.open(png))
+    ys, xs = np.nonzero((rgba == np.array(YELLOW, np.uint8)).all(axis=2))
+    return (xs.min(), ys.min(), xs.max() + 1, ys.max() + 1) if len(xs) else None
+
+
+def test_highlight_pngs_one_per_word_with_moving_yellow_box(tmp_path):
+    pngs = highlight_pngs("가나 다라 마바", [], [[1.2, 1.5], [1.8, 2.0], [2.5, 2.9]], 1.0, 3.0, tmp_path / "sub-0")
+    assert [(p.name, a, b) for p, a, b in pngs] == [("sub-0-0.png", 1.0, 1.8), ("sub-0-1.png", 1.8, 2.5),
+                                                  ("sub-0-2.png", 2.5, 3.0)]  # 빈틈 없이 앞 장을 늘린다
+    boxes = [yellow_boxes(p) for p, _, _ in pngs]
+    for png, box in zip([p for p, _, _ in pngs], boxes):
+        img = Image.open(png)
+        assert img.size == (W, H) and img.mode == "RGBA"
+        assert alpha_bbox(png)[1] >= SUB_TOP  # 아래쪽 1/3 밖은 완전 투명
+        assert box is not None and box[2] - box[0] < W / 3  # 낱말 하나만 칠한다
+    centers = [(b[0] + b[2]) / 2 for b in boxes]
+    assert centers[0] < W / 2 - 100 and abs(centers[1] - W / 2) < 40 and centers[2] > W / 2 + 100  # k번째 낱말 자리
+
+
+def test_highlight_word_wins_over_emphasis_and_emoji_is_not_a_word(tmp_path):
+    pngs = highlight_pngs("사표를 🎉 냈어요", ["사표"], [[0, 1], [1, 1.5], [1.5, 2]], 0, 2, tmp_path / "s")
+    assert [(a, b) for _, a, b in pngs] == [(0, 1.5), (1.5, 2)]  # 이모지만 있는 낱말은 앞 장이 덮는다
+    assert yellow_boxes(pngs[1][0])[2] > W / 2  # 둘째 장은 "냈어요"
+    assert highlight_pngs("🎉", [], [[0, 1]], 0, 1, tmp_path / "e") == []
+
+
+def test_highlight_same_time_words_skip_empty_span(tmp_path):
+    pngs = highlight_pngs("가 나 다", [], [[0, 0], [0, 0.5], [0.5, 1]], 0, 1, tmp_path / "z")
+    assert [(p.name, a, b) for p, a, b in pngs] == [("z-1.png", 0, 0.5), ("z-2.png", 0.5, 1)]
+
+
 def test_hook_title_long_text_fits_two_lines(tmp_path):
     text = "퇴사하고 첫 달에 생긴 일을 전부 말해 드립니다 진짜로 이건 꼭 끝까지 보세요"[:40]
     assert len(text) == 40
@@ -86,7 +121,7 @@ def test_build_command_uses_hw_encoder_and_threads():
     edl = {"cuts": [{"start": 1, "end": 3}, {"start": 5, "end": 7}]}
     cmd = build_command(Path("in.mp4"), info, edl, [(Path("a.png"), 0.0, 4.0), (Path("b.png"), 2.0, 4.0)],
                         Path("out.mp4"))
-    assert "h264_videotoolbox" in cmd or "libx264" in cmd
+    assert "h264_videotoolbox" in cmd or "h264_nvenc" in cmd or "libx264" in cmd
     assert cmd[cmd.index("-threads") + 1] == "4"
     graph = cmd[cmd.index("-filter_complex") + 1]
     assert "enable='between(t,0.000,4.000)'" in graph and "enable='between(t,2.000,4.000)'" in graph

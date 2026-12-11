@@ -101,7 +101,7 @@ payload는 작업을 만들 때의 스냅숏이다. 같은 작업을 다시 받�
 | --- | --- | --- |
 | `version` | `1` | 형식 버전 |
 | `cuts` | 1개 이상 `{start, end}` | 원본 영상 기준 초. 시간순, 겹치지 않음, 모두 숏폼의 `[start, end]` 안. 이어 붙여 출력을 만든다 |
-| `subtitles` | 2000개 이하 `{start, end, text(500자 이하), emphasis=false, emphasis_words=[]}` | 출력 영상 기준 초. `emphasis`는 하이라이트 효과 자막, `emphasis_words`는 강조할 단어(10개 이하, 각 50자 이하) |
+| `subtitles` | 2000개 이하 `{start, end, text(500자 이하), emphasis=false, emphasis_words=[], word_times=null}` | 출력 영상 기준 초. `emphasis`는 하이라이트 효과 자막, `emphasis_words`는 강조할 단어(10개 이하, 각 50자 이하). `word_times`는 낱말마다 `[start, end]`(250개 이하): 개수는 `text.split()` 낱말 수와 같고 start는 줄어들지 않으며 모두 자막 `start`~`end` 안이다. 숏폼 `style`이 `highlight`이면 render가 말하는 낱말을 칠하는 데 쓰고, `null`이면 풀자막처럼 그린다 |
 | `stickers` | 200개 이하 `{tag(1~50자), start, end, x, y, scale=1}` | 출력 영상 기준 초. x·y는 0~1 화면 비율, scale은 0.05~3 |
 | `filter` | 50자 이하 문자열 또는 `null`(기본) | LUT 프리셋 id |
 | `blur_track_ids` | 1000개 이하, 각 100자 이하 | 블러할 얼굴·번호판 트랙 id |
