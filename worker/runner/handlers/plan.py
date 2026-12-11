@@ -46,6 +46,9 @@ STT_ARTIFACT = "analysis/stt.json"
 # 스티커 고정 자리(화면 비율, 그림 가운데)와 크기: 훅 띠(160~460px) 아래 오른쪽. 179px 그림이 y 467~646에 놓여
 # 16:9 가로 원본의 앞 화면(y 656~)에 걸치지 않는다(얼굴을 가리지 않게, 눈 확인 docs/review-verification/worker-style-assets.md)
 STICKER_X, STICKER_Y, STICKER_SCALE = 0.8, 0.29, 0.7
+# 리프레이밍·세로 원본은 영상이 화면을 채워 얼굴이 훅 띠 아래까지 오므로 자막(SUB_TOP 1280px) 바로 위로 내린다
+STICKER_Y_FULL = 0.62
+STICKER_MERGE_GAP = 2.0  # 같은 태그가 이 초 안에 다시 뜨면 하나로 이어 깜빡이지 않게 한다
 # 문장 시간 합 / 원본 길이가 이보다 작으면 말 영상이 아니다. 실제 말 영상 3개는 0.77~0.80, 음악 가사 영상은 0.33,
 # 주변 소리만 있는 영상은 0.03이었다(docs/design/worker-silent-plan.md 1장). 가사는 LLM 판정이 거른다.
 MIN_SPEECH_SHARE = 0.2
@@ -133,6 +136,28 @@ def add_reframe(ctx: Context, payload: dict, shorts: list[dict[str, Any]], info:
     return shorts
 
 
+def merge_stickers(stickers: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """시작 시각 순으로 놓고, 바로 앞 스티커와 태그가 같고 틈이 STICKER_MERGE_GAP 이하면 앞 것을 늘린다."""
+    merged: list[dict[str, Any]] = []
+    for st in sorted(stickers, key=lambda s: s["start"]):
+        prev = merged[-1] if merged else None
+        if prev and prev["tag"] == st["tag"] and st["start"] - prev["end"] <= STICKER_MERGE_GAP:
+            prev["end"] = max(prev["end"], st["end"])
+        else:
+            merged.append(dict(st))
+    return merged
+
+
+def place_stickers(shorts: list[dict[str, Any]], info: MediaInfo) -> list[dict[str, Any]]:
+    """영상이 화면을 채우는 숏폼(리프레이밍, 세로 원본)은 스티커를 자막 바로 위 자리로 옮긴다."""
+    portrait = info.width * 16 <= info.height * 9
+    for short in shorts:
+        if portrait or short["edl"].get("reframe"):
+            for st in short["edl"].get("stickers") or []:
+                st["y"] = STICKER_Y_FULL
+    return shorts
+
+
 def handle_plan(job: Job, ctx: Context, *, run: Runner = subprocess.run) -> dict[str, Any]:
     payload = job.payload
     card = payload.get("end_card") or {}
@@ -180,6 +205,7 @@ def handle_plan(job: Job, ctx: Context, *, run: Runner = subprocess.run) -> dict
                 cue = subtitles[p.cue - 1]
                 stickers.append({"tag": p.tag, "start": cue["start"], "end": cue["end"],
                                  "x": STICKER_X, "y": STICKER_Y, "scale": STICKER_SCALE})
+            stickers = merge_stickers(stickers)
         shorts.append({
             "short_id": f"short-{i}",
             "title": plan.title,
@@ -190,4 +216,4 @@ def handle_plan(job: Job, ctx: Context, *, run: Runner = subprocess.run) -> dict
                     "hook_title": plan.hook_title, "end_card": end_card,
                     "stickers": stickers, "filter": FILTER_BY_MOOD[mood]},
         })
-    return {"shorts": add_reframe(ctx, payload, shorts, info)}
+    return {"shorts": place_stickers(add_reframe(ctx, payload, shorts, info), info)}
