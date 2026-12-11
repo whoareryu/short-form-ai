@@ -66,7 +66,7 @@
 - Ubuntu: `sudo apt install openssh-server git python3.12-venv ffmpeg`, `sudo systemctl enable --now ssh`.
 - Windows: 관리자 PowerShell에서 `wsl --install -d Ubuntu`로 WSL2를 깔고, 그 안에서는 위 Ubuntu 순서를 따른다. 맥북에서 접속은 Windows의 OpenSSH 서버(설정 → 시스템 → 선택적 기능 → OpenSSH 서버)로 받고, 접속 뒤 `wsl`로 들어간다. NVIDIA 드라이버는 Windows 쪽에만 깔면 WSL 안에서 GPU가 보인다(`nvidia-smi`로 확인).
 - GPU 확인: `nvidia-smi`.
-- 저장소: `git clone`(비공개 저장소라 GPU PC에 GitHub 배포 키나 `gh auth login` 필요) → `cd worker && python3 -m venv .venv && .venv/bin/pip install -r requirements-gpu.txt`(GPU가 없으면 `requirements-cpu.txt`). 받아쓰기 가중치는 `scripts/fetch_whisper.sh`.
+- 저장소: `git clone`(비공개 저장소라 GPU PC에 GitHub 배포 키나 `gh auth login` 필요) → `cd worker && python3 -m venv .venv && .venv/bin/pip install -r requirements-gpu.txt`(GPU가 없으면 `requirements-cpu.txt`). 받아쓰기 가중치는 `scripts/fetch_whisper.sh`. 얼굴 모델(`scripts/fetch_models.sh`), 스티커 그림(`scripts/fetch_stickers.sh`), 사진 홍보 영상의 배경음악(`scripts/fetch_music.sh`)과 AI 음성(`scripts/fetch_tts.sh`)도 받는다. 스티커 그림이 없으면 스티커가 든 재미 숏폼의 render가 실패한다.
 - `worker/.env`를 2장대로 채운다. `ANTHROPIC_API_KEY`도 넣는다. `claude` CLI가 필요하다(`npm i -g @anthropic-ai/claude-code`).
 
 ### 6.2 맥북에서 접속 (같은 공유기)
