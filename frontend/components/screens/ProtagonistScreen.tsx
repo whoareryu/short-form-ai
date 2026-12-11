@@ -15,6 +15,7 @@ const label = (i: number) => `인물 ${String(i + 1).padStart(2, "0")}`;
 export function ProtagonistScreen({ project, onChange }: ScreenProps) {
   const [sel, setSel] = useState<string[]>([]);
   const [blur, setBlur] = useState(project.blur_enabled);
+  const [reframe, setReframe] = useState(project.reframe_enabled);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
 
@@ -23,7 +24,7 @@ export function ProtagonistScreen({ project, onChange }: ScreenProps) {
     setBusy(true);
     setError(false);
     try {
-      onChange(await selectProtagonist(project.id, { person_ids, blur_enabled: blur }));
+      onChange(await selectProtagonist(project.id, { person_ids, blur_enabled: blur, reframe_enabled: reframe }));
     } catch (e) {
       // 409: 다른 창에서 이미 넘어간 상태. 서버 상태를 다시 읽어 그 화면으로 보낸다.
       if (e instanceof ApiError && e.status === 409) {
@@ -185,6 +186,33 @@ export function ProtagonistScreen({ project, onChange }: ScreenProps) {
             {blur
               ? "주인공이 아닌 얼굴은 모두 블러됩니다. 번호판도 함께 가려져요."
               : "블러를 끄면 모든 얼굴과 번호판이 그대로 보여요. 공유 전에 꼭 확인하세요."}
+          </span>
+        </div>
+
+        <div className={`flex flex-col gap-2.5 border-t border-line pt-1 ${ready ? "" : "opacity-50"}`}>
+          <div className="flex items-center justify-between pt-4">
+            <div className="flex flex-col gap-0.5">
+              <span className="text-[15px] font-semibold">주인공 따라 꽉 차게 자르기</span>
+              <span className="text-[13px] text-fg-subtle">{reframe ? "켜짐" : "꺼짐"}</span>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={reframe}
+              aria-disabled={!ready}
+              aria-label="주인공 따라 꽉 차게 자르기"
+              onClick={() => ready && setReframe((r) => !r)}
+              className={`relative box-border h-7 w-12 flex-none rounded-full transition-[background] duration-200 ${reframe ? "bg-accent-text" : "bg-off"}`}
+            >
+              <span className={`absolute top-1 size-5 rounded-full bg-white transition-[left] duration-200 ${reframe ? "left-[24px]" : "left-1"}`} />
+            </button>
+          </div>
+          <span className="text-[13px] leading-[1.55] text-fg-muted">
+            {!ready
+              ? "주인공을 고르면 쓸 수 있어요."
+              : reframe
+                ? "가로 영상은 주인공 얼굴을 따라 세로 화면을 꽉 채워요. 여러 사람이 나오는 장면은 지금처럼 통째로 보여 줘요."
+                : "가로 영상을 자르지 않고 흐린 배경 위에 통째로 보여 줘요."}
           </span>
         </div>
 

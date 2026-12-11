@@ -35,6 +35,7 @@ export type Project = {
   persons: Person[];
   protagonist_person_ids: string[];
   blur_enabled: boolean;
+  reframe_enabled: boolean; // 가로 영상을 주인공 얼굴을 따라 9:16으로 꽉 차게 자르기(기본 켬)
   failure_code: FailureCode | null;
   failed_stage: JobKind | null;
   failure_reason: string | null;
@@ -56,7 +57,7 @@ export type CreatedPhotoProject = {
 };
 
 /** person_ids 여러 개 = 같은 인물로 합친다. 빈 목록 = 주인공 없음. */
-export type SelectProtagonistRequest = { person_ids: string[]; blur_enabled: boolean };
+export type SelectProtagonistRequest = { person_ids: string[]; blur_enabled: boolean; reframe_enabled: boolean };
 
 export type TranscriptSegment = { segment_id: string; start: number; end: number; text: string };
 /** 준비 전 상태에서도 200 + 빈 목록이다. status(awaiting_transcript_review 이후)를 먼저 보고 읽는다. */
