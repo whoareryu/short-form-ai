@@ -12,6 +12,9 @@
 | 같은 사람 판정 | SFace `face_recognition_sface_2021dec.onnx` | opencv_zoo | Apache 2.0 | `worker/scripts/fetch_models.sh` |
 | 홍보 영상 AI 음성 | Supertonic 3 (onnx 4개, 설정 2개, 목소리 F1) | huggingface.co/supertone-oss-archive/supertonic-3 | BigScience Open RAIL-M (사용 제한 조항, 원문 `worker/tts/MODEL_LICENSE.txt`) | `worker/scripts/fetch_tts.sh` |
 | 받아쓰기(맥) | `mlx-community/whisper-large-v3-turbo` | Hugging Face(mlx-whisper가 처음 쓸 때 받음) | MIT(OpenAI Whisper 가중치) | 고정 없음. 받은 캐시를 그대로 씀 |
+| 받아쓰기(리눅스 GPU, CPU 비교) | faster-whisper `large-v3-turbo`(CTranslate2 변환본, 파일 5개) | huggingface.co/dropbox-dash/faster-whisper-large-v3-turbo(옛 이름 mobiuslabsgmbh/…, 이동 안내로 연결) | MIT(모델 카드) | `worker/scripts/fetch_whisper.sh` |
+| 받아쓰기(CPU) | faster-whisper `small`(CTranslate2 변환본, 파일 4개) | huggingface.co/Systran/faster-whisper-small | MIT(모델 카드) | `worker/scripts/fetch_whisper.sh` |
+| 음성 구간(VAD) | Silero VAD `silero_vad_v6.onnx`(faster-whisper 패키지 안) | faster-whisper 패키지 | MIT(faster-whisper 패키지) | 패키지 버전 고정(`worker/requirements-cpu.txt`)으로 대신 |
 | 구간 고르기·대본·장면 구성 | Claude(`claude -p`) | Anthropic | 서비스 이용 약관(모델 파일 없음) | 해당 없음 |
 
 - InsightFace는 가중치가 비상업 라이선스라 쓰지 않는다(`docs/design/worker-face-blur.md` 2장).
@@ -43,8 +46,11 @@ YouTube에서 "Creative Commons Attribution license (reuse allowed)"로 올라�
 
 | 패키지 | 라이선스 | 고정 위치 |
 | --- | --- | --- |
-| opencv-python-headless | Apache 2.0 | `worker/requirements-mac.txt` |
+| opencv-python-headless | Apache 2.0 | `worker/requirements.txt` |
 | mlx, mlx-whisper | MIT | `worker/requirements-mac.txt` |
 | onnxruntime | MIT | `worker/requirements.txt` |
+| faster-whisper, ctranslate2 | MIT | `worker/requirements-cpu.txt` |
+| av(PyAV) | BSD-3-Clause(휠 안 FFmpeg 라이브러리는 FFmpeg 라이선스) | `worker/requirements-cpu.txt` |
+| nvidia-cublas-cu12, nvidia-cudnn-cu12 | NVIDIA 라이선스. 재배포하지 않는다 | `worker/requirements-gpu.txt` |
 | Pillow | MIT-CMU(HPND) | `worker/requirements.txt` |
 | FFmpeg(시스템 설치) | LGPL/GPL(빌드 옵션에 따름). 실행 파일을 따로 불러 쓰고 함께 배포하지 않는다 | 해당 없음 |

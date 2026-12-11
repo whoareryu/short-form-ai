@@ -2,7 +2,7 @@
 
 허브: [루트 CLAUDE.md](../../CLAUDE.md)
 
-> 상태: 승인됨(2026-12-11, 8장·7장의 질문은 모두 문서의 추천 답으로). 2026-12-11 작성. 코드는 아직 고치지 않았다. 기획 근거는 `docs/plans/planA.md` 6장(STT·렌더링 표), 7.1(CPU 대체 경로), 8장(GPU PC 실행 남음), 9장 1단계, 12장. 실행 안내는 `docs/design/worker-runner.md` 6장.
+> 상태: 승인됨(2026-12-11, 8장·7장의 질문은 모두 문서의 추천 답으로). 2026-12-11 작성. 같은 날 맥에서 할 수 있는 데까지 구현했다(받아쓰기 고르기, 인코더 고르기, requirements, 가중치 받기). 맥 CPU 측정은 `docs/review-verification/worker-linux-gpu.md`. 기획 근거는 `docs/plans/planA.md` 6장(STT·렌더링 표), 7.1(CPU 대체 경로), 8장(GPU PC 실행 남음), 9장 1단계, 12장. 실행 안내는 `docs/design/worker-runner.md` 6장.
 
 ## 1. 목표와 범위
 
@@ -21,11 +21,11 @@
 | --- | --- | --- | --- |
 | 맥 | mlx-whisper(지금 `mlx_transcriber`) | `mlx-community/whisper-large-v3-turbo` | mlx 기본 |
 | 리눅스 GPU | faster-whisper(CTranslate2) | large-v3-turbo | `cuda`, `float16` |
-| CPU | faster-whisper | small(기본 제안) | `cpu`, `int8` |
+| CPU | faster-whisper | large-v3-turbo(7.1 측정으로 정함) | `cpu`, `int8` |
 
 - 고른 안: faster-whisper. planA 6장이 이미 고른 도구이고, 같은 패키지 하나로 CUDA와 CPU를 모두 덮는다. 단어 타임스탬프와 Silero VAD가 들어 있다.
 - 다른 안: openai-whisper(PyTorch). torch가 무겁고(수 GB) 느리다. whisper.cpp는 파이썬 바인딩을 따로 고정해야 하고 단어 타임스탬프 모양이 다르다.
-- CPU 모델: planA 7.1은 small int8. turbo int8은 맥과 같은 가중치 계열이라 결과가 비슷하지만 CPU에서 몇 배 느리다. 7장 오늘 측정으로 정한다(8장 질문 3).
+- CPU 모델: turbo int8로 정했다(8장 질문 3, 2026-12-11 맥 M5 측정). planA 7.1의 small int8보다 mlx와 일치 CER이 낮고(세 영상 합산 10.0% 대 18.2%, `myMw9XIPGTc`에서 13.4%p 차이) 문장 시작 차이도 작다(중앙값 40~100ms 대 110~260ms). 시간은 몇 배가 아니라 1.8배(실시간의 5.3배 대 9.3배), 최대 메모리는 2.4GB 대 1.5GB다.
 
 ### 2.2 `Transcriber`에 끼우는 법
 
@@ -86,8 +86,8 @@
 | `requirements.txt` | 공통 실행: 지금 다섯 개 + `opencv-python-headless==5.1.0.95`(맥에서 옮김) | 모든 장비, CI |
 | `requirements-dev.txt` | 그대로(`-r requirements.txt` + pytest) | 개발·CI |
 | `requirements-mac.txt` | `-r requirements.txt` + `mlx-whisper`, `mlx` | 맥 |
-| `requirements-cpu.txt`(새) | `-r requirements.txt` + `faster-whisper`, `ctranslate2` | CPU 장비, 맥에서 비교할 때 |
-| `requirements-gpu.txt`(새) | `-r requirements-cpu.txt` + `nvidia-cublas-cu12`, `nvidia-cudnn-cu12` | 리눅스 GPU(systemd 안) |
+| `requirements-cpu.txt`(새) | `-r requirements.txt` + `faster-whisper`, `ctranslate2`, `av==18.0.0`(av 19는 faster-whisper 1.2.1이 넘기는 `metadata_errors` 인자를 몰라 받아쓰기가 깨진다) | CPU 장비, 맥에서 비교할 때 |
+| `requirements-gpu.txt`(새) | `-r requirements-cpu.txt` + `nvidia-cublas-cu12`, `nvidia-cudnn-cu12`(버전은 맥에서 리눅스 x86_64로 의존성을 풀어 정했고 GPU PC 설치 때 확인) | 리눅스 GPU(systemd 안) |
 
 - 버전은 기존처럼 `==`로 고정한다. 숫자는 설치 승인 뒤 실제로 깐 버전을 적는다(지금 적지 않는다).
 - opencv를 공통으로 옮기는 이유: 얼굴 흐림은 세 장비 모두에서 같아야 하고 headless 휠은 리눅스·맥 둘 다 있다. 영향: CI도 `cv2`를 깔게 되어 지금 `cv2`가 없어 건너뛰던 테스트 중 모델 파일이 필요 없는 것이 돌기 시작한다. 모델 파일이 필요한 테스트는 계속 건너뛴다. 다른 안(맥·리눅스 파일에 각각 적기)은 같은 줄이 두 곳에 생긴다.
@@ -98,15 +98,15 @@
 ## 5. 모델 받기
 
 - 고른 안: `worker/scripts/fetch_whisper.sh`를 새로 두고 `fetch_tts.sh`와 같은 방식(경로·sha256 목록, `.part`로 받아 확인 뒤 이름 바꾸기, 다르면 지우고 멈춤)으로 Hugging Face `resolve/main/<파일>`에서 받는다. 저장 위치는 `worker/assets/models/faster-whisper/<모델>/`(git 무시). `faster_transcriber`는 이 폴더가 있으면 로컬 경로를, 없으면 이름을 넘긴다(그러면 faster-whisper가 HF 캐시에 받는다, 개발용).
-- 받을 파일(CTranslate2 변환본): `model.bin`, `config.json`, `tokenizer.json`, `vocabulary.json`, turbo는 `preprocessor_config.json`도(128 mel). 저장소는 faster-whisper가 이름으로 받는 곳을 따른다: large-v3-turbo는 `mobiuslabsgmbh/faster-whisper-large-v3-turbo`, small은 `Systran/faster-whisper-small`(설치 승인 뒤 faster-whisper 소스의 모델 표로 확인).
+- 받을 파일(CTranslate2 변환본): `model.bin`, `config.json`, `tokenizer.json`, 어휘 파일(small은 `vocabulary.txt`, turbo는 `vocabulary.json`), turbo는 `preprocessor_config.json`도(128 mel). 저장소는 faster-whisper 1.2.1 소스의 모델 표를 따른다: small은 `Systran/faster-whisper-small`, large-v3-turbo는 표에 `mobiuslabsgmbh/faster-whisper-large-v3-turbo`로 적혀 있지만 Hugging Face에서 `dropbox-dash/faster-whisper-large-v3-turbo`로 옮겨졌고(옛 이름은 307 이동) 스크립트는 새 이름에서 받는다. 둘 다 모델 카드 라이선스 MIT.
 - sha256은 처음 받은 파일 기준으로 스크립트에 고정한다(`fetch_models.sh` 방식). 리눅스에는 `shasum`이 없을 수 있어 `sha256sum`을 함께 지원한다.
 - 다른 안: 맥처럼 고정 없이 HF 캐시. 운영 장비에서 저장소가 바뀌면 결과가 몰래 달라진다. R2 `models/`에 올려 두는 일은 `docs/design/third-party-assets.md` 1장대로 GPU 장비 설치 때 한다(이번 범위 밖).
 - `docs/design/third-party-assets.md` 1장 표에 더할 줄(라이선스는 받기 전에 저장소에서 직접 확인):
 
 | 쓰임 | 이름·버전 | 출처 | 라이선스 | 받기·해시 고정 |
 | --- | --- | --- | --- | --- |
-| 받아쓰기(GPU) | faster-whisper `large-v3-turbo`(CTranslate2 float16) | huggingface.co/mobiuslabsgmbh/faster-whisper-large-v3-turbo | MIT(확인 필요) | `worker/scripts/fetch_whisper.sh` |
-| 받아쓰기(CPU) | faster-whisper `small`(CTranslate2) | huggingface.co/Systran/faster-whisper-small | MIT(확인 필요) | `worker/scripts/fetch_whisper.sh` |
+| 받아쓰기(GPU·CPU) | faster-whisper `large-v3-turbo`(CTranslate2) | huggingface.co/dropbox-dash/faster-whisper-large-v3-turbo | MIT | `worker/scripts/fetch_whisper.sh` |
+| 받아쓰기(비교용) | faster-whisper `small`(CTranslate2) | huggingface.co/Systran/faster-whisper-small | MIT | `worker/scripts/fetch_whisper.sh` |
 | 음성 구간(VAD) | Silero VAD(faster-whisper 패키지 안 onnx) | faster-whisper 패키지 | MIT | 패키지 버전 고정으로 대신 |
 
 ## 6. 실행·배포
@@ -150,5 +150,5 @@
 
 1. **GPU PC 운영체제**: Ubuntu 24.04 직접 설치 / Windows + WSL2. 추천: Ubuntu 직접. systemd·NVENC·드라이버가 한 겹 적다. WSL2라면 `/etc/wsl.conf`에 systemd를 켜고 Windows가 잠들지 않게 둬야 한다.
 2. **실행 방식**: A systemd / B Docker. 추천: A로 1단계를 끝내고 B는 클라우드 대체를 볼 때.
-3. **CPU 대체 모델**: small int8 / large-v3-turbo int8. 추천: 7.1 측정 뒤 정하되 기본은 planA대로 small int8. turbo와 일치 CER 차이가 10%p를 넘으면 turbo.
+3. **CPU 대체 모델**: small int8 / large-v3-turbo int8. 추천: 7.1 측정 뒤 정하되 기본은 planA대로 small int8. turbo와 일치 CER 차이가 10%p를 넘으면 turbo. → 측정 결과 turbo int8(2.1).
 4. **설치·받기 승인 범위**: (가) 맥 venv에 `requirements-cpu.txt`, small·turbo CTranslate2 가중치(약 0.5GB + 1.6GB) (나) GPU PC에 `requirements-gpu.txt`, ffmpeg 8 정적 빌드. 추천: 둘 다 승인. (가)가 없으면 오늘 7.1을 못 한다.

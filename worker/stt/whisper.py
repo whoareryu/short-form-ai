@@ -1,8 +1,14 @@
-"""받아쓰기. mlx-whisper는 맥 전용이라 mlx_transcriber 안에서만 import한다."""
+"""받아쓰기. mlx-whisper는 맥 전용이라 mlx_transcriber 안에서만 import한다.
 
+default_transcriber가 장비에 맞는 받아쓰기를 고른다(맥 mlx, 리눅스 faster-whisper GPU·CPU, docs/design/worker-linux-gpu.md 2.3).
+"""
+
+import importlib.util
+import os
 import re
 from collections.abc import Callable
 from dataclasses import dataclass
+from functools import lru_cache
 from pathlib import Path
 
 DEFAULT_MODEL = "mlx-community/whisper-large-v3-turbo"
@@ -58,6 +64,32 @@ def mlx_transcriber(model: str = DEFAULT_MODEL) -> Transcriber:
         return segs
 
     return transcribe
+
+
+def _has_mlx() -> bool:
+    return importlib.util.find_spec("mlx_whisper") is not None
+
+
+@lru_cache(maxsize=1)
+def default_transcriber() -> Transcriber:
+    """CUTPICK_STT_BACKEND(auto|mlx|faster)와 CUTPICK_STT_MODEL로 고른다. 프로세스에서 한 번만 만들어 모델을 다시 쓴다.
+
+    auto: mlx_whisper가 있으면 mlx, 없으면 faster. faster는 CUDA 장치가 보이면 GPU(float16), 아니면 CPU(int8).
+    GPU가 보이는데 모델 올리기가 실패하면 CPU로 내려가지 않고 예외로 작업을 실패시킨다.
+    """
+    backend = os.environ.get("CUTPICK_STT_BACKEND") or "auto"
+    model = os.environ.get("CUTPICK_STT_MODEL") or None
+    if backend == "auto":
+        backend = "mlx" if _has_mlx() else "faster"
+    if backend == "mlx":
+        return mlx_transcriber(model or DEFAULT_MODEL)
+    if backend == "faster":
+        from stt import faster
+
+        if faster.cuda_device_count() > 0:
+            return faster.faster_transcriber(model or faster.GPU_MODEL, "cuda", "float16")
+        return faster.faster_transcriber(model or faster.CPU_MODEL, "cpu", "int8")
+    raise ValueError(f"CUTPICK_STT_BACKEND는 auto, mlx, faster 중 하나다: {backend}")
 
 
 def drop_hallucinations(segs: list[SttSegment], silent: list[tuple[float, float]], *,

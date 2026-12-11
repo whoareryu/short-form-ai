@@ -22,11 +22,23 @@ FG_TOP, FG_BOTTOM = HOOK_BAND[1], SUB_TOP  # 가로 원본은 훅 띠와 자막 
 
 @lru_cache(maxsize=1)
 def video_encoder() -> list[str]:
-    """맥 하드웨어 인코더. 없으면(CI 리눅스) libx264."""
+    """맥 하드웨어 인코더, 다음은 NVIDIA NVENC(시험 인코딩이 될 때만), 둘 다 아니면 libx264.
+
+    Ubuntu apt의 ffmpeg는 GPU가 없어도 목록에 h264_nvenc를 넣으므로 목록만 믿지 않는다
+    (docs/design/worker-linux-gpu.md 3.1). 프로세스에서 한 번만 잰다.
+    """
     out = subprocess.run(["ffmpeg", "-hide_banner", "-encoders"], check=True, capture_output=True, text=True).stdout
     if "h264_videotoolbox" in out:
         return ["-c:v", "h264_videotoolbox"]
+    if "h264_nvenc" in out and _nvenc_works():
+        return ["-c:v", "h264_nvenc", "-preset", "p4"]
     return ["-c:v", "libx264", "-preset", "veryfast"]
+
+
+def _nvenc_works() -> bool:
+    test = ["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=black:s=256x256:d=0.1", "-c:v", "h264_nvenc",
+            "-f", "null", "-"]
+    return subprocess.run(test, capture_output=True).returncode == 0
 
 
 @lru_cache(maxsize=1)

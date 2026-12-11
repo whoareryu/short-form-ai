@@ -29,6 +29,8 @@
 | `WORKER_KINDS` | 처리기가 있는 종류 전부 | 쉼표 목록. 처리기가 없는 종류는 받지 않는다(큐에 그대로 남는다) |
 | `POLL_SECONDS` | 5 | 받을 작업이 없을 때(204) 기다리는 시간 |
 | `HEARTBEAT_SECONDS` | 300 | 처리 중 리스 연장 간격. 서버 리스(기본 1800초)보다 충분히 짧게 둔다 |
+| `CUTPICK_STT_BACKEND` | `auto` | 받아쓰기: `auto`(mlx_whisper가 있으면 mlx, 없으면 faster-whisper, CUDA가 보이면 GPU) · `mlx` · `faster`(`docs/design/worker-linux-gpu.md` 2.3) |
+| `CUTPICK_STT_MODEL` | 비움 | 받아쓰기 모델 이름이나 로컬 경로. 비우면 맥 `mlx-community/whisper-large-v3-turbo`, GPU·CPU `large-v3-turbo`(CPU는 int8) |
 
 ## 3. 루프 동작
 
@@ -64,7 +66,7 @@
 - Ubuntu: `sudo apt install openssh-server git python3.12-venv ffmpeg`, `sudo systemctl enable --now ssh`.
 - Windows: 관리자 PowerShell에서 `wsl --install -d Ubuntu`로 WSL2를 깔고, 그 안에서는 위 Ubuntu 순서를 따른다. 맥북에서 접속은 Windows의 OpenSSH 서버(설정 → 시스템 → 선택적 기능 → OpenSSH 서버)로 받고, 접속 뒤 `wsl`로 들어간다. NVIDIA 드라이버는 Windows 쪽에만 깔면 WSL 안에서 GPU가 보인다(`nvidia-smi`로 확인).
 - GPU 확인: `nvidia-smi`.
-- 저장소: `git clone`(비공개 저장소라 GPU PC에 GitHub 배포 키나 `gh auth login` 필요) → `cd worker && python3 -m venv .venv && .venv/bin/pip install -r requirements.txt`.
+- 저장소: `git clone`(비공개 저장소라 GPU PC에 GitHub 배포 키나 `gh auth login` 필요) → `cd worker && python3 -m venv .venv && .venv/bin/pip install -r requirements-gpu.txt`(GPU가 없으면 `requirements-cpu.txt`). 받아쓰기 가중치는 `scripts/fetch_whisper.sh`.
 - `worker/.env`를 2장대로 채운다. `ANTHROPIC_API_KEY`도 넣는다. `claude` CLI가 필요하다(`npm i -g @anthropic-ai/claude-code`).
 
 ### 6.2 맥북에서 접속 (같은 공유기)

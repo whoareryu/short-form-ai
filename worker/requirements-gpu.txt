@@ -1,0 +1,4 @@
+-r requirements-cpu.txt
+# CTranslate2 4.x가 찾는 CUDA 12 cuBLAS·cuDNN 9. 버전은 리눅스(x86_64) 의존성 풀이 결과이고 GPU PC 설치 때 확인한다
+nvidia-cublas-cu12==12.9.3.13
+nvidia-cudnn-cu12==9.29.0.40

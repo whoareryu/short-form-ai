@@ -9,7 +9,7 @@ from pathlib import Path
 from media.probe import silences
 from runner.io import download_source, put_artifact
 from runner.jobs import Context, Job
-from stt.whisper import Transcriber, drop_hallucinations, mlx_transcriber
+from stt.whisper import Transcriber, default_transcriber, drop_hallucinations
 
 
 def _extract_wav(src: Path, wav: Path) -> Path:
@@ -21,7 +21,7 @@ def _extract_wav(src: Path, wav: Path) -> Path:
 def handle_analyze(job: Job, ctx: Context, *, transcribe: Transcriber | None = None) -> dict:
     if job.payload.get("media_kind") == "silent":
         return {"transcript": []}
-    transcribe = transcribe or mlx_transcriber()
+    transcribe = transcribe or default_transcriber()
     with tempfile.TemporaryDirectory(prefix="cutpick-analyze-") as tmp:
         work = Path(tmp)
         src = download_source(ctx, work / "source")

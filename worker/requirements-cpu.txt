@@ -1,0 +1,5 @@
+-r requirements.txt
+faster-whisper==1.2.1
+ctranslate2==4.9.2
+# av 19는 faster-whisper 1.2.1이 넘기는 metadata_errors 인자를 몰라 받아쓰기가 깨진다(2026-12-11 맥에서 확인)
+av==18.0.0
