@@ -1,0 +1,2 @@
+# requirements-gpu.txt 설치 때 빼는 패키지. onnxruntime-gpu와 같은 onnxruntime 모듈을 덮어쓴다
+onnxruntime

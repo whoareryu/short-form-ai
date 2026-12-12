@@ -56,7 +56,7 @@ YouTube에서 "Creative Commons Attribution license (reuse allowed)"로 올라�
 | --- | --- | --- |
 | opencv-python-headless | Apache 2.0 | `worker/requirements.txt` |
 | mlx, mlx-whisper | MIT | `worker/requirements-mac.txt` |
-| onnxruntime | MIT | `worker/requirements.txt` |
+| onnxruntime, onnxruntime-gpu | MIT | `worker/requirements-cpu.txt`·`requirements-mac.txt`(onnxruntime), `worker/requirements-gpu.txt`(onnxruntime-gpu) |
 | faster-whisper, ctranslate2 | MIT | `worker/requirements-cpu.txt` |
 | av(PyAV) | BSD-3-Clause(휠 안 FFmpeg 라이브러리는 FFmpeg 라이선스) | `worker/requirements-cpu.txt` |
 | nvidia-cublas-cu12, nvidia-cudnn-cu12 | NVIDIA 라이선스. 재배포하지 않는다 | `worker/requirements-gpu.txt` |
