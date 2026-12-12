@@ -345,13 +345,26 @@ def load_text_processor(onnx_dir: str) -> UnicodeProcessor:
     return text_processor
 
 
+def select_providers() -> list[str]:
+    # onnxruntime-gpu 1.21+ can load CUDA/cuDNN DLLs from pip-installed nvidia packages.
+    # Not present on CPU-only builds (e.g. macOS), so call it only if it exists.
+    preload = getattr(ort, "preload_dlls", None)
+    if callable(preload):
+        try:
+            preload()
+        except Exception as e:
+            print(f"ort.preload_dlls() failed: {e}")
+    if "CUDAExecutionProvider" in ort.get_available_providers():
+        print("Using CUDA for inference")
+        return ["CUDAExecutionProvider", "CPUExecutionProvider"]
+    print("Using CPU for inference")
+    return ["CPUExecutionProvider"]
+
+
 def load_text_to_speech(onnx_dir: str, use_gpu: bool = False) -> TextToSpeech:
+    # use_gpu is kept for compatibility; providers are auto-detected.
     opts = ort.SessionOptions()
-    if use_gpu:
-        raise NotImplementedError("GPU mode is not fully tested")
-    else:
-        providers = ["CPUExecutionProvider"]
-        print("Using CPU for inference")
+    providers = select_providers()
     cfgs = load_cfgs(onnx_dir)
     dp_ort, text_enc_ort, vector_est_ort, vocoder_ort = load_onnx_all(
         onnx_dir, opts, providers

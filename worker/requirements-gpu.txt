@@ -1,4 +1,7 @@
+# 설치: uv pip install --python .venv/bin/python -r requirements-gpu.txt --excludes excludes-gpu.txt
+# faster-whisper가 CPU용 onnxruntime을 끌어와 onnxruntime-gpu와 같은 모듈 자리를 덮어쓰므로 --excludes로 뺀다(pip에는 이 기능이 없다)
 -r requirements-cpu.txt
+onnxruntime-gpu[cuda,cudnn]==1.32.0
 # CTranslate2 4.x가 찾는 CUDA 12 cuBLAS·cuDNN 9. 버전은 리눅스(x86_64) 의존성 풀이 결과이고 GPU PC 설치 때 확인한다
 nvidia-cublas-cu12==12.9.3.13
 nvidia-cudnn-cu12==9.29.0.40

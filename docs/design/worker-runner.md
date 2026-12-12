@@ -66,7 +66,7 @@
 - Ubuntu: `sudo apt install openssh-server git python3.12-venv ffmpeg`, `sudo systemctl enable --now ssh`.
 - Windows: 관리자 PowerShell에서 `wsl --install -d Ubuntu`로 WSL2를 깔고, 그 안에서는 위 Ubuntu 순서를 따른다. 맥북에서 접속은 Windows의 OpenSSH 서버(설정 → 시스템 → 선택적 기능 → OpenSSH 서버)로 받고, 접속 뒤 `wsl`로 들어간다. NVIDIA 드라이버는 Windows 쪽에만 깔면 WSL 안에서 GPU가 보인다(`nvidia-smi`로 확인).
 - GPU 확인: `nvidia-smi`.
-- 저장소: `git clone`(비공개 저장소라 GPU PC에 GitHub 배포 키나 `gh auth login` 필요) → `cd worker && python3 -m venv .venv && .venv/bin/pip install -r requirements-gpu.txt`(GPU가 없으면 `requirements-cpu.txt`). 받아쓰기 가중치는 `scripts/fetch_whisper.sh`. 얼굴 모델(`scripts/fetch_models.sh`), 스티커 그림(`scripts/fetch_stickers.sh`), 사진 홍보 영상의 배경음악(`scripts/fetch_music.sh`)과 AI 음성(`scripts/fetch_tts.sh`)도 받는다. 스티커 그림이 없으면 스티커가 든 재미 숏폼의 render가 실패한다.
+- 저장소: `git clone`(비공개 저장소라 GPU PC에 GitHub 배포 키나 `gh auth login` 필요) → `cd worker && python3 -m venv .venv && uv pip install --python .venv/bin/python -r requirements-gpu.txt --excludes excludes-gpu.txt`(GPU가 없으면 `requirements-cpu.txt`, `--excludes` 없이). `--excludes`는 faster-whisper가 끌어오는 CPU용 `onnxruntime`이 `onnxruntime-gpu`를 덮어쓰지 않게 뺀다. pip에는 이 기능이 없어 uv로 깐다. 받아쓰기 가중치는 `scripts/fetch_whisper.sh`. 얼굴 모델(`scripts/fetch_models.sh`), 스티커 그림(`scripts/fetch_stickers.sh`), 사진 홍보 영상의 배경음악(`scripts/fetch_music.sh`)과 AI 음성(`scripts/fetch_tts.sh`)도 받는다. 스티커 그림이 없으면 스티커가 든 재미 숏폼의 render가 실패한다.
 - `worker/.env`를 2장대로 채운다. `ANTHROPIC_API_KEY`도 넣는다. `claude` CLI가 필요하다(`npm i -g @anthropic-ai/claude-code`).
 
 ### 6.2 맥북에서 접속 (같은 공유기)
@@ -87,7 +87,7 @@
 - 학습·실험은 같은 SSH 세션에서 돌린다. 작업자와 같은 GPU를 쓰므로 학습 중에는 작업자를 멈춰 둔다(`tmux attach` 후 Ctrl-C, 처리 중인 작업은 끝내고 멈춘다). 실험 절차는 `loop/CLAUDE.md`를 따른다.
 
 ### 6.4 맥북에서 실행 (Apple Silicon)
-- 설치: `worker/requirements.txt`와 `worker/requirements-dev.txt`에 더해 맥 전용 `worker/requirements-mac.txt`(mlx-whisper)를 깐다. 가상환경에 pip가 없어 `uv pip install --python worker/.venv/bin/python -r worker/requirements-mac.txt`를 쓴다. ffmpeg가 필요하다.
+- 설치: `worker/requirements.txt`와 `worker/requirements-dev.txt`에 더해 맥 전용 `worker/requirements-mac.txt`(mlx-whisper, onnxruntime)를 깐다. 가상환경에 pip가 없어 `uv pip install --python worker/.venv/bin/python -r worker/requirements-mac.txt`를 쓴다. ffmpeg가 필요하다.
 - 모델: 받아쓰기 모델 `whisper-large-v3-turbo`(약 1.6GB)는 처음 analyze 때 huggingface 캐시에 내려받고 이후 캐시를 쓴다.
 - 부담: 다른 일을 방해하지 않게 `nice -n 10`으로 띄운다. FFmpeg `-threads 4` 이하, 인코더 `h264_videotoolbox`, 작업은 하나씩이다.
 - 영상 한 개를 바로 숏츠로(백엔드 없이): `cd worker && nice -n 10 .venv/bin/python -m runner.local samples/<영상>.mp4 --out out/<이름> [--channel "채널 이름"] [--url <링크>]`. preprocess, analyze, plan, render를 차례로 돌린다. 자막 검토는 건너뛰고 받아쓴 그대로 쓴다. 숏츠는 `out/<이름>/shorts/`, 요약은 `report.json`, 숏폼별 EDL은 `artifacts/edl/<short_id>.json`이다. `out/`과 `samples/`는 git이 무시한다.
