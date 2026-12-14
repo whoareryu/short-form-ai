@@ -11,7 +11,7 @@ from apps.editing.app.ports.output.object_storage import ObjectStorage
 from apps.editing.app.ports.output.project_repository import ProjectRepository
 from apps.editing.domain.entities.job import Job
 from apps.editing.domain.entities.project import Project
-from apps.editing.domain.value_objects.statuses import JobKind, JobStatus
+from apps.editing.domain.value_objects.statuses import JobKind, JobStatus, ProjectStatus
 
 OWNER = UUID("00000000-0000-4000-8000-000000000001")  # 테스트 프로젝트의 소유자
 
@@ -35,6 +35,13 @@ class InMemoryProjectRepository(ProjectRepository):
 
     def save(self, project: Project) -> None:
         self.items[project.id] = project
+
+    def count_active_by_owner(self, owner_id: UUID) -> int:
+        finished = (ProjectStatus.DONE, ProjectStatus.FAILED)
+        return sum(1 for p in self.items.values() if p.owner_id == owner_id and p.status not in finished)
+
+    def count_created_by_owner_since(self, owner_id: UUID, since: datetime) -> int:
+        return sum(1 for p in self.items.values() if p.owner_id == owner_id and p.created_at >= since)
 
     def list_by_owner(self, owner_id: UUID, *, limit: int, offset: int) -> list[Project]:
         mine = sorted((p for p in self.items.values() if p.owner_id == owner_id),

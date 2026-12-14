@@ -174,6 +174,24 @@ def test_project_list_by_owner_newest_first_with_offset(db_session):
     assert repo.list_by_owner(uuid4(), limit=2, offset=0) == []
 
 
+def test_project_counts_for_user_limits(db_session):
+    repo = SqlAlchemyProjectRepository(db_session)
+    owner = uuid4()
+    made = []
+    for minutes in (0, 10, 20):
+        project = Project.create(project_id=uuid4(), owner_id=owner, filename="a.mp4", content_type="video/mp4",
+                                 size_bytes=1, max_size_bytes=10, now=T0 + timedelta(minutes=minutes))
+        repo.add(project)
+        made.append(project)
+    repo.add(_project())  # 다른 사용자
+    made[0].fail(FailureCode.JOB_FAILED, JobKind.PREPROCESS, T0)
+    repo.save(made[0])
+    assert repo.count_active_by_owner(owner) == 2  # failed는 세지 않는다
+    assert repo.count_created_by_owner_since(owner, T0 + timedelta(minutes=10)) == 2  # 같은 시각 포함
+    assert repo.count_created_by_owner_since(owner, T0) == 3
+    assert repo.count_active_by_owner(uuid4()) == 0
+
+
 def test_job_round_trip_and_save(db_session):
     repo = SqlAlchemyJobRepository(db_session)
     job = _job(JobKind.ANALYZE, payload={"media_kind": "speech", "blur_enabled": True, "x": 1.5})

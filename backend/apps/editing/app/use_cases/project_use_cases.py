@@ -41,6 +41,7 @@ from apps.editing.app.ports.output.project_repository import ProjectRepository
 from apps.editing.app.use_cases._shared import (
     compose_payload,
     enqueue_job,
+    ensure_can_create_project,
     load_project,
     media_kind_of,
     plan_payload,
@@ -116,6 +117,8 @@ class CreateProjectService(CreateProject):
         self._settings = settings
 
     def execute(self, cmd: CreateProjectCommand) -> CreatedProjectDto:
+        now = self._clock.now()
+        ensure_can_create_project(self._projects, cmd.owner_id, now, self._settings)
         project = Project.create(
             project_id=uuid4(),
             owner_id=cmd.owner_id,
@@ -123,7 +126,7 @@ class CreateProjectService(CreateProject):
             content_type=cmd.content_type,
             size_bytes=cmd.size_bytes,
             max_size_bytes=self._settings.max_upload_bytes,
-            now=self._clock.now(),
+            now=now,
         )
         self._projects.add(project)
         return _to_created_dto(project, self._storage, self._settings)
@@ -140,13 +143,15 @@ class CreatePhotoProjectService(CreatePhotoProject):
         self._settings = settings
 
     def execute(self, cmd: CreatePhotoProjectCommand) -> CreatedPhotoProjectDto:
+        now = self._clock.now()
+        ensure_can_create_project(self._projects, cmd.owner_id, now, self._settings)
         project = Project.create_photo(
             project_id=uuid4(),
             owner_id=cmd.owner_id,
             prompt=cmd.prompt,
             photos=[(p.filename, p.content_type, p.size_bytes) for p in cmd.photos],
             max_photo_bytes=self._settings.max_photo_bytes,
-            now=self._clock.now(),
+            now=now,
         )
         self._projects.add(project)
         uploads = [

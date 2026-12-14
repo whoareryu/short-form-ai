@@ -3,6 +3,7 @@
 프로젝트 유스케이스와 작업자 유스케이스가 모두 쓴다. 유스케이스 모듈끼리 서로 import하지 않도록 여기에 둔다.
 """
 
+from datetime import datetime, timedelta
 from uuid import UUID, uuid4
 
 from apps.editing.app.dtos.settings import EditingSettings
@@ -12,7 +13,12 @@ from apps.editing.app.ports.output.project_repository import ProjectRepository
 from apps.editing.domain.entities.job import Job
 from apps.editing.domain.entities.project import Project
 from apps.editing.domain.value_objects.short import Short
-from apps.editing.domain.errors import InvalidStateTransition, ProjectNotFound
+from apps.editing.domain.errors import (
+    DailyProjectLimitReached,
+    InvalidStateTransition,
+    ProjectNotFound,
+    TooManyActiveProjects,
+)
 from apps.editing.domain.value_objects.statuses import FailureCode, JobKind, MediaKind, ProjectStatus
 from apps.editing.domain.value_objects.transcript import TranscriptSegment
 
@@ -24,6 +30,17 @@ def load_project(projects: ProjectRepository, project_id: UUID, *, for_update: b
     if project is None or (owner_id is not None and project.owner_id != owner_id):
         raise ProjectNotFound("프로젝트 없음")
     return project
+
+
+def ensure_can_create_project(projects: ProjectRepository, owner_id: UUID, now: datetime,
+                              settings: EditingSettings) -> None:
+    """사용자 한도: 진행 중 프로젝트 수, 최근 24시간 생성 수. 문구는 화면이 오류 이름으로 다시 만든다."""
+    if projects.count_active_by_owner(owner_id) >= settings.max_active_projects_per_user:
+        raise TooManyActiveProjects(
+            f"진행 중인 프로젝트가 {settings.max_active_projects_per_user}개예요. 하나가 끝난 뒤 다시 시도해 주세요")
+    if projects.count_created_by_owner_since(owner_id, now - timedelta(days=1)) >= settings.max_daily_projects_per_user:
+        raise DailyProjectLimitReached(
+            f"24시간에 프로젝트를 {settings.max_daily_projects_per_user}개까지 만들 수 있어요")
 
 
 def enqueue_job(jobs: JobRepository, project: Project, kind: JobKind, payload: dict,

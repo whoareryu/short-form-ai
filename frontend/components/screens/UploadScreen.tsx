@@ -10,7 +10,7 @@ import { ACCEPT, contentTypeOf, hintOf, issuesOf, readMeta, type Issue, type Vid
 import { LoginRequiredDialog } from "@/components/upload/LoginRequiredDialog";
 import { ApiError } from "@/lib/api";
 import { loadMe } from "@/lib/auth";
-import { completeUpload, createProject, reissueUploadUrl, uploadToStorage } from "@/lib/editing";
+import { completeUpload, createProject, projectLimitMessage, reissueUploadUrl, uploadToStorage } from "@/lib/editing";
 import { bytes, clock2 } from "@/lib/format";
 
 type Picked = { file: File; type: string; url: string; meta: VideoMeta };
@@ -97,7 +97,12 @@ export function UploadScreen() {
         setNeedLogin(true);
         return;
       }
-      if (e instanceof ApiError && e.status === 422) {
+      // 429: 사용자 한도(진행 중 프로젝트 수, 하루 생성 수). 영상 문제가 아니라 기다리면 된다
+      const limit = projectLimitMessage(e);
+      if (limit) {
+        setView({ k: "invalid", name: p.file.name, issues: [{ label: "프로젝트 수", reason: limit }], hint: "" });
+        dropUrl();
+      } else if (e instanceof ApiError && e.status === 422) {
         setView({
           k: "invalid",
           name: p.file.name,

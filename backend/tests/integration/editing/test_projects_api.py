@@ -2,6 +2,7 @@
 
 from uuid import uuid4
 
+from apps.editing.dependencies.editing_dependencies import get_editing_settings
 from apps.editing.domain.errors import StorageUnavailable
 from tests.pure.editing.fakes import SETTINGS
 
@@ -109,6 +110,21 @@ def test_silent_flow_skips_transcript_review(client, storage):
     job = claim(client)
     complete(client, storage, job, {"outputs": [{"short_id": "sh1", "output_name": "sh1.mp4"}]})
     assert client.get(f"{PROJECTS}/{project_id}").json()["status"] == "done"
+
+
+def test_project_limits_are_429_with_error_name(client, overrides):
+    overrides[get_editing_settings] = lambda: SETTINGS.model_copy(
+        update={"max_active_projects_per_user": 1, "max_daily_projects_per_user": 1})
+    body = {"filename": "a.mp4", "content_type": "video/mp4", "size_bytes": 1}
+    assert client.post(PROJECTS, json=body).status_code == 201
+    res = client.post(PROJECTS, json=body)
+    assert res.status_code == 429 and res.json()["error"] == "TooManyActiveProjects"
+    photo = {"prompt": "말차 라떼", "photos": [{"filename": "a.jpg", "content_type": "image/jpeg", "size_bytes": 1}]}
+    assert client.post(f"{PROJECTS}/photo", json=photo).json()["error"] == "TooManyActiveProjects"
+    overrides[get_editing_settings] = lambda: SETTINGS.model_copy(
+        update={"max_active_projects_per_user": 5, "max_daily_projects_per_user": 1})
+    res = client.post(PROJECTS, json=body)
+    assert res.status_code == 429 and res.json()["error"] == "DailyProjectLimitReached"
 
 
 def test_unknown_project_is_404(client):

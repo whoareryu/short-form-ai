@@ -40,7 +40,7 @@ failed ─retry→ 실패한 단계의 상태
 | `POST "/{id}/transcript/confirm"` | body `{edits: [{segment_id, text}]}`. 텍스트만 바꾼다 |
 | `GET "/{id}/shorts"` | `{shorts: [{short_id, index, title, style, start, end, download_url}]}` |
 
-상태가 맞지 않는 요청은 HTTP 409다. 재시도는 `POST /{id}/retry`(프로젝트마다 3번, 넘으면 429, 남은 횟수는 `retries_left`), 업로드 URL 재발급은 `POST /{id}/upload-url`이다.
+상태가 맞지 않는 요청은 HTTP 409다. 프로젝트 만들기는 사용자 한도를 넘으면 429이고 `error`로 안내한다: `TooManyActiveProjects` "진행 중인 프로젝트가 많아요. 하나가 끝난 뒤 다시 시도해 주세요", `DailyProjectLimitReached` "오늘 만들 수 있는 수를 다 썼어요. 내일 다시 시도해 주세요". 재시도는 `POST /{id}/retry`(프로젝트마다 3번, 넘으면 429, 남은 횟수는 `retries_left`), 업로드 URL 재발급은 `POST /{id}/upload-url`이다.
 
 클라이언트 계약(백엔드 리뷰 G-5, G-8):
 

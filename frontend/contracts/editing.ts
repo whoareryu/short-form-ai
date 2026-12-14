@@ -89,5 +89,8 @@ export type EditHookTitleRequest = { hook_title: string };
 /** 준비 전 상태에서도 200 + 빈 목록이다. status가 done일 때만 읽는다. */
 export type Shorts = { shorts: Short[] };
 
-/** 모든 오류 응답 본문. 검증 오류(422 ValidationError)는 detail이 배열이다. 재시도 초과(429 RetryLimitExceeded)는 detail이 사용자에게 보여 줄 문구다. */
+/**
+ * 모든 오류 응답 본문. 검증 오류(422 ValidationError)는 detail이 배열이다. 재시도 초과(429 RetryLimitExceeded)는 detail이 사용자에게 보여 줄 문구다.
+ * 프로젝트 만들기(POST ""·"/photo")의 429는 error가 TooManyActiveProjects(진행 중 3개) 또는 DailyProjectLimitReached(24시간 10개)이고 화면이 문구를 만든다.
+ */
 export type ErrorBody = { error: string; detail: unknown };

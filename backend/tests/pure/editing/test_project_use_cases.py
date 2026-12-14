@@ -1,6 +1,6 @@
 """프로젝트 유스케이스 테스트."""
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 import pytest
@@ -26,11 +26,13 @@ from apps.editing.app.use_cases.project_use_cases import (
     SelectProtagonistService,
 )
 from apps.editing.domain.errors import (
+    DailyProjectLimitReached,
     InvalidStateTransition,
     InvalidUpload,
     InvalidValue,
     ProjectNotFound,
     RetryLimitExceeded,
+    TooManyActiveProjects,
     UnknownPerson,
     UnknownShort,
     UploadIncomplete,
@@ -97,6 +99,29 @@ def test_create_project(env):
     assert env.storage.put_content_types[project.source_key] == "video/mp4"
     assert env.storage.put_content_lengths[project.source_key] == 100
     assert created.project.created_at == T0
+
+
+def test_create_project_limits_active_projects_per_user(env):
+    ids = [env.create().project.id for _ in range(SETTINGS.max_active_projects_per_user)]
+    with pytest.raises(TooManyActiveProjects):
+        env.create()
+    # 남의 프로젝트는 세지 않는다
+    CreateProjectService(env.projects, env.storage, env.clock, SETTINGS).execute(
+        CreateProjectCommand(owner_id=uuid4(), filename="a.mp4", content_type="video/mp4", size_bytes=1))
+    # 끝난(done·failed) 프로젝트는 세지 않는다
+    env.projects.get(ids[0]).fail(FailureCode.JOB_FAILED, JobKind.PREPROCESS, T0)
+    env.create()
+
+
+def test_create_project_limits_projects_per_24_hours(env):
+    for _ in range(SETTINGS.max_daily_projects_per_user):
+        created = env.create()
+        env.projects.get(created.project.id).fail(FailureCode.JOB_FAILED, JobKind.PREPROCESS, T0)  # 진행 중 한도는 피한다
+        env.clock.advance(60)
+    with pytest.raises(DailyProjectLimitReached):
+        env.create()
+    env.clock.current = T0 + timedelta(days=1, seconds=1)  # 첫 프로젝트가 24시간 창을 벗어난다
+    env.create()
 
 
 def test_create_project_respects_max_size(env):

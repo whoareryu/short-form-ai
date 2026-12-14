@@ -79,6 +79,8 @@ def get_editing_settings() -> EditingSettings:
         retry_backoff_seconds=s.retry_backoff_seconds,
         max_shorts=s.max_shorts,
         max_short_seconds=s.max_short_seconds,
+        max_active_projects_per_user=s.max_active_projects_per_user,
+        max_daily_projects_per_user=s.max_daily_projects_per_user,
     )
 
 
