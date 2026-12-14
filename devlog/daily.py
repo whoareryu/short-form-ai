@@ -5,6 +5,7 @@
 """
 
 import argparse
+import subprocess
 import sys
 from collections.abc import Callable
 from datetime import date, datetime, timezone
@@ -14,13 +15,32 @@ import httpx
 
 from devlog import ROOT, hashtags, report
 from devlog.make import make as make_video
-from devlog.publish import PublishError, fetch_insights, load_config
+from devlog.publish import PublishError, check_token, fetch_insights, load_config
 from devlog.sources import KST
 
 
-def _collect(base: Path) -> None:
+NOTIFY = ROOT / "scripts" / "notify.sh"
+
+
+def _notify(title: str, body: str) -> None:
+    """scripts/notify.sh로 사람에게 알린다. 스크립트가 없거나 실패해도 조용히 넘어간다."""
+    if not NOTIFY.is_file():
+        return
+    try:
+        subprocess.run([str(NOTIFY), title, body], check=False, timeout=60)
+    except (OSError, subprocess.SubprocessError) as e:
+        print(f"알림 보내기 실패: {e}", file=sys.stderr)
+
+
+def _collect(base: Path, notify: Callable[[str, str], None] = _notify) -> None:
     cfg = load_config()
     with httpx.Client(timeout=60) as client:
+        try:
+            check_token(cfg, client)
+        except (PublishError, httpx.HTTPError) as e:  # 알리기만 하고 인사이트 모으기는 그대로 해 본다
+            print(f"경고: 인스타그램 토큰 확인 실패: {e}", file=sys.stderr)
+            notify("CutPick 개발 일지: 인스타그램 토큰 확인 실패", f"{e}. devlog/.env의 IG_ACCESS_TOKEN을 확인한다.")
+
         def fetch(media_id: str) -> dict | None:
             try:
                 return fetch_insights(cfg, client, media_id)

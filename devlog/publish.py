@@ -93,6 +93,17 @@ def _get_insights(cfg: Config, client: httpx.Client, media_id: str, metric: str)
                       params={"metric": metric})
 
 
+def check_token(cfg: Config, client: httpx.Client) -> None:
+    """토큰이 아직 유효한지 가장 가벼운 요청(GET /me?fields=id)으로 본다. 실패하면 PublishError(토큰은 넣지 않는다)."""
+    res = client.get(f"{GRAPH}/{VERSION}/me", headers={"Authorization": f"Bearer {cfg.token}"}, params={"fields": "id"})
+    if res.status_code != 200:
+        try:
+            reason = str(res.json()["error"]["message"])[:200]
+        except (ValueError, KeyError, TypeError):
+            reason = ""
+        raise PublishError(f"토큰 확인 실패({res.status_code}) {reason}".strip())
+
+
 def fetch_insights(cfg: Config, client: httpx.Client, media_id: str) -> dict | None:
     """게시물의 조회수·도달·평균 시청 시간·건너뛴 비율. 넓은 요청이 실패하면 views,reach만 다시 부른다.
 
@@ -114,10 +125,15 @@ def fetch_insights(cfg: Config, client: httpx.Client, media_id: str) -> dict | N
 
 def publish(out: Path, cfg: Config, client: httpx.Client, sleep: Callable[[float], None] = time.sleep,
             now: datetime | None = None, video: str = "devlog.mp4") -> str | None:
-    """out(devlog/out/<날짜>)의 영상(기본 devlog.mp4)과 caption.txt를 릴스로 올린다. 이미 올렸으면 None."""
+    """out(devlog/out/<날짜>)의 영상(기본 devlog.mp4)과 caption.txt를 릴스로 올린다. 이미 올렸으면 None.
+
+    publishing.json(게시 요청 뒤 결과를 모름)이 남아 있으면 이미 올라갔을 수 있어 멈춘다(사람 확인).
+    """
     marker, pending = out / "published.json", out / "publishing.json"
     if marker.exists():
         return None
+    if pending.exists():
+        raise PublishError(f"{out.name}: 게시 결과를 알 수 없다, 사람 확인 필요(publishing.json)")
     caption = (out / "caption.txt").read_text(encoding="utf-8").strip()
     check_caption(caption)
     now = now or datetime.now(timezone.utc)
@@ -136,8 +152,10 @@ def publish(out: Path, cfg: Config, client: httpx.Client, sleep: Callable[[float
         container = made.json()["id"]
         for _ in range(STATUS_CHECKS):
             sleep(STATUS_EVERY)
-            status = client.get(f"{GRAPH}/{VERSION}/{container}", headers=auth,
-                                params={"fields": "status_code"}).json().get("status_code")
+            res = client.get(f"{GRAPH}/{VERSION}/{container}", headers=auth, params={"fields": "status_code"})
+            if res.status_code != 200 or "error" in res.json():
+                raise PublishError(f"컨테이너 상태 조회 실패({res.status_code}): {res.text[:300]}")
+            status = res.json().get("status_code")
             if status == "FINISHED":
                 break
             if status in ("ERROR", "EXPIRED"):

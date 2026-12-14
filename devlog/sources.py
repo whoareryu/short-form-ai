@@ -16,7 +16,9 @@ from devlog.privacy import blur_faces, inside, redact
 KST = ZoneInfo("Asia/Seoul")
 FIRST_DAY = date(2026, 12, 1)  # 첫 커밋 날이 1일차
 # 우리 화면 캡처만 쓴다. 남의 영상 속 얼굴이 담긴 확인 결과(worker/out/faces)는 게시물에 넣지 않는다.
-IMAGE_DIRS = ("worker/out/screens",)
+# screens/ 바로 아래 수동 캡처(실제 계정·작업 화면일 수 있다)는 빼고, 자동 캡처(가짜 데이터)와
+# 사람이 공개해도 된다고 옮긴 것만 본다.
+IMAGE_DIRS = ("worker/out/screens/auto", "worker/out/screens/public")
 SHORTS_DIR = "worker/out"  # 그 아래 <원본 이름>/shorts/*.mp4
 # 숏츠 프레임은 사람이 나오지 않는 CC BY 원본에서 만든 것만 쓴다(초상권은 CC가 허락하지 않는다).
 # 원본 이름 → 캡션 출처 줄(작가, 제목, 주소, 라이선스). 새 원본은 라이선스를 확인하고 여기 적는다.

@@ -5,12 +5,16 @@
 """
 
 import argparse
+import contextlib
+import fcntl
 import hashlib
 import json
 import os
 import shutil
 import subprocess
 import sys
+import time
+from collections.abc import Iterator
 from datetime import datetime
 from pathlib import Path
 from typing import Annotated, Any
@@ -43,6 +47,8 @@ DISCLOSURE = "※ AI로 만든 가상 브랜드 예시 광고입니다. 실제�
 BADGE = "가상 상품 · AI 예시"
 EXTRA_TAGS = "#가상상품 #AI광고 #홍보영상"
 END_CTA = "실제로 팔지 않는 가상 상품이에요"  # 서비스의 "지금 확인해 보세요"는 가상 상품에 맞지 않는다
+GPU_LOCK = "/tmp/cutpick-gpu.lock"  # 환경 변수 CUTPICK_GPU_LOCK으로 바꾼다. 작업자도 같은 파일을 잡는다
+GPU_WAIT, GPU_EVERY = 30 * 60, 5.0  # 작업자가 GPU를 쓰는 동안 최대 30분 기다린다
 
 Short = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=20)]
 
@@ -106,14 +112,42 @@ def seed(brand: str) -> int:
     return int(hashlib.sha256(brand.encode()).hexdigest()[:8], 16)
 
 
-def make_photos(c: Concept, folder: Path, run=subprocess.run) -> list[Path]:
-    """별도 venv의 FLUX로 사진을 만든다(끝나면 프로세스와 함께 VRAM이 돌아간다)."""
+class GpuBusy(RuntimeError):
+    pass
+
+
+@contextlib.contextmanager
+def gpu_lock(wait: float = GPU_WAIT, every: float = GPU_EVERY, sleep=time.sleep) -> Iterator[None]:
+    """GPU 잠금 파일에 flock 배타 잠금을 잡는다. wait초 안에 못 잡으면 GpuBusy.
+
+    작업자도 같은 파일을 같은 방식으로 잡는다. 작업자 쪽 모듈이 생기면 그것으로 합칠 수 있다.
+    """
+    path = os.environ.get("CUTPICK_GPU_LOCK", GPU_LOCK)
+    deadline = time.monotonic() + wait
+    with open(path, "a") as f:
+        while True:
+            try:
+                fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except BlockingIOError:
+                if time.monotonic() >= deadline:
+                    raise GpuBusy(f"GPU 잠금({path})을 {wait:.0f}초 안에 잡지 못했다") from None
+                sleep(every)
+        try:
+            yield
+        finally:
+            fcntl.flock(f, fcntl.LOCK_UN)
+
+
+def make_photos(c: Concept, folder: Path, run=subprocess.run, lock=gpu_lock) -> list[Path]:
+    """별도 venv의 FLUX로 사진을 만든다(끝나면 프로세스와 함께 VRAM이 돌아간다). 도는 동안 GPU 잠금을 잡는다."""
     folder.mkdir(parents=True, exist_ok=True)
     spec = folder / "spec.json"
     spec.write_text(json.dumps({"seed": seed(c.brand), "prompts": [s + SHOT_STYLE for s in c.shots]}), encoding="utf-8")
     # 작업자 서비스의 LD_LIBRARY_PATH(작업자 venv의 cuBLAS·cuDNN)가 torch 자체 CUDA 라이브러리를 가리지 않게 뺀다
     env = {k: v for k, v in os.environ.items() if k != "LD_LIBRARY_PATH"}
-    run([str(IMAGEGEN_PY), str(IMAGEGEN), str(spec), str(folder)], check=True, env=env)
+    with lock():
+        run([str(IMAGEGEN_PY), str(IMAGEGEN), str(spec), str(folder)], check=True, env=env)
     photos = [folder / f"shot-{n}.png" for n in range(1, len(c.shots) + 1)]
     missing = [p.name for p in photos if not p.is_file()]
     if missing:

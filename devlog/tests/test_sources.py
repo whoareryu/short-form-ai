@@ -54,17 +54,22 @@ def _image(path, size=(800, 600), when=datetime(2026, 12, 10, 12, tzinfo=KST)):
 
 
 def test_captures_only_allowed_folders_that_day_and_big_enough(tmp_path):
-    ok = _image(tmp_path / "worker/out/screens/a.jpg")
-    nested = _image(tmp_path / "worker/out/screens/check/contact.png")
+    ok = _image(tmp_path / "worker/out/screens/auto/a.jpg")
+    nested = _image(tmp_path / "worker/out/screens/auto/check/contact.png")
+    public = _image(tmp_path / "worker/out/screens/public/b.png")
+    _image(tmp_path / "worker/out/screens/manual.jpg")  # 수동 캡처는 public/으로 옮기기 전에는 쓰지 않는다
+    _image(tmp_path / "worker/out/screens/check/frames/01.jpg")
     _image(tmp_path / "worker/out/faces/check/contact.png")  # 남의 영상 속 얼굴 확인 결과는 쓰지 않는다
-    _image(tmp_path / "worker/out/screens/p1.jpg", size=(160, 160))  # 작다
-    _image(tmp_path / "worker/out/screens/sheet.jpg", size=(2430, 960))  # 너무 넓다
-    _image(tmp_path / "worker/out/screens/old.jpg", when=datetime(2026, 12, 9, 23, 59, tzinfo=KST))  # 전날
+    _image(tmp_path / "worker/out/screens/auto/p1.jpg", size=(160, 160))  # 작다
+    _image(tmp_path / "worker/out/screens/auto/sheet.jpg", size=(2430, 960))  # 너무 넓다
+    _image(tmp_path / "worker/out/screens/auto/old.jpg", when=datetime(2026, 12, 9, 23, 59, tzinfo=KST))  # 전날
     _image(tmp_path / "worker/samples/frame.jpg")  # 허용 폴더 밖
     _image(tmp_path / "docs/shot.png")
     secret = _image(tmp_path / "private.png")
-    (tmp_path / "worker/out/screens/link.png").symlink_to(secret)  # 링크로 밖을 가리킨다
-    assert sorted(captures(tmp_path, DAY)) == sorted([ok, nested])
+    (tmp_path / "worker/out/screens/public/link.png").symlink_to(secret)  # 링크로 밖을 가리킨다
+    manual = tmp_path / "worker/out/screens/manual.jpg"
+    (tmp_path / "worker/out/screens/auto/to-manual.jpg").symlink_to(manual)  # 링크로 수동 캡처를 가리킨다
+    assert sorted(captures(tmp_path, DAY)) == sorted([ok, nested, public])
 
 
 def test_shorts_first_of_latest_result_per_credited_source_without_artifacts(tmp_path):
@@ -90,11 +95,11 @@ def test_source_credits_name_link_and_license():
 
 
 def test_captures_keep_one_per_name_family(tmp_path):
-    first = _image(tmp_path / "worker/out/screens/endcard-dark-wide-422.jpg",
+    first = _image(tmp_path / "worker/out/screens/auto/endcard-dark-wide-422.jpg",
                    when=datetime(2026, 12, 10, 1, tzinfo=KST))
-    _image(tmp_path / "worker/out/screens/endcard-light-375-collapsed.jpg")
-    hook = _image(tmp_path / "worker/out/screens/hook-edit-1-result.jpg", when=datetime(2026, 12, 10, 1, tzinfo=KST))
-    _image(tmp_path / "worker/out/screens/hook-edit-4-409.jpg")
-    frame = _image(tmp_path / "worker/out/screens/check/frames/01.jpg")
-    _image(tmp_path / "worker/out/screens/check/frames/02.jpg")
+    _image(tmp_path / "worker/out/screens/auto/endcard-light-375-collapsed.jpg")
+    hook = _image(tmp_path / "worker/out/screens/auto/hook-edit-1-result.jpg", when=datetime(2026, 12, 10, 1, tzinfo=KST))
+    _image(tmp_path / "worker/out/screens/auto/hook-edit-4-409.jpg")
+    frame = _image(tmp_path / "worker/out/screens/auto/check/frames/01.jpg")
+    _image(tmp_path / "worker/out/screens/auto/check/frames/02.jpg")
     assert sorted(captures(tmp_path, DAY)) == sorted([first, hook, frame])
