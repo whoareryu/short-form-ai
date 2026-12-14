@@ -539,6 +539,19 @@ def test_fail_not_retryable_fails_project(env):
     assert project.status == ProjectStatus.FAILED
 
 
+def test_fail_with_reason_fails_project_with_that_code_without_retry(env):
+    project = env.project_preprocessing()
+    claimed = env.claim()
+    FailJobService(env.projects, env.jobs, env.clock, SETTINGS).execute(FailJobCommand(
+        job_id=claimed.job_id, worker_id="w1", error="원본 4000초", retryable=True, reason="source_too_long"))
+    assert env.jobs.get(claimed.job_id).status == JobStatus.FAILED  # retryable이어도 사유가 있으면 재시도하지 않는다
+    assert project.status == ProjectStatus.FAILED and project.failure_code == FailureCode.SOURCE_TOO_LONG
+    assert project.failure_reason == "영상이 너무 길어요. 60분 이하 영상을 올려 주세요"
+    assert project.retries_left(SETTINGS.max_project_retries) == 0
+    with pytest.raises(InvalidStateTransition):
+        project.retry(env.clock.now(), SETTINGS.max_project_retries)
+
+
 def urls(env, job_id, put=(), get=(), worker_id="w1"):
     service = IssueArtifactUrlsService(env.projects, env.jobs, env.storage, SETTINGS)
     return service.execute(ArtifactUrlsCommand(job_id=job_id, worker_id=worker_id, put=list(put), get=list(get)))

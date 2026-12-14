@@ -11,7 +11,7 @@ import pytest
 
 from runner.client import JobsClient, LeaseLost
 from runner.config import ConfigError, from_env
-from runner.jobs import Retryable
+from runner.jobs import Rejected, Retryable
 from runner.loop import Unauthorized, Worker
 
 BASE = "https://api.test"
@@ -96,6 +96,27 @@ def test_handler_errors_are_reported_as_fail(exc, retryable):
     assert body["retryable"] is retryable and body["worker_id"] == "w-1"
     assert str(exc) in body["error"]
     assert "/j1/complete" not in server.paths()
+
+
+def test_rejected_input_is_reported_with_reason():
+    server = FakeServer(claims=[JOB])
+
+    def handler(job, ctx):
+        raise Rejected("source_too_long", "원본 4000초")
+
+    make_worker(server, handler).run_once()
+    assert server.body("/j1/fail") == {"worker_id": "w-1", "error": "원본 4000초", "retryable": False,
+                                       "reason": "source_too_long"}
+
+
+def test_fail_without_reason_sends_no_reason_key():
+    server = FakeServer(claims=[JOB])
+
+    def handler(job, ctx):
+        raise ValueError("버그")
+
+    make_worker(server, handler).run_once()
+    assert "reason" not in server.body("/j1/fail")
 
 
 def test_fail_message_is_truncated():
@@ -310,6 +331,19 @@ def test_deadline_exceeded_sends_fail_and_exits():
     body = server.body("/j1/fail")
     assert body["retryable"] is True and body["error"] == f"작업 시간 초과(plan {0.05 / 60:g}분)"
     assert "/j1/complete" not in server.paths()
+
+
+def test_rejected_after_deadline_is_not_reported_again():
+    server = FakeServer(claims=[JOB])
+    exited = threading.Event()
+
+    def handler(job, ctx):
+        assert exited.wait(5)  # 기한을 넘겨 시간 초과 fail이 먼저 나간다
+        raise Rejected("source_too_long", "원본 4000초")
+
+    make_worker(server, handler, deadlines={"plan": 0.05}, exit=lambda code: exited.set()).run_once()
+    fails = [b for p, b in server.calls if p.endswith("/fail")]
+    assert len(fails) == 1 and "reason" not in fails[0] and fails[0]["retryable"] is True
 
 
 def test_deadline_message_uses_minutes():

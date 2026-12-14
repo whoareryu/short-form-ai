@@ -22,12 +22,13 @@
 | 리스 연장 | `POST /{job_id}/heartbeat` `{worker_id}` | 200 `{job_id, lease_expires_at, source_url}` |
 | 산출물 URL | `POST /{job_id}/artifact-urls` `{worker_id, put: [이름], get: [이름]}`(합계 50개 이하) | 200 `{put: {이름: URL}, get: {이름: URL}}` |
 | 완료 | `POST /{job_id}/complete` `{worker_id, result}` | 204 |
-| 실패 | `POST /{job_id}/fail` `{worker_id, error(1~2000자), retryable=false}` | 204 |
+| 실패 | `POST /{job_id}/fail` `{worker_id, error(1~2000자), retryable=false, reason?}` | 204 |
 
 - `source_url`은 원본 영상의 presigned GET URL이다. 만료되기 전에 heartbeat로 새 URL을 받는다.
 - heartbeat 중 저장소 장애로 URL을 발급하지 못해도 리스는 연장되고 `source_url`은 `null`이다. 이때 작업자는 이전 URL을 계속 쓴다.
 - 리스: heartbeat·complete·fail·artifact-urls는 작업이 running이고 `worker_id`가 같으면 허용한다. 리스가 만료됐어도 다른 작업자가 아직 가져가지 않았다면 허용한다. 그 밖에는 409 `LeaseLost`이고 `detail`에 현재 작업 상태가 들어간다.
 - 같은 작업자가 이미 성공한 작업에 complete를 다시 보내면 아무것도 바꾸지 않고 204다(응답을 못 받았을 때 재전송해도 안전하다). 본문은 비교하지 않으며 첫 결과만 반영된다.
+- 실패 사유 `reason`(선택): 작업자가 입력 자체를 받을 수 없다고 판단했을 때만 보낸다. 값은 `source_too_long` 하나다(preprocess가 probe한 원본 길이가 `MAX_SOURCE_SECONDS` 3600초(60분)를 넘음, 상수는 `worker/runner/handlers/preprocess.py`). `reason`이 있으면 `retryable`과 상관없이 작업을 재시도하지 않고 프로젝트를 그 사유(`failure_code`)로 실패시킨다. 이 실패는 사용자가 다시 시도할 수 없다(`retries_left` 0, `POST /retry` 409). 다른 값은 422 `ValidationError`. 사유가 없으면 키를 빼고 보낸다.
 - 재시도: `retryable=true`이고 시도가 남았으면 작업은 `retry_backoff_seconds(기본 30) × 시도 횟수`초 뒤에 다시 받을 수 있다. 아니면 작업과 프로젝트가 실패한다. 오류 원문은 작업에만 남고 사용자에게는 보이지 않는다.
 - 리스가 만료되고 시도가 소진된 작업은 claim이나 프로젝트 조회 때 실패로 정리된다.
 - 대기 기한: 받을 수 있게 된 뒤(`available_at`) `job_queue_timeout_seconds`(기본 7200초) 안에 아무 작업자도 받지 않은 queued 작업은 claim이나 프로젝트 조회 때 실패로 정리되고(작업 오류 `queue timeout`) 프로젝트는 `worker_unavailable`로 실패한다. 사용자는 다시 시도할 수 있다.

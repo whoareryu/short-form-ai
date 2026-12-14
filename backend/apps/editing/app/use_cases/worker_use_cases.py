@@ -255,14 +255,18 @@ class FailJobService(FailJob):
         self._settings = settings
 
     def execute(self, cmd: FailJobCommand) -> None:
-        """오류 원문은 Job.last_error에만 남기고 Project에는 failure_code만 둔다."""
+        """오류 원문은 Job.last_error에만 남기고 Project에는 failure_code만 둔다.
+
+        작업자가 사유(reason)를 알리면 재시도하지 않고 그 사유로 프로젝트를 실패시킨다."""
         now = self._clock.now()
         job = _load_job(self._jobs, cmd.job_id, for_update=True)
-        retried = job.fail(cmd.worker_id, cmd.error, cmd.retryable, now,
+        retryable = cmd.retryable and cmd.reason is None
+        retried = job.fail(cmd.worker_id, cmd.error, retryable, now,
                            backoff_seconds=self._settings.retry_backoff_seconds)
         self._jobs.save(job)
         if not retried:
-            fail_project(self._projects, job, FailureCode.JOB_FAILED, now)
+            code = FailureCode(cmd.reason) if cmd.reason else FailureCode.JOB_FAILED
+            fail_project(self._projects, job, code, now)
 
 
 class IssueArtifactUrlsService(IssueArtifactUrls):

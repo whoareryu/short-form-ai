@@ -18,7 +18,8 @@ export type ProjectStatus =
 export type ProjectKind = "video" | "photo";
 export type MediaKind = "speech" | "silent";
 export type SubtitleStyle = "full_subtitle" | "highlight";
-export type FailureCode = "job_failed" | "lease_expired" | "worker_unavailable";
+/** source_too_long은 다시 시도할 수 없다(retries_left 0). 영상을 60분 이하로 다시 올려야 한다. */
+export type FailureCode = "job_failed" | "lease_expired" | "worker_unavailable" | "source_too_long";
 export type JobKind = "preprocess" | "analyze" | "plan" | "render" | "compose" | "promo_render";
 
 export type Person = { person_id: string; thumbnail_url: string };

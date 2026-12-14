@@ -86,7 +86,7 @@ def _to_project_dto(project: Project, storage: ObjectStorage, settings: EditingS
         failure_code=project.failure_code.value if project.failure_code else None,
         failed_stage=project.failed_stage.value if project.failed_stage else None,
         failure_reason=project.failure_reason,
-        retries_left=max(0, settings.max_project_retries - project.retry_count),
+        retries_left=project.retries_left(settings.max_project_retries),
         source_url=source_url,
         created_at=project.created_at,
         updated_at=project.updated_at,

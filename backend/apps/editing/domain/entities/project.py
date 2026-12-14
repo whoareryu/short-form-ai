@@ -51,7 +51,10 @@ _FAILURE_MESSAGES = {
     FailureCode.JOB_FAILED: "{stage} 단계 처리에 실패했습니다",
     FailureCode.LEASE_EXPIRED: "{stage} 단계 처리 시간이 초과되었습니다",
     FailureCode.WORKER_UNAVAILABLE: "지금 처리 서버가 응답하지 않아요. 잠시 뒤 다시 시도해 주세요",
+    FailureCode.SOURCE_TOO_LONG: "영상이 너무 길어요. 60분 이하 영상을 올려 주세요",
 }
+# 같은 원본으로 다시 해도 같은 결과라 다시 시도를 막는 실패
+_FINAL_FAILURES = (FailureCode.SOURCE_TOO_LONG,)
 
 
 def _unique(ids: list[str], what: str) -> None:
@@ -361,6 +364,8 @@ class Project:
         stage = self._failed_stage
         if stage is None:  # 마이그레이션 전부터 실패였던 행
             raise InvalidStateTransition("실패한 단계를 알 수 없어 재시도할 수 없다")
+        if self._failure_code in _FINAL_FAILURES:
+            raise InvalidStateTransition(f"다시 시도할 수 없는 실패다({self._failure_code})")
         if self._retry_count >= max_retries:  # 사용자에게 그대로 보여 주는 문구
             what = "사진" if self._kind == ProjectKind.PHOTO else "영상"
             raise RetryLimitExceeded(f"다시 시도는 {max_retries}번까지 할 수 있어요. {what}을 다시 올려 주세요.")
@@ -457,6 +462,12 @@ class Project:
     @property
     def retry_count(self) -> int:
         return self._retry_count
+
+    def retries_left(self, max_retries: int) -> int:
+        """사용자가 더 할 수 있는 다시 시도 횟수. 다시 해도 같은 결과인 실패는 0."""
+        if self._failure_code in _FINAL_FAILURES:
+            return 0
+        return max(0, max_retries - self._retry_count)
 
     @property
     def created_at(self) -> datetime:

@@ -51,3 +51,4 @@ class FailureCode(StrEnum):
     JOB_FAILED = "job_failed"
     LEASE_EXPIRED = "lease_expired"
     WORKER_UNAVAILABLE = "worker_unavailable"  # 대기 기한 안에 작업자가 받지 않았다
+    SOURCE_TOO_LONG = "source_too_long"  # 작업자가 원본 길이 상한(60분)을 넘었다고 알렸다. 다시 시도할 수 없다

@@ -39,7 +39,7 @@ failed ─retry→ 실패한 단계의 상태(preprocess→preprocessing, analyz
 - 업로드 완료: awaiting_upload가 아니면 아무것도 하지 않고 현재 프로젝트를 돌려준다.
 - 주인공 선택: analyzing 이후(failed 제외)에 같은 person_ids 집합과 blur_enabled·reframe_enabled로 다시 보내면 현재 프로젝트를 돌려준다. 값이 다르면 409.
 
-실패하면 `failure_code`(`job_failed`, `lease_expired`, `worker_unavailable`), 사용자용 문구 `failure_reason`(`"{stage} 단계 처리에 실패했습니다"` / `"{stage} 단계 처리 시간이 초과되었습니다"` / `"지금 처리 서버가 응답하지 않아요. 잠시 뒤 다시 시도해 주세요"`), `failed_stage`를 남긴다. 작업자 오류 원문은 `Job.last_error`에만 있다.
+실패하면 `failure_code`(`job_failed`, `lease_expired`, `worker_unavailable`, `source_too_long`(작업자가 fail `reason`으로 알림, 다시 시도 불가)), 사용자용 문구 `failure_reason`(`"{stage} 단계 처리에 실패했습니다"` / `"{stage} 단계 처리 시간이 초과되었습니다"` / `"지금 처리 서버가 응답하지 않아요. 잠시 뒤 다시 시도해 주세요"` / `"영상이 너무 길어요. 60분 이하 영상을 올려 주세요"`), `failed_stage`를 남긴다. 작업자 오류 원문은 `Job.last_error`에만 있다.
 
 ### Job
 
@@ -70,7 +70,7 @@ queued ─available_at + job_queue_timeout_seconds(기본 7200) <= now→ failed
 ## 4. 코드 계약 (`backend/apps/editing`)
 
 ### domain/value_objects/statuses.py
-`StrEnum` 일곱 개: `ProjectStatus`(위 상태 이름 그대로), `ProjectKind`(`video`, `photo`), `MediaKind`(`speech`, `silent`), `SubtitleStyle`(`full_subtitle`, `highlight`), `JobKind`(`preprocess`, `analyze`, `plan`, `render`, `compose`, `promo_render`), `JobStatus`(`queued`, `running`, `succeeded`, `failed`), `FailureCode`(`job_failed`, `lease_expired`, `worker_unavailable`).
+`StrEnum` 일곱 개: `ProjectStatus`(위 상태 이름 그대로), `ProjectKind`(`video`, `photo`), `MediaKind`(`speech`, `silent`), `SubtitleStyle`(`full_subtitle`, `highlight`), `JobKind`(`preprocess`, `analyze`, `plan`, `render`, `compose`, `promo_render`), `JobStatus`(`queued`, `running`, `succeeded`, `failed`), `FailureCode`(`job_failed`, `lease_expired`, `worker_unavailable`, `source_too_long`).
 
 ### domain/value_objects (frozen dataclass, 생성 시 검증)
 - `person.py`: `Person(person_id: str, thumbnail_name: str)`
@@ -145,7 +145,7 @@ Job.enqueue(*, job_id: UUID, project_id: UUID, kind: JobKind, payload: Mapping[s
 ### app/dtos (pydantic BaseModel)
 - `settings.py`: `EditingSettings(max_upload_bytes: int, max_photo_bytes: int = 15 * 1024 * 1024, presign_expires_seconds: int, upload_presign_expires_seconds: int = 1800, job_lease_seconds: int, job_max_attempts: int, job_queue_timeout_seconds: int = 7200, retry_backoff_seconds: int = 30, max_shorts: int = 5, max_short_seconds: float = 180, max_active_projects_per_user: int = 3, max_daily_projects_per_user: int = 10, max_project_retries: int = 3)`
 - `project_dtos.py`: `CreateProjectCommand(owner_id, filename, content_type, size_bytes)`, `PersonDto(person_id, thumbnail_url)`, `ProjectDto(id, filename, content_type, size_bytes, status, media_kind | None, persons, protagonist_person_ids: list[str], blur_enabled, failure_code | None, failed_stage | None, failure_reason | None, retries_left: int, source_url | None, created_at, updated_at)`, `CreatedProjectDto(project: ProjectDto, upload_url: str, upload_headers: dict[str, str])`, `SelectProtagonistCommand(project_id, owner_id, person_ids: list[str], blur_enabled, reframe_enabled: bool = True)`, `TranscriptSegmentDto(segment_id, start, end, text)`, `SegmentEdit(segment_id, text)`, `ConfirmTranscriptCommand(project_id, edits: list[SegmentEdit])`, `CutDto(start, end)`, `ShortDto(short_id, index, title, style, start, end, hook_title | None, download_url | None, cuts: list[CutDto])`, `EditHookTitleCommand(project_id, owner_id, short_id, hook_title)`
-- `job_dtos.py`: `ClaimJobCommand(worker_id: str(1~100자), kinds: list[str] | None)`, `ClaimedJobDto(job_id, project_id, kind, attempt, payload: dict, source_url, lease_expires_at)`, `JobWorkerCommand(job_id, worker_id)`, `JobLeaseDto(job_id, lease_expires_at, source_url)`, `CompleteJobCommand(job_id, worker_id, result: dict)`, `FailJobCommand(job_id, worker_id, error: str(1~2000자), retryable: bool)`, `ArtifactUrlsCommand(job_id, worker_id, put: list[str], get: list[str])`(합계 50개 이하), `ArtifactUrlsDto(put: dict[str, str], get: dict[str, str])`
+- `job_dtos.py`: `ClaimJobCommand(worker_id: str(1~100자), kinds: list[str] | None)`, `ClaimedJobDto(job_id, project_id, kind, attempt, payload: dict, source_url, lease_expires_at)`, `JobWorkerCommand(job_id, worker_id)`, `JobLeaseDto(job_id, lease_expires_at, source_url)`, `CompleteJobCommand(job_id, worker_id, result: dict)`, `FailJobCommand(job_id, worker_id, error: str(1~2000자), retryable: bool, reason: "source_too_long" | None = None)`, `ArtifactUrlsCommand(job_id, worker_id, put: list[str], get: list[str])`(합계 50개 이하), `ArtifactUrlsDto(put: dict[str, str], get: dict[str, str])`
 - `text.py`: `Text` — NUL(`\x00`)을 거부하는 문자열 타입. 요청 schema의 filename, 자막 수정 text, worker_id, error와 작업 결과 문자열에 쓴다.
 - `edl.py`: `Edl`(EDL v0, `docs/spec/edl.schema.json`과 같은 키). `Cut`, `SubtitleCue`, `StickerCue`, `ReframeKey`. `extra="forbid"`, `allow_inf_nan=False`. cuts는 1개 이상, 시간순, 겹치지 않음. 모든 구간 `0 <= start < end`.
 - `job_results.py`: 작업 종류별 결과 형식(`docs/spec/job-results.schema.json`과 같은 키). `PreprocessResult(media_kind: Literal["speech","silent"], persons: list[{person_id, thumbnail_name}])`, `AnalyzeResult(transcript: list[{segment_id, start, end, text}] = [])`, `PlanResult(shorts: list[{short_id, title, style, start, end, edl: Edl}])`(cuts는 숏폼의 start~end 안), `RenderResult(outputs: list[{short_id, output_name}])`. `parse_job_result(model, data)`는 파싱 실패를 `InvalidJobResult`로 바꾼다. person의 thumbnail_name과 output_name은 `validate_artifact_name`을 통과해야 한다. 모든 결과 모델은 알 수 없는 키와 inf·nan을 거부한다(`extra="forbid"`, `allow_inf_nan=False`). 초·좌표·불리언 필드와 EDL `version`은 타입 변환 없이 받는다(strict, JSON Schema와 같게). person_id·segment_id·short_id는 1~100자, title은 200자 이하, text는 2000자 이하. 문자열에 NUL(`\x00`)이 있으면 거부한다.
@@ -172,7 +172,7 @@ Job.enqueue(*, job_id: UUID, project_id: UUID, kind: JobKind, payload: Mapping[s
     - 산출물 확인: preprocess의 `thumbnail_name`, render의 `output_name`을 `storage.head(artifact_key)`로 확인하고 없으면 이름을 적어 `InvalidJobResult`.
     - render 결과: 출력 short_id 집합이 그 작업 payload `shorts`의 short_id 집합과 정확히 같아야 하고(promo_render는 프로젝트 숏폼 `promo-1`), `duration`은 promo_render만 받는다. 어기면 `InvalidJobResult`.
     - plan 제한: 숏폼 1~`max_shorts`개, 출력 길이(`edl.cuts` 길이 합) `<= max_short_seconds`, 아니면 `InvalidJobResult`.
-  - fail(`FailJobService(projects, jobs, clock, settings)`): `job.fail(..., backoff_seconds=settings.retry_backoff_seconds)`가 False면 Project를 `fail(job_failed, kind)`.
+  - fail(`FailJobService(projects, jobs, clock, settings)`): `job.fail(..., backoff_seconds=settings.retry_backoff_seconds)`가 False면 Project를 `fail(job_failed, kind)`. 요청에 `reason`(`source_too_long`)이 있으면 재시도하지 않고 `fail(reason, kind)`. `source_too_long` 실패는 `retry`가 `InvalidStateTransition`이고 `retries_left(max)`가 0이다.
   - artifact URL(`IssueArtifactUrlsService(projects, jobs, storage, settings)`): running이고 소유한 작업만. 이름은 `project.artifact_key`로 바꿔 presign.
 - 작업 생성 공통: `Job.enqueue(job_id=uuid4(), ..., max_attempts=settings.job_max_attempts, now=clock.now())`.
 
@@ -206,7 +206,7 @@ Job.enqueue(*, job_id: UUID, project_id: UUID, kind: JobKind, payload: Mapping[s
   - `POST "/claim"` body `{worker_id, kinds?}`(kinds는 `JobKind` 값만, 아니면 422 `ValidationError`) → 200 작업 / 204 없음
   - `POST "/{job_id}/heartbeat"` body `{worker_id}` → 200 `{job_id, lease_expires_at, source_url}`
   - `POST "/{job_id}/complete"` body `{worker_id, result}` → 204
-  - `POST "/{job_id}/fail"` body `{worker_id, error, retryable=false}` → 204
+  - `POST "/{job_id}/fail"` body `{worker_id, error, retryable=false, reason=null}`(`reason`은 `source_too_long`만) → 204
   - `POST "/{job_id}/artifact-urls"` body `{worker_id, put: [], get: []}` → 200 `{put: {}, get: {}}`
 - `api/v1/error_handlers.py`: `register_error_handlers(app)`. 매핑: `ProjectNotFound`·`JobNotFound` 404, `InvalidStateTransition`·`UploadIncomplete`·`LeaseLost` 409, `RetryLimitExceeded`·`TooManyActiveProjects`·`DailyProjectLimitReached` 429, `StorageUnavailable` 503, 나머지 `EditingError` 422. 본문 `{"error": 클래스명, "detail": 메시지}`.
 - `api/schemas/`: 요청·응답 pydantic 모델. `mappers/`: schema ↔ dto 함수. 상태값은 `Literal`로 선언해 OpenAPI에 enum으로 나온다: `ProjectStatusName`, `MediaKindName`, `SubtitleStyleName`, `FailureCodeName`(`project_schemas.py`), `JobKindName`(`job_schemas.py`). inbound는 domain 열거형을 import할 수 없어 값을 복사하고, `tests/pure/editing/test_schema_literals.py`가 열거형과 같은지 검사한다.
