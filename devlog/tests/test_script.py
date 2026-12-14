@@ -25,6 +25,14 @@ def scene(image=None, card=None, subtitle="얼굴이 자동으로\n흐려져요"
     return {"image": image, "card": card, "subtitle": subtitle, "emphasis": list(emphasis), "seconds": seconds}
 
 
+def explain(kind="before_after", items=("색이 바램", "원래 색 그대로"), title="아이폰 영상 색"):
+    return {"kind": kind, "title": title, "items": list(items)}
+
+
+def ex_scene(**kw):
+    return {**scene("card:explain"), "explain": explain(**kw)}
+
+
 def answer(**over):
     base = {"hook": "남의 얼굴, 어떻게 숨겼을까?",
             "scenes": [scene("i1", emphasis=["얼굴이"]), scene("i2"), scene("card:stats"), scene(card="색이 살아나요"),
@@ -78,6 +86,15 @@ def test_valid_script_and_safe_call():
     answer(scenes=[scene("i1", seconds=6), scene("i2"), scene("card:stats"), scene("card:log")]),
     answer(scenes=[scene("i1"), scene("i2"), scene(card="card:stats"), scene("card:log"), scene(card="b")]),
     {**answer(), "extra": 1},
+    answer(scenes=[scene("card:explain"), scene("i2"), scene("card:stats"), scene("card:log"), scene("i1")]),  # explain 없음
+    answer(scenes=[{**scene("i1"), "explain": explain()}, scene("i2"), scene("card:stats"), scene("card:log"),
+                   scene(card="b")]),  # 그림이 아닌 장면에 explain
+    answer(scenes=[ex_scene(items=("하나", "둘", "셋")), scene("i2"), scene("card:stats"), scene("card:log"),
+                   scene("i1")]),  # before_after는 2개
+    answer(scenes=[ex_scene(kind="points", items=("1", "2", "3", "4")), scene("i2"), scene("card:stats"),
+                   scene("card:log"), scene("i1")]),  # points는 3개까지
+    answer(scenes=[ex_scene(kind="steps", items=("한 단계만",)), scene("i2"), scene("card:stats"), scene("card:log"),
+                   scene("i1")]),  # steps는 2개부터
 ])
 def test_invalid_answer_is_asked_once_more_then_fails(bad):
     run = FakeRun(bad, bad)
@@ -99,3 +116,13 @@ def test_secret_in_answer_is_removed_with_warning():
     script = write_script(m, FakeRun(answer(scenes=scenes, caption="키는 sk-ant-api03-abcdefghijk 예요")))
     assert "@" not in script.scenes[1].subtitle and "sk-ant" not in script.caption
     assert len(m.warnings) == 2
+
+
+def test_explain_cards_can_repeat_and_are_scrubbed():
+    m = materials()
+    scenes = [ex_scene(), ex_scene(kind="steps", items=("올리기", "고르기", "받기"), title="me@ex.io 흐름"),
+              scene("i1"), scene("i2"), scene("card:stats")]
+    script = write_script(m, FakeRun(answer(scenes=scenes)))
+    assert [s.image for s in script.scenes][:2] == ["card:explain", "card:explain"]
+    assert script.scenes[0].explain.items == ["색이 바램", "원래 색 그대로"]
+    assert "@" not in script.scenes[1].explain.title
