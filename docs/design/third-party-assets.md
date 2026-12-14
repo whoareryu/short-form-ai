@@ -9,7 +9,7 @@
 | 쓰임 | 이름·버전 | 출처 | 라이선스 | 받기·해시 고정 |
 | --- | --- | --- | --- | --- |
 | 얼굴 찾기 | YuNet `face_detection_yunet_2023mar.onnx` | opencv_zoo | MIT | `worker/scripts/fetch_models.sh` |
-| 얼굴 찾기(GPU용 사본) | YuNet 사본 `face_detection_yunet_2023mar_dyn.onnx`(입력 크기 표시만 가변으로, 가중치 같음) | 위 파일에서 `worker/scripts/yunet_dynamic.py`로 만듦 | MIT | `worker/scripts/fetch_models.sh` |
+| 얼굴 찾기(GPU용 사본) | YuNet 사본 `face_detection_yunet_2023mar_dyn.onnx`(입력을 가변 크기 uint8 RGB로 받는 앞단을 붙임, 가중치 같음) | 위 파일에서 `worker/scripts/yunet_dynamic.py`로 만듦 | MIT | `worker/scripts/fetch_models.sh` |
 | 같은 사람 판정 | SFace `face_recognition_sface_2021dec.onnx` | opencv_zoo | Apache 2.0 | `worker/scripts/fetch_models.sh` |
 | 홍보 영상 AI 음성 | Supertonic 3 (onnx 4개, 설정 2개, 목소리 F1) | huggingface.co/supertone-oss-archive/supertonic-3 | BigScience Open RAIL-M (사용 제한 조항, 원문 `worker/tts/MODEL_LICENSE.txt`) | `worker/scripts/fetch_tts.sh` |
 | 받아쓰기(맥) | `mlx-community/whisper-large-v3-turbo` | Hugging Face(mlx-whisper가 처음 쓸 때 받음) | MIT(OpenAI Whisper 가중치) | 고정 없음. 받은 캐시를 그대로 씀 |

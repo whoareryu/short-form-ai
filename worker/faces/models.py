@@ -46,13 +46,14 @@ class Det(NamedTuple):
 
 Detect = Callable[[np.ndarray], list[Det]]  # RGB 프레임 -> 얼굴들
 Embed = Callable[[np.ndarray, Det], np.ndarray]  # (RGB 프레임, 얼굴) -> 임베딩
-Find = Callable[[np.ndarray], np.ndarray]  # BGR 프레임 -> YuNet 행들(N, 15)
+Find = Callable[[np.ndarray], np.ndarray]  # RGB 프레임 -> YuNet 행들(N, 15)
 
 
 class OrtYuNet:
     """cv2 FaceDetectorYN(OpenCV 5.x face_detect.cpp)의 전후처리를 그대로 옮겨 onnxruntime으로 돌린다.
 
-    입력: 오른쪽·아래를 32의 배수까지 0으로 채운 BGR 0..255. 출력 행: x, y, w, h, 눈코입 5점(x, y), 점수.
+    입력: RGB uint8 프레임을 오른쪽·아래로 32의 배수까지 0으로 채워 그대로 보낸다. BGR·float 변환은 사본 모델 앞단이
+    GPU에서 한다(scripts/yunet_dynamic.py). 출력 행: x, y, w, h, 눈코입 5점(x, y), 점수.
     """
 
     def __init__(self, model: Path, providers: list, score: float = MIN_SCORE):
@@ -61,15 +62,17 @@ class OrtYuNet:
         self.session = ort.InferenceSession(str(model), providers=providers)
         self.score = score
         self.names = [f"{k}_{s}" for k in ("cls", "obj", "bbox", "kps") for s in STRIDES]
+        self.pad, self.shape = np.zeros((1, 0, 0, 3), np.uint8), (0, 0)  # 같은 크기 프레임이 이어지므로 다시 쓴다
 
-    def __call__(self, bgr: np.ndarray) -> np.ndarray:
+    def __call__(self, rgb: np.ndarray) -> np.ndarray:
         import cv2
 
-        h, w = bgr.shape[:2]
+        h, w = rgb.shape[:2]
         ph, pw = -(-h // 32) * 32, -(-w // 32) * 32
-        blob = np.zeros((1, 3, ph, pw), np.float32)
-        blob[0, :, :h, :w] = bgr.transpose(2, 0, 1)
-        out = dict(zip(self.names, self.session.run(self.names, {"input": blob})))
+        if self.shape != (h, w):  # 크기가 바뀌면 새로 만든다: 채운 칸에 이전 프레임 화소가 남지 않게
+            self.pad, self.shape = np.zeros((1, ph, pw, 3), np.uint8), (h, w)
+        self.pad[0, :h, :w] = rgb
+        out = dict(zip(self.names, self.session.run(self.names, {"image": self.pad})))
         rows = []
         for s in STRIDES:
             cols = pw // s
@@ -113,7 +116,8 @@ def _gpu_find(model: Path) -> Find | None:
 def _cv2_find(cv2, model: Path) -> Find:
     detector = cv2.FaceDetectorYN.create(str(model), "", (320, 320), MIN_SCORE)
 
-    def find(bgr: np.ndarray) -> np.ndarray:
+    def find(rgb: np.ndarray) -> np.ndarray:
+        bgr = np.ascontiguousarray(rgb[:, :, ::-1])
         detector.setInputSize((bgr.shape[1], bgr.shape[0]))
         _, faces = detector.detect(bgr)
         return np.zeros((0, 15), np.float32) if faces is None else faces
@@ -136,7 +140,7 @@ def load_models() -> tuple[Detect, Embed] | None:
     recognizer = cv2.FaceRecognizerSF.create(str(sface), "")
 
     def detect(frame: np.ndarray) -> list[Det]:
-        faces = find(np.ascontiguousarray(frame[:, :, ::-1]))
+        faces = find(frame)
         return [Det(float(f[0]), float(f[1]), float(f[2]), float(f[3]), float(f[14]), f, tuple(map(float, f[4:14])))
                 for f in faces]
 
