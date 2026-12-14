@@ -8,7 +8,7 @@
 1. Docker: Docker Desktop 연동을 끄고 WSL 안 docker-ce. 엔진은 systemd로 켜지고, 컨테이너는 compose `restart: unless-stopped`로 다시 뜬다.
 2. ffmpeg 8 정적 빌드(BtbN, NVENC 포함)를 `~/.local/opt`에 두고 `~/.local/bin`에 연결. apt 6.x는 HDR→SDR을 못 한다.
 3. 운영 작업자 LLM은 `CUTPICK_LLM_AUTH=api_key`. `ANTHROPIC_API_KEY`는 사용자가 넣는다. devlog는 내 Claude 로그인 그대로.
-4. devlog 서비스는 `ExecStartPre=-/usr/bin/git pull --ff-only`(실패해도 게시). 그날 커밋을 운영 폴더 git 기록으로 센다(`devlog/sources.py`).
+4. devlog 서비스는 `ExecStartPre=-/usr/bin/git pull --ff-only`(실패해도 게시). 그날 커밋을 운영 폴더 git 기록으로 센다(`devlog/sources.py`). → 2026-12-14 뺐다: 운영 폴더 갱신은 `scripts/deploy.sh`로만 한다(검사 없는 코드가 예약 작업으로 운영에 들어오지 않게).
 5. DB 백업은 로컬 14개 + R2 `backups/db/`(수명 주기 30일, `backend/scripts/setup_r2_bucket.py`).
 - Windows 자동 로그인과 로그인 시 WSL을 켜는 작업(KeepWSL)은 사용자가 이미 설정했다. `.wslconfig`의 `vmIdleTimeout=-1`.
 
@@ -18,6 +18,7 @@
 | `worker/deploy/cutpick-worker.service` | 상시 작업자. PATH(`~/.local/bin`: claude·ffmpeg 8), `LD_LIBRARY_PATH`(venv 안 cuBLAS·cuDNN) |
 | `devlog/deploy/cutpick-devlog-{post,beforeafter,daily}.{service,timer}` | 19:00, 12:00, 23:55 (launchd plist와 같은 명령) |
 | `backend/deploy/cutpick-db-backup.{service,timer}` | 04:30 `backend/scripts/backup_db.sh` |
+| `scripts/deploy/cutpick-notify@.service` | 위 서비스들이 실패하면 `OnFailure`로 알림(2026-12-14 추가, `docs/ARCHITECTURE.md` 2절) |
 | `scripts/deploy.sh` | pull → 작업자 의존성 → 떠 있는 compose 묶음만 pull·up → 단위 파일 차이 알림 → 작업자 try-restart → 점검 |
 
 ## 3. 사전 준비 (맥은 그대로 운영)

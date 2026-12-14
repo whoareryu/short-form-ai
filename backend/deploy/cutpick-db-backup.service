@@ -5,6 +5,8 @@
 Description=CutPick 운영 DB 백업
 After=docker.service
 Wants=docker.service
+# 실패하면 scripts/deploy/cutpick-notify@.service가 알린다
+OnFailure=cutpick-notify@%n.service
 
 [Service]
 Type=oneshot

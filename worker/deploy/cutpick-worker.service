@@ -7,6 +7,11 @@
 Description=CutPick GPU worker
 After=network-online.target
 Wants=network-online.target
+# 토큰 오류처럼 곧바로 죽으면 5분에 5번 재시작한 뒤 멈추고 실패로 남는다(그래야 OnFailure 알림이 간다)
+StartLimitIntervalSec=300
+StartLimitBurst=5
+# 실패하면 scripts/deploy/cutpick-notify@.service가 알린다
+OnFailure=cutpick-notify@%n.service
 
 [Service]
 User=whoareryu
