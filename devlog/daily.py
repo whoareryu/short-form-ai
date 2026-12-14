@@ -59,7 +59,11 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="오늘 개발 일지 숏츠를 만든다(게시는 devlog.post)")
     parser.add_argument("--date", type=date.fromisoformat, default=datetime.now(KST).date())
     args = parser.parse_args(argv)
-    return run(args.date, ROOT / "devlog" / "out")
+    code = run(args.date, ROOT / "devlog" / "out")
+    # 12:00 대기열 채우기는 23:55에만 한다(19:00 devlog.post가 부르는 run에 넣으면 게시가 늦어진다)
+    from devlog import promoreel  # 무거운 import(음성·렌더)를 게시 경로에 들이지 않는다
+    promoreel.top_up(ROOT / "devlog" / "out")
+    return code
 
 
 if __name__ == "__main__":
