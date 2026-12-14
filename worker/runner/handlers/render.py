@@ -10,6 +10,8 @@ import json
 import shutil
 import subprocess
 import tempfile
+from collections import deque
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import numpy as np
@@ -25,6 +27,7 @@ from runner.io import download_source, get_artifact, put_artifact
 from runner.jobs import Context, Job
 
 END_CARD_SECONDS = 2.0
+BLUR_WORKERS = 4  # 얼굴 흐림을 동시에 하는 프레임 수(스레드 2·4·8개에 장당 10.1·5.0·4.0ms, 2026-12-14 측정)
 REFRAME_HOOK_SECONDS = 3.0  # 리프레이밍은 얼굴이 크게 차 훅 띠가 눈을 가리므로 처음 몇 초만 보인다
 
 
@@ -43,17 +46,27 @@ def render_blurred(src: Path, info, edl: dict, overlays: list, timeline: Timelin
         dec = subprocess.Popen(build_decode_command(src, info, edl, cmds), stdout=subprocess.PIPE, stderr=dlog)
         enc = subprocess.Popen(build_encode_command(src, info, edl, overlays, out, bool(cmds), look),
                                stdin=subprocess.PIPE, stderr=elog)
+        def blurred(n: int, chunk: bytes) -> bytes:
+            boxes = timeline.boxes(n)
+            if not boxes:
+                return chunk
+            frame = np.frombuffer(chunk, np.uint8).reshape(h, w, 3).copy()
+            crop_x = xs[min(n, len(xs) - 1)] if xs else None
+            blur_frame(frame, [to_base_pixels(b, info.width, info.height, crop_x) for b in boxes])
+            return frame.tobytes()
+
         try:
-            n = 0
-            while len(chunk := dec.stdout.read(size)) == size:
-                boxes = timeline.boxes(n)
-                if boxes:
-                    frame = np.frombuffer(chunk, np.uint8).reshape(h, w, 3).copy()
-                    crop_x = xs[min(n, len(xs) - 1)] if xs else None
-                    blur_frame(frame, [to_base_pixels(b, info.width, info.height, crop_x) for b in boxes])
-                    chunk = frame.tobytes()
-                enc.stdin.write(chunk)
-                n += 1
+            # 프레임 여러 장을 동시에 흐린다(Pillow·numpy가 계산 중 GIL을 놓는다). 인코더에는 받은 순서대로 쓴다
+            with ThreadPoolExecutor(BLUR_WORKERS) as pool:
+                pending: deque = deque()
+                n = 0
+                while len(chunk := dec.stdout.read(size)) == size:
+                    pending.append(pool.submit(blurred, n, chunk))
+                    n += 1
+                    if len(pending) >= 2 * BLUR_WORKERS:  # 메모리에는 몇 장만 둔다
+                        enc.stdin.write(pending.popleft().result())
+                while pending:
+                    enc.stdin.write(pending.popleft().result())
         except BrokenPipeError:
             pass  # 인코더가 먼저 끝났다. 아래에서 종료 코드로 알린다
         finally:

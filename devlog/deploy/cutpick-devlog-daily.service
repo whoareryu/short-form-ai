@@ -13,8 +13,8 @@ User=whoareryu
 WorkingDirectory=/home/whoareryu/srv/short-form
 # claude와 ffmpeg 8(~/.local/bin)을 먼저 찾는다
 Environment=PATH=/home/whoareryu/.local/bin:/usr/local/bin:/usr/bin:/bin
-# 작업자 모듈(받아쓰기)이 venv 안 CUDA 12 cuBLAS·cuDNN을 찾게 한다
-Environment=LD_LIBRARY_PATH=/home/whoareryu/srv/short-form/worker/.venv/lib/python3.12/site-packages/nvidia/cublas/lib:/home/whoareryu/srv/short-form/worker/.venv/lib/python3.12/site-packages/nvidia/cudnn/lib
+# 작업자 모듈(받아쓰기)이 venv 안 CUDA 12 cuBLAS·cuDNN을, onnxruntime-gpu(AI 음성)가 CUDA 13 cu13/lib를 찾게 한다
+Environment=LD_LIBRARY_PATH=/home/whoareryu/srv/short-form/worker/.venv/lib/python3.12/site-packages/nvidia/cublas/lib:/home/whoareryu/srv/short-form/worker/.venv/lib/python3.12/site-packages/nvidia/cudnn/lib:/home/whoareryu/srv/short-form/worker/.venv/lib/python3.12/site-packages/nvidia/cu13/lib
 # 그날 커밋을 세려면 운영 폴더가 최신이어야 한다. 실패해도(-) 게시는 한다
 ExecStartPre=-/usr/bin/git pull --ff-only
 ExecStart=/home/whoareryu/srv/short-form/worker/.venv/bin/python -m devlog.daily
