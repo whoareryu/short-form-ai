@@ -48,7 +48,16 @@ jobs:
           backend/.venv/bin/pip install -q -r backend/requirements-dev.txt
 
       - name: ffmpeg 설치 (작업자 미디어 테스트)
-        run: sudo apt-get install -y ffmpeg
+        # 패키지 서버가 느려 apt가 멈추면 작업 전체가 20분 제한에 걸린다. 한 번에 4분까지만 기다리고 3번 시도한다
+        timeout-minutes: 14
+        run: |
+          for i in 1 2 3; do
+            timeout 240 sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 install -y ffmpeg && exit 0
+            echo "ffmpeg 설치 실패(시도 $i), 목록을 새로 받고 다시 시도한다"
+            sudo dpkg --configure -a || true
+            timeout 120 sudo apt-get -o Acquire::Retries=3 update -q || true
+          done
+          exit 1
 
       - name: 작업자 가상환경
         run: |
