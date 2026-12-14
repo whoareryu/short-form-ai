@@ -22,7 +22,7 @@ else
 fi
 
 # 단위 파일이 설치본과 다르면 알린다(복사와 daemon-reload는 사람이 한다)
-for f in worker/deploy/*.service devlog/deploy/*.service devlog/deploy/*.timer backend/deploy/*.service backend/deploy/*.timer; do
+for f in worker/deploy/*.service devlog/deploy/*.service devlog/deploy/*.timer backend/deploy/*.service backend/deploy/*.timer scripts/deploy/*.service; do
   cmp -s "$f" "/etc/systemd/system/$(basename "$f")" || echo "확인: $f 가 /etc/systemd/system 설치본과 다르다"
 done
 

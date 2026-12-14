@@ -1,0 +1,14 @@
+# 실패 알림. 다른 CutPick 단위의 OnFailure=cutpick-notify@%n.service가 부른다(%i = 실패한 단위 이름).
+# 설치: /etc/systemd/system/에 복사 → sudo systemctl daemon-reload(enable하지 않는다. 실패할 때만 불린다)
+# 값: ~/srv/short-form/alerts.env(git 무시, 예시는 alerts.env.example). 없으면 알림 대신 ~/srv/short-form/alerts.log에만 남는다.
+# 손으로 시험: sudo systemctl start cutpick-notify@시험.service
+[Unit]
+Description=CutPick 실패 알림 (%i)
+
+[Service]
+Type=oneshot
+# whoareryu는 adm 그룹이라 journalctl로 다른 단위 로그를 읽을 수 있다
+User=whoareryu
+WorkingDirectory=/home/whoareryu/srv/short-form
+EnvironmentFile=-/home/whoareryu/srv/short-form/alerts.env
+ExecStart=/bin/bash -c 'exec /home/whoareryu/srv/short-form/scripts/notify.sh "CutPick 실패: %i" "$$(journalctl -u %i -n 20 --no-pager -o short-iso 2>&1)"'
