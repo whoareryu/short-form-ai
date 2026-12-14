@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# 운영 Postgres(cutpick-postgres-1)를 pg_dump 사용자 지정 형식으로 떠서 맥 로컬 폴더에 둔다.
-# 사용: backend/scripts/backup_db.sh [저장 폴더]   (기본 ~/Backups/cutpick-db, 최근 KEEP개만 남김)
-# 매일 실행: backend/deploy/com.cutpick.db-backup.plist
+# 운영 Postgres(cutpick-postgres-1)를 pg_dump 사용자 지정 형식으로 떠서 로컬 폴더에 두고 R2 backups/db/에도 올린다.
+# 사용: backend/scripts/backup_db.sh [저장 폴더]   (기본 ~/Backups/cutpick-db, 로컬은 최근 KEEP개만 남김)
+# R2 업로드는 운영 백엔드 컨테이너(cutpick-backend-1) 안에서 그 R2 값과 클라이언트로 한다. 컨테이너가 없으면 실패로 끝난다
+# 매일 실행: backend/deploy/cutpick-db-backup.timer(systemd), 맥은 backend/deploy/com.cutpick.db-backup.plist
 # 되살리기: docker exec -i cutpick-postgres-1 pg_restore -U app -d app --clean --if-exists < <파일>
 set -euo pipefail
 
@@ -9,6 +10,7 @@ DIR="${1:-$HOME/Backups/cutpick-db}"
 KEEP="${KEEP:-14}"
 CONTAINER="${CONTAINER:-cutpick-postgres-1}"
 DOCKER="${DOCKER:-docker}"
+BACKEND="${BACKEND:-cutpick-backend-1}"
 
 mkdir -p "$DIR"
 out="$DIR/app-$(date +%Y%m%d-%H%M%S).dump"
@@ -20,6 +22,18 @@ trap 'rm -f "$tmp"' EXIT
 "$DOCKER" exec -i "$CONTAINER" pg_restore -l < "$tmp" | grep -q "TABLE DATA public editing_projects"
 mv "$tmp" "$out"
 echo "백업: $out ($(du -h "$out" | cut -f1))"
+
+# R2에 올린다(stdin으로 흘려보낸다). 실패하면 0이 아닌 값으로 끝나지만 로컬 백업은 이미 남았다
+key="backups/db/$(basename "$out")"
+"$DOCKER" exec -i "$BACKEND" python -c '
+import sys
+from apps.editing.adapter.outbound.storage.r2_object_storage import create_r2_client
+from core.matrix.grid_keymaker_secret_manager import get_settings
+s = get_settings()
+c = create_r2_client(s.r2_endpoint_url, s.r2_access_key_id, s.r2_secret_access_key.get_secret_value())
+c.upload_fileobj(sys.stdin.buffer, s.r2_bucket, sys.argv[1])
+' "$key" < "$out"
+echo "R2: $key"
 
 # 오래된 백업 정리: 이름순(=시간순)으로 최근 KEEP개만 남긴다
 dumps=("$DIR"/app-*.dump)  # glob은 이름순으로 펼쳐진다

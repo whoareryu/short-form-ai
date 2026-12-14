@@ -1,0 +1,10 @@
+# 매일 12:00(한국 시간)에 cutpick-devlog-beforeafter.service를 부른다. 꺼져 있던 동안 놓친 실행은 켜진 뒤 한 번 한다(Persistent).
+[Unit]
+Description=CutPick 전후 비교 릴스 게시 매일 12:00
+
+[Timer]
+OnCalendar=*-*-* 12:00:00 Asia/Seoul
+Persistent=true
+
+[Install]
+WantedBy=timers.target

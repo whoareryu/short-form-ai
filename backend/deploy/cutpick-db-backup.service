@@ -1,0 +1,13 @@
+# 운영 Postgres를 ~/Backups/cutpick-db에 덤프하고 R2 backups/db/에 올린다(backend/scripts/backup_db.sh). 맥 launchd에서 옮김.
+# 설치: /etc/systemd/system/에 .service·.timer를 복사 → sudo systemctl daemon-reload → sudo systemctl enable --now cutpick-db-backup.timer
+# 로그: journalctl -u cutpick-db-backup. 손으로 한 번: sudo systemctl start cutpick-db-backup
+[Unit]
+Description=CutPick 운영 DB 백업
+After=docker.service
+Wants=docker.service
+
+[Service]
+Type=oneshot
+User=whoareryu
+WorkingDirectory=/home/whoareryu/srv/short-form
+ExecStart=/home/whoareryu/srv/short-form/backend/scripts/backup_db.sh
