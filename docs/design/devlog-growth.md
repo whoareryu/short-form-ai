@@ -111,6 +111,7 @@
 - `SOURCE_CREDITS`에 출처 줄을 적고 커밋한다. 원본 영상은 git에 넣지 않는다.
 
 ## 10. launchd
+> 2026-12-14 운영을 WSL PC로 옮기며 systemd 타이머(`devlog/deploy/cutpick-devlog-*.timer`)로 바꾸고 plist는 지웠다. 아래는 당시 기록이다.
 - `com.cutpick.devlog`(23:55): 그대로, 프로그램만 만들기 전용으로 바뀐다.
 - `com.cutpick.devlog-post`(19:00): 새로 추가. 등록은 사람이 한다(`launchctl bootstrap`, 안내).
 - 바꾸는 날 주의: 새 코드가 들어간 날 밤 23:55부터는 게시하지 않으므로, 그다음 날 19:00 작업을 등록해 두어야 하루가 비지 않는다.

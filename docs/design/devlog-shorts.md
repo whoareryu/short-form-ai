@@ -46,10 +46,10 @@
 ## 7. 알고 두는 것
 - 화면 캡처(`worker/out/screens/`)는 넓은 데스크톱 화면을 줄인 것이라 휴대폰에서 글자가 읽히지 않는다. 개발 일지용으로 휴대폰 폭 캡처를 따로 남기면 나아진다.
 - 모델은 이미지를 보지 못해 경로로 짐작한다. 장면과 이미지가 어긋날 수 있다(예: 얼굴 흐림 장면에 흐린 얼굴이 잘 안 보이는 프레임).
-- 매일 자동 실행은 `devlog/deploy/com.cutpick.devlog.plist`(23:55, `python -m devlog.daily`).
+- 매일 자동 실행은 systemd `devlog/deploy/cutpick-devlog-daily.timer`(23:55, `python -m devlog.daily`). 2026-12-14까지는 맥 launchd였다.
 
 ## 8. 인스타그램 자동 게시
-- 2026-12-11부터 매일 19:00(launchd) `python -m devlog.post`가 그날 일지를 `devlog.daily`로 만들고(커밋이 없으면 만들지 않는다) 바로 `devlog.publish`로 올린다. 전후 비교 릴스는 12:00 `--kind beforeafter`가 올린다(종류마다 하루 한 번, `devlog/out/posts.json`). 23:55 `devlog.daily`는 인사이트를 모은다. 이미 올린 폴더(`published.json`)는 건너뛴다. 실패하면 0이 아닌 값으로 끝나고 로그(`~/Library/Logs/cutpick-devlog.log`)에 남는다.
+- 2026-12-11부터 매일 19:00(systemd `cutpick-devlog-post.timer`) `python -m devlog.post`가 그날 일지를 `devlog.daily`로 만들고(커밋이 없으면 만들지 않는다) 바로 `devlog.publish`로 올린다. 전후 비교 릴스는 12:00 `--kind beforeafter`가 올린다(종류마다 하루 한 번, `devlog/out/posts.json`). 23:55 `devlog.daily`는 인사이트를 모은다. 이미 올린 폴더(`published.json`)는 건너뛴다. 실패하면 0이 아닌 값으로 끝나고 로그(`journalctl -u cutpick-devlog-post`)에 남는다.
 - 인증: Instagram API(통합 로그인 구성, 비즈니스용 Facebook 로그인)의 시스템 사용자 토큰(`graph.facebook.com`, `v27.0`). 새 앱은 Instagram 로그인 방식을 쓸 수 없어 이 방식을 쓴다(2026-12-10 확인). 권한 `instagram_basic`, `instagram_content_publish`(템플릿이 광고·메시지·댓글 권한도 함께 준다). 토큰은 만료되지 않아 갱신하지 않고 `devlog/.env`의 `IG_ACCESS_TOKEN`을 그대로 쓴다. `IG_USER_ID`는 인스타 계정의 숫자 ID(17로 시작)이고 구성 ID와 다르다. 계정은 앱의 Instagram 테스터로 초대·수락해 표준 액세스로 쓴다(앱 검수 불필요).
 - 영상 주소: 이 로그인 방식은 resumable 업로드를 지원하지 않아 `video_url`만 쓴다. `devlog.mp4`를 R2 `devlog/<날짜>.mp4`에 서명 PUT으로 올리고 1시간짜리 서명 GET 주소를 준다. 게시가 끝나거나 실패하면 지운다. 서명은 표준 라이브러리 SigV4(AWS 문서 예시로 검증, boto3 설치 없이).
 - 게시 순서: 컨테이너 만들기(`media_type=REELS`, `video_url`, `caption`, `share_to_feed`) → 1분마다 `status_code`를 최대 5번 묻는다(문서 권장, `ERROR`·`EXPIRED`·시간 초과면 멈춘다) → `media_publish`.

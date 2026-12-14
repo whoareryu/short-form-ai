@@ -2,7 +2,7 @@
 # 운영 Postgres(cutpick-postgres-1)를 pg_dump 사용자 지정 형식으로 떠서 로컬 폴더에 두고 R2 backups/db/에도 올린다.
 # 사용: backend/scripts/backup_db.sh [저장 폴더]   (기본 ~/Backups/cutpick-db, 로컬은 최근 KEEP개만 남김)
 # R2 업로드는 운영 백엔드 컨테이너(cutpick-backend-1) 안에서 그 R2 값과 클라이언트로 한다. 컨테이너가 없으면 실패로 끝난다
-# 매일 실행: backend/deploy/cutpick-db-backup.timer(systemd), 맥은 backend/deploy/com.cutpick.db-backup.plist
+# 매일 실행: backend/deploy/cutpick-db-backup.timer(systemd)
 # 되살리기: docker exec -i cutpick-postgres-1 pg_restore -U app -d app --clean --if-exists < <파일>
 set -euo pipefail
 
