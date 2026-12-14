@@ -425,7 +425,7 @@ def test_ort_yunet_matches_cv2_rows():
     img, score = _cartoon_faces(), 0.1  # 그림이라 점수가 낮다(0.49, 0.25): 문턱을 낮춰 후보를 남긴다
     ref = cv2.FaceDetectorYN.create(str(models.MODEL_DIR / models.YUNET), "", (500, 300), score)
     want = ref.detect(img)[1]
-    got = models.OrtYuNet(models.MODEL_DIR / models.YUNET_DYN, ["CPUExecutionProvider"], score)(img)
+    got = models.OrtYuNet(models.MODEL_DIR / models.YUNET_DYN, ["CPUExecutionProvider"], score)(img[:, :, ::-1])
     assert want is not None and len(want) == len(got) == 2
     order = lambda rows: rows[np.argsort(rows[:, 0])]  # noqa: E731
     np.testing.assert_allclose(order(got), order(want), atol=1e-3)
@@ -463,6 +463,22 @@ def test_gpu_find_none_when_session_falls_back_to_cpu(tmp_path, monkeypatch):
     assert models._gpu_find(tmp_path / models.YUNET_DYN) is None
 
 
+def test_gpu_find_none_with_old_float_input_copy(tmp_path, monkeypatch):
+    """uint8 입력 이전 사본(입력 이름 input)이면 사본을 다시 만들기 전까지 cv2를 쓴다."""
+    ort = pytest.importorskip("onnxruntime")
+    (tmp_path / models.YUNET_DYN).write_bytes(b"x")
+    monkeypatch.setattr(ort, "get_available_providers", lambda: ["CUDAExecutionProvider", "CPUExecutionProvider"])
+    arg = type("A", (), {"name": "input"})()
+
+    class Old:
+        def __init__(self, model, providers):
+            self.session = type("S", (), {"get_providers": lambda self: ["CUDAExecutionProvider"],
+                                          "get_inputs": lambda self: [arg]})()
+
+    monkeypatch.setattr(models, "OrtYuNet", Old)
+    assert models._gpu_find(tmp_path / models.YUNET_DYN) is None
+
+
 @pytest.mark.skipif(load_models() is None, reason="cv2나 모델 파일이 없다(설치 승인 뒤 돈다)")
 def test_load_models_uses_cv2_without_gpu(monkeypatch, caplog):
     monkeypatch.setattr(models, "_gpu_find", lambda model: None)
@@ -470,3 +486,15 @@ def test_load_models_uses_cv2_without_gpu(monkeypatch, caplog):
         detect, _ = load_models()
     assert "얼굴 검출: cv2" in caplog.text
     assert detect(np.zeros((360, 640, 3), np.uint8)) == []
+
+
+@pytest.mark.skipif(not HAS_DYN, reason="가변 입력 사본이 없다(scripts/fetch_models.sh)")
+def test_ort_yunet_resets_padding_when_frame_size_changes():
+    """채운 크기(512×320)가 같아도 프레임 크기가 바뀌면 이전 프레임 화소가 채운 칸에 남지 않는다."""
+    pytest.importorskip("onnxruntime")
+    rgb = _cartoon_faces()[:, :, ::-1]
+    small = rgb[:290, :490]
+    reused = models.OrtYuNet(models.MODEL_DIR / models.YUNET_DYN, ["CPUExecutionProvider"], 0.1)
+    reused(rgb)
+    fresh = models.OrtYuNet(models.MODEL_DIR / models.YUNET_DYN, ["CPUExecutionProvider"], 0.1)
+    np.testing.assert_array_equal(reused(small), fresh(small))

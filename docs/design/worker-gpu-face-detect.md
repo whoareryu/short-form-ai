@@ -23,14 +23,14 @@
 `load_models()` 안에서만 검출기를 고른다. 바깥 모양(`Detect`, `Det`, 15값 `extra`)은 바꾸지 않으므로 쓰는 곳 셋과 `embed`는 고치지 않는다.
 
 ### 4.1 모델 사본
-받은 `face_detection_yunet_2023mar.onnx`는 입력이 `[1,3,640,640]`으로 고정되어 있다. cv2는 `setInputSize`로 크기를 바꾸지만 onnxruntime은 고정 차원을 바꾸지 못한다. 그래서 입력 H·W와 출력의 칸 수 차원을 이름 붙인 가변 차원(`dim_param`, 출력은 stride마다 `N8`·`N16`·`N32`)으로 바꾼 사본 `face_detection_yunet_2023mar_dyn.onnx`를 둔다. 640 입력 기준으로 적힌 중간 모양 정보(`value_info`)는 지운다. 남겨 두면 onnxruntime이 프레임마다 모양 경고를 찍는다. 가중치는 원본 그대로이고 모양 표시만 다르다. 만드는 코드는 `worker/scripts/yunet_dynamic.py`다.
+받은 `face_detection_yunet_2023mar.onnx`는 입력이 `[1,3,640,640]`으로 고정되어 있다. cv2는 `setInputSize`로 크기를 바꾸지만 onnxruntime은 고정 차원을 바꾸지 못한다. 그래서 입력 H·W와 출력의 칸 수 차원을 이름 붙인 가변 차원(`dim_param`, 출력은 stride마다 `N8`·`N16`·`N32`)으로 바꾼 사본 `face_detection_yunet_2023mar_dyn.onnx`를 둔다. 640 입력 기준으로 적힌 중간 모양 정보(`value_info`)는 지운다. 남겨 두면 onnxruntime이 프레임마다 모양 경고를 찍는다. 사본은 입력도 uint8 RGB `[1,H,W,3]`(이름 `image`)로 받고, 앞에 붙인 Cast→Transpose→Gather가 원래 입력(float BGR `[1,3,H,W]`)을 GPU에서 만든다(9장). 가중치는 원본 그대로다. 만드는 코드는 `worker/scripts/yunet_dynamic.py`다.
 
 사본을 만드는 방법은 질문 1이다. 추천은 `worker/scripts/fetch_models.sh`가 원본을 받은 뒤 `uv run --with onnx==1.20.1`로 사본을 만들고 sha256을 고정해 확인하는 방식이다. 작업자 venv에 `onnx`를 넣지 않아도 된다.
 
 ### 4.2 검출기 (`OrtYuNet`, `worker/faces/models.py` 안)
 OpenCV 5.x `face_detect.cpp`의 규칙을 그대로 옮긴다.
 
-1. **입력.** RGB를 BGR로 바꾸고 0..255 float32 그대로 둔다(평균 빼기와 배율 없음). 오른쪽과 아래를 32의 배수까지 0으로 채운다. 1280×720은 1280×736이 된다.
+1. **입력.** BGR, 0..255 float32(평균 빼기와 배율 없음), 오른쪽과 아래를 32의 배수까지 0으로 채운 값이다. 1280×720은 1280×736이 된다. CPU는 RGB uint8을 채움 버퍼에 복사만 하고, BGR·float 변환은 사본 앞단이 한다(9장).
 2. **세션.** `CUDAExecutionProvider`에 `use_tf32: 0`을 준다. 이 옵션을 켜 두면 cv2와 상자가 최대 6.2px 달라지고, 끄면 같아진다(6장). 속도는 같다.
 3. **디코딩.** stride 8·16·32마다 칸 `idx = r*cols + c`(`cols = 채운 너비/stride`)로 계산한다.
    - 점수: `sqrt(clamp(cls,0,1)*clamp(obj,0,1))`. `MIN_SCORE`(0.6) 미만은 버린다.
@@ -80,3 +80,13 @@ myMw9XIPGTc 표본의 10번째 프레임마다 302장, 1280×720으로 쟀다. c
 - **세션 만드는 시간.** `load_models()`는 작업마다 불린다. 세션 생성이 1초를 넘으면 한 번 만들어 두고 다시 쓰는 방식을 구현 때 알린다.
 - **onnxruntime 판 올림.** CUDA 라이브러리 경로가 바뀌면 조용히 CPU로 내려간다. 4.3절의 로그로 알아챈다.
 - **라이선스.** YuNet은 MIT다(`docs/design/third-party-assets.md`). 사본은 같은 모델에서 모양 표시만 바꾼 것이므로 같은 줄에 사본도 적는다.
+
+## 9. 후속: 입력을 uint8 RGB로, 표본 프레임 미리 읽기 (승인 2026-12-14)
+구현 뒤 다시 나눠 보니 10분 영상 얼굴 찾기 40.5초 중 검출이 34초(장당 11.3ms)였다. 그중 GPU 실행은 5.5ms였고, 나머지는 CPU 앞처리였다. RGB→BGR 연속 복사가 2.6ms, float 텐서를 만들고 4배 큰 값을 GPU로 보내는 시간이 들었다. 프레임 기다림은 0.3초뿐이라 디코딩은 병목이 아니었다.
+
+- **사본 입력을 uint8 RGB로.** `worker/scripts/yunet_dynamic.py`가 앞단 노드 3개를 붙인다. `OrtYuNet`은 크기가 같은 동안 채움 버퍼를 다시 쓰고, 크기가 바뀌면 새로 만든다. cv2 경로는 RGB를 받아 안에서 BGR로 바꾼다.
+- **표본 프레임 미리 읽기.** `worker/faces/video.py`의 읽기 스레드가 `PREFETCH`(16장)까지 먼저 읽는다. 중간에 멈추면 ffmpeg를 끝내고 큐를 비워 스레드를 정리한다.
+- **예전 사본 막기.** 사본 입력 이름이 `image`가 아니면(사본을 다시 만들기 전) 경고를 남기고 cv2를 쓴다. 새 코드가 예전 사본을 만나도 전처리가 실패하지 않는다.
+- **하지 않는 것: NVDEC 디코딩.** 디코딩만 잰 시간이 CPU 15.8초, NVDEC 27.9초, NVDEC+`scale_cuda` 15.9초였다. 뒤의 것은 화소가 달라져 트랙이 162개에서 154개로 바뀌었다.
+
+결과(실제 처리기, 세 번): 얼굴 찾기 24.3~24.5초. `faces.json`은 이전 GPU 결과와 바이트까지 같다(`docs/review-verification/worker-gpu-pc.md`).

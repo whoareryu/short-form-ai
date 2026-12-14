@@ -12,7 +12,7 @@ mkdir -p "$DIR"
 # 고정 sha256 (2026-12-10 처음 받은 파일 기준). 다르면 멈춘다.
 YUNET_SHA256="8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4"
 SFACE_SHA256="0ba9fbfa01b5270c96627c4ef784da859931e02f04419c829e83484087c34e79"
-YUNET_DYN_SHA256="84feae68e97edae4b21e68a0d125fe2bcb32ebf25c3dfeddfce2c9b27f09377b"  # onnx 1.20.1로 만든 사본
+YUNET_DYN_SHA256="2ef91cc32975bd4a7090432b96efab2f9e15f3b98c74faf835c1b7236bdfd972"  # onnx 1.20.1로 만든 사본(uint8 RGB 입력)
 
 # $DIR/$name.part의 해시가 맞으면 $name으로 옮기고, 다르면 지우고 멈춘다.
 keep() {
