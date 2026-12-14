@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # 운영 폴더(~/srv/short-form)를 main 최신으로 올리고, 작업자 의존성을 맞춘 뒤, 이미 떠 있는 서비스만 다시 띄운다.
-# 사용: ~/srv/short-form/scripts/deploy.sh
+# 사용: ~/srv/short-form/scripts/deploy.sh [--wait [분]]
+# 무엇이든 바꾸기 전에 origin/main 최신 커밋의 CI가 성공했고 그 커밋의 백엔드 이미지(:<SHA>)가 GHCR에 있는지 본다.
+# 아니면 아무것도 바꾸지 않고 1로 끝난다. --wait면 CI·이미지를 최대 N분(기본 30) 기다린다. gh(로그인)와 docker가 필요하다.
 # 떠 있지 않은 것은 켜지 않는다: compose 묶음은 떠 있을 때만 pull·up, 작업자는 try-restart.
 # 그래서 맥에서 넘어오기 전에 돌려도 이 PC에 터널이 생기지 않는다(같은 터널에 둘이 붙으면 요청이 두 DB로 갈라진다).
 # 작업자 재시작은 처리 중인 작업이 끝날 때까지(최대 30분) 기다린다. sudo 비밀번호를 묻는다.
@@ -9,7 +11,42 @@ cd "$(dirname "$0")/.."
 
 [ "$(git branch --show-current)" = main ] || { echo "main 브랜치가 아니다"; exit 1; }
 [ -z "$(git status --porcelain)" ] || { echo "바뀐 파일이 있다. 정리한 뒤 다시 실행한다"; git status --short; exit 1; }
-git pull --ff-only
+
+wait_min=0
+case "${1:-}" in
+  "") ;;
+  --wait) wait_min="${2:-30}"; [[ "$wait_min" =~ ^[0-9]+$ ]] || { echo "--wait 뒤에는 분(숫자)을 적는다"; exit 1; } ;;
+  *) echo "사용: scripts/deploy.sh [--wait [분]]"; exit 1 ;;
+esac
+
+# 2026-12-14 사고: CI가 새 이미지를 올리기 전에 돌려 새 compose 명령이 예전 이미지로 떠 API가 내려갔다.
+# 그래서 git pull 전에 받을 커밋의 CI와 이미지를 확인한다
+command -v gh > /dev/null || { echo "gh가 없다. 설치하고 gh auth login 한 뒤 다시 실행한다(아무것도 바꾸지 않았다)"; exit 1; }
+gh auth status > /dev/null 2>&1 || { echo "gh 로그인이 없다. gh auth login 한 뒤 다시 실행한다(아무것도 바꾸지 않았다)"; exit 1; }
+image_repo=ghcr.io/whoareryu/short-form-ai-backend
+git fetch -q origin main
+sha=$(git rev-parse origin/main)
+deadline=$(( $(date +%s) + wait_min * 60 ))
+while :; do
+  ci=$(gh run list --commit "$sha" --workflow CI --event push --limit 1 --json status,conclusion --jq '.[0] | "\(.status)/\(.conclusion)"' 2>&1) || {
+    echo "CI 상태를 읽지 못했다: $ci (아무것도 바꾸지 않았다)"; exit 1; }
+  case "$ci" in
+    completed/success)
+      if docker manifest inspect "$image_repo:$sha" > /dev/null 2>&1; then
+        echo "확인: ${sha:0:7} CI 성공, 이미지 있음"; break
+      fi
+      why="이미지 $image_repo:${sha:0:7}가 아직 없다" ;;
+    completed/*) echo "${sha:0:7}의 CI가 실패했다($ci). 고친 뒤 다시 실행한다(아무것도 바꾸지 않았다)"; exit 1 ;;
+    null/null) why="CI 실행이 아직 없다" ;;
+    *) why="CI가 아직이다($ci)" ;;
+  esac
+  if [ "$(date +%s)" -ge "$deadline" ]; then
+    echo "${sha:0:7}: $why. CI·이미지가 아직이다, 아무것도 바꾸지 않았다(--wait로 기다릴 수 있다)"; exit 1
+  fi
+  echo "${sha:0:7}: $why, 30초 뒤 다시 본다"; sleep 30
+done
+
+git merge --ff-only -q "$sha"
 
 (cd worker && uv pip install -q --python .venv/bin/python -r requirements-gpu.txt --excludes excludes-gpu.txt)
 
@@ -17,13 +54,17 @@ compose=(docker compose -f backend/docker-compose.prod.yml)
 if [ -n "$("${compose[@]}" ps -q)" ]; then
   mkdir -p ~/Backups/cutpick-db/pre-migrate  # 백엔드 마이그레이션 직전 덤프. docker가 만들면 root 소유가 된다
   "${compose[@]}" pull -q
-  # compose의 시작 명령(scripts/start.sh)이 받은 이미지에 없으면 멈춘다: main 머지 직후 CI가 새 이미지를 올리기 전에
-  # 돌리면 예전 이미지로 컨테이너를 다시 만들다 실패해 백엔드·터널이 내려간다(2026-12-14 사고)
-  backend_image=$(sed -n 's/^ *image: *\(.*short-form-ai-backend.*\)$/\1/p' backend/docker-compose.prod.yml)
-  docker run --rm --entrypoint sh "$backend_image" -c 'test -x scripts/start.sh' || {
-    echo "받은 백엔드 이미지에 scripts/start.sh가 없다. CI가 새 이미지를 올린 뒤 다시 실행한다(지금 컨테이너는 그대로 둔다)"
-    exit 1
-  }
+  # 받은 latest가 이 커밋으로 만든 이미지인지 라벨로 확인한다. BACKEND_TAG(backend/.env)로 고정 중이면(롤백) 그 태그를 그대로 쓴다
+  backend_image=$("${compose[@]}" config --images | grep short-form-ai-backend)
+  if [ "${backend_image##*:}" = latest ]; then
+    rev=$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$backend_image")
+    [ "$rev" = "$sha" ] || {
+      echo "받은 $backend_image의 커밋($rev)이 ${sha:0:7}가 아니다. 컨테이너는 그대로 둔다"
+      exit 1
+    }
+  else
+    echo "백엔드는 BACKEND_TAG로 고정 중: $backend_image"
+  fi
   "${compose[@]}" up -d
 else
   echo "운영 묶음이 떠 있지 않아 건너뛴다"

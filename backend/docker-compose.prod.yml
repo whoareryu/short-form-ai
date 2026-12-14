@@ -4,6 +4,7 @@
 # 터널 라우트의 Service URL은 http://backend:8000 이어야 한다(cloudflared가 같은 compose 네트워크에 있다).
 # postgres·cloudflared·watchtower는 태그@digest로 고정한다(2026-12-14 운영에서 쓰던 이미지).
 # 올리기: docker pull <태그> → docker image inspect --format '{{index .RepoDigests 0}}' <태그>의 digest로 바꾼 뒤 up -d
+# 백엔드는 BACKEND_TAG(backend/.env, 비우면 latest)를 따른다. 커밋 SHA로 고정하면 Watchtower도 그 태그만 본다(롤백: docs/design/deploy-rollback.md)
 name: cutpick
 
 services:
@@ -23,7 +24,7 @@ services:
       retries: 10
 
   backend:
-    image: ghcr.io/whoareryu/short-form-ai-backend:latest
+    image: ghcr.io/whoareryu/short-form-ai-backend:${BACKEND_TAG:-latest}
     restart: unless-stopped
     env_file: .env
     environment:
@@ -38,6 +39,14 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+    # 상태만 표시한다(docker ps의 healthy·unhealthy). 이미지에 curl이 없어 python으로 /health(DB 조회 포함)를 부른다.
+    # 시작할 때 마이그레이션 직전 백업과 업그레이드가 돌므로 처음 2분은 실패를 세지 않는다
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=5)"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 120s
     labels:
       - com.centurylinklabs.watchtower.enable=true
 
@@ -59,6 +68,10 @@ services:
       DOCKER_API_VERSION: "1.44"  # Docker 29 이상은 watchtower 기본 API 버전(1.25)을 거부한다
       REPO_USER: ${GHCR_USER:?backend/.env에 GHCR_USER를 채운다}
       REPO_PASS: ${GHCR_TOKEN:?backend/.env에 GHCR_TOKEN(read:packages)을 채운다}
+      # 백엔드를 바꾸거나 받기·다시 띄우기에 실패하면 알린다. shoutrrr 주소여야 한다(alerts.env의 https 웹훅을 그대로 넣으면
+      # Watchtower가 시작에서 죽는다): ntfy://ntfy.sh/<주제>, discord://<토큰>@<웹훅 id>, generic+https://<주소>.
+      # 비우면 알림 없이 돈다(빈 값은 주소 0개로 읽힌다)
+      WATCHTOWER_NOTIFICATION_URL: ${WATCHTOWER_NOTIFICATION_URL:-}
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
 
