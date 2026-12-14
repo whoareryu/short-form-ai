@@ -6,14 +6,14 @@ import tempfile
 from dataclasses import asdict, replace
 from pathlib import Path
 
-from media.probe import silences
+from media.probe import SOURCE_INPUT, silences
 from runner.io import download_source, put_artifact
 from runner.jobs import Context, Job
 from stt.whisper import Transcriber, default_transcriber, drop_hallucinations
 
 
 def _extract_wav(src: Path, wav: Path) -> Path:
-    subprocess.run(["ffmpeg", "-v", "error", "-y", "-threads", "4", "-i", str(src), "-vn", "-ac", "1",
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-threads", "4", *SOURCE_INPUT, "-i", str(src), "-vn", "-ac", "1",
                     "-ar", "16000", str(wav)], check=True, capture_output=True)
     return wav
 
