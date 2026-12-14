@@ -11,6 +11,7 @@
 | `config.py` | 환경 변수 읽기(2장). 필수 값이 없으면 시작하지 않는다 |
 | `client.py` | 계약의 HTTP 다섯 개(claim, heartbeat, artifact-urls, complete, fail). `X-Worker-Token`을 붙이고, 409 `LeaseLost`는 `LeaseLost` 예외로 바꾼다 |
 | `loop.py` | 받기 → 처리 → 보고를 반복한다(3장) |
+| `gpu_lock.py` | GPU 잠금 `gpu_lock()`(3장 6). devlog도 import해서 쓴다 |
 | `handlers/__init__.py` | `{kind: 처리기}` 목록. 처리기는 `(job, ctx) -> result`이고 `ctx`로 산출물 URL과 원본 URL을 얻는다 |
 | `handlers/plan.py` | `plan` 처리기(4장) |
 | `handlers/compose.py` | `compose` 처리기: 사진과 프롬프트로 홍보 영상 장면 구성표를 쓴다(`docs/design/promo-video.md` 7장) |
@@ -29,6 +30,7 @@
 | `WORKER_KINDS` | 처리기가 있는 종류 전부 | 쉼표 목록. 처리기가 없는 종류는 받지 않는다(큐에 그대로 남는다) |
 | `POLL_SECONDS` | 5 | 받을 작업이 없을 때(204) 기다리는 시간 |
 | `HEARTBEAT_SECONDS` | 300 | 처리 중 리스 연장 간격. 서버 리스(기본 1800초)보다 충분히 짧게 둔다 |
+| `CUTPICK_GPU_LOCK` | `/tmp/cutpick-gpu.lock` | GPU 잠금 파일(3장 6). 테스트만 바꾼다 |
 | `CUTPICK_STT_BACKEND` | `auto` | 받아쓰기: `auto`(mlx_whisper가 있으면 mlx, 없으면 faster-whisper, CUDA가 보이면 GPU) · `mlx` · `faster`(`docs/design/worker-linux-gpu.md` 2.3) |
 | `CUTPICK_STT_MODEL` | 비움 | 받아쓰기 모델 이름이나 로컬 경로. 비우면 맥 `mlx-community/whisper-large-v3-turbo`, GPU·CPU `large-v3-turbo`(CPU는 int8) |
 
@@ -41,9 +43,12 @@
    - `complete`가 422 `InvalidJobResult`: 처리기 버그다. `fail(retryable=false)`.
    - `complete`를 끝내 못 보내면 fail로 돌린다: 5xx·연결 오류가 세 번 이어지면 `fail(retryable=true)`, `LeaseLost`가 아닌 4xx면 `fail(retryable=false)`. 오류 문구에 실제 원인을 담고, fail도 못 보내면 로그만 남긴다(리스 만료 뒤 다시 처리).
    - 처리기가 `Retryable` 예외를 내면 `fail(retryable=true)`, 그 밖의 예외는 `fail(retryable=false)`. 오류 문구는 2000자로 자른다.
+   - 예외(감싼 원인 포함) 문구가 CUDA 메모리 부족이면(torch `CUDA out of memory`, ctranslate2 `CUDA failed with error out of memory`, onnxruntime `CUDA failure 2: out of memory`·`Failed to allocate memory for requested buffer`, `CUDA_ERROR_OUT_OF_MEMORY` 등, `loop.py`의 `CUDA_OOM_MARKERS`) `fail(retryable=true)`. 다른 GPU 작업이 끝나면 풀릴 수 있어서다.
+   - 기한: 작업 종류별 최대 실행 시간(`DEADLINES`: preprocess·analyze·render 90분, plan 30분, compose 15분, promo_render 30분)을 heartbeat 스레드가 지킨다. 넘기면 리스 연장을 멈추고 `fail(retryable=true, "작업 시간 초과(<종류> <분>분)")`을 보낸 뒤, 이 프로세스의 자식·손자 프로세스(ffmpeg, `claude` 등, `/proc`로 찾는다)를 SIGKILL하고 `os._exit(70)`로 끝낸다. 스레드 안의 처리기는 안전하게 멈출 수 없어서다. systemd(`Restart=on-failure`)가 다시 띄운다. 기한은 GPU 잠금을 기다린 시간도 센다.
    - 어느 단계든 `LeaseLost`면 그 작업을 버리고 다음 claim으로 간다(이미 다른 작업자 몫).
 4. SIGINT·SIGTERM을 받으면 새 작업을 받지 않고, 처리 중인 작업은 끝내 보고한 뒤 종료한다.
 5. 한 번에 작업 하나만 처리한다(GPU 동시 실행 1, `docs/plans/planA.md` 6장).
+6. GPU 잠금: 처리기를 부르는 동안 `runner.gpu_lock.gpu_lock()`으로 잠금 파일에 `fcntl.flock` 배타 잠금을 잡는다. devlog 사진 생성도 같은 파일을 같은 방식으로 잡으므로, 한쪽이 쓰는 동안 다른 쪽은 기다린다(기다리는 동안 heartbeat는 돈다). 프로세스가 죽으면 커널이 잠금을 푼다. 사용법: `from runner.gpu_lock import gpu_lock` → `with gpu_lock(): ...`.
 
 ## 4. `plan` 처리기
 
@@ -57,7 +62,8 @@
 
 ## 5. 테스트
 
-- `worker/tests/test_runner.py`: `httpx.MockTransport`로 가짜 서버를 두고 204 대기, 성공 complete, 처리기 예외 → fail(retryable 구분), 422 → fail, complete 5xx·연결 오류 끝까지 → fail(retryable=true), 그 밖의 4xx → fail(retryable=false), `LeaseLost` → 버림, heartbeat의 `source_url` 교체, 종료 신호를 시험한다.
+- `worker/tests/test_runner.py`: `httpx.MockTransport`로 가짜 서버를 두고 204 대기, 성공 complete, 처리기 예외 → fail(retryable 구분), CUDA 메모리 부족 → fail(retryable=true), 422 → fail, complete 5xx·연결 오류 끝까지 → fail(retryable=true), 그 밖의 4xx → fail(retryable=false), `LeaseLost` → 버림, heartbeat의 `source_url` 교체, 종료 신호, 기한 초과 → fail과 끝내기(가짜 함수 주입), 자식·손자 프로세스 정리, 처리기가 잠금 안에서 도는지를 시험한다.
+- `worker/tests/test_gpu_lock.py`: 실제 두 프로세스로 잠금을 기다리는지, 잡은 쪽이 죽으면 풀리는지 시험한다. 테스트는 `conftest.py`가 잠금 경로를 임시 파일로 바꿔 운영 잠금을 건드리지 않는다.
 - `worker/tests/test_plan_handler.py`: 가짜 LLM 실행기로 EDL·시각 계산, 빈 자막 제외, 무음 거부를 시험한다.
 - `scripts/check.sh`가 이미 `worker/tests`를 돌린다.
 

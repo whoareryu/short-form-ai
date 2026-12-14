@@ -1,12 +1,17 @@
 """받기 → 처리 → 보고 반복(docs/design/worker-runner.md 3장). 한 번에 작업 하나만 처리한다."""
 
 import logging
+import os
+import signal
 import threading
+import time
 from collections.abc import Callable
+from contextlib import AbstractContextManager
 
 import httpx
 
 from runner.client import ApiError, JobsClient, LeaseLost
+from runner.gpu_lock import gpu_lock
 from runner.handlers import Handler
 from runner.jobs import Context, Job, Retryable
 
@@ -16,15 +21,85 @@ BACKOFF_START = 5.0
 BACKOFF_MAX = 60.0
 COMPLETE_TRIES = 3
 
+# 작업 종류별 최대 실행 시간(초). 넘기면 fail(retryable=true)을 보내고 프로세스를 끝낸다
+DEADLINES = {"preprocess": 90 * 60, "analyze": 90 * 60, "render": 90 * 60,
+             "plan": 30 * 60, "compose": 15 * 60, "promo_render": 30 * 60}
+DEFAULT_DEADLINE = 90 * 60
+EXIT_TIMEOUT = 70  # 0이 아니어야 systemd(Restart=on-failure)가 다시 띄운다
+
+# 처리기 예외 문구에 이것이 있으면 GPU 메모리 부족으로 보고 다시 시도하게 한다(소문자로 비교)
+CUDA_OOM_MARKERS = (
+    "cuda out of memory",  # torch
+    "outofmemoryerror",  # torch.cuda.OutOfMemoryError 이름
+    "cuda_error_out_of_memory",  # CUDA 드라이버 API
+    "cudaerrormemoryallocation",  # CUDA 런타임 API
+    "cuda failed with error out of memory",  # ctranslate2(faster-whisper)
+    "cuda failure 2: out of memory",  # onnxruntime CUDA 실행기
+    "failed to allocate memory for requested buffer",  # onnxruntime BFCArena
+    "cublas_status_alloc_failed",
+    "cudnn_status_alloc_failed",
+)
+
 
 class Unauthorized(RuntimeError):
     """작업자 토큰이 틀렸다. 고칠 때까지 돌 이유가 없으니 멈춘다."""
 
 
+def is_cuda_oom(e: BaseException) -> bool:
+    """예외(감싼 원인 포함)가 CUDA 메모리 부족인지 본다."""
+    seen = set()
+    while e is not None and id(e) not in seen:
+        seen.add(id(e))
+        text = f"{type(e).__name__}: {e}".lower()
+        if any(m in text for m in CUDA_OOM_MARKERS):
+            return True
+        e = e.__cause__ or e.__context__
+    return False
+
+
+def _kill_descendants() -> None:
+    """이 프로세스가 띄운 자식·손자 프로세스(ffmpeg, claude 등)를 SIGKILL한다. /proc가 없으면(맥) 건너뛴다."""
+    children: dict[int, list[int]] = {}
+    try:
+        names = os.listdir("/proc")
+    except OSError:
+        return
+    for name in names:
+        if not name.isdigit():
+            continue
+        try:
+            with open(f"/proc/{name}/stat") as f:
+                stat = f.read()
+        except OSError:
+            continue
+        ppid = int(stat.rsplit(")", 1)[1].split()[1])  # 이름에 공백·괄호가 있어도 ")" 뒤에서 센다
+        children.setdefault(ppid, []).append(int(name))
+    todo, found = [os.getpid()], []
+    while todo:
+        for pid in children.get(todo.pop(), []):
+            found.append(pid)
+            todo.append(pid)
+    for pid in found:
+        try:
+            os.kill(pid, signal.SIGKILL)
+        except OSError:
+            pass
+
+
+def hard_exit(code: int = EXIT_TIMEOUT) -> None:
+    """스레드 안의 처리기는 안전하게 멈출 수 없어 프로세스째 끝낸다. 자식 프로세스를 먼저 정리한다."""
+    _kill_descendants()
+    logging.shutdown()
+    os._exit(code)
+
+
 class Worker:
     def __init__(self, client: JobsClient, handlers: dict[str, Handler], *, kinds: list[str] | None = None,
                  poll_seconds: float = 5.0, heartbeat_seconds: float = 300.0,
-                 sleep: Callable[[float], None] | None = None) -> None:
+                 sleep: Callable[[float], None] | None = None, deadlines: dict[str, float] | None = None,
+                 exit: Callable[[int], None] = hard_exit,
+                 lock: Callable[[], AbstractContextManager] = gpu_lock,
+                 clock: Callable[[], float] = time.monotonic) -> None:
         self.client = client
         self.handlers = handlers
         self.kinds = sorted(k for k in (kinds or handlers) if k in handlers)
@@ -34,6 +109,10 @@ class Worker:
         self.heartbeat_seconds = heartbeat_seconds
         self.stopping = threading.Event()
         self._sleep = sleep or self.stopping.wait  # 종료 신호가 오면 쉬던 중에도 바로 깬다
+        self.deadlines = {**DEADLINES, **(deadlines or {})}
+        self._exit = exit
+        self._lock = lock
+        self._clock = clock
 
     def stop(self) -> None:
         """새 작업을 받지 않는다. 처리 중인 작업은 끝내고 보고한다."""
@@ -76,28 +155,44 @@ class Worker:
         return True
 
     def _process(self, job: Job) -> None:
-        done = threading.Event()
-        beat = threading.Thread(target=self._heartbeat, args=(job, done), daemon=True)
+        done, timed_out = threading.Event(), threading.Event()
+        beat = threading.Thread(target=self._heartbeat, args=(job, done, timed_out), daemon=True)
         beat.start()
         try:
             ctx = Context(job, lambda put, get: self.client.artifact_urls(job.job_id, put, get))
-            result = self.handlers[job.kind](job, ctx)
+            with self._lock():  # 잠금을 기다리는 동안에도 heartbeat와 기한은 돈다
+                result = self.handlers[job.kind](job, ctx)
         except LeaseLost:
             raise
         except Retryable as e:
-            self._fail(job, str(e), retryable=True)
+            if not timed_out.is_set():
+                self._fail(job, str(e), retryable=True)
             return
         except Exception as e:  # noqa: BLE001  처리기의 어떤 실패도 작업 실패로 보고한다
+            if timed_out.is_set():
+                return
             log.exception("처리 실패: %s", job.job_id)
-            self._fail(job, f"{type(e).__name__}: {e}", retryable=False)
+            # GPU 메모리 부족은 다른 GPU 작업이 끝나면 풀릴 수 있어 다시 시도하게 한다
+            self._fail(job, f"{type(e).__name__}: {e}", retryable=is_cuda_oom(e))
             return
         finally:
             done.set()
             beat.join()
+        if timed_out.is_set():  # 시간 초과로 이미 fail을 보냈다(테스트에서 끝내기를 가짜로 바꿨을 때만 온다)
+            return
         self._complete(job, result)
 
-    def _heartbeat(self, job: Job, done: threading.Event) -> None:
-        while not done.wait(self.heartbeat_seconds):
+    def _heartbeat(self, job: Job, done: threading.Event, timed_out: threading.Event) -> None:
+        limit = self.deadlines.get(job.kind, DEFAULT_DEADLINE)
+        deadline = self._clock() + limit
+        next_beat = self._clock() + self.heartbeat_seconds
+        while not done.wait(max(0.0, min(next_beat, deadline) - self._clock())):
+            if self._clock() >= deadline:
+                self._time_out(job, limit, timed_out)
+                return
+            if self._clock() < next_beat:
+                continue
+            next_beat = self._clock() + self.heartbeat_seconds
             try:
                 res = self.client.heartbeat(job.job_id)
             except LeaseLost:
@@ -108,6 +203,17 @@ class Worker:
                 continue
             if res.get("source_url"):  # 저장소 장애면 null이 온다. 그때는 이전 URL을 쓴다
                 job.source_url = res["source_url"]
+
+    def _time_out(self, job: Job, limit: float, timed_out: threading.Event) -> None:
+        """기한을 넘겼다: 리스 연장을 멈추고 fail을 보낸 뒤 프로세스를 끝낸다."""
+        timed_out.set()
+        error = f"작업 시간 초과({job.kind} {limit / 60:g}분)"
+        log.error("%s: %s. 프로세스를 끝낸다", error, job.job_id)
+        try:
+            self._fail(job, error, retryable=True)
+        except (httpx.TransportError, ApiError) as e:
+            log.error("fail 보내기도 실패(%s). 리스 만료 뒤 다시 처리된다: %s", e, job.job_id)
+        self._exit(EXIT_TIMEOUT)
 
     def _complete(self, job: Job, result: dict) -> None:
         for i in range(COMPLETE_TRIES):

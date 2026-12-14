@@ -6,6 +6,14 @@ from pathlib import Path
 import pytest
 
 
+@pytest.fixture(autouse=True)
+def gpu_lock_path(tmp_path, monkeypatch):
+    """테스트가 실제 /tmp/cutpick-gpu.lock(운영 작업자·devlog가 쓰는 잠금)을 잡지 않게 한다."""
+    path = tmp_path / "gpu.lock"
+    monkeypatch.setenv("CUTPICK_GPU_LOCK", str(path))
+    return path
+
+
 @pytest.fixture
 def make_video(tmp_path):
     counter = {"n": 0}

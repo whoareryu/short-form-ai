@@ -1,7 +1,10 @@
 """폴링 루프 테스트. httpx.MockTransport로 가짜 백엔드를 둔다. 실제 서버는 부르지 않는다."""
 
 import json
+import subprocess
+import sys
 import threading
+from pathlib import Path
 
 import httpx
 import pytest
@@ -257,3 +260,114 @@ def test_config_requires_api_base_and_token():
     c = from_env({"CUTPICK_API_BASE": "https://x/", "WORKER_TOKEN": "t", "WORKER_KINDS": "plan, render",
                   "WORKER_NAME": "gpu"})
     assert (c.api_base, c.kinds, c.worker_name, c.heartbeat_seconds) == ("https://x", ("plan", "render"), "gpu", 300)
+
+
+@pytest.mark.parametrize("message", [
+    "CUDA out of memory. Tried to allocate 2.00 GiB",
+    "CUDA failed with error out of memory",
+    "[ONNXRuntimeError] : 6 : RUNTIME_EXCEPTION : CUDA failure 2: out of memory",
+    "Failed to allocate memory for requested buffer of size 123456",
+    "CUDA_ERROR_OUT_OF_MEMORY",
+])
+def test_cuda_out_of_memory_is_retryable(message):
+    server = FakeServer(claims=[JOB])
+
+    def handler(job, ctx):
+        raise RuntimeError(message)
+
+    make_worker(server, handler).run_once()
+    assert server.body("/j1/fail")["retryable"] is True
+
+
+def test_wrapped_cuda_out_of_memory_is_retryable():
+    server = FakeServer(claims=[JOB])
+
+    def handler(job, ctx):
+        try:
+            raise RuntimeError("CUDA out of memory")
+        except RuntimeError as e:
+            raise ValueError("받아쓰기 실패") from e
+
+    make_worker(server, handler).run_once()
+    assert server.body("/j1/fail")["retryable"] is True
+
+
+def test_deadline_exceeded_sends_fail_and_exits():
+    server = FakeServer(claims=[JOB])
+    exited = threading.Event()
+    codes = []
+
+    def handler(job, ctx):
+        assert exited.wait(5)  # 진짜 처리기처럼 기한을 넘겨 계속 돈다
+        return {"shorts": []}
+
+    def fake_exit(code):
+        codes.append(code)
+        exited.set()
+
+    make_worker(server, handler, deadlines={"plan": 0.05}, exit=fake_exit).run_once()
+    assert codes and codes[0] != 0
+    body = server.body("/j1/fail")
+    assert body["retryable"] is True and body["error"] == f"작업 시간 초과(plan {0.05 / 60:g}분)"
+    assert "/j1/complete" not in server.paths()
+
+
+def test_deadline_message_uses_minutes():
+    server = FakeServer(claims=[JOB])
+    now = [0.0]
+    exited = threading.Event()
+
+    def handler(job, ctx):
+        now[0] = 31 * 60  # 시계를 plan 기한(30분) 뒤로 옮긴다
+        assert exited.wait(5)
+        return {}
+
+    make_worker(server, handler, heartbeat_seconds=0.01, clock=lambda: now[0],
+                exit=lambda code: exited.set()).run_once()
+    assert server.body("/j1/fail")["error"] == "작업 시간 초과(plan 30분)"
+
+
+def test_within_deadline_completes_without_exit():
+    server = FakeServer(claims=[JOB])
+    codes = []
+    make_worker(server, lambda j, c: {"shorts": []}, deadlines={"plan": 60}, exit=codes.append).run_once()
+    assert codes == []
+    assert "/j1/complete" in server.paths() and "/j1/fail" not in server.paths()
+
+
+def test_handler_runs_inside_gpu_lock():
+    server = FakeServer(claims=[JOB])
+    events = []
+
+    class Lock:
+        def __enter__(self):
+            events.append("잡음")
+
+        def __exit__(self, *a):
+            events.append("놓음")
+
+    make_worker(server, lambda j, c: events.append("처리") or {"shorts": []}, lock=Lock).run_once()
+    assert events == ["잡음", "처리", "놓음"]
+
+
+@pytest.mark.skipif(not Path("/proc").is_dir(), reason="/proc가 있는 리눅스에서만")
+def test_kill_descendants_kills_children_and_grandchildren():
+    # 별도 프로세스에서 sleep 자식·손자를 띄우고 정리 함수를 부른다(pytest 자신의 자식은 건드리지 않는다)
+    code = ("import subprocess\n"
+            "from runner.loop import _kill_descendants\n"
+            "a = subprocess.Popen(['sleep', '30'])\n"
+            "b = subprocess.Popen(['sh', '-c', 'sleep 30 & echo $!; wait'], stdout=subprocess.PIPE, text=True)\n"
+            "grandchild = b.stdout.readline().strip()\n"
+            "_kill_descendants()\n"
+            "print(a.wait(5), b.wait(5), grandchild)\n")
+    out = subprocess.run([sys.executable, "-c", code], cwd=Path(__file__).resolve().parents[1],
+                         capture_output=True, text=True, timeout=20)
+    child, shell, grandchild = out.stdout.split()
+    assert (child, shell) == ("-9", "-9"), out.stderr
+    for _ in range(50):  # 고아가 된 손자는 init이 거둔다. 남아 있어도 좀비(Z)여야 한다
+        stat = Path(f"/proc/{grandchild}/stat")
+        if not stat.exists() or stat.read_text().rsplit(")", 1)[1].split()[0] == "Z":
+            break
+        threading.Event().wait(0.02)
+    else:
+        raise AssertionError("손자 sleep이 살아 있다")
