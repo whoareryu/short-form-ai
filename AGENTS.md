@@ -11,7 +11,7 @@
 4. **목표로 검증한다.** 작업을 확인 가능한 기준(테스트, 검사)으로 바꾸고 통과할 때까지 반복한다.
 
 ## 구조 한눈에
-- `frontend/`(Next.js, Vercel) → `backend/`(FastAPI, Mac 온프레미스, Cloudflare Tunnel) ← `worker/`(GPU 작업자, HTTP 폴링)
+- `frontend/`(Next.js, Vercel) → `backend/`(FastAPI, 온프레미스 WSL PC, Cloudflare Tunnel) ← `worker/`(GPU 작업자, HTTP 폴링)
 - 큐는 Postgres `jobs` 테이블, 미디어는 R2 presigned URL로 주고받는다.
 - 전체 그림, 배포, 상태 흐름, 계층 규칙은 [ARCHITECTURE](docs/ARCHITECTURE.md)에 있다.
 

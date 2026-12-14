@@ -26,8 +26,8 @@
 - [x] 개발 폴더 `backend/.venv`, `frontend` `npm ci`
 - [x] Docker Desktop 연동·자동 시작 끄기(사람) → docker-ce 29.10.2·Compose v5.8.1 설치, 엔진 enabled, 단위 파일 `/etc/systemd/system` 복사(모두 disabled). Desktop 연동을 끄면 `~/.docker/config.json`의 `credsStore`도 같이 지워진다
 - WSL을 `wsl --shutdown`으로 끈 뒤에는 PowerShell `schtasks /run /tn KeepWSL`로 다시 켠다
-- [ ] 이 변경을 main에 머지 → `~/srv/short-form`에서 `git pull`
-- [ ] 운영 `worker/.env`: `.env.example`에서 만들고 `CUTPICK_LLM_AUTH=api_key`, `ANTHROPIC_API_KEY`, `WORKER_TOKEN`(운영 백엔드 값)
+- [x] 이 변경을 main에 머지(#2) → `~/srv/short-form`에서 `git pull`
+- [x] 운영 `worker/.env`: `.env.example`에서 만들고 `CUTPICK_LLM_AUTH=api_key`, `ANTHROPIC_API_KEY`, `WORKER_TOKEN`(운영 백엔드 값)
 - 하지 않는다: CutPick 서비스·타이머 enable, 게시 명령, compose 묶음·터널 실행
 
 ## 4. 전환 당일
@@ -42,5 +42,6 @@
 8. 맥 `pgdata` 볼륨과 plist는 1주일 보관(되돌리기는 역순, 한 번에 한쪽만 켠다).
 
 ## 5. 전환 뒤 정리
-- 맥 plist(`*/deploy/com.cutpick.*.plist`) 지우기, `docs/ARCHITECTURE.md`의 "Mac 온프레미스", `docs/design/devlog-shorts.md`의 로그 경로, `deploy-check` 스킬의 맥 문구 고치기.
+- [x] 맥 plist(`*/deploy/com.cutpick.*.plist`) 지우기, `docs/ARCHITECTURE.md`의 "Mac 온프레미스", `docs/design/devlog-shorts.md`의 로그 경로, `deploy-check` 스킬의 맥 문구 고치기(2026-12-14, 예정보다 당김)
+- [ ] 맥 쪽(사람): `~/Library/LaunchAgents-disabled/com.cutpick.*.plist` 지우기, 운영 compose 묶음 볼륨(`pgdata`) 지우기
 - `worker/render/compose.py`의 `THREADS = "4"`(맥 부담 한도)는 측정 뒤 정한다.

@@ -10,7 +10,7 @@ description: main에 푸시한 뒤 운영(백엔드 api.cutpick.co.kr, 화면 cu
 ## 흐름
 1. main 푸시 → GitHub Actions `CI`(`./scripts/check.sh`)
 2. CI 성공 → `Backend image`가 GHCR에 `latest`와 커밋 SHA 태그로 올린다
-3. 맥의 Watchtower가 5분 안에 새 이미지를 받아 백엔드를 다시 띄운다. 백엔드는 시작할 때 `alembic upgrade head`를 적용한다
+3. 운영 PC(WSL, `~/srv/short-form`)의 Watchtower가 5분 안에 새 이미지를 받아 백엔드를 다시 띄운다. 백엔드는 시작할 때 `alembic upgrade head`를 적용한다
 4. 화면은 Vercel이 main을 받아 따로 배포한다
 
 ## 1. CI와 이미지
@@ -34,8 +34,9 @@ curl -s -o /dev/null -w '%{http_code}\n' https://api.cutpick.co.kr/docs         
 ## 3. 운영 `.env`를 바꾼 경우
 Watchtower는 새 이미지만 바꾸고 예전 환경 값을 그대로 쓴다. `.env`를 바꿨으면 사람이 직접 다시 띄운다.
 ```bash
-cd backend && docker compose -f docker-compose.prod.yml up -d
+cd ~/srv/short-form/backend && docker compose -f docker-compose.prod.yml up -d
 ```
+작업자·devlog·백업 단위 파일이나 작업자 의존성이 바뀌었으면 운영 PC에서 `scripts/deploy.sh`(main, 깨끗한 작업 트리에서)를 사람이 돌린다.
 - 운영 컨테이너를 멈추거나 다시 띄우는 명령은 직접 실행하지 않고 사람에게 안내한다.
 - `.env` 파일은 읽지 않는다. 값 확인이 필요하면 사람이 직접 보는 명령을 안내한다.
 

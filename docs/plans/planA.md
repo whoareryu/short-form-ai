@@ -16,7 +16,7 @@
 | # | 요청 표현 | 이 문서의 해석 |
 | --- | --- | --- |
 | 1 | "STT로 음성 인식" | 음성이 담긴 영상은 **STT**(Speech-to-Text, 음성→텍스트)로 대사를 텍스트로 먼저 추출한 뒤 맥락을 분석한다. |
-| 2 | "백엔드는 Cloudflare, 온프레미스" | FastAPI 서버는 **내 장비(온프레미스, 지금은 Mac)** 에서 돌리고 **Cloudflare Tunnel**로 외부에 노출한다. 영상 파일은 **Cloudflare R2**에 둔다. Cloudflare Workers에서는 FFmpeg·PyTorch를 돌릴 수 없어서 Workers에 백엔드를 올리는 안은 뺐다. |
+| 2 | "백엔드는 Cloudflare, 온프레미스" | FastAPI 서버는 **내 장비(온프레미스, 2026-12-14부터 WSL 데스크탑, 그 전에는 Mac)** 에서 돌리고 **Cloudflare Tunnel**로 외부에 노출한다. 영상 파일은 **Cloudflare R2**에 둔다. Cloudflare Workers에서는 FFmpeg·PyTorch를 돌릴 수 없어서 Workers에 백엔드를 올리는 안은 뺐다. |
 | 3 | 블러는 무음 영상 흐름에서 언급 | 비주인공 얼굴·번호판 블러를 **음성 영상에도 공통 단계로** 둔다. 사용자가 켜고 끌 수 있다. |
 | 4 | "모델 학습 후 가져와 사용" | 대부분은 사전학습 모델을 그대로 쓴다. 파인튜닝은 번호판 검출 정도다. **학습뿐 아니라 추론에도 GPU가 필요하다.** 그래서 서비스 운영 중에도 GPU 장비가 켜져 있어야 한다(7장). |
 | 5 | 혼자 진행 | 브랜치를 나누지 않고 `main`에서 작업한다. 푸시하면 CI·배포가 돈다(10장). |
@@ -166,7 +166,7 @@
 
 - **추천: A로 시작한다.** 필요하면 `pg_dump`로 B나 C로 옮긴다. 다만 API가 온프레미스에 있는 동안에는 관리형 DB로 옮겨도 "서버가 꺼지면 서비스가 멈추는" 문제는 해결되지 않는다.
 - 미디어는 DB가 아니라 R2에 두고, DB에는 키만 저장한다.
-- A로 정해 Mac의 Docker Postgres로 운영 중이다. 백업은 매일 04:30 `pg_dump`로 맥 로컬 `~/Backups/cutpick-db/`에 14개까지 남긴다(`backend/scripts/backup_db.sh`, launchd `backend/deploy/com.cutpick.db-backup.plist`). 같은 맥 안이라 디스크 고장에는 약하다.
+- A로 정해 Docker Postgres로 운영 중이다(2026-12-14 맥에서 WSL PC로 옮김). 백업은 매일 04:30 `pg_dump`로 로컬 `~/Backups/cutpick-db/`에 14개까지 남기고 R2 `backups/db/`에도 올린다(`backend/scripts/backup_db.sh`, systemd `backend/deploy/cutpick-db-backup.timer`).
 
 ## 8. 작업 영역과 진행 상황
 

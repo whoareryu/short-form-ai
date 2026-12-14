@@ -12,7 +12,7 @@ CutPick의 구성 요소, 배포, 작업 흐름, 코드 계층을 한곳에 모�
       ▼
 [Cloudflare Tunnel]  api.cutpick.co.kr
       ▼
-[Mac 온프레미스: FastAPI 백엔드] ── [PostgreSQL (jobs 테이블 = 작업 큐)]
+[온프레미스 WSL PC: FastAPI 백엔드] ── [PostgreSQL (jobs 테이블 = 작업 큐)]
       ▲
       │ HTTPS 폴링(서비스 토큰): claim → heartbeat → complete | fail
 [GPU 작업자 worker/]
@@ -33,7 +33,7 @@ CutPick의 구성 요소, 배포, 작업 흐름, 코드 계층을 한곳에 모�
 | 대상 | 방식 |
 | --- | --- |
 | 화면 | Vercel이 `main` 푸시마다 `frontend/`를 빌드·배포 |
-| 백엔드 | `backend/docker-compose.prod.yml`(postgres, backend, cloudflared, watchtower). CI가 GHCR에 arm64·amd64 이미지를 올리면 Watchtower가 5분 안에 받아 다시 띄우고, 백엔드는 시작할 때 `alembic upgrade head`를 적용한다 |
+| 백엔드 | `backend/docker-compose.prod.yml`(postgres, backend, cloudflared, watchtower). 운영 장비는 온프레미스 WSL PC(`~/srv/short-form`, 2026-12-14 맥에서 옮김). CI가 GHCR에 arm64·amd64 이미지를 올리면 Watchtower가 5분 안에 받아 다시 띄우고, 백엔드는 시작할 때 `alembic upgrade head`를 적용한다. 작업자·개발 일지·DB 백업은 systemd(`scripts/deploy.sh`) |
 | 저장소 | R2 버킷 `cutpick-media`. `projects/` 아래 객체는 14일 뒤 수명 주기 규칙으로 지운다 |
 | 검사 | `.github/workflows/ci.yml`이 `scripts/check.sh`를 돌린다(문서 그래프, 백엔드·작업자 테스트, 프론트 타입) |
 
