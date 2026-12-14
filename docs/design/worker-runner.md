@@ -39,6 +39,7 @@
 3. 처리기를 부른다.
    - 성공: `complete`. 응답을 못 받으면 같은 본문으로 다시 보낸다(계약상 안전).
    - `complete`가 422 `InvalidJobResult`: 처리기 버그다. `fail(retryable=false)`.
+   - `complete`를 끝내 못 보내면 fail로 돌린다: 5xx·연결 오류가 세 번 이어지면 `fail(retryable=true)`, `LeaseLost`가 아닌 4xx면 `fail(retryable=false)`. 오류 문구에 실제 원인을 담고, fail도 못 보내면 로그만 남긴다(리스 만료 뒤 다시 처리).
    - 처리기가 `Retryable` 예외를 내면 `fail(retryable=true)`, 그 밖의 예외는 `fail(retryable=false)`. 오류 문구는 2000자로 자른다.
    - 어느 단계든 `LeaseLost`면 그 작업을 버리고 다음 claim으로 간다(이미 다른 작업자 몫).
 4. SIGINT·SIGTERM을 받으면 새 작업을 받지 않고, 처리 중인 작업은 끝내 보고한 뒤 종료한다.
@@ -56,7 +57,7 @@
 
 ## 5. 테스트
 
-- `worker/tests/test_runner.py`: `httpx.MockTransport`로 가짜 서버를 두고 204 대기, 성공 complete, 처리기 예외 → fail(retryable 구분), 422 → fail, `LeaseLost` → 버림, heartbeat의 `source_url` 교체, 종료 신호를 시험한다.
+- `worker/tests/test_runner.py`: `httpx.MockTransport`로 가짜 서버를 두고 204 대기, 성공 complete, 처리기 예외 → fail(retryable 구분), 422 → fail, complete 5xx·연결 오류 끝까지 → fail(retryable=true), 그 밖의 4xx → fail(retryable=false), `LeaseLost` → 버림, heartbeat의 `source_url` 교체, 종료 신호를 시험한다.
 - `worker/tests/test_plan_handler.py`: 가짜 LLM 실행기로 EDL·시각 계산, 빈 자막 제외, 무음 거부를 시험한다.
 - `scripts/check.sh`가 이미 `worker/tests`를 돌린다.
 

@@ -122,12 +122,24 @@ class Worker:
                     log.error("결과 거부(%s): %s", e.error, e.detail)
                     self._fail(job, f"결과가 계약을 어겼다: {e.detail}", retryable=False)
                     return
-                if e.status < 500 or i == COMPLETE_TRIES - 1:
-                    raise
-            except httpx.TransportError:  # 같은 결과를 다시 보내도 안전하다(계약 2장)
-                if i == COMPLETE_TRIES - 1:
-                    raise
-            self._sleep(BACKOFF_START * (i + 1))
+                if e.status < 500:
+                    self._give_up(job, f"complete 거부: {e}", retryable=False)
+                    return
+                last: Exception = e
+            except httpx.TransportError as e:  # 같은 결과를 다시 보내도 안전하다(계약 2장)
+                last = e
+            if i < COMPLETE_TRIES - 1:
+                self._sleep(BACKOFF_START * (i + 1))
+        # 5xx·연결 오류가 끝까지 이어졌다: 저장소·서버 일시 장애로 보고 다시 시도하게 한다
+        self._give_up(job, f"complete {COMPLETE_TRIES}번 실패: {type(last).__name__}: {last}", retryable=True)
+
+    def _give_up(self, job: Job, error: str, *, retryable: bool) -> None:
+        """complete를 못 보낸 작업을 fail로 돌린다. fail도 못 보내면 리스 만료에 맡긴다."""
+        log.error("complete 보내기 실패: %s %s", job.job_id, error[:200])
+        try:
+            self._fail(job, error, retryable=retryable)
+        except (httpx.TransportError, ApiError) as e:
+            log.error("fail 보내기도 실패(%s). 리스 만료 뒤 다시 처리된다: %s", e, job.job_id)
 
     def _fail(self, job: Job, error: str, *, retryable: bool) -> None:
         log.warning("작업 실패 보고: %s retryable=%s %s", job.job_id, retryable, error[:200])

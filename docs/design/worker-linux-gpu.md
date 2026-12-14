@@ -84,7 +84,7 @@
 | 파일 | 내용 | 누가 깐다 |
 | --- | --- | --- |
 | `requirements.txt` | 공통 실행: 지금 다섯 개 + `opencv-python-headless==5.1.0.95`(맥에서 옮김) | 모든 장비, CI |
-| `requirements-dev.txt` | 그대로(`-r requirements.txt` + pytest) | 개발·CI |
+| `requirements-dev.txt` | 그대로(`-r requirements.txt` + pytest). CI는 `requirements-cpu.txt`의 `onnxruntime` 고정 버전을 함께 깐다 | 개발·CI |
 | `requirements-mac.txt` | `-r requirements.txt` + `mlx-whisper`, `mlx` | 맥 |
 | `requirements-cpu.txt`(새) | `-r requirements.txt` + `faster-whisper`, `ctranslate2`, `av==18.0.0`(av 19는 faster-whisper 1.2.1이 넘기는 `metadata_errors` 인자를 몰라 받아쓰기가 깨진다) | CPU 장비, 맥에서 비교할 때 |
 | `requirements-gpu.txt`(새) | `-r requirements-cpu.txt` + `nvidia-cublas-cu12`, `nvidia-cudnn-cu12`(버전은 맥에서 리눅스 x86_64로 의존성을 풀어 정했고 GPU PC 설치 때 확인) | 리눅스 GPU(systemd 안) |
