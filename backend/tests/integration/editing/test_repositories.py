@@ -65,7 +65,7 @@ PROJECT_FIELDS = (
 ).split()
 JOB_FIELDS = (
     "id project_id kind status payload attempts max_attempts worker_id lease_expires_at last_error "
-    "available_at created_at updated_at"
+    "available_at created_at updated_at claimed_at"
 ).split()
 
 
@@ -232,6 +232,29 @@ def test_latest_and_expired_exhausted_for_project(db_session):
     new.claim("w", T0 + timedelta(seconds=1), 60)  # 시도가 남은 더 최근 running 작업이 있으면 그것만 본다
     repo.save(new)
     assert repo.expired_exhausted_for_project(pid, expired) is None
+
+
+def test_queue_timed_out_and_last_claimed_at(db_session):
+    repo = SqlAlchemyJobRepository(db_session)
+    pid = uuid4()
+    old = _job(created=T0, project_id=pid)
+    new = _job(created=T0 + timedelta(seconds=10), project_id=pid)
+    for job in (old, new):
+        repo.add(job)
+    timeout = 100
+    assert repo.queue_timed_out_for_project(pid, T0 + timedelta(seconds=99), timeout) is None  # 기한 전
+    found = repo.queue_timed_out(T0 + timedelta(seconds=100), timeout)
+    assert old.id in {j.id for j in found} and new.id not in {j.id for j in found}
+    assert repo.queue_timed_out_for_project(pid, T0 + timedelta(seconds=100), timeout).id == old.id
+    assert repo.queue_timed_out_for_project(pid, T0 + timedelta(seconds=110), timeout).id == new.id  # 가장 늦은 것
+    assert repo.queue_timed_out_for_project(uuid4(), T0 + timedelta(seconds=110), timeout) is None
+
+    # running 작업은 대기 기한 대상이 아니다. claim 시각은 가장 늦은 것이 나온다(다른 테스트 행보다 늦게)
+    late = datetime(2099, 1, 1, tzinfo=UTC)
+    old.claim("w", late, 60)
+    repo.save(old)
+    assert old.id not in {j.id for j in repo.queue_timed_out(late, timeout)}
+    assert repo.last_claimed_at() == late
 
 
 def test_next_claimable_orders_by_created_at_and_filters_kind(db_session):

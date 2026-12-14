@@ -47,6 +47,25 @@ def reap_expired_job(projects: ProjectRepository, jobs: JobRepository, job: Job,
     fail_project(projects, job, FailureCode.LEASE_EXPIRED, now)
 
 
+def reap_queue_timed_out_job(projects: ProjectRepository, jobs: JobRepository, job: Job, now,
+                             timeout_seconds: int) -> None:
+    """대기 기한을 넘긴 queued 작업을 실패로 정리하고 프로젝트도 실패시킨다(작업자가 없을 때)."""
+    job.time_out_in_queue(now, timeout_seconds)
+    jobs.save(job)
+    fail_project(projects, job, FailureCode.WORKER_UNAVAILABLE, now)
+
+
+def reap_stale_jobs_for_project(projects: ProjectRepository, jobs: JobRepository, project_id: UUID, now,
+                                settings: EditingSettings) -> None:
+    """조회 때 그 프로젝트의 리스 만료·소진 작업과 대기 기한을 넘긴 작업을 정리한다."""
+    expired = jobs.expired_exhausted_for_project(project_id, now)
+    if expired is not None:
+        reap_expired_job(projects, jobs, expired, now)
+    stale = jobs.queue_timed_out_for_project(project_id, now, settings.job_queue_timeout_seconds)
+    if stale is not None:
+        reap_queue_timed_out_job(projects, jobs, stale, now, settings.job_queue_timeout_seconds)
+
+
 def transcript_payload(segments: tuple[TranscriptSegment, ...]) -> list[dict]:
     return [{"segment_id": s.segment_id, "start": s.start, "end": s.end, "text": s.text} for s in segments]
 

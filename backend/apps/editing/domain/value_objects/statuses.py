@@ -50,3 +50,4 @@ class JobStatus(StrEnum):
 class FailureCode(StrEnum):
     JOB_FAILED = "job_failed"
     LEASE_EXPIRED = "lease_expired"
+    WORKER_UNAVAILABLE = "worker_unavailable"  # 대기 기한 안에 작업자가 받지 않았다

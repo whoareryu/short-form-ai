@@ -431,6 +431,25 @@ def test_malformed_render_result(env):
     assert project.status == ProjectStatus.RENDERING
 
 
+def test_claim_fails_jobs_left_in_queue_past_timeout(env):
+    stale = env.project_preprocessing()
+    env.clock.advance(SETTINGS.job_queue_timeout_seconds)
+    fresh = env.project_preprocessing()
+    claimed = env.claim()
+    assert claimed.project_id == fresh.id  # 기한을 넘긴 작업은 받지 않고 실패로 정리한다
+    assert stale.status == ProjectStatus.FAILED and stale.failure_code == FailureCode.WORKER_UNAVAILABLE
+    assert stale.failed_stage == JobKind.PREPROCESS
+
+
+def test_worker_status_reports_last_claim_time(env):
+    from apps.editing.app.use_cases.worker_use_cases import GetWorkerStatusService
+    assert GetWorkerStatusService(env.jobs).execute().last_claimed_at is None
+    env.project_preprocessing()
+    env.clock.advance(5)
+    env.claim()
+    assert GetWorkerStatusService(env.jobs).execute().last_claimed_at == T0 + timedelta(seconds=5)
+
+
 def render_claimed(env):
     """plan이 끝나 render 작업을 받은 상태. (프로젝트, 받은 render 작업)."""
     project = env.project_preprocessing()

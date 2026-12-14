@@ -145,5 +145,6 @@ function reasonText(code: string | null, stage: string | null): string {
   const where = stage ? `${stage} 단계에서` : "처리 중에";
   if (code === "lease_expired") return `${where} 처리 시간이 너무 오래 걸려 멈췄어요.`;
   if (code === "job_failed") return `${where} 문제가 생겨 처리하지 못했어요.`;
+  if (code === "worker_unavailable") return "지금 처리 서버가 응답하지 않아요. 잠시 뒤 다시 시도해 주세요.";
   return "처리 중 알 수 없는 문제가 생겼어요.";
 }

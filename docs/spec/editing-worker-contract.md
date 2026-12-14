@@ -30,6 +30,8 @@
 - 같은 작업자가 이미 성공한 작업에 complete를 다시 보내면 아무것도 바꾸지 않고 204다(응답을 못 받았을 때 재전송해도 안전하다). 본문은 비교하지 않으며 첫 결과만 반영된다.
 - 재시도: `retryable=true`이고 시도가 남았으면 작업은 `retry_backoff_seconds(기본 30) × 시도 횟수`초 뒤에 다시 받을 수 있다. 아니면 작업과 프로젝트가 실패한다. 오류 원문은 작업에만 남고 사용자에게는 보이지 않는다.
 - 리스가 만료되고 시도가 소진된 작업은 claim이나 프로젝트 조회 때 실패로 정리된다.
+- 대기 기한: 받을 수 있게 된 뒤(`available_at`) `job_queue_timeout_seconds`(기본 7200초) 안에 아무 작업자도 받지 않은 queued 작업은 claim이나 프로젝트 조회 때 실패로 정리되고(작업 오류 `queue timeout`) 프로젝트는 `worker_unavailable`로 실패한다. 사용자는 다시 시도할 수 있다.
+- claim은 작업의 `claimed_at`을 남긴다. 공개 `GET /health`는 `{status, worker_last_claimed_at}`으로 모든 작업 중 가장 늦은 claim 시각(없으면 `null`)만 알린다.
 
 ## 3. 작업 종류별 payload (claim 응답)
 

@@ -24,7 +24,7 @@ CutPick의 구성 요소, 배포, 작업 흐름, 코드 계층을 한곳에 모�
 
 - **로그인은 구글·카카오 OAuth와 쿠키 세션이다.** 프로젝트 API는 모두 로그인이 필요하고 소유자만 볼 수 있다.
 - **백엔드는 가볍게 둔다.** 프로젝트·작업 생성, 상태 조회, presigned URL 발급만 한다. 오래 걸리는 처리는 작업자가 하고, 화면은 상태를 폴링한다(Cloudflare 응답 제한 약 100초).
-- **큐는 Postgres `jobs` 테이블이다.** 작업자는 `FOR UPDATE SKIP LOCKED`로 작업을 받고, 리스를 heartbeat로 연장한다. 리스가 끝나고 시도가 소진되면 조회 시 실패로 정리한다.
+- **큐는 Postgres `jobs` 테이블이다.** 작업자는 `FOR UPDATE SKIP LOCKED`로 작업을 받고, 리스를 heartbeat로 연장한다. 리스가 끝나고 시도가 소진되거나, 대기 기한(기본 2시간) 안에 아무도 받지 않으면 claim·조회 때 실패로 정리한다.
 - **작업자는 DB에 직접 붙지 않는다.** 백엔드 내부 API(`/api/v1/internal/jobs`)와 R2로만 만난다. 그래서 작업자 PC에 포트를 열 필요가 없다.
 - **LLM 단계**는 작업자가 `claude -p --bare`(API 키, MCP·도구 없음)로 부른다. 설계는 `docs/design/worker-llm.md`.
 

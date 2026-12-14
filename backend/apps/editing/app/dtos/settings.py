@@ -10,6 +10,7 @@ class EditingSettings(BaseModel):
     upload_presign_expires_seconds: int = 1800  # 사용자 업로드 PUT URL만. 나머지 URL은 presign_expires_seconds
     job_lease_seconds: int
     job_max_attempts: int
+    job_queue_timeout_seconds: int = 7200  # 받을 수 있게 된 뒤 이만큼 아무도 받지 않으면 작업·프로젝트 실패
     retry_backoff_seconds: int = 30  # 재시도 대기 = 이 값 * 시도 횟수
     max_shorts: int = 5
     max_short_seconds: float = 180

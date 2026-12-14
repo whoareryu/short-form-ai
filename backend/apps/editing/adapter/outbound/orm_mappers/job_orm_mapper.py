@@ -20,6 +20,7 @@ def to_orm(job: Job) -> JobOrm:
         available_at=job.available_at,
         created_at=job.created_at,
         updated_at=job.updated_at,
+        claimed_at=job.claimed_at,
     )
 
 
@@ -38,4 +39,5 @@ def to_entity(row: JobOrm) -> Job:
         available_at=row.available_at,
         created_at=row.created_at,
         updated_at=row.updated_at,
+        claimed_at=row.claimed_at,
     )

@@ -68,6 +68,19 @@ class InMemoryJobRepository(JobRepository):
     def expired_exhausted(self, now: datetime) -> list[Job]:
         return [j for j in self.items.values() if j.is_expired_and_exhausted(now)]
 
+    def queue_timed_out(self, now: datetime, timeout_seconds: int) -> list[Job]:
+        return [j for j in self.items.values() if j.is_queue_timed_out(now, timeout_seconds)]
+
+    def queue_timed_out_for_project(self, project_id: UUID, now: datetime, timeout_seconds: int) -> Job | None:
+        found = [j for j in self.for_project(project_id) if j.is_queue_timed_out(now, timeout_seconds)]
+        if not found:
+            return None
+        self.locked.add(found[-1].id)
+        return found[-1]
+
+    def last_claimed_at(self) -> datetime | None:
+        return max((j.claimed_at for j in self.items.values() if j.claimed_at is not None), default=None)
+
     def latest_for_project(self, project_id: UUID, kind: JobKind) -> Job | None:
         jobs = [j for j in self.for_project(project_id) if j.kind == kind]
         return jobs[-1] if jobs else None

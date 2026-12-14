@@ -17,7 +17,7 @@ ProjectStatusName = Literal[
 ProjectKindName = Literal["video", "photo"]
 MediaKindName = Literal["speech", "silent"]
 SubtitleStyleName = Literal["full_subtitle", "highlight"]
-FailureCodeName = Literal["job_failed", "lease_expired"]
+FailureCodeName = Literal["job_failed", "lease_expired", "worker_unavailable"]
 MAX_SEGMENT_EDITS = 5000
 _FORBID = ConfigDict(extra="forbid")  # 공개 요청은 모르는 키를 422로 거부한다
 

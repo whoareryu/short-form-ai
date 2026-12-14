@@ -64,3 +64,7 @@ class ArtifactUrlsCommand(BaseModel):
 class ArtifactUrlsDto(BaseModel):
     put: dict[str, str]
     get: dict[str, str]
+
+
+class WorkerStatusDto(BaseModel):
+    last_claimed_at: datetime | None  # 받은 작업이 없으면 None

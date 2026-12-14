@@ -28,6 +28,18 @@ class JobRepository(ABC):
         """is_expired_and_exhausted인 작업들. 잠금 + SKIP LOCKED."""
 
     @abstractmethod
+    def queue_timed_out(self, now: datetime, timeout_seconds: int) -> list[Job]:
+        """is_queue_timed_out인 작업들. 잠금 + SKIP LOCKED."""
+
+    @abstractmethod
+    def queue_timed_out_for_project(self, project_id: UUID, now: datetime, timeout_seconds: int) -> Job | None:
+        """프로젝트의 is_queue_timed_out인 작업 중 created_at이 가장 늦은 것. 그 행만 잠근다(SKIP LOCKED)."""
+
+    @abstractmethod
+    def last_claimed_at(self) -> datetime | None:
+        """모든 작업 중 가장 늦은 claimed_at. 받은 작업이 없으면 None."""
+
+    @abstractmethod
     def latest_for_project(self, project_id: UUID, kind: JobKind) -> Job | None:
         """프로젝트의 해당 종류 작업 중 created_at이 가장 늦은 것."""
 

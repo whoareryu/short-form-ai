@@ -29,6 +29,7 @@ class Settings(BaseSettings):
     upload_presign_expires_seconds: int = Field(1800, gt=0)  # 사용자 업로드(원본 영상·사진) PUT URL
     job_lease_seconds: int = 1800
     job_max_attempts: int = 3
+    job_queue_timeout_seconds: int = Field(7200, gt=0)  # queued로 이만큼 아무도 받지 않으면 실패(worker_unavailable)
     retry_backoff_seconds: int = Field(30, gt=0)  # 재시도 대기 = 이 값 * 시도 횟수
     max_shorts: int = Field(5, gt=0)
     max_short_seconds: float = Field(180, gt=0)

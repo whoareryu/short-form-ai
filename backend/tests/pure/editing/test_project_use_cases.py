@@ -359,6 +359,24 @@ def test_get_project_does_not_reap_job_with_attempts_left(env):
     assert env.get(project.id).status == "preprocessing"
 
 
+def test_get_project_fails_job_left_in_queue_past_timeout_and_retry_works(env):
+    project = env.uploaded()
+    timeout = SETTINGS.job_queue_timeout_seconds
+    env.clock.advance(timeout - 1)
+    assert env.get(project.id).status == "preprocessing"
+    env.clock.advance(1)
+    dto = env.get(project.id)
+    assert dto.status == "failed" and dto.failure_code == "worker_unavailable"
+    assert dto.failure_reason == "지금 처리 서버가 응답하지 않아요. 잠시 뒤 다시 시도해 주세요"
+    assert dto.failed_stage == "preprocess" and dto.retries_left == SETTINGS.max_project_retries
+    [job] = env.jobs.for_project(project.id)
+    assert job.status == JobStatus.FAILED and job.last_error == "queue timeout"
+    assert job.id in env.jobs.locked
+    dto = retry(env, project.id)
+    assert dto.status == "preprocessing"
+    assert [j.status for j in env.jobs.for_project(project.id)] == [JobStatus.FAILED, JobStatus.QUEUED]
+
+
 # 재시도(F-5)
 
 

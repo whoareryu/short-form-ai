@@ -39,7 +39,7 @@ failed ─retry→ 실패한 단계의 상태(preprocess→preprocessing, analyz
 - 업로드 완료: awaiting_upload가 아니면 아무것도 하지 않고 현재 프로젝트를 돌려준다.
 - 주인공 선택: analyzing 이후(failed 제외)에 같은 person_ids 집합과 blur_enabled·reframe_enabled로 다시 보내면 현재 프로젝트를 돌려준다. 값이 다르면 409.
 
-실패하면 `failure_code`(`job_failed`, `lease_expired`), 사용자용 문구 `failure_reason`(`"{stage} 단계 처리에 실패했습니다"` / `"{stage} 단계 처리 시간이 초과되었습니다"`), `failed_stage`를 남긴다. 작업자 오류 원문은 `Job.last_error`에만 있다.
+실패하면 `failure_code`(`job_failed`, `lease_expired`, `worker_unavailable`), 사용자용 문구 `failure_reason`(`"{stage} 단계 처리에 실패했습니다"` / `"{stage} 단계 처리 시간이 초과되었습니다"` / `"지금 처리 서버가 응답하지 않아요. 잠시 뒤 다시 시도해 주세요"`), `failed_stage`를 남긴다. 작업자 오류 원문은 `Job.last_error`에만 있다.
 
 ### Job
 
@@ -49,6 +49,7 @@ running ─fail(retryable, attempts < max)→ queued(available_at = now + retry_
 running ─fail(그 외)→ failed            → Project도 failed
 running ─리스 만료 + attempts < max→ 다른 작업자가 claim 가능
 running ─리스 만료 + attempts >= max→ failed(claim 또는 프로젝트 조회 때 정리)  → Project도 failed
+queued ─available_at + job_queue_timeout_seconds(기본 7200) <= now→ failed("queue timeout", claim 또는 프로젝트 조회 때 정리) → Project도 failed(worker_unavailable)
 ```
 
 소유 확인: running이고 worker_id가 같으면 리스가 만료됐어도(다른 작업자가 가져가기 전) heartbeat·complete·fail·artifact-urls를 허용한다. 같은 작업자가 이미 succeeded로 만든 작업의 complete 재전송은 상태를 바꾸지 않고 성공(204)이다.
@@ -69,7 +70,7 @@ running ─리스 만료 + attempts >= max→ failed(claim 또는 프로젝트 �
 ## 4. 코드 계약 (`backend/apps/editing`)
 
 ### domain/value_objects/statuses.py
-`StrEnum` 일곱 개: `ProjectStatus`(위 상태 이름 그대로), `ProjectKind`(`video`, `photo`), `MediaKind`(`speech`, `silent`), `SubtitleStyle`(`full_subtitle`, `highlight`), `JobKind`(`preprocess`, `analyze`, `plan`, `render`, `compose`, `promo_render`), `JobStatus`(`queued`, `running`, `succeeded`, `failed`), `FailureCode`(`job_failed`, `lease_expired`).
+`StrEnum` 일곱 개: `ProjectStatus`(위 상태 이름 그대로), `ProjectKind`(`video`, `photo`), `MediaKind`(`speech`, `silent`), `SubtitleStyle`(`full_subtitle`, `highlight`), `JobKind`(`preprocess`, `analyze`, `plan`, `render`, `compose`, `promo_render`), `JobStatus`(`queued`, `running`, `succeeded`, `failed`), `FailureCode`(`job_failed`, `lease_expired`, `worker_unavailable`).
 
 ### domain/value_objects (frozen dataclass, 생성 시 검증)
 - `person.py`: `Person(person_id: str, thumbnail_name: str)`
@@ -126,20 +127,23 @@ Job.enqueue(*, job_id: UUID, project_id: UUID, kind: JobKind, payload: Mapping[s
 .fail(worker_id, error: str, retryable: bool, now, *, backoff_seconds: int) -> bool
     # 같은 조건. 재시도면 queued, available_at = now + backoff_seconds * attempts, True
 .expire(now)                                       # is_expired_and_exhausted일 때만 → failed("lease expired")
+.is_queue_timed_out(now, timeout_seconds) -> bool  # queued이고 available_at + timeout_seconds <= now
+.time_out_in_queue(now, timeout_seconds)           # is_queue_timed_out일 때만 → failed("queue timeout")
+# claim은 claimed_at(마지막 claim 시각)을 남긴다
 읽기 전용: id, project_id, kind, status, payload, attempts, max_attempts, worker_id,
-           lease_expires_at, last_error, available_at, created_at, updated_at
+           lease_expires_at, last_error, available_at, created_at, updated_at, claimed_at
 ```
 
 `now`는 항상 timezone-aware UTC다.
 
 ### app/ports/output
 - `project_repository.py`: `ProjectRepository(ABC)` — `add(project)`, `get(project_id, *, for_update: bool = False) -> Project | None`, `save(project)`, `list_by_owner(owner_id, *, limit, offset) -> list[Project]`(created_at·id 내림차순)
-- `job_repository.py`: `JobRepository(ABC)` — `add(job)`, `get(job_id, *, for_update: bool = False) -> Job | None`, `save(job)`, `next_claimable(now, kinds: Sequence[JobKind] | None) -> Job | None`(`can_be_claimed`와 같은 조건, 잠금 + SKIP LOCKED, (available_at, created_at) 오름차순), `expired_exhausted(now) -> list[Job]`(잠금 + SKIP LOCKED), `latest_for_project(project_id, kind) -> Job | None`(created_at이 가장 늦은 것), `expired_exhausted_for_project(project_id, now) -> Job | None`(running 중 created_at이 가장 늦은 것이 `is_expired_and_exhausted`면 그것, 그 행만 잠금 + SKIP LOCKED)
+- `job_repository.py`: `JobRepository(ABC)` — `add(job)`, `get(job_id, *, for_update: bool = False) -> Job | None`, `save(job)`, `next_claimable(now, kinds: Sequence[JobKind] | None) -> Job | None`(`can_be_claimed`와 같은 조건, 잠금 + SKIP LOCKED, (available_at, created_at) 오름차순), `expired_exhausted(now) -> list[Job]`(잠금 + SKIP LOCKED), `latest_for_project(project_id, kind) -> Job | None`(created_at이 가장 늦은 것), `queue_timed_out(now, timeout_seconds) -> list[Job]`·`queue_timed_out_for_project(project_id, now, timeout_seconds) -> Job | None`(대기 기한을 넘긴 queued 작업, 잠금 + SKIP LOCKED), `last_claimed_at() -> datetime | None`, `expired_exhausted_for_project(project_id, now) -> Job | None`(running 중 created_at이 가장 늦은 것이 `is_expired_and_exhausted`면 그것, 그 행만 잠금 + SKIP LOCKED)
 - `object_storage.py`: `ObjectStorage(ABC)` — `presign_put(key, *, content_type: str | None, content_length: int | None, expires_seconds: int) -> str`(값이 있으면 서명에 묶는다), `presign_get(key, *, expires_seconds: int, download_filename: str | None = None) -> str`(이름이 있으면 그 이름으로 내려받게 한다), `head(key) -> int | None`(바이트 크기, 없으면 None, 접근할 수 없으면 `StorageUnavailable`)
 - `clock.py`: `Clock(ABC)` — `now() -> datetime`
 
 ### app/dtos (pydantic BaseModel)
-- `settings.py`: `EditingSettings(max_upload_bytes: int, max_photo_bytes: int = 15 * 1024 * 1024, presign_expires_seconds: int, upload_presign_expires_seconds: int = 1800, job_lease_seconds: int, job_max_attempts: int, retry_backoff_seconds: int = 30, max_shorts: int = 5, max_short_seconds: float = 180, max_project_retries: int = 3)`
+- `settings.py`: `EditingSettings(max_upload_bytes: int, max_photo_bytes: int = 15 * 1024 * 1024, presign_expires_seconds: int, upload_presign_expires_seconds: int = 1800, job_lease_seconds: int, job_max_attempts: int, job_queue_timeout_seconds: int = 7200, retry_backoff_seconds: int = 30, max_shorts: int = 5, max_short_seconds: float = 180, max_project_retries: int = 3)`
 - `project_dtos.py`: `CreateProjectCommand(owner_id, filename, content_type, size_bytes)`, `PersonDto(person_id, thumbnail_url)`, `ProjectDto(id, filename, content_type, size_bytes, status, media_kind | None, persons, protagonist_person_ids: list[str], blur_enabled, failure_code | None, failed_stage | None, failure_reason | None, retries_left: int, source_url | None, created_at, updated_at)`, `CreatedProjectDto(project: ProjectDto, upload_url: str, upload_headers: dict[str, str])`, `SelectProtagonistCommand(project_id, owner_id, person_ids: list[str], blur_enabled, reframe_enabled: bool = True)`, `TranscriptSegmentDto(segment_id, start, end, text)`, `SegmentEdit(segment_id, text)`, `ConfirmTranscriptCommand(project_id, edits: list[SegmentEdit])`, `CutDto(start, end)`, `ShortDto(short_id, index, title, style, start, end, hook_title | None, download_url | None, cuts: list[CutDto])`, `EditHookTitleCommand(project_id, owner_id, short_id, hook_title)`
 - `job_dtos.py`: `ClaimJobCommand(worker_id: str(1~100자), kinds: list[str] | None)`, `ClaimedJobDto(job_id, project_id, kind, attempt, payload: dict, source_url, lease_expires_at)`, `JobWorkerCommand(job_id, worker_id)`, `JobLeaseDto(job_id, lease_expires_at, source_url)`, `CompleteJobCommand(job_id, worker_id, result: dict)`, `FailJobCommand(job_id, worker_id, error: str(1~2000자), retryable: bool)`, `ArtifactUrlsCommand(job_id, worker_id, put: list[str], get: list[str])`(합계 50개 이하), `ArtifactUrlsDto(put: dict[str, str], get: dict[str, str])`
 - `text.py`: `Text` — NUL(`\x00`)을 거부하는 문자열 타입. 요청 schema의 filename, 자막 수정 text, worker_id, error와 작업 결과 문자열에 쓴다.
@@ -154,7 +158,7 @@ Job.enqueue(*, job_id: UUID, project_id: UUID, kind: JobKind, payload: Mapping[s
 - `project_use_cases.py`: 위 10개 구현. 이름은 포트 이름 + `Service`(예: `CreateProjectService`). 생성자는 필요한 포트와 `EditingSettings`만 받는다.
   - 업로드 URL: `presign_put(source_key, content_type=project.content_type, content_length=project.size_bytes, expires_seconds=upload_presign_expires_seconds)`(사진 업로드 URL도 같은 만료), `upload_headers={"Content-Type": content_type}`(Content-Length는 브라우저가 실제 크기로 보낸다).
   - 업로드 완료: `get(for_update=True)` → awaiting_upload가 아니면 현재 프로젝트 반환 → `head(source_key)` → `mark_uploaded` → `start_preprocessing` → preprocess 작업 생성.
-  - 조회(`GetProjectService(projects, jobs, storage, clock, settings)`): `expired_exhausted_for_project`가 작업을 돌려주면 claim과 같은 정리(작업 expire, 프로젝트 `fail(lease_expired, kind)`)를 한 뒤 반환한다. GET이 상태를 바꾸지만 요청 하나가 트랜잭션 하나라 안전하다.
+  - 조회(`GetProjectService(projects, jobs, storage, clock, settings)`): `expired_exhausted_for_project`가 작업을 돌려주면 claim과 같은 정리(작업 expire, 프로젝트 `fail(lease_expired, kind)`)를 하고, 대기 기한을 넘긴 queued 작업이 있으면 `fail(worker_unavailable, kind)`로 정리한 뒤 반환한다. GET이 상태를 바꾸지만 요청 하나가 트랜잭션 하나라 안전하다.
   - 주인공 선택: `select_protagonist`가 False(같은 값 재전송)면 작업을 만들지 않는다.
   - 자막 확정: edits에 같은 segment_id가 두 번 이상 있으면 `InvalidValue`.
   - 재시도(`RetryProjectService(projects, jobs, storage, clock, settings)`): `get(for_update=True)` → `retry` → `latest_for_project(id, stage).payload`로 같은 종류 작업 생성.
@@ -162,7 +166,7 @@ Job.enqueue(*, job_id: UUID, project_id: UUID, kind: JobKind, payload: Mapping[s
   - 업로드 URL 재발급(`IssueUploadUrlService(projects, storage, settings)`): awaiting_upload가 아니면 `InvalidStateTransition`. 생성과 같은 presigned PUT.
   - 인물 썸네일 URL과 숏폼 다운로드 URL은 `presign_get(artifact_key(name))`로 만든다. 숏폼 다운로드 URL만 `download_filename=f"short-{index + 1}.mp4"`를 넘긴다.
 - `worker_use_cases.py`: 위 5개 구현.
-  - claim: 먼저 `expired_exhausted(now)`의 작업을 `expire` 하고 해당 Project를 `fail(lease_expired, kind)` 한다. 그다음 `next_claimable` → `claim` → 저장. `source_url`은 `presign_get(project.source_key)`.
+  - claim: 먼저 `expired_exhausted(now)`의 작업을 `expire` 하고 해당 Project를 `fail(lease_expired, kind)` 한다. 이어서 `queue_timed_out(now, job_queue_timeout_seconds)`의 작업을 `time_out_in_queue` 하고 Project를 `fail(worker_unavailable, kind)` 한다. 그다음 `next_claimable` → `claim` → 저장. `source_url`은 `presign_get(project.source_key)`.
   - heartbeat(`HeartbeatJobService(projects, jobs, storage, clock, settings)`): 리스 연장 후 `presign_get(source_key)`로 새 source_url.
   - complete(`CompleteJobService(projects, jobs, storage, clock, settings)`): Job을 `for_update`로 잠금 → `is_succeeded_by`면 그대로 반환 → 소유 확인 → Project를 `for_update`로 잠금 → `JobKind`를 키로 한 핸들러 dict에서 kind별 메서드 호출(결과 파싱, 산출물 확인, `record_*`, 다음 작업 생성) → `job.succeed`.
     - 산출물 확인: preprocess의 `thumbnail_name`, render의 `output_name`을 `storage.head(artifact_key)`로 확인하고 없으면 이름을 적어 `InvalidJobResult`.
@@ -215,13 +219,13 @@ Job.enqueue(*, job_id: UUID, project_id: UUID, kind: JobKind, payload: Mapping[s
 - 테스트는 `app.dependency_overrides`로 `get_object_storage`, `get_clock`, `get_editing_settings`, `get_worker_token`(설정의 토큰 값을 돌려주는 함수)을 바꾼다.
 
 ### core / main
-- `core/matrix/grid_keymaker_secret_manager.py`의 `Settings`에 추가: `r2_endpoint_url: str = ""`, `r2_access_key_id: str = ""`, `r2_secret_access_key: SecretStr = ""`, `r2_bucket: str = ""`, `worker_token: SecretStr = ""`, `max_upload_bytes: int = 2 * 1024**3`, `presign_expires_seconds: int = 3600`(다운로드·원본 읽기·작업자 산출물 URL), `upload_presign_expires_seconds: int = 1800`(사용자 업로드 PUT URL만), `job_lease_seconds: int = 1800`, `job_max_attempts: int = 3`, `cors_origin_regex: str = ""`, `expose_docs: bool = False`(개발은 `backend/.env.example`의 `EXPOSE_DOCS=true`와 `scripts/dev.sh`가 켠다), `max_request_bytes: int = 1_048_576`, `max_internal_request_bytes: int = 16_777_216`. `backend/.env.example`에도 같은 키. 비밀값은 `.get_secret_value()`로만 읽는다. `database_url`은 비밀번호가 들어 있어 `repr`에서 뺀다.
+- `core/matrix/grid_keymaker_secret_manager.py`의 `Settings`에 추가: `r2_endpoint_url: str = ""`, `r2_access_key_id: str = ""`, `r2_secret_access_key: SecretStr = ""`, `r2_bucket: str = ""`, `worker_token: SecretStr = ""`, `max_upload_bytes: int = 2 * 1024**3`, `presign_expires_seconds: int = 3600`(다운로드·원본 읽기·작업자 산출물 URL), `upload_presign_expires_seconds: int = 1800`(사용자 업로드 PUT URL만), `job_lease_seconds: int = 1800`, `job_max_attempts: int = 3`, `job_queue_timeout_seconds: int = 7200`, `cors_origin_regex: str = ""`, `expose_docs: bool = False`(개발은 `backend/.env.example`의 `EXPOSE_DOCS=true`와 `scripts/dev.sh`가 켠다), `max_request_bytes: int = 1_048_576`, `max_internal_request_bytes: int = 16_777_216`. `backend/.env.example`에도 같은 키. 비밀값은 `.get_secret_value()`로만 읽는다. `database_url`은 비밀번호가 들어 있어 `repr`에서 뺀다.
   - `cors_origins`(property): `frontend_base_url`을 쉼표로 나누고 끝의 `/`를 뗀 목록. `frontend_base_url`에 `*`가 있으면 설정 오류(프리뷰 출처는 `cors_origin_regex`).
 - `core/matrix/grid_sentinel_http_manager.py`: `install_http(app, settings)`가 BC와 무관한 HTTP 처리를 붙인다. 바깥쪽부터 `ServerErrorMiddleware`(Starlette) → `CORSMiddleware` → `BodyLimitMiddleware` → `CatchAllMiddleware` → 라우터.
   - 모든 오류 본문은 `{"error": str, "detail": ...}`이다. 요청 검증 실패는 422 `ValidationError`(detail은 pydantic 오류 목록에서 `input`을 뺀 것), Starlette `HTTPException`(401·404·405·413 등)은 `HTTPError`(detail은 예외의 detail), 처리되지 않은 예외는 500 `InternalError`(detail `"서버 오류"`, `logging.exception`으로 기록). 500도 CORS 안쪽에서 만들어져 허용 출처면 CORS 헤더가 붙는다.
   - 본문 상한: `Content-Length`가 상한을 넘으면 바로 413, 없으면(chunked) 읽으면서 세어 넘는 순간 413. `/api/v1/internal/`로 시작하고 `X-Worker-Token`이 `worker_token`과 맞는(`hmac.compare_digest`) 요청만 `max_internal_request_bytes`, 나머지는 `max_request_bytes`. FastAPI는 인증 의존성보다 본문 파싱을 먼저 하므로, 인증되지 않은 요청이 큰 본문을 끝까지 읽게 하지 않는다.
   - CORS: `allow_origins=cors_origins`, `allow_origin_regex=cors_origin_regex`(빈 값이면 없음), `allow_credentials=False`.
-- `main.py`: `create_app(settings)`가 `install_http`, 라우터 등록, `register_error_handlers(app)`을 하고 `app = create_app(get_settings())`. `expose_docs=False`면 `docs_url`·`redoc_url`·`openapi_url`을 None으로 둔다.
+- `main.py`: `create_app(settings)`가 `install_http`, 라우터 등록, `register_error_handlers(app)`을 하고 `app = create_app(get_settings())`. 공개 `GET /health`는 `{status: "ok", worker_last_claimed_at: 시각 | null}`(editing `GetWorkerStatus`, `jobs`의 가장 늦은 `claimed_at`)이고 작업자 id 같은 다른 정보는 내보내지 않는다. `expose_docs=False`면 `docs_url`·`redoc_url`·`openapi_url`을 None으로 둔다.
 - `scripts/setup_r2_bucket.py`: R2 버킷 CORS(허용 출처 = `cors_origins`, PUT·GET·HEAD, `Content-Type` 헤더, `ETag` 노출, MaxAge 3600)와 수명주기 규칙(`projects/` 객체는 `--retention-days`(기본 14)일 뒤 삭제, 끝나지 않은 멀티파트 업로드는 1일 뒤 중단)을 넣는다. `--dry-run`은 보낼 JSON만 출력한다. R2 CORS는 정규식을 지원하지 않아 `cors_origin_regex` 출처에서는 브라우저 업로드가 막힌다. 보관 기간이 지나면 DB의 프로젝트는 남지만 원본·산출물이 지워져 썸네일·다운로드 URL이 404가 된다.
 - `scripts/export_openapi.py [출력 경로]`: 공개 API의 OpenAPI 문서를 파일로 쓴다(기본 `backend/openapi.json`, git 무시). `EXPOSE_DOCS=false`여도 만든다. 앱이 이 파일로 Dart 클라이언트를 만든다(생성기는 앱 쪽에서 돌린다). Claude 결정(사용자가 병렬 진행 지시, 2026-12-11).
 - `requirements.txt`: `boto3`.

@@ -11,6 +11,7 @@ from apps.editing.app.dtos.job_dtos import (
     FailJobCommand,
     JobLeaseDto,
     JobWorkerCommand,
+    WorkerStatusDto,
 )
 
 
@@ -37,3 +38,8 @@ class FailJob(ABC):
 class IssueArtifactUrls(ABC):
     @abstractmethod
     def execute(self, cmd: ArtifactUrlsCommand) -> ArtifactUrlsDto: ...
+
+
+class GetWorkerStatus(ABC):
+    @abstractmethod
+    def execute(self) -> WorkerStatusDto: ...

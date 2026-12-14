@@ -10,6 +10,7 @@ from apps.editing.domain.value_objects.statuses import JobKind, JobStatus
 
 S = JobStatus
 LEASE_EXPIRED = "lease expired"
+QUEUE_TIMEOUT = "queue timeout"
 
 
 class Job:
@@ -31,6 +32,7 @@ class Job:
         available_at: datetime,
         created_at: datetime,
         updated_at: datetime,
+        claimed_at: datetime | None = None,
     ) -> None:
         self._id = id
         self._project_id = project_id
@@ -45,6 +47,7 @@ class Job:
         self._available_at = available_at
         self._created_at = created_at
         self._updated_at = updated_at
+        self._claimed_at = claimed_at
 
     @classmethod
     def enqueue(
@@ -86,9 +89,14 @@ class Job:
     def is_expired_and_exhausted(self, now: datetime) -> bool:
         return self._lease_expired(now) and self._attempts >= self._max_attempts
 
+    def is_queue_timed_out(self, now: datetime, timeout_seconds: int) -> bool:
+        """queued로 받을 수 있게 된 뒤(available_at) timeout_seconds 넘게 아무도 받지 않았는지."""
+        return self._status == S.QUEUED and self._available_at + timedelta(seconds=timeout_seconds) <= now
+
     def claim(self, worker_id: str, now: datetime, lease_seconds: int) -> None:
         if not self.can_be_claimed(now):
             raise InvalidStateTransition(f"받을 수 없는 작업({self._status})")
+        self._claimed_at = now
         self._status = S.RUNNING
         self._worker_id = worker_id
         self._attempts += 1
@@ -135,6 +143,14 @@ class Job:
         self._status = S.FAILED
         self._last_error = LEASE_EXPIRED
         self._lease_expires_at = None
+        self._updated_at = now
+
+    def time_out_in_queue(self, now: datetime, timeout_seconds: int) -> None:
+        """대기 기한을 넘긴 queued 작업을 실패로 정리한다(작업자가 없거나 밀려 받지 못했다)."""
+        if not self.is_queue_timed_out(now, timeout_seconds):
+            raise InvalidStateTransition("대기 기한을 넘긴 queued 작업만 정리한다")
+        self._status = S.FAILED
+        self._last_error = QUEUE_TIMEOUT
         self._updated_at = now
 
     # 읽기 전용
@@ -189,3 +205,8 @@ class Job:
     @property
     def updated_at(self) -> datetime:
         return self._updated_at
+
+    @property
+    def claimed_at(self) -> datetime | None:
+        """마지막으로 작업자가 받은 시각. 한 번도 받지 않았으면 None."""
+        return self._claimed_at

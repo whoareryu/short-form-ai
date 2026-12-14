@@ -11,6 +11,7 @@ from apps.editing.app.dtos.job_dtos import (
     FailJobCommand,
     JobLeaseDto,
     JobWorkerCommand,
+    WorkerStatusDto,
 )
 from apps.editing.app.dtos.job_results import (
     AnalyzeResult,
@@ -28,6 +29,7 @@ from apps.editing.app.ports.input.worker_use_cases import (
     FailJob,
     HeartbeatJob,
     IssueArtifactUrls,
+    GetWorkerStatus,
 )
 from apps.editing.app.ports.output.clock import Clock
 from apps.editing.app.ports.output.job_repository import JobRepository
@@ -40,6 +42,7 @@ from apps.editing.app.use_cases._shared import (
     plan_payload,
     promo_render_payload,
     reap_expired_job,
+    reap_queue_timed_out_job,
     render_payload,
 )
 from apps.editing.domain.entities.job import Job
@@ -95,6 +98,9 @@ class ClaimJobService(ClaimJob):
         now = self._clock.now()
         for expired in self._jobs.expired_exhausted(now):
             reap_expired_job(self._projects, self._jobs, expired, now)
+        timeout = self._settings.job_queue_timeout_seconds
+        for stale in self._jobs.queue_timed_out(now, timeout):
+            reap_queue_timed_out_job(self._projects, self._jobs, stale, now, timeout)
 
         job = self._jobs.next_claimable(now, kinds)
         if job is None:
@@ -279,3 +285,13 @@ class IssueArtifactUrlsService(IssueArtifactUrls):
             get={n: self._storage.presign_get(project.artifact_key(n), expires_seconds=expires)
                  for n in cmd.get},
         )
+
+
+class GetWorkerStatusService(GetWorkerStatus):
+    """상태 점검용: 작업자가 마지막으로 작업을 받은 시각."""
+
+    def __init__(self, jobs: JobRepository) -> None:
+        self._jobs = jobs
+
+    def execute(self) -> WorkerStatusDto:
+        return WorkerStatusDto(last_claimed_at=self._jobs.last_claimed_at())

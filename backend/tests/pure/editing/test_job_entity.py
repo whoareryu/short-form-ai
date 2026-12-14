@@ -156,3 +156,28 @@ def test_fail_not_retryable():
 def test_state_is_read_only():
     with pytest.raises(AttributeError):
         new_job().status = JobStatus.FAILED  # type: ignore[misc]
+
+
+def test_claim_records_claimed_at():
+    job = new_job()
+    assert job.claimed_at is None
+    job.claim("w1", later(5), LEASE)
+    assert job.claimed_at == later(5)
+
+
+def test_queue_timeout_counts_from_available_at():
+    job = new_job()
+    assert not job.is_queue_timed_out(later(99), 100)
+    assert job.is_queue_timed_out(later(100), 100)
+    with pytest.raises(InvalidStateTransition):
+        job.time_out_in_queue(later(99), 100)
+    job.time_out_in_queue(later(100), 100)
+    assert job.status == JobStatus.FAILED and job.last_error == "queue timeout"
+
+
+def test_queue_timeout_waits_for_backoff_and_skips_running():
+    job = running()
+    assert not job.is_queue_timed_out(later(1000), 100)  # running은 리스로 정리한다
+    job.fail("w1", "x", True, later(1), backoff_seconds=30)  # later(31)부터 받을 수 있다
+    assert not job.is_queue_timed_out(later(130), 100)
+    assert job.is_queue_timed_out(later(131), 100)

@@ -50,6 +50,7 @@ _STAGE_STATUS = {
 _FAILURE_MESSAGES = {
     FailureCode.JOB_FAILED: "{stage} 단계 처리에 실패했습니다",
     FailureCode.LEASE_EXPIRED: "{stage} 단계 처리 시간이 초과되었습니다",
+    FailureCode.WORKER_UNAVAILABLE: "지금 처리 서버가 응답하지 않아요. 잠시 뒤 다시 시도해 주세요",
 }
 
 

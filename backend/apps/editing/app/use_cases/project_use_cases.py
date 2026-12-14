@@ -45,7 +45,7 @@ from apps.editing.app.use_cases._shared import (
     media_kind_of,
     plan_payload,
     promo_render_payload,
-    reap_expired_job,
+    reap_stale_jobs_for_project,
     render_payload,
     transcript_payload,
 )
@@ -214,7 +214,7 @@ class ListProjectsService(ListProjects):
 
 
 class GetProjectService(GetProject):
-    """조회하면서 만료되고 시도가 소진된 작업을 정리한다(작업자가 모두 꺼져 있어도 실패가 드러나게)."""
+    """조회하면서 만료되고 시도가 소진된 작업과 대기 기한을 넘긴 작업을 정리한다(작업자가 모두 꺼져 있어도 실패가 드러나게)."""
 
     def __init__(self, projects: ProjectRepository, jobs: JobRepository, storage: ObjectStorage,
                  clock: Clock, settings: EditingSettings) -> None:
@@ -226,10 +226,7 @@ class GetProjectService(GetProject):
 
     def execute(self, project_id: UUID, owner_id: UUID) -> ProjectDto:
         load_project(self._projects, project_id, owner_id=owner_id)  # 남의 프로젝트면 정리하기 전에 404
-        now = self._clock.now()
-        job = self._jobs.expired_exhausted_for_project(project_id, now)
-        if job is not None:
-            reap_expired_job(self._projects, self._jobs, job, now)
+        reap_stale_jobs_for_project(self._projects, self._jobs, project_id, self._clock.now(), self._settings)
         return _to_project_dto(load_project(self._projects, project_id), self._storage, self._settings)
 
 

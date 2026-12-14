@@ -1,7 +1,12 @@
-from fastapi import FastAPI
+from datetime import datetime
+from typing import Annotated
+
+from fastapi import Depends, FastAPI
 
 from apps.editing.adapter.inbound.api.v1 import internal_jobs_router, projects_router
 from apps.editing.adapter.inbound.api.v1.error_handlers import register_error_handlers
+from apps.editing.app.ports.input.worker_use_cases import GetWorkerStatus
+from apps.editing.dependencies.editing_dependencies import get_worker_status
 from apps.identity.adapter.inbound.api.v1 import auth_router
 from apps.identity.adapter.inbound.api.v1.error_handlers import register_error_handlers as register_identity_errors
 from core.matrix.grid_keymaker_secret_manager import Settings, get_settings
@@ -19,8 +24,9 @@ def create_app(settings: Settings) -> FastAPI:
     install_http(app, settings)
 
     @app.get("/health")
-    def health() -> dict[str, str]:
-        return {"status": "ok"}
+    def health(worker: Annotated[GetWorkerStatus, Depends(get_worker_status)]) -> dict[str, str | datetime | None]:
+        """공개 상태 점검. 작업자가 마지막으로 작업을 받은 시각만 더한다(작업자 id 등은 내보내지 않는다)."""
+        return {"status": "ok", "worker_last_claimed_at": worker.execute().last_claimed_at}
 
     # BC 라우터는 여기에 등록한다: app.include_router(...)
     app.include_router(projects_router.router)
