@@ -228,7 +228,7 @@ Job.enqueue(*, job_id: UUID, project_id: UUID, kind: JobKind, payload: Mapping[s
 
 ## 5. 테스트
 
-- `tests/pure/editing/`: 엔티티 상태 머신 전체, 값 객체 검증, EDL 형식, 유스케이스(가짜 저장소·저장소·시계는 `fakes.py`), `docs/spec/*.schema.json`과 pydantic 모델의 키 일치(`test_contracts.py`).
+- `tests/pure/editing/`: 엔티티 상태 머신 전체, 값 객체 검증, EDL 형식, 유스케이스(가짜 저장소·저장소·시계는 `fakes.py`), `docs/spec/*.schema.json`과 pydantic 모델의 키·경계값 일치(`test_contracts.py`).
 - `tests/integration/editing/`: 저장소(Postgres, SKIP LOCKED로 두 세션이 같은 작업을 받지 않음), API 전체 흐름(speech·silent), 재시도·업로드 URL 재발급, 저장소 장애 503, 작업자 토큰, 실제 `get_session`으로 저장 후 재조회 1건.
 - `tests/integration/test_http.py`: 오류 본문 형식, 500 + CORS 헤더, 본문 상한(Content-Length·chunked, 내부 경로), CORS preflight. `tests/integration/test_main.py`: 문서 끄기, OpenAPI에서 내부 API 숨김과 enum.
 - `tests/pure/core/test_settings.py`(출처 목록, 비밀값), `tests/pure/test_setup_r2_bucket.py`(버킷 설정값, 네트워크 없음).

@@ -2,7 +2,7 @@
 
 허브: [루트 CLAUDE.md](../../CLAUDE.md)
 
-> GPU 작업자와 API 서버가 지키는 계약이다. 기계가 읽는 원본은 `docs/spec/edl.schema.json`과 `docs/spec/job-results.schema.json`(JSON Schema draft 2020-12)이고, 백엔드 pydantic 모델(`backend/apps/editing/app/dtos/edl.py`, `job_results.py`)은 이 스키마에 손으로 맞춘다. `backend/tests/pure/editing/test_contracts.py`가 두 쪽의 키가 같은지 검사한다. 서버 내부 설계는 `docs/design/backend-editing.md`에 있다.
+> GPU 작업자와 API 서버가 지키는 계약이다. 기계가 읽는 원본은 `docs/spec/edl.schema.json`과 `docs/spec/job-results.schema.json`(JSON Schema draft 2020-12)이고, 백엔드 pydantic 모델(`backend/apps/editing/app/dtos/edl.py`, `job_results.py`)은 이 스키마에 손으로 맞춘다. `backend/tests/pure/editing/test_contracts.py`가 두 쪽의 키와 경계값(`minimum`·`maximum`·`exclusiveMinimum`·`minLength`·`maxLength`·`minItems`·`maxItems`·`enum`)이 같은지 검사하고, 작업자 구성표 검사(`worker/llm/compose.py`)는 `worker/tests/test_compose_contract.py`가 같은 스키마와 비교한다. 비교에서 뺀 항목과 이유는 `test_contracts.py`의 `BOUND_EXCEPTIONS`에 있다. 서버 내부 설계는 `docs/design/backend-editing.md`에 있다.
 
 ## 1. 공통
 
