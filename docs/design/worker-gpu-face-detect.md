@@ -2,7 +2,7 @@
 
 허브: [루트 CLAUDE.md](../../CLAUDE.md)
 
-상태: 승인 대기(2026-12-14). 7장 질문에 답을 받은 뒤 구현한다.
+상태: 승인됨(2026-12-14, 7장 질문 둘 다 추천 답으로). 구현됨, 측정은 `docs/review-verification/worker-gpu-pc.md`
 
 ## 1. 왜
 10분 영상(myMw9XIPGTc, 표본 3019장) 전처리의 얼굴 찾기는 PR #6 이후 64초다. 이 중 YuNet 검출이 가장 크다. 장당 14ms(cv2 스레드 8)이고 합치면 약 42초다. 그다음은 프레임 뽑기 약 15초, SFace 임베딩 약 5초다. 측정은 `docs/review-verification/worker-gpu-pc.md`에 있다.
@@ -23,7 +23,7 @@
 `load_models()` 안에서만 검출기를 고른다. 바깥 모양(`Detect`, `Det`, 15값 `extra`)은 바꾸지 않으므로 쓰는 곳 셋과 `embed`는 고치지 않는다.
 
 ### 4.1 모델 사본
-받은 `face_detection_yunet_2023mar.onnx`는 입력이 `[1,3,640,640]`으로 고정되어 있다. cv2는 `setInputSize`로 크기를 바꾸지만 onnxruntime은 고정 차원을 바꾸지 못한다. 그래서 입력 H·W와 출력의 칸 수 차원을 이름 붙인 가변 차원(`dim_param`)으로 바꾼 사본 `face_detection_yunet_2023mar_dyn.onnx`를 둔다. 가중치는 원본 그대로이고 모양 표시만 다르다.
+받은 `face_detection_yunet_2023mar.onnx`는 입력이 `[1,3,640,640]`으로 고정되어 있다. cv2는 `setInputSize`로 크기를 바꾸지만 onnxruntime은 고정 차원을 바꾸지 못한다. 그래서 입력 H·W와 출력의 칸 수 차원을 이름 붙인 가변 차원(`dim_param`, 출력은 stride마다 `N8`·`N16`·`N32`)으로 바꾼 사본 `face_detection_yunet_2023mar_dyn.onnx`를 둔다. 640 입력 기준으로 적힌 중간 모양 정보(`value_info`)는 지운다. 남겨 두면 onnxruntime이 프레임마다 모양 경고를 찍는다. 가중치는 원본 그대로이고 모양 표시만 다르다. 만드는 코드는 `worker/scripts/yunet_dynamic.py`다.
 
 사본을 만드는 방법은 질문 1이다. 추천은 `worker/scripts/fetch_models.sh`가 원본을 받은 뒤 `uv run --with onnx==1.20.1`로 사본을 만들고 sha256을 고정해 확인하는 방식이다. 작업자 venv에 `onnx`를 넣지 않아도 된다.
 
