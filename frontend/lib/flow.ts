@@ -29,8 +29,17 @@ export function screenOf(status: ProjectStatus): Screen {
       return "result";
     case "failed":
       return "failed";
-    default: // uploaded, preprocessing, analyzing, planning, rendering
+    case "uploaded":
+    case "preprocessing":
+    case "analyzing":
+    case "planning":
+    case "rendering":
       return "processing";
+    default: {
+      // 새 상태가 생기면 여기서 타입 오류가 난다: 어느 화면인지 정해 위에 더한다.
+      const unknown: never = status;
+      return unknown;
+    }
   }
 }
 
