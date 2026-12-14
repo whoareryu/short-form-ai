@@ -10,6 +10,8 @@ import json
 from apps.editing.adapter.outbound.storage.r2_object_storage import create_r2_client
 from core.matrix.grid_keymaker_secret_manager import Settings, get_settings
 
+DB_BACKUP_DAYS = 30  # backups/db/(scripts/backup_db.sh가 올리는 DB 덤프) 보관 일수
+
 
 def bucket_config(origins: list[str], *, retention_days: int) -> dict:
     """버킷에 보낼 CORS·수명주기 설정."""
@@ -27,6 +29,8 @@ def bucket_config(origins: list[str], *, retention_days: int) -> dict:
     lifecycle = {"Rules": [
         {"ID": "expire-projects", "Status": "Enabled", "Filter": {"Prefix": "projects/"},
          "Expiration": {"Days": retention_days}},
+        {"ID": "expire-db-backups", "Status": "Enabled", "Filter": {"Prefix": "backups/db/"},
+         "Expiration": {"Days": DB_BACKUP_DAYS}},
         {"ID": "abort-incomplete-multipart", "Status": "Enabled", "Filter": {"Prefix": ""},
          "AbortIncompleteMultipartUpload": {"DaysAfterInitiation": 1}},
     ]}

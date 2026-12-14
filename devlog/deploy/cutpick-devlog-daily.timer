@@ -1,0 +1,10 @@
+# 매일 23:55(한국 시간)에 cutpick-devlog-daily.service를 부른다. 꺼져 있던 동안 놓친 실행은 켜진 뒤 한 번 한다(Persistent).
+[Unit]
+Description=CutPick 개발 일지 인사이트 모으기와 만들기 매일 23:55
+
+[Timer]
+OnCalendar=*-*-* 23:55:00 Asia/Seoul
+Persistent=true
+
+[Install]
+WantedBy=timers.target

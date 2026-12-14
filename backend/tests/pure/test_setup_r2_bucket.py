@@ -20,6 +20,8 @@ def test_bucket_config_has_cors_and_lifecycle():
     assert config["lifecycle"] == {"Rules": [
         {"ID": "expire-projects", "Status": "Enabled", "Filter": {"Prefix": "projects/"},
          "Expiration": {"Days": 14}},
+        {"ID": "expire-db-backups", "Status": "Enabled", "Filter": {"Prefix": "backups/db/"},
+         "Expiration": {"Days": 30}},
         {"ID": "abort-incomplete-multipart", "Status": "Enabled", "Filter": {"Prefix": ""},
          "AbortIncompleteMultipartUpload": {"DaysAfterInitiation": 1}},
     ]}
