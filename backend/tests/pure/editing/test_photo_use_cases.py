@@ -112,6 +112,7 @@ def test_만들면_사진마다_업로드_URL을_준다(env):
     assert created.uploads[1].upload_headers == {"Content-Type": "image/png"}
     key = f"projects/{pid}/artifacts/inputs/2.png"
     assert env.storage.put_content_types[key] == "image/png" and env.storage.put_content_lengths[key] == 20
+    assert env.storage.put_expires[key] == 1800  # 사용자 업로드 URL 만료
 
 
 def test_잘못된_사진은_거부한다(env):

@@ -98,7 +98,7 @@ def _to_created_dto(project: Project, storage: ObjectStorage, settings: EditingS
         project.source_key,
         content_type=project.content_type,
         content_length=project.size_bytes,
-        expires_seconds=settings.presign_expires_seconds,
+        expires_seconds=settings.upload_presign_expires_seconds,
     )
     return CreatedProjectDto(
         project=_to_project_dto(project, storage, settings),
@@ -156,7 +156,7 @@ class CreatePhotoProjectService(CreatePhotoProject):
                     project.artifact_key(p.name),
                     content_type=p.content_type,
                     content_length=p.size_bytes,
-                    expires_seconds=self._settings.presign_expires_seconds,
+                    expires_seconds=self._settings.upload_presign_expires_seconds,
                 ),
                 upload_headers={"Content-Type": p.content_type},
             )

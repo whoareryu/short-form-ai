@@ -91,15 +91,19 @@ class FakeObjectStorage(ObjectStorage):
         self.put_content_types: dict[str, str | None] = {}
         self.put_content_lengths: dict[str, int | None] = {}
         self.get_filenames: dict[str, str | None] = {}  # presign_get에 넘긴 download_filename
+        self.put_expires: dict[str, int] = {}  # presign_put에 넘긴 만료(초)
+        self.get_expires: dict[str, int] = {}  # presign_get에 넘긴 만료(초)
 
     def presign_put(self, key: str, *, content_type: str | None, content_length: int | None,
                     expires_seconds: int) -> str:
         self.put_content_types[key] = content_type
         self.put_content_lengths[key] = content_length
+        self.put_expires[key] = expires_seconds
         return f"https://fake/put/{key}"
 
     def presign_get(self, key: str, *, expires_seconds: int, download_filename: str | None = None) -> str:
         self.get_filenames[key] = download_filename
+        self.get_expires[key] = expires_seconds
         return f"https://fake/get/{key}"
 
     def head(self, key: str) -> int | None:

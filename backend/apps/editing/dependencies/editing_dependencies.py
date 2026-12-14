@@ -70,6 +70,7 @@ def get_editing_settings() -> EditingSettings:
     return EditingSettings(
         max_upload_bytes=s.max_upload_bytes,
         presign_expires_seconds=s.presign_expires_seconds,
+        upload_presign_expires_seconds=s.upload_presign_expires_seconds,
         job_lease_seconds=s.job_lease_seconds,
         job_max_attempts=s.job_max_attempts,
         retry_backoff_seconds=s.retry_backoff_seconds,

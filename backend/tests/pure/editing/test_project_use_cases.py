@@ -429,6 +429,18 @@ def test_issue_upload_url_in_awaiting_upload(env):
     assert env.storage.put_content_lengths[project.source_key] == 100
 
 
+def test_upload_url_uses_upload_expiry_and_others_keep_presign_expiry(env):
+    """업로드 PUT URL만 upload_presign_expires_seconds, 원본 읽기 URL은 presign_expires_seconds."""
+    pid = env.create().project.id
+    project = env.projects.get(pid)
+    assert env.storage.put_expires[project.source_key] == SETTINGS.upload_presign_expires_seconds == 1800
+    issue_upload_url(env, pid)
+    assert env.storage.put_expires[project.source_key] == 1800
+    env.storage.sizes[project.source_key] = 100
+    env.complete_upload(pid)
+    assert env.storage.get_expires[project.source_key] == SETTINGS.presign_expires_seconds
+
+
 def test_issue_upload_url_after_upload_rejected(env):
     project = env.uploaded()
     with pytest.raises(InvalidStateTransition):

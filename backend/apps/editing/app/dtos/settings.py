@@ -7,6 +7,7 @@ class EditingSettings(BaseModel):
     max_upload_bytes: int
     max_photo_bytes: int = 15 * 1024 * 1024  # 사진 한 장 상한
     presign_expires_seconds: int
+    upload_presign_expires_seconds: int = 1800  # 사용자 업로드 PUT URL만. 나머지 URL은 presign_expires_seconds
     job_lease_seconds: int
     job_max_attempts: int
     retry_backoff_seconds: int = 30  # 재시도 대기 = 이 값 * 시도 횟수
