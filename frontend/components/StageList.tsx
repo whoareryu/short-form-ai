@@ -4,7 +4,7 @@ import { STAGES } from "@/lib/flow";
 /** 처리 단계 이름과 설명. 사진 프로젝트(compose·promo_render)는 헤더 단계 "구성"·"만들기"와 같은 이름이다. */
 export const STAGE_INFO: Record<JobKind, { name: string; desc: string }> = {
   preprocess: { name: "전처리", desc: "화질·음성 정리" },
-  analyze: { name: "분석", desc: "얼굴·번호판·음성 인식" },
+  analyze: { name: "분석", desc: "얼굴·음성 인식" },
   plan: { name: "숏폼 구성", desc: "장면 고르고 자르기" },
   render: { name: "렌더링", desc: "자막 입히기" },
   compose: { name: "구성", desc: "사진과 글로 장면 짜기" },

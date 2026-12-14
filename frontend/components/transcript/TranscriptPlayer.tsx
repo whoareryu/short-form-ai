@@ -17,12 +17,14 @@ type Props = {
   onTime: (t: number) => void;
   onDuration: (d: number) => void;
   onPlaying: (p: boolean) => void;
+  /** 영상을 못 읽었을 때(서명 주소 만료 등). */
+  onError: () => void;
 };
 
 const SEEK_STEP = 5;
 
 /** 자막 검토 플레이어: 16:9 원본(모니터), 현재 문장 오버레이, 재생 버튼·시간, 문장 구간이 있는 편집기 타임라인. 자동 재생하지 않는다. */
-export function TranscriptPlayer({ videoRef, src, currentTime, duration, playing, caption, ranges, onTime, onDuration, onPlaying }: Props) {
+export function TranscriptPlayer({ videoRef, src, currentTime, duration, playing, caption, ranges, onTime, onDuration, onPlaying, onError }: Props) {
   const seek = (t: number) => {
     const v = videoRef.current;
     const clamped = Math.max(0, Math.min(duration || t, t));
@@ -55,6 +57,7 @@ export function TranscriptPlayer({ videoRef, src, currentTime, duration, playing
             onLoadedMetadata={(e) => Number.isFinite(e.currentTarget.duration) && onDuration(e.currentTarget.duration)}
             onPlay={() => onPlaying(true)}
             onPause={() => onPlaying(false)}
+            onError={onError}
           />
         ) : (
           <span className="absolute left-4 top-4 font-mono text-[11px] text-white/60">원본 영상 · 16:9</span>

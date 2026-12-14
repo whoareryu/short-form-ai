@@ -213,7 +213,7 @@ export function UploadScreen() {
               숏폼 다섯 개까지
             </h1>
             <p className="m-0 text-[16px] leading-[1.7] text-fg-muted [text-wrap:pretty] md:text-[17px]">
-              영상을 올리면 AI가 주인공을 찾아 다른 얼굴과 번호판은 가리고, 이야기 흐름에 맞춰 9:16 숏폼 2~5개로 잘라
+              영상을 올리면 AI가 주인공을 찾아 다른 얼굴은 가리고, 이야기 흐름에 맞춰 9:16 숏폼 2~5개로 잘라
               자막까지 입혀 드려요.
             </p>
             <ul aria-label="올릴 수 있는 영상" className="m-0 flex list-none flex-wrap gap-x-4 gap-y-1 p-0 text-[14px] text-fg-subtle">
@@ -337,7 +337,7 @@ export function EntryCards({ active }: { active: "video" | "photo" }) {
 const FAQ: [string, string][] = [
   ["어떤 영상을 올릴 수 있나요?", "MP4, MOV, WEBM 형식의 10분 이하, 1080p 이하 영상을 하나씩 올릴 수 있어요."],
   ["만드는 데 얼마나 걸리나요?", "보통 5~15분 걸려요. 창을 닫아도 처리 페이지 링크로 다시 들어오면 이어서 볼 수 있어요."],
-  ["다른 사람 얼굴이 나와도 괜찮나요?", "주인공이 아닌 얼굴과 자동차 번호판은 기본으로 흐리게 가려져요. 원하면 끌 수도 있어요."],
+  ["다른 사람 얼굴이 나와도 괜찮나요?", "주인공이 아닌 얼굴은 기본으로 흐리게 가려져요. 원하면 끌 수도 있어요. 자동차 번호판은 가리지 않으니 공유 전에 확인해 주세요."],
   ["올린 영상은 어떻게 되나요?", "숏폼을 만드는 데만 쓰고, 일정 기간이 지나면 자동으로 삭제돼요."],
 ];
 

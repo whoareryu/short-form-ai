@@ -56,7 +56,7 @@ export function ProtagonistScreen({ project, onChange }: ScreenProps) {
         </div>
         <h1 className="m-0 font-head text-[28px] tracking-[-0.03em]">영상에서 얼굴을 찾지 못했어요</h1>
         <p className="m-0 text-[15px] leading-[1.6] text-fg-muted">
-          고를 주인공이 없어서 번호판 블러만 적용하고 다음 단계로 넘어갈게요.
+          고를 주인공이 없어서 블러 없이 다음 단계로 넘어갈게요. 번호판은 가려지지 않으니 공유 전에 확인해 주세요.
         </p>
         {errorBox}
         <button
@@ -168,14 +168,14 @@ export function ProtagonistScreen({ project, onChange }: ScreenProps) {
         <div className="flex flex-col gap-2.5 border-t border-line pt-1">
           <div className="flex items-center justify-between pt-4">
             <div className="flex flex-col gap-0.5">
-              <span className="text-[15px] font-semibold">얼굴·번호판 블러</span>
+              <span className="text-[15px] font-semibold">얼굴 블러</span>
               <span className="text-[13px] text-fg-subtle">{blur ? "켜짐" : "꺼짐"}</span>
             </div>
             <button
               type="button"
               role="switch"
               aria-checked={blur}
-              aria-label="얼굴·번호판 블러"
+              aria-label="얼굴 블러"
               onClick={() => setBlur((b) => !b)}
               className={`relative box-border h-7 w-12 flex-none rounded-full transition-[background] duration-200 ${blur ? "bg-accent-text" : "bg-off"}`}
             >
@@ -184,8 +184,8 @@ export function ProtagonistScreen({ project, onChange }: ScreenProps) {
           </div>
           <span className={`text-[13px] leading-[1.55] ${blur ? "text-fg-muted" : "text-danger"}`}>
             {blur
-              ? "주인공이 아닌 얼굴은 모두 블러됩니다. 번호판도 함께 가려져요."
-              : "블러를 끄면 모든 얼굴과 번호판이 그대로 보여요. 공유 전에 꼭 확인하세요."}
+              ? "주인공이 아닌 얼굴은 모두 블러됩니다. 번호판은 가려지지 않아요."
+              : "블러를 끄면 모든 얼굴이 그대로 보여요. 공유 전에 꼭 확인하세요."}
           </span>
         </div>
 

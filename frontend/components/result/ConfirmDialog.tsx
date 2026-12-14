@@ -3,7 +3,7 @@
 import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
 import type { Short } from "@/contracts/editing";
 
-const BLUR_CHECKS = ["주인공이 아닌 얼굴이 모두 가려진 걸 확인했어요", "번호판이 모두 가려진 걸 확인했어요"];
+const BLUR_CHECKS = ["주인공이 아닌 얼굴이 모두 가려진 걸 확인했어요", "번호판 등 가려지지 않은 개인 정보가 없는지 확인했어요"];
 // 블러를 껐으면 가려졌다는 문장에 동의시키지 않는다
 const NO_BLUR_CHECKS = ["블러 없이 모든 얼굴과 번호판이 보인다는 걸 알고 있어요", "다른 사람에게 보여도 괜찮은 영상인지 확인했어요"];
 const FOCUSABLE = "button:not([disabled]), input";
@@ -72,7 +72,7 @@ export function ConfirmDialog({ shorts, blurEnabled, confirmLabel, onCancel, onC
             </h2>
             <p className="m-0 text-[15px] leading-[1.6] text-fg-muted">
               {blurEnabled
-                ? "내려받은 영상은 바로 다른 사람에게 보일 수 있어요. 가려야 할 얼굴과 번호판이 모두 가려졌는지 살펴봐 주세요."
+                ? "내려받은 영상은 바로 다른 사람에게 보일 수 있어요. 가려야 할 얼굴이 모두 가려졌는지, 번호판처럼 가려지지 않은 개인 정보가 없는지 살펴봐 주세요."
                 : "이 프로젝트는 블러를 끄고 만들었어요. 얼굴과 번호판이 그대로 보이니 공유해도 되는지 살펴봐 주세요."}
             </p>
           </div>
