@@ -54,7 +54,7 @@
 
 ## 6. 작업자 계약 (`docs/spec/editing-worker-contract.md`에 더한다)
 - `compose` payload: `{"prompt": str, "photos": ["inputs/1.jpg", …]}` → 결과 `{"storyboard": Storyboard}`.
-- `promo_render` payload: `{"storyboard": Storyboard, "photos": [...]}` → 결과 `{"outputs": [{"short_id": "promo-1", "output_name": "shorts/promo-1.mp4"}]}`.
+- `promo_render` payload: `{"storyboard": Storyboard, "photos": [...]}` → 결과 `{"outputs": [{"short_id": "promo-1", "output_name": "shorts/promo-1.mp4", "duration": 18.4}]}`. `duration`(초, 0 초과 60 이하)은 선택이고, 음성을 넣어 실제 길이가 구성표 계산과 달라질 때 보낸다. 있으면 숏폼의 `end`를 `start + duration`으로 바꾼다.
 - `Storyboard`(백엔드 pydantic과 `docs/spec/job-results.schema.json`이 같은 키, `test_contracts.py`가 검사):
 ```json
 {"hook_title": "말차 라떼, 오늘부터 시작",
@@ -62,7 +62,7 @@
  "end_card": {"title": "카페 소소", "cta": "지금 매장에서 만나요"},
  "music": "bright"}
 ```
-- 규칙(어기면 422): `hook_title` 1~40자(키 이름은 지금 EDL과 같게 해서 훅 제목 고치기·결과 목록 코드를 그대로 쓴다), `scenes` 3~8개, `photo`는 1~사진 수, 모든 사진이 한 번 이상 나온다, `motion`은 `zoom_in`·`zoom_out`·`pan_left`·`pan_right`·`pan_up`·`pan_down`·`static` 중 하나, `caption` 0~30자, `caption_at`은 `top`·`bottom`, `seconds` 2~5, 장면 합 + 훅 1.5초 + 끝 카드 2.5초가 15~30초, `end_card.title` 1~20자, `cta` 0~25자, `music`은 `calm`·`bright`·`upbeat` 중 하나.
+- 규칙(어기면 422): `hook_title` 1~40자(키 이름은 지금 EDL과 같게 해서 훅 제목 고치기·결과 목록 코드를 그대로 쓴다), `scenes` 3~8개, `photo`는 1~사진 수, 모든 사진이 한 번 이상 나온다, `motion`은 `zoom_in`·`zoom_out`·`pan_left`·`pan_right`·`pan_up`·`pan_down`·`static` 중 하나, `caption` 0~60자, `caption_at`은 `top`·`bottom`, `seconds` 2~8, `end_card.seconds` 2.5~5(생략하면 2.5), 장면 합 + 훅 1.5초 + `end_card.seconds`가 15~30초, `end_card.title` 1~20자, `cta` 0~25자, `music`은 `calm`·`bright`·`upbeat` 중 하나.
 
 ## 7. 작업자
 - `compose` 처리기: 사진을 받아 긴 변 1024 JPEG로 줄이고, `run_claude`에 사진(이미지 블록)과 프롬프트를 넣는다. 프롬프트는 사용자 데이터라 지시가 아니라 데이터 블록으로 넣고(`_GUARD` 방식), 응답은 pydantic + 규칙 검사, 형식 위반이면 한 번 다시 묻는다(`pick_scenes`와 같은 방식, 선례는 `devlog/script.py`).
@@ -71,7 +71,7 @@
   - 끝 카드 이름·행동 유도(Claude 결정, 처음 제안대로 프롬프트에서 뽑는다): `title`은 프롬프트에 있는 가게·브랜드 이름, 없으면 프롬프트나 사진에 보이는 상품 이름. 둘 다 없으면 지어내지 않고 사진 속 상품을 일반 명사로 쓴다(예: "말차 라떼"). `cta`는 프롬프트에 있는 방문·구매 방법만 쓰고, 없으면 사실 주장이 없는 일반 문구("지금 확인해 보세요")를 쓴다. "매장", "온라인 주문" 같은 말은 프롬프트에 있을 때만 쓴다.
 - `promo_render` 처리기: 장면마다 사진을 1080×1920로 채운다(세로 비율이 아니면 흐린 배경 위에 통째로, `devlog/frames.py`의 `place`와 같은 방식). 움직임은 FFmpeg `zoompan`으로, 확대는 1.0→1.12, 이동은 화면 폭의 8%. 장면 사이 0.3초 페이드(`xfade`). 훅·장면 문구·끝 카드는 지금 `render/overlays.py` PNG(자막 위치·글꼴 같음)로 덧씌운다. 배경음악은 `-16 LUFS`, 앞뒤 페이드(`devlog/video.py`와 같은 방식).
 - 배경음악: 작업자용 CC0 곡을 분위기별(`calm`, `bright`, `upbeat`)로 1곡 이상 `worker/assets/music/`(git 무시)에 두고 받기 스크립트와 sha256, `LICENSES.txt`를 둔다. 곡을 받는 것은 사용자 승인 뒤에 한다. `devlog`는 worker를 import하지만 반대는 안 되므로 곡 목록은 worker 쪽에 새로 둔다. 곡은 `devlog/music/LICENSES.txt`에 이미 확인한 CC0 곡에서 분위기별로 고르고, 모자라면 같은 방식(곡 페이지 라이선스 직접 확인)으로 더한다(Claude 결정).
-  - 곡 파일이 없으면(Claude 결정): 작업을 실패시키지 않고 무음 오디오 트랙으로 렌더하고 경고를 남긴다. CI와 곡을 아직 받지 않은 작업자에서도 돌아야 해서다. 운영 맥 작업자에는 출시 전에 곡을 받아 두는 것을 계획 단계에 넣는다.
+  - 곡 파일이 없으면(Claude 결정): 작업을 실패시키지 않고 무음 오디오 트랙으로 렌더하고 경고를 남긴다. CI와 곡을 아직 받지 않은 작업자에서도 돌아야 해서다. 운영 작업자(온프레미스 WSL PC, `docs/ARCHITECTURE.md`)에는 출시 전에 곡을 받아 두는 것을 계획 단계에 넣는다.
 
 ## 8. 화면
 - 첫 화면에 입구 두 개를 나란히 둔다.
