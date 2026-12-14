@@ -12,6 +12,7 @@
 - 게시: 19:00 그날 개발 일지 만들기+게시 `worker/.venv/bin/python -m devlog.post`, 12:00 전후 비교 `-m devlog.post --kind beforeafter`(`[--date YYYY-MM-DD]`). 23:55 `-m devlog.daily`는 인사이트 모으기와 만들기만(운영 WSL PC의 systemd `deploy/cutpick-devlog-{post,beforeafter,daily}.timer`, 로그는 `journalctl -u <단위>`)
 - 가상 상품 홍보 릴스: `worker/.venv/bin/python -m devlog.promoreel [--count N]`(12:00 대기열에 넣는다, 23:55 `devlog.daily`가 대기열이 2개 미만이면 한 편). 사진은 별도 venv `devlog/imagegen/`(설치는 `devlog/imagegen/requirements.txt`)이고, 도는 동안 작업자와 같은 GPU 잠금 `/tmp/cutpick-gpu.lock`(`CUTPICK_GPU_LOCK`)을 잡는다. 30분 안에 못 잡으면 그날은 건너뛴다. 설계 `docs/design/devlog-promo-reels.md`
 - 화면 자동 캡처: `worker/.venv/bin/python -m devlog.screens [--date YYYY-MM-DD] [--force]`(그날 `frontend/` 커밋이 있을 때만, `--force`는 늘). `daily.run`이 만들기 전에 부른다. 찍기는 별도 venv `devlog/capture/`(Playwright). 설계 `docs/design/devlog-visuals.md`
+- 중복 릴스 내리기: `worker/.venv/bin/python -m devlog.unpublish`(기본 `--list`, 중복 후보 제안만), `--delete MEDIA_ID ... --yes`(없으면 무엇을 지울지만 출력, 지운 뒤 `posts.json`·`published.json`에 `removed_at`). 토큰에 `instagram_manage_contents` 권한이 필요하다
 - 테스트: `worker/.venv/bin/python -m pytest -q devlog/tests`(`scripts/check.sh`가 돌린다)
 
 ## 파일
@@ -23,6 +24,7 @@
 - `music.py`, `music/LICENSES.txt`: 곡 목록과 라이선스(곡 파일은 git 무시)
 - `hashtags.py`: 해시태그 묶음 돌려 쓰기(고르기, 3일 뒤 인사이트 모으기, 낮은 묶음 교체)
 - `publish.py`: 인스타그램 릴스 게시(R2 서명 주소 → 컨테이너 → 상태 확인 → 게시), 인사이트 조회, 만료 없는 시스템 사용자 토큰
+- `unpublish.py`: 계정 릴스 목록에서 중복 후보 찾기(`posts.json` 같은 kind+source, 캡션 첫 줄), 지정한 릴스 지우기(`DELETE /<IG_MEDIA_ID>`)
 - `daily.py`: 매일 만들기(인사이트 모으기 → 만들기, 이미 게시한 날·커밋 없는 날 건너뜀)
 - `post.py`: 종류별 하루 한 편 게시(19:00 그날 개발 일지, 12:00 전후 비교 대기열, `posts.json` 기록)
 - `screens.py`, `capture/`: 화면 자동 캡처(가짜 API로 우리 화면을 찍고 달라진 것만 `worker/out/screens/auto/`에)
