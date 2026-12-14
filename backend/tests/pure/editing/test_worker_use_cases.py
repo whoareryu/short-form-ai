@@ -431,6 +431,53 @@ def test_malformed_render_result(env):
     assert project.status == ProjectStatus.RENDERING
 
 
+def render_claimed(env):
+    """plan이 끝나 render 작업을 받은 상태. (프로젝트, 받은 render 작업)."""
+    project = env.project_preprocessing()
+    env.run(PERSONS)
+    project.select_protagonist(["p1"], True, env.clock.now())
+    project.record_analysis([], env.clock.now())
+    project.confirm_transcript({}, env.clock.now())
+    env.jobs.add(Job.enqueue(job_id=uuid4(), project_id=project.id, kind=JobKind.PLAN, payload={},
+                             max_attempts=2, now=env.clock.now()))
+    env.run(SHORTS)
+    return project, env.claim()
+
+
+def test_render_outputs_must_match_payload_short_ids_exactly(env):
+    project, render = render_claimed(env)
+    extra = {"outputs": [*OUTPUTS["outputs"], {"short_id": "c", "output_name": "out/c.mp4"}]}
+    with pytest.raises(InvalidJobResult, match="기대"):
+        env.complete(render.job_id, extra)
+    with pytest.raises(InvalidJobResult, match="기대"):
+        env.complete(render.job_id, {"outputs": [OUTPUTS["outputs"][1]]})
+    assert project.status == ProjectStatus.RENDERING
+    env.complete(render.job_id, OUTPUTS)
+    assert project.status == ProjectStatus.DONE
+
+
+def test_rerender_outputs_must_be_only_the_edited_short(env):
+    project, render = render_claimed(env)
+    env.complete(render.job_id, OUTPUTS)
+    project.edit_hook_title("b", "새 제목", env.clock.now())
+    env.jobs.add(Job.enqueue(job_id=uuid4(), project_id=project.id, kind=JobKind.RENDER,
+                             payload={"shorts": [{"short_id": "b"}]}, max_attempts=2, now=env.clock.now()))
+    env.clock.advance(1)
+    rerender = env.claim()
+    with pytest.raises(InvalidJobResult, match="기대"):  # payload에 없는 a까지 보내면 거부한다
+        env.complete(rerender.job_id, OUTPUTS)
+    env.complete(rerender.job_id, {"outputs": [OUTPUTS["outputs"][1]]})
+    assert project.status == ProjectStatus.DONE
+
+
+def test_video_render_rejects_duration(env):
+    project, render = render_claimed(env)
+    with_duration = {"outputs": [{**OUTPUTS["outputs"][0], "duration": 3.0}, OUTPUTS["outputs"][1]]}
+    with pytest.raises(InvalidJobResult, match="duration"):
+        env.complete(render.job_id, with_duration)
+    assert project.status == ProjectStatus.RENDERING
+
+
 def test_complete_in_wrong_project_state(env):
     project = env.project_preprocessing()
     claimed = env.claim()

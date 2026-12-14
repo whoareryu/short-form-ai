@@ -78,7 +78,7 @@
       }
     },
     "render": {
-      "description": "payload shorts의 short_id마다 출력이 정확히 하나씩 있어야 한다(재렌더는 고친 숏폼 하나).",
+      "description": "출력 short_id 집합이 payload shorts의 short_id 집합과 정확히 같아야 한다(재렌더는 고친 숏폼 하나). duration은 promo_render 결과만 보낸다.",
       "type": "object",
       "additionalProperties": false,
       "required": ["outputs"],
