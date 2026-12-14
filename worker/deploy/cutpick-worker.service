@@ -13,8 +13,9 @@ User=whoareryu
 WorkingDirectory=/home/whoareryu/srv/short-form/worker
 # claude와 ffmpeg 8(~/.local/bin)을 먼저 찾는다. apt ffmpeg 6.x는 HDR→SDR을 못 한다
 Environment=PATH=/home/whoareryu/.local/bin:/usr/local/bin:/usr/bin:/bin
-# CTranslate2가 venv 안 CUDA 12 cuBLAS·cuDNN을 찾게 한다(없으면 libcublas.so.12를 못 찾는다, 2026-12-12 확인)
-Environment=LD_LIBRARY_PATH=/home/whoareryu/srv/short-form/worker/.venv/lib/python3.12/site-packages/nvidia/cublas/lib:/home/whoareryu/srv/short-form/worker/.venv/lib/python3.12/site-packages/nvidia/cudnn/lib
+# CTranslate2가 venv 안 CUDA 12 cuBLAS·cuDNN을 찾게 한다(없으면 libcublas.so.12를 못 찾는다, 2026-12-12 확인).
+# onnxruntime-gpu 1.32(AI 음성)는 CUDA 13 cu13/lib가 있어야 GPU로 돈다(없으면 조용히 CPU, 2026-12-14 확인)
+Environment=LD_LIBRARY_PATH=/home/whoareryu/srv/short-form/worker/.venv/lib/python3.12/site-packages/nvidia/cublas/lib:/home/whoareryu/srv/short-form/worker/.venv/lib/python3.12/site-packages/nvidia/cudnn/lib:/home/whoareryu/srv/short-form/worker/.venv/lib/python3.12/site-packages/nvidia/cu13/lib
 ExecStart=/home/whoareryu/srv/short-form/worker/.venv/bin/python -m runner
 Restart=on-failure
 RestartSec=10

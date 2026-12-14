@@ -109,7 +109,8 @@ def blur_frame(frame: np.ndarray, boxes: list[tuple[int, int, int, int]]) -> Non
         region = frame[y0:y1, x0:x1]
         blurred = np.asarray(Image.fromarray(np.ascontiguousarray(region))
                              .filter(ImageFilter.GaussianBlur(max(1.0, (bx1 - bx0) / 4))), dtype=np.float32)
-        yy, xx = np.mgrid[y0:y1, x0:x1]
-        d = np.hypot((xx - cx) / a, (yy - cy) / b)
-        alpha = np.clip((reach - d) / FEATHER, 0.0, 1.0)[..., None]
+        # 행·열 벡터를 float32로 펼친다(전체 격자를 float64로 만들면 흐림만큼 오래 걸렸다, 2026-12-14 측정)
+        yy, xx = np.ogrid[y0:y1, x0:x1]
+        d = np.hypot(((xx - cx) / a).astype(np.float32), ((yy - cy) / b).astype(np.float32))
+        alpha = np.clip((reach - d) / np.float32(FEATHER), 0.0, 1.0)[..., None]
         frame[y0:y1, x0:x1] = np.rint(blurred * alpha + region * (1 - alpha)).astype(np.uint8)

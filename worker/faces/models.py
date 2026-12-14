@@ -14,6 +14,9 @@ MODEL_DIR = Path(__file__).resolve().parent.parent / "assets" / "models"
 YUNET = "face_detection_yunet_2023mar.onnx"
 SFACE = "face_recognition_sface_2021dec.onnx"
 MIN_SCORE = 0.6
+# 검출 스레드. 기본(코어 수 16)은 오히려 느리다. 10분 영상 얼굴 찾기(디코딩과 함께)가 16개 81~84초, 4개 68~72초,
+# 8개 64초(2026-12-14 측정, docs/review-verification/worker-gpu-pc.md)
+CV_THREADS = 8
 
 
 class Det(NamedTuple):
@@ -41,6 +44,7 @@ def load_models() -> tuple[Detect, Embed] | None:
         import cv2
     except ImportError:
         return None
+    cv2.setNumThreads(CV_THREADS)
     detector = cv2.FaceDetectorYN.create(str(yunet), "", (320, 320), MIN_SCORE)
     recognizer = cv2.FaceRecognizerSF.create(str(sface), "")
 
