@@ -1,5 +1,7 @@
 import json
 import subprocess
+import sys
+import time
 from datetime import datetime
 from pathlib import Path
 
@@ -84,6 +86,62 @@ def test_caption_marks_fictional_brand_first_and_keeps_core_tags():
     assert CORE in text and "#가상상품" in text
     assert "Projector Screen" in text and "CC0" in text
     assert "사진 3장" in text
+
+
+@pytest.fixture(autouse=True)
+def gpu_lock_file(tmp_path, monkeypatch):
+    path = tmp_path / "gpu.lock"
+    monkeypatch.setenv("CUTPICK_GPU_LOCK", str(path))
+    return path
+
+
+def _held_elsewhere(path: Path) -> subprocess.Popen:
+    """다른 프로세스가 GPU 잠금을 잡고 있게 한다."""
+    code = ("import fcntl, sys, time; f = open(sys.argv[1], 'a'); fcntl.flock(f, fcntl.LOCK_EX); "
+            "print('ok', flush=True); time.sleep(60)")
+    holder = subprocess.Popen([sys.executable, "-c", code, str(path)], stdout=subprocess.PIPE, text=True)
+    assert holder.stdout.readline().strip() == "ok"
+    return holder
+
+
+def test_make_photos_holds_gpu_lock_while_imagegen_runs(tmp_path, gpu_lock_file):
+    c = promoreel.Concept.model_validate(concept())
+
+    def run(command, **kwargs):
+        probe = subprocess.run([sys.executable, "-c", "import fcntl, sys; f = open(sys.argv[1], 'a'); "
+                                "fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)", str(gpu_lock_file)])
+        assert probe.returncode != 0  # 사진을 만드는 동안 다른 프로세스는 잡지 못한다
+        for n in range(1, 4):
+            Image.new("RGB", (8, 8)).save(Path(command[3]) / f"shot-{n}.png")
+        return subprocess.CompletedProcess(command, 0)
+
+    promoreel.make_photos(c, tmp_path / "photos", run)
+    with promoreel.gpu_lock(wait=0):  # 끝나면 놓는다
+        pass
+
+
+def test_make_photos_gives_up_when_gpu_is_busy(tmp_path, gpu_lock_file):
+    c = promoreel.Concept.model_validate(concept())
+    holder = _held_elsewhere(gpu_lock_file)
+    try:
+        waits = []
+        with pytest.raises(promoreel.GpuBusy):
+            promoreel.make_photos(c, tmp_path / "photos", lambda *a, **kw: pytest.fail("사진을 만들면 안 된다"),
+                                  lock=lambda: promoreel.gpu_lock(wait=0.3, every=0.05, sleep=lambda s: (
+                                      waits.append(s), time.sleep(s))))
+        assert len(waits) >= 2  # 짧게 반복해 기다렸다
+    finally:
+        holder.kill()
+        holder.wait()
+
+
+def test_top_up_skips_promo_reel_when_gpu_is_busy(tmp_path, monkeypatch, capsys):
+    def busy(base, **kw):
+        raise promoreel.GpuBusy("GPU 잠금을 잡지 못했다")
+
+    monkeypatch.setattr(promoreel, "make_one", busy)
+    assert promoreel.top_up(tmp_path) is None
+    assert "가상 상품 릴스 건너뜀: GPU 잠금을 잡지 못했다" in capsys.readouterr().err
 
 
 def test_make_photos_runs_imagegen_without_worker_cuda_path(tmp_path, monkeypatch):

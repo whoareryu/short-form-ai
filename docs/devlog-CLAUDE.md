@@ -10,7 +10,7 @@
 - 데모 릴스: `worker/.venv/bin/python devlog/scripts/demo_reel.py <원본> <숏폼> <출력> --source-label ... --credit ...`(예시는 `devlog/copy/intro-posts.md`)
 - 소개 카드뉴스: `worker/.venv/bin/python devlog/scripts/intro_cards.py "$PWD" devlog/out/intro-cards`(문구는 `devlog/copy/intro-posts.md`)
 - 게시: 19:00 그날 개발 일지 만들기+게시 `worker/.venv/bin/python -m devlog.post`, 12:00 전후 비교 `-m devlog.post --kind beforeafter`(`[--date YYYY-MM-DD]`). 23:55 `-m devlog.daily`는 인사이트 모으기와 만들기만(운영 WSL PC의 systemd `deploy/cutpick-devlog-{post,beforeafter,daily}.timer`, 로그는 `journalctl -u <단위>`)
-- 가상 상품 홍보 릴스: `worker/.venv/bin/python -m devlog.promoreel [--count N]`(12:00 대기열에 넣는다, 23:55 `devlog.daily`가 대기열이 2개 미만이면 한 편). 사진은 별도 venv `devlog/imagegen/`(설치는 `devlog/imagegen/requirements.txt`). 설계 `docs/design/devlog-promo-reels.md`
+- 가상 상품 홍보 릴스: `worker/.venv/bin/python -m devlog.promoreel [--count N]`(12:00 대기열에 넣는다, 23:55 `devlog.daily`가 대기열이 2개 미만이면 한 편). 사진은 별도 venv `devlog/imagegen/`(설치는 `devlog/imagegen/requirements.txt`)이고, 도는 동안 작업자와 같은 GPU 잠금 `/tmp/cutpick-gpu.lock`(`CUTPICK_GPU_LOCK`)을 잡는다. 30분 안에 못 잡으면 그날은 건너뛴다. 설계 `docs/design/devlog-promo-reels.md`
 - 화면 자동 캡처: `worker/.venv/bin/python -m devlog.screens [--date YYYY-MM-DD] [--force]`(그날 `frontend/` 커밋이 있을 때만, `--force`는 늘). `daily.run`이 만들기 전에 부른다. 찍기는 별도 venv `devlog/capture/`(Playwright). 설계 `docs/design/devlog-visuals.md`
 - 테스트: `worker/.venv/bin/python -m pytest -q devlog/tests`(`scripts/check.sh`가 돌린다)
 
@@ -31,8 +31,8 @@
 
 ## 규칙
 - `worker/.venv`를 쓰고 worker의 `render`·`llm`·`plan` 모듈을 import해 재사용한다. worker 파일은 여기서 고치지 않는다.
-- 이미지는 `worker/out/screens/`(자동 캡처는 가짜 데이터·사람 없는 예시 미디어만)와 `SOURCE_CREDITS`에 있는 원본(사람이 나오지 않는 CC BY 영상)의 `worker/out/**/shorts/`, 가상 상품 릴스의 생성 사진(사람·글자·로고 없음, 사용자 결정 2026-12-14)만 쓴다. 가상 상품 릴스는 영상 내내 "가상 상품 · AI 예시"를, 캡션 첫 줄에 가상 브랜드 안내를 넣는다. 남의 영상 속 사람은 넣지 않는다. 재료 단계는 `.env`를 읽지 않는다. 게시 단계만 `devlog/.env`(비밀 값, git 무시)를 읽는다.
-- 캡션 해시태그는 고정 `#CutPick #개발일지` + 묶음 3개(`hashtags.SETS`, 그날 `hashtags.json`에 기록). 게시 3일 뒤 조회수를 모아 낮은 묶음을 바꾼다(설계 9절). 인사이트 실패는 경고만 하고 게시는 계속한다. 쓴 원본은 캡션에 출처를 붙인다.
+- 이미지는 `worker/out/screens/auto/`(자동 캡처, 가짜 데이터·사람 없는 예시 미디어만)와 `worker/out/screens/public/`(사람이 수동 캡처를 보고 공개해도 된다고 옮긴 것)와 `SOURCE_CREDITS`에 있는 원본(사람이 나오지 않는 CC BY 영상)의 `worker/out/**/shorts/`, 가상 상품 릴스의 생성 사진(사람·글자·로고 없음, 사용자 결정 2026-12-14)만 쓴다. 가상 상품 릴스는 영상 내내 "가상 상품 · AI 예시"를, 캡션 첫 줄에 가상 브랜드 안내를 넣는다. 남의 영상 속 사람은 넣지 않는다. 재료 단계는 `.env`를 읽지 않는다. 게시 단계만 `devlog/.env`(비밀 값, git 무시)를 읽는다.
+- 캡션 해시태그는 고정 `#CutPick #개발일지` + 묶음 3개(`hashtags.SETS`, 그날 `hashtags.json`에 기록). 게시 3일 뒤 조회수를 모아 낮은 묶음을 바꾼다(설계 9절). 인사이트 실패는 경고만 하고 게시는 계속한다. 인사이트를 모을 때 토큰을 `GET /me`로 확인하고, 실패하면 경고와 함께 `scripts/notify.sh`(없으면 건너뜀)로 알린다(토큰은 넣지 않는다). 쓴 원본은 캡션에 출처를 붙인다.
 - 게시는 사람 확인 없이 자동이다(사용자 결정 2026-12-10). 캡션에 `#CutPick #개발일지`가 없으면 올리지 않는다.
 - 배경음악은 CC0 곡만 넣는다. 다른 곡을 넣을 때는 곡 페이지의 라이선스를 직접 확인해 `music/LICENSES.txt`에 적는다.
 - 테스트는 가짜 git·가짜 claude 실행기와 실제 FFmpeg로 돈다.

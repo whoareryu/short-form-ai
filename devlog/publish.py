@@ -93,6 +93,17 @@ def _get_insights(cfg: Config, client: httpx.Client, media_id: str, metric: str)
                       params={"metric": metric})
 
 
+def check_token(cfg: Config, client: httpx.Client) -> None:
+    """토큰이 아직 유효한지 가장 가벼운 요청(GET /me?fields=id)으로 본다. 실패하면 PublishError(토큰은 넣지 않는다)."""
+    res = client.get(f"{GRAPH}/{VERSION}/me", headers={"Authorization": f"Bearer {cfg.token}"}, params={"fields": "id"})
+    if res.status_code != 200:
+        try:
+            reason = str(res.json()["error"]["message"])[:200]
+        except (ValueError, KeyError, TypeError):
+            reason = ""
+        raise PublishError(f"토큰 확인 실패({res.status_code}) {reason}".strip())
+
+
 def fetch_insights(cfg: Config, client: httpx.Client, media_id: str) -> dict | None:
     """게시물의 조회수·도달·평균 시청 시간·건너뛴 비율. 넓은 요청이 실패하면 views,reach만 다시 부른다.
 

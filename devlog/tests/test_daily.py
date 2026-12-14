@@ -16,6 +16,7 @@ def _no(base):
 @pytest.fixture(autouse=True)
 def _no_capture(monkeypatch):
     monkeypatch.setattr(daily, "_shoot", lambda day: None)  # 실제 화면 빌드·캡처를 돌리지 않는다
+    monkeypatch.setattr(daily, "check_token", lambda cfg, client: None)  # 실제 그래프 API를 부르지 않는다
 
 
 def test_daily_skips_everything_when_already_published(tmp_path):
@@ -137,3 +138,51 @@ def test_daily_collect_includes_beforeafter(tmp_path, monkeypatch):
     monkeypatch.setattr(hashtags, "rotate", lambda b, d: None)
     daily._collect(tmp_path)
     assert calls == [("devlog", {"views": 1}), ("beforeafter", {"views": 1})]
+
+
+def _patch_token(monkeypatch, check):
+    import contextlib
+    from devlog import hashtags, report
+    monkeypatch.setattr(daily, "load_config", lambda: object())
+    monkeypatch.setattr(daily.httpx, "Client", lambda **kw: contextlib.nullcontext(object()))
+    monkeypatch.setattr(daily, "check_token", check)
+    calls = []
+    monkeypatch.setattr(hashtags, "collect", lambda b, f, n: calls.append("collect"))
+    monkeypatch.setattr(report, "collect_beforeafter", lambda b, f, n: None)
+    monkeypatch.setattr(hashtags, "rotate", lambda b, d: None)
+    return calls
+
+
+def test_collect_notifies_when_token_check_fails_and_keeps_collecting(tmp_path, monkeypatch, capsys):
+    def check(cfg, client):
+        raise daily.PublishError("토큰 확인 실패(400) Session has expired")
+
+    calls = _patch_token(monkeypatch, check)
+    sent = []
+    daily._collect(tmp_path, notify=lambda title, body: sent.append((title, body)))
+    assert calls == ["collect"]  # 인사이트 모으기는 계속한다
+    assert len(sent) == 1 and "토큰" in sent[0][0] and "Session has expired" in sent[0][1]
+    assert "경고: 인스타그램 토큰 확인 실패" in capsys.readouterr().err
+
+
+def test_collect_does_not_notify_when_token_is_valid(tmp_path, monkeypatch):
+    calls = _patch_token(monkeypatch, lambda cfg, client: None)
+    sent = []
+    daily._collect(tmp_path, notify=lambda title, body: sent.append(title))
+    assert sent == [] and calls == ["collect"]
+
+
+def test_notify_skips_quietly_without_script(tmp_path, monkeypatch):
+    monkeypatch.setattr(daily, "NOTIFY", tmp_path / "없음.sh")
+    monkeypatch.setattr(daily.subprocess, "run", lambda *a, **kw: pytest.fail("부르면 안 된다"))
+    daily._notify("제목", "내용")
+
+
+def test_notify_runs_script_with_title_and_body(tmp_path, monkeypatch):
+    script = tmp_path / "notify.sh"
+    script.write_text("#!/bin/sh\n")
+    monkeypatch.setattr(daily, "NOTIFY", script)
+    seen = []
+    monkeypatch.setattr(daily.subprocess, "run", lambda cmd, **kw: seen.append(cmd))
+    daily._notify("제목", "내용")
+    assert seen == [[str(script), "제목", "내용"]]
