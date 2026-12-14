@@ -38,7 +38,8 @@ export function ProcessingScreen({ project }: ScreenProps) {
   const seconds = (now - Date.parse(project.created_at)) / 1000;
   const elapsed = clock2(seconds);
   // 작업자가 멈추면 서버는 대기 작업을 실패로 바꾸지 않는다. 안내 시간(5~15분)을 넘기면 알려 준다.
-  const slow = seconds > SLOW_SECONDS;
+  // 기준은 지금 단계에 들어온 시각(updated_at은 상태가 바뀔 때만 갱신된다): 오래전 프로젝트를 다시 만들 때 곧바로 뜨지 않게.
+  const slow = (now - Date.parse(project.updated_at)) / 1000 > SLOW_SECONDS;
 
   // presigned URL은 폴링마다 새로 발급되므로 처음 받은 값을 유지해 영상이 다시 로드되지 않게 한다.
   const [src, setSrc] = useState(project.source_url);

@@ -9,7 +9,7 @@
 
 - 포함: 영상 업로드(R2 presigned, 업로드 URL 재발급), 프로젝트 상태 머신, 주인공 선택(인물 합치기), 자막 검토, 숏폼 목록·다운로드 URL, 실패 단계 재시도, Postgres 작업 큐(재시도 대기), 작업자용 내부 API(작업 받기·리스 연장·완료·실패·산출물 URL).
 - 작업자와의 계약(payload, 결과, 산출물 이름, EDL v0)은 `docs/spec/editing-worker-contract.md`와 `docs/spec/*.schema.json`이 원본이다.
-- 제외: AI 모델, 렌더러, 작업자 코드, 사용자 계정·인증, 멀티파트 업로드, 스타일 재선택 후 재렌더.
+- 제외: AI 모델, 렌더러, 작업자 코드, 로그인·사용자 계정(`identity` BC, `docs/design/identity-auth.md`), 멀티파트 업로드, 스타일 재선택 후 재렌더. editing은 로그인 사용자 ID(`CurrentUserIdDep`)만 받아 프로젝트를 `owner_id`로 저장하고, 소유자가 아니면 없는 프로젝트처럼 404로 답한다(`_shared.load_project`).
 
 ## 2. BC 결정
 
@@ -37,7 +37,7 @@ failed ─retry→ 실패한 단계의 상태(preprocess→preprocessing, analyz
 
 상태가 맞지 않는 동작은 `InvalidStateTransition`(HTTP 409). 단, 같은 요청의 재전송은 멱등 처리한다.
 - 업로드 완료: awaiting_upload가 아니면 아무것도 하지 않고 현재 프로젝트를 돌려준다.
-- 주인공 선택: analyzing 이후(failed 제외)에 같은 person_ids 집합과 blur_enabled로 다시 보내면 현재 프로젝트를 돌려준다. 값이 다르면 409.
+- 주인공 선택: analyzing 이후(failed 제외)에 같은 person_ids 집합과 blur_enabled·reframe_enabled로 다시 보내면 현재 프로젝트를 돌려준다. 값이 다르면 409.
 
 실패하면 `failure_code`(`job_failed`, `lease_expired`), 사용자용 문구 `failure_reason`(`"{stage} 단계 처리에 실패했습니다"` / `"{stage} 단계 처리 시간이 초과되었습니다"`), `failed_stage`를 남긴다. 작업자 오류 원문은 `Job.last_error`에만 있다.
 
@@ -59,7 +59,7 @@ running ─리스 만료 + attempts >= max→ failed(claim 또는 프로젝트 �
 | --- | --- | --- | --- | --- |
 | `preprocess` | 업로드 완료 | `{}` | `media_kind`, `persons[]` | awaiting_protagonist |
 | `analyze` | 주인공 선택 | `media_kind`, `protagonist_person_ids`, `blur_enabled` | `transcript[]`(silent는 빈 목록) | speech: 자막 검토 대기 / silent: plan 작업 생성 |
-| `plan` | 자막 확정 또는 silent 분석 완료 | `media_kind`, `transcript[]` | `shorts[]`(EDL 포함, 1~`max_shorts`개, 각 출력 길이 `max_short_seconds`초 이하) | render 작업 생성 |
+| `plan` | 자막 확정 또는 silent 분석 완료 | `media_kind`, `transcript[]`, `end_card`, `protagonist_person_ids`, `reframe_enabled` | `shorts[]`(EDL 포함, 1~`max_shorts`개, 각 출력 길이 `max_short_seconds`초 이하) | render 작업 생성 |
 | `render` | plan 완료 | `protagonist_person_ids`, `blur_enabled`, `shorts[]` | `outputs[]` | done |
 | `compose` | 사진 프로젝트 업로드 완료(사진마다 `head`로 크기 확인) | `prompt`, `photos[]`(`inputs/{n}.{ext}`) | `storyboard`(사진 번호·길이 15~30초 검사, 어기면 `InvalidJobResult`) | 숏폼 `promo-1` 하나(edl = 구성표, 0~영상 길이)로 저장, promo_render 작업 생성 |
 | `promo_render` | compose 완료 또는 사진 프로젝트 훅 제목 고침 | `storyboard`, `photos[]` | `outputs[]`(`render`와 같은 형식, `promo-1`) | done |
@@ -69,7 +69,7 @@ running ─리스 만료 + attempts >= max→ failed(claim 또는 프로젝트 �
 ## 4. 코드 계약 (`backend/apps/editing`)
 
 ### domain/value_objects/statuses.py
-`StrEnum` 여섯 개: `ProjectStatus`(위 상태 이름 그대로), `MediaKind`(`speech`, `silent`), `SubtitleStyle`(`full_subtitle`, `highlight`), `JobKind`(`preprocess`, `analyze`, `plan`, `render`), `JobStatus`(`queued`, `running`, `succeeded`, `failed`), `FailureCode`(`job_failed`, `lease_expired`).
+`StrEnum` 일곱 개: `ProjectStatus`(위 상태 이름 그대로), `ProjectKind`(`video`, `photo`), `MediaKind`(`speech`, `silent`), `SubtitleStyle`(`full_subtitle`, `highlight`), `JobKind`(`preprocess`, `analyze`, `plan`, `render`, `compose`, `promo_render`), `JobStatus`(`queued`, `running`, `succeeded`, `failed`), `FailureCode`(`job_failed`, `lease_expired`).
 
 ### domain/value_objects (frozen dataclass, 생성 시 검증)
 - `person.py`: `Person(person_id: str, thumbnail_name: str)`
@@ -80,13 +80,13 @@ running ─리스 만료 + attempts >= max→ failed(claim 또는 프로젝트 �
 검증 실패는 모두 `domain/errors.py`의 오류로 던진다.
 
 ### domain/errors.py
-`EditingError(Exception)`를 기반으로 `ProjectNotFound`, `JobNotFound`, `InvalidStateTransition`, `InvalidUpload`, `UploadIncomplete`, `UnknownPerson`, `UnknownSegment`, `UnknownShort`, `InvalidJobResult`, `LeaseLost`, `InvalidArtifactName`, `InvalidValue`, `StorageUnavailable`(저장소 일시 장애).
+`EditingError(Exception)`를 기반으로 `ProjectNotFound`, `JobNotFound`, `InvalidStateTransition`, `InvalidUpload`, `UploadIncomplete`, `UnknownPerson`, `UnknownSegment`, `UnknownShort`, `InvalidJobResult`, `LeaseLost`, `InvalidArtifactName`, `InvalidValue`, `RetryLimitExceeded`(사용자 재시도 횟수 초과), `StorageUnavailable`(저장소 일시 장애).
 
 ### domain/entities/project.py — `Project`
 상태는 `_` 접두 속성에 두고 읽기 전용 property로만 공개한다. 바꾸는 길은 아래 메서드뿐이다. 생성자는 `create()`와 ORM 매퍼(복원)만 쓴다.
 
 ```python
-Project.create(*, project_id: UUID, filename: str, content_type: str, size_bytes: int,
+Project.create(*, project_id: UUID, owner_id: UUID, filename: str, content_type: str, size_bytes: int,
                max_size_bytes: int, now: datetime) -> Project
     # filename 1~255자, content_type은 ^video/[a-z0-9][a-z0-9.+-]{0,100}$, 0 < size_bytes <= max_size_bytes, 아니면 InvalidUpload
 .source_key -> str                     # f"projects/{id}/source"
@@ -94,9 +94,9 @@ Project.create(*, project_id: UUID, filename: str, content_type: str, size_bytes
 .mark_uploaded(actual_size: int | None, now)          # awaiting_upload → uploaded, None이거나 크기 불일치면 UploadIncomplete
 .start_preprocessing(now)                             # uploaded → preprocessing
 .record_preprocessing(media_kind, persons: Sequence[Person], now)  # → awaiting_protagonist, person_id 중복 금지
-.select_protagonist(person_ids: Sequence[str], blur_enabled: bool, now) -> bool
+.select_protagonist(person_ids: Sequence[str], blur_enabled: bool, now, reframe_enabled: bool = True) -> bool
     # awaiting_protagonist → analyzing, True. 여러 id = 같은 인물로 합치기. 0~20개, 중복이면 InvalidValue, 없는 id면 UnknownPerson
-    # analyzing 이후(failed 제외)에 같은 집합·blur면 바꾸지 않고 False, 다르면 InvalidStateTransition
+    # analyzing 이후(failed 제외)에 같은 집합·blur·reframe이면 바꾸지 않고 False, 다르면 InvalidStateTransition
 .record_analysis(transcript: Sequence[TranscriptSegment], now)
     # speech → awaiting_transcript_review / silent → planning(transcript는 비어 있어야 함). segment_id 중복 금지
 .confirm_transcript(edits: Mapping[str, str], now)   # awaiting_transcript_review → planning, 없는 id면 UnknownSegment, 텍스트만 바꾼다
@@ -134,13 +134,13 @@ Job.enqueue(*, job_id: UUID, project_id: UUID, kind: JobKind, payload: Mapping[s
 
 ### app/ports/output
 - `project_repository.py`: `ProjectRepository(ABC)` — `add(project)`, `get(project_id, *, for_update: bool = False) -> Project | None`, `save(project)`, `list_by_owner(owner_id, *, limit, offset) -> list[Project]`(created_at·id 내림차순)
-- `job_repository.py`: `JobRepository(ABC)` — `add(job)`, `get(job_id, *, for_update: bool = False) -> Job | None`, `save(job)`, `next_claimable(now, kinds: Sequence[JobKind] | None) -> Job | None`(`can_be_claimed`와 같은 조건, 잠금 + SKIP LOCKED, (available_at, created_at) 오름차순), `expired_exhausted(now) -> list[Job]`(잠금 + SKIP LOCKED), `latest_for_project(project_id, kind) -> Job | None`(created_at이 가장 늦은 것), `active_for_project(project_id) -> Job | None`(running 중 가장 늦은 것, 잠금 + SKIP LOCKED)
+- `job_repository.py`: `JobRepository(ABC)` — `add(job)`, `get(job_id, *, for_update: bool = False) -> Job | None`, `save(job)`, `next_claimable(now, kinds: Sequence[JobKind] | None) -> Job | None`(`can_be_claimed`와 같은 조건, 잠금 + SKIP LOCKED, (available_at, created_at) 오름차순), `expired_exhausted(now) -> list[Job]`(잠금 + SKIP LOCKED), `latest_for_project(project_id, kind) -> Job | None`(created_at이 가장 늦은 것), `expired_exhausted_for_project(project_id, now) -> Job | None`(running 중 created_at이 가장 늦은 것이 `is_expired_and_exhausted`면 그것, 그 행만 잠금 + SKIP LOCKED)
 - `object_storage.py`: `ObjectStorage(ABC)` — `presign_put(key, *, content_type: str | None, content_length: int | None, expires_seconds: int) -> str`(값이 있으면 서명에 묶는다), `presign_get(key, *, expires_seconds: int, download_filename: str | None = None) -> str`(이름이 있으면 그 이름으로 내려받게 한다), `head(key) -> int | None`(바이트 크기, 없으면 None, 접근할 수 없으면 `StorageUnavailable`)
 - `clock.py`: `Clock(ABC)` — `now() -> datetime`
 
 ### app/dtos (pydantic BaseModel)
-- `settings.py`: `EditingSettings(max_upload_bytes: int, presign_expires_seconds: int, job_lease_seconds: int, job_max_attempts: int, retry_backoff_seconds: int = 30, max_shorts: int = 5, max_short_seconds: float = 180, max_project_retries: int = 3)`
-- `project_dtos.py`: `CreateProjectCommand(filename, content_type, size_bytes)`, `PersonDto(person_id, thumbnail_url)`, `ProjectDto(id, filename, content_type, size_bytes, status, media_kind | None, persons, protagonist_person_ids: list[str], blur_enabled, failure_code | None, failed_stage | None, failure_reason | None, retries_left: int, source_url | None, created_at, updated_at)`, `CreatedProjectDto(project: ProjectDto, upload_url: str, upload_headers: dict[str, str])`, `SelectProtagonistCommand(project_id, person_ids: list[str], blur_enabled)`, `TranscriptSegmentDto(segment_id, start, end, text)`, `SegmentEdit(segment_id, text)`, `ConfirmTranscriptCommand(project_id, edits: list[SegmentEdit])`, `CutDto(start, end)`, `ShortDto(short_id, index, title, style, start, end, hook_title | None, download_url | None, cuts: list[CutDto])`, `EditHookTitleCommand(project_id, owner_id, short_id, hook_title)`
+- `settings.py`: `EditingSettings(max_upload_bytes: int, max_photo_bytes: int = 15 * 1024 * 1024, presign_expires_seconds: int, job_lease_seconds: int, job_max_attempts: int, retry_backoff_seconds: int = 30, max_shorts: int = 5, max_short_seconds: float = 180, max_project_retries: int = 3)`
+- `project_dtos.py`: `CreateProjectCommand(owner_id, filename, content_type, size_bytes)`, `PersonDto(person_id, thumbnail_url)`, `ProjectDto(id, filename, content_type, size_bytes, status, media_kind | None, persons, protagonist_person_ids: list[str], blur_enabled, failure_code | None, failed_stage | None, failure_reason | None, retries_left: int, source_url | None, created_at, updated_at)`, `CreatedProjectDto(project: ProjectDto, upload_url: str, upload_headers: dict[str, str])`, `SelectProtagonistCommand(project_id, owner_id, person_ids: list[str], blur_enabled, reframe_enabled: bool = True)`, `TranscriptSegmentDto(segment_id, start, end, text)`, `SegmentEdit(segment_id, text)`, `ConfirmTranscriptCommand(project_id, edits: list[SegmentEdit])`, `CutDto(start, end)`, `ShortDto(short_id, index, title, style, start, end, hook_title | None, download_url | None, cuts: list[CutDto])`, `EditHookTitleCommand(project_id, owner_id, short_id, hook_title)`
 - `job_dtos.py`: `ClaimJobCommand(worker_id: str(1~100자), kinds: list[str] | None)`, `ClaimedJobDto(job_id, project_id, kind, attempt, payload: dict, source_url, lease_expires_at)`, `JobWorkerCommand(job_id, worker_id)`, `JobLeaseDto(job_id, lease_expires_at, source_url)`, `CompleteJobCommand(job_id, worker_id, result: dict)`, `FailJobCommand(job_id, worker_id, error: str(1~2000자), retryable: bool)`, `ArtifactUrlsCommand(job_id, worker_id, put: list[str], get: list[str])`(합계 50개 이하), `ArtifactUrlsDto(put: dict[str, str], get: dict[str, str])`
 - `text.py`: `Text` — NUL(`\x00`)을 거부하는 문자열 타입. 요청 schema의 filename, 자막 수정 text, worker_id, error와 작업 결과 문자열에 쓴다.
 - `edl.py`: `Edl`(EDL v0, `docs/spec/edl.schema.json`과 같은 키). `Cut`, `SubtitleCue`, `StickerCue`, `ReframeKey`. `extra="forbid"`, `allow_inf_nan=False`. cuts는 1개 이상, 시간순, 겹치지 않음. 모든 구간 `0 <= start < end`.
@@ -154,7 +154,7 @@ Job.enqueue(*, job_id: UUID, project_id: UUID, kind: JobKind, payload: Mapping[s
 - `project_use_cases.py`: 위 10개 구현. 이름은 포트 이름 + `Service`(예: `CreateProjectService`). 생성자는 필요한 포트와 `EditingSettings`만 받는다.
   - 업로드 URL: `presign_put(source_key, content_type=project.content_type, content_length=project.size_bytes)`, `upload_headers={"Content-Type": content_type}`(Content-Length는 브라우저가 실제 크기로 보낸다).
   - 업로드 완료: `get(for_update=True)` → awaiting_upload가 아니면 현재 프로젝트 반환 → `head(source_key)` → `mark_uploaded` → `start_preprocessing` → preprocess 작업 생성.
-  - 조회(`GetProjectService(projects, jobs, storage, clock, settings)`): `active_for_project`의 작업이 `is_expired_and_exhausted`면 claim과 같은 정리(작업 expire, 프로젝트 `fail(lease_expired, kind)`)를 한 뒤 반환한다. GET이 상태를 바꾸지만 요청 하나가 트랜잭션 하나라 안전하다.
+  - 조회(`GetProjectService(projects, jobs, storage, clock, settings)`): `expired_exhausted_for_project`가 작업을 돌려주면 claim과 같은 정리(작업 expire, 프로젝트 `fail(lease_expired, kind)`)를 한 뒤 반환한다. GET이 상태를 바꾸지만 요청 하나가 트랜잭션 하나라 안전하다.
   - 주인공 선택: `select_protagonist`가 False(같은 값 재전송)면 작업을 만들지 않는다.
   - 자막 확정: edits에 같은 segment_id가 두 번 이상 있으면 `InvalidValue`.
   - 재시도(`RetryProjectService(projects, jobs, storage, clock, settings)`): `get(for_update=True)` → `retry` → `latest_for_project(id, stage).payload`로 같은 종류 작업 생성.
