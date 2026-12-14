@@ -11,6 +11,15 @@ from apps.editing.domain.errors import StorageUnavailable
 
 _NOT_FOUND = {"404", "NoSuchKey", "NotFound"}
 
+# complete·업로드 완료는 DB 행 잠금을 잡은 채 head를 부른다. 기본값(60초+60초, 재시도)이면 R2가 느릴 때
+# 커넥션 풀이 마른다. 재시도 2번이면 최악 3 × (5 + 15)초에 대기 시간이 더해진다
+_CLIENT_CONFIG = Config(
+    signature_version="s3v4",
+    connect_timeout=5,
+    read_timeout=15,
+    retries={"max_attempts": 2, "mode": "standard"},
+)
+
 
 def create_r2_client(endpoint_url: str, access_key_id: str, secret_access_key: str) -> Any:
     """R2용 boto3 S3 클라이언트."""
@@ -20,7 +29,7 @@ def create_r2_client(endpoint_url: str, access_key_id: str, secret_access_key: s
         aws_access_key_id=access_key_id,
         aws_secret_access_key=secret_access_key,
         region_name="auto",
-        config=Config(signature_version="s3v4"),
+        config=_CLIENT_CONFIG,
     )
 
 

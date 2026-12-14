@@ -8,7 +8,7 @@ import pytest
 from botocore.exceptions import ClientError, EndpointConnectionError
 from botocore.stub import Stubber
 from psycopg.errors import LockNotAvailable
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, update
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
@@ -152,6 +152,22 @@ def test_project_save_after_get_for_update_and_failure(db_session):
     assert loaded.failure_code is FailureCode.LEASE_EXPIRED and loaded.failed_stage is JobKind.PREPROCESS
     assert loaded.status == ProjectStatus.FAILED and loaded.retry_count == 1
     assert loaded.updated_at == T0 + timedelta(minutes=1)
+
+
+def test_project_unknown_failure_code_reads_as_job_failed(db_session, caplog):
+    """롤백한 예전 이미지가 새 실패 코드를 만나도 500 대신 일반 실패로 읽고 경고를 남긴다."""
+    repo = SqlAlchemyProjectRepository(db_session)
+    project = _project()
+    repo.add(project)
+    db_session.flush()
+    db_session.execute(update(ProjectOrm).where(ProjectOrm.id == project.id)
+                       .values(status="failed", failure_code="future_code"))
+    db_session.expunge_all()
+
+    with caplog.at_level("WARNING"):
+        loaded = repo.get(project.id)
+    assert loaded.failure_code is FailureCode.JOB_FAILED
+    assert "future_code" in caplog.text
 
 
 def test_project_get_missing_returns_none(db_session):
@@ -495,6 +511,15 @@ def test_presigned_put_without_type_and_length():
     put = urlparse(storage.presign_put("projects/1/artifacts/a", content_type=None, content_length=None,
                                        expires_seconds=60))
     assert parse_qs(put.query)["X-Amz-SignedHeaders"] == ["host"]
+
+
+def test_r2_client_has_short_timeouts_and_two_retries():
+    """DB 행 잠금 안에서 head를 부르므로 기본값(60초+60초)보다 짧게 끊는다."""
+    client, _ = _storage()
+    config = client.meta.config
+    assert (config.connect_timeout, config.read_timeout) == (5, 15)
+    assert config.retries == {"mode": "standard", "total_max_attempts": 3}  # botocore가 첫 시도 + 재시도 2번으로 바꿔 둔다
+    assert config.signature_version == "s3v4"
 
 
 def test_head_returns_size_none_on_404_and_reraises_others():
