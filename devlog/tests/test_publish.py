@@ -242,3 +242,35 @@ def test_publish_leaves_publishing_marker_when_media_publish_fails(tmp_path):
     marker = json.loads((out / "publishing.json").read_text())
     assert marker == {"container": "C1", "at": NOW.isoformat()}
     assert not (out / "published.json").exists()
+
+
+def test_publish_stops_when_publishing_marker_left(tmp_path):
+    fake, out = FakeMeta(), _out(tmp_path)
+    (out / "publishing.json").write_text(json.dumps({"container": "C1", "at": NOW.isoformat()}))
+    with pytest.raises(PublishError, match="사람 확인"):
+        publish.publish(out, _config(tmp_path), _client(fake), sleep=lambda s: None, now=NOW)
+    assert fake.calls == []
+    assert (out / "publishing.json").exists()
+
+
+@pytest.mark.parametrize("status, body", [
+    (400, {"error": {"message": "Invalid OAuth access token", "code": 190}}),
+    (500, {"error": {"message": "서버 오류"}}),
+    (200, {"error": {"message": "Invalid OAuth access token", "code": 190}}),
+])
+def test_publish_stops_at_once_when_status_check_fails(tmp_path, status, body):
+    fake, out = FakeMeta(), _out(tmp_path)
+
+    def rejected_status(request):
+        if request.url.path.endswith("/C1"):
+            fake.calls.append((request.method, f"{request.url.host}{request.url.path}"))
+            return httpx.Response(status, json=body)
+        return fake(request)
+
+    with pytest.raises(PublishError) as e:
+        publish.publish(out, _config(tmp_path), _client(rejected_status), sleep=lambda s: None, now=NOW)
+    assert f"({status})" in str(e.value) and "5분" not in str(e.value) and "T0" not in str(e.value)
+    assert sum(u.endswith("/C1") for _, u in fake.calls) == 1
+    assert not any("media_publish" in u for _, u in fake.calls)
+    assert ("DELETE", "acc.r2.cloudflarestorage.com/media/devlog/2026-12-11.mp4") in fake.calls
+    assert not (out / "publishing.json").exists()
