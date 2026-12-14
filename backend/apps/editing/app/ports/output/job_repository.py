@@ -40,6 +40,10 @@ class JobRepository(ABC):
         """모든 작업 중 가장 늦은 claimed_at. 받은 작업이 없으면 None."""
 
     @abstractmethod
+    def has_live_lease(self, now: datetime) -> bool:
+        """리스가 남은 running 작업이 있는지(작업자가 긴 작업을 처리하며 heartbeat를 보내는 중)."""
+
+    @abstractmethod
     def latest_for_project(self, project_id: UUID, kind: JobKind) -> Job | None:
         """프로젝트의 해당 종류 작업 중 created_at이 가장 늦은 것."""
 

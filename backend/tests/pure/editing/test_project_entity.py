@@ -364,6 +364,26 @@ def test_retry_limit_per_project():
     assert p.status == S.FAILED and p.failed_stage == JobKind.PREPROCESS and p.retry_count == 3
 
 
+def test_worker_unavailable_retry_does_not_use_retry_count():
+    """작업자가 받지 않은 실패는 사용자 잘못이 아니다. 횟수를 다 썼어도 다시 시도할 수 있고 횟수를 쓰지 않는다."""
+    p = at(S.PREPROCESSING)
+    for _ in range(3):
+        p.fail(FailureCode.JOB_FAILED, JobKind.PREPROCESS, T1)
+        p.retry(T1, max_retries=3)
+    p.fail(FailureCode.WORKER_UNAVAILABLE, JobKind.PREPROCESS, T1)
+    assert p.retries_left(3) == 1  # 0이면 화면이 다시 시도를 막는다
+    assert p.retry(T1, max_retries=3) == JobKind.PREPROCESS
+    assert p.retry_count == 3 and p.status == S.PREPROCESSING
+    p.fail(FailureCode.WORKER_UNAVAILABLE, JobKind.PREPROCESS, T1)
+    p.retry(T1, max_retries=3)
+    assert p.retry_count == 3
+    fresh = at(S.PREPROCESSING)
+    fresh.fail(FailureCode.WORKER_UNAVAILABLE, JobKind.PREPROCESS, T1)
+    assert fresh.retries_left(3) == 3
+    fresh.retry(T1, max_retries=3)
+    assert fresh.retry_count == 0
+
+
 def test_error_messages_do_not_echo_input():
     """오류 문구는 고정 문구다. 요청에 들어온 값을 되돌려 주지 않는다(G-11)."""
     with pytest.raises(InvalidUpload) as e:

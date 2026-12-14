@@ -441,6 +441,19 @@ def test_claim_fails_jobs_left_in_queue_past_timeout(env):
     assert stale.failed_stage == JobKind.PREPROCESS
 
 
+def test_claim_keeps_jobs_past_timeout_while_worker_is_alive(env):
+    """최근 worker_alive_seconds 안에 claim이 있었으면 대기 기한을 넘긴 작업도 실패시키지 않고 차례대로 준다."""
+    first = env.project_preprocessing()
+    second = env.project_preprocessing()
+    env.clock.advance(SETTINGS.job_queue_timeout_seconds - SETTINGS.worker_alive_seconds + 1)
+    claimed = env.claim()
+    assert claimed.project_id == first.id
+    env.jobs.get(claimed.job_id).succeed("w1", env.clock.now())
+    env.clock.advance(SETTINGS.worker_alive_seconds - 1)  # 두 번째 작업은 기한을 넘겼다
+    assert env.claim().project_id == second.id
+    assert second.status == ProjectStatus.PREPROCESSING
+
+
 def test_worker_status_reports_last_claim_time(env):
     from apps.editing.app.use_cases.worker_use_cases import GetWorkerStatusService
     assert GetWorkerStatusService(env.jobs).execute().last_claimed_at is None

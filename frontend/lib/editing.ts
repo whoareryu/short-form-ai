@@ -15,11 +15,12 @@ import { api, ApiError } from "@/lib/api";
 const P = "/api/v1/projects";
 const post = (body?: unknown): RequestInit => ({ method: "POST", body: body === undefined ? undefined : JSON.stringify(body) });
 
-/** 프로젝트 만들기 한도(429)를 화면 안내로 바꾼다. 한도 오류가 아니면 null. */
+/** 프로젝트 만들기·업로드 완료 한도(429)를 화면 안내로 바꾼다. 한도 오류가 아니면 null. */
 export function projectLimitMessage(e: unknown): string | null {
   if (!(e instanceof ApiError) || e.status !== 429) return null;
   if (e.error === "TooManyActiveProjects") return "진행 중인 프로젝트가 많아요. 하나가 끝난 뒤 다시 시도해 주세요.";
   if (e.error === "DailyProjectLimitReached") return "오늘 만들 수 있는 수를 다 썼어요. 내일 다시 시도해 주세요.";
+  if (e.error === "ServiceBusy") return "지금 이용자가 많아요. 잠시 뒤 다시 시도해 주세요.";
   return null;
 }
 

@@ -44,6 +44,7 @@ from apps.editing.app.use_cases._shared import (
     reap_expired_job,
     reap_queue_timed_out_job,
     render_payload,
+    worker_alive,
 )
 from apps.editing.domain.entities.job import Job
 from apps.editing.domain.entities.project import Project
@@ -99,8 +100,9 @@ class ClaimJobService(ClaimJob):
         for expired in self._jobs.expired_exhausted(now):
             reap_expired_job(self._projects, self._jobs, expired, now)
         timeout = self._settings.job_queue_timeout_seconds
-        for stale in self._jobs.queue_timed_out(now, timeout):
-            reap_queue_timed_out_job(self._projects, self._jobs, stale, now, timeout)
+        if not worker_alive(self._jobs, now, self._settings):  # 살아 있으면 줄이 밀린 것이다
+            for stale in self._jobs.queue_timed_out(now, timeout):
+                reap_queue_timed_out_job(self._projects, self._jobs, stale, now, timeout)
 
         job = self._jobs.next_claimable(now, kinds)
         if job is None:

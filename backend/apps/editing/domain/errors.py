@@ -65,5 +65,9 @@ class DailyProjectLimitReached(EditingError):
     """사용자가 최근 24시간에 만든 프로젝트가 상한에 닿았다."""
 
 
+class ServiceBusy(EditingError):
+    """서비스 전체의 진행 중 프로젝트가 상한에 닿았다(작업자 한 대가 감당할 만큼만 받는다)."""
+
+
 class StorageUnavailable(EditingError):
     """객체 저장소에 접근할 수 없다(일시 장애)."""

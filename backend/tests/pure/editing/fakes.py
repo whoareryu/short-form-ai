@@ -24,6 +24,7 @@ class InMemoryProjectRepository(ProjectRepository):
     def __init__(self) -> None:
         self.items: dict[UUID, Project] = {}
         self.locked: set[UUID] = set()  # for_update=True로 읽은 id
+        self.locked_owners: list[UUID] = []  # lock_owner로 잠근 사용자 id
 
     def add(self, project: Project) -> None:
         self.items[project.id] = project
@@ -35,6 +36,12 @@ class InMemoryProjectRepository(ProjectRepository):
 
     def save(self, project: Project) -> None:
         self.items[project.id] = project
+
+    def lock_owner(self, owner_id: UUID) -> None:
+        self.locked_owners.append(owner_id)
+
+    def count_active(self) -> int:
+        return sum(1 for p in self.items.values() if p.status in WORKING_STATUSES)
 
     def count_active_by_owner(self, owner_id: UUID) -> int:
         return sum(1 for p in self.items.values() if p.owner_id == owner_id and p.status in WORKING_STATUSES)
@@ -86,6 +93,10 @@ class InMemoryJobRepository(JobRepository):
 
     def last_claimed_at(self) -> datetime | None:
         return max((j.claimed_at for j in self.items.values() if j.claimed_at is not None), default=None)
+
+    def has_live_lease(self, now: datetime) -> bool:
+        return any(j.status == JobStatus.RUNNING and j.lease_expires_at is not None and j.lease_expires_at > now
+                   for j in self.items.values())
 
     def latest_for_project(self, project_id: UUID, kind: JobKind) -> Job | None:
         jobs = [j for j in self.for_project(project_id) if j.kind == kind]

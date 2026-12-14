@@ -27,14 +27,14 @@ _ERRORS = {
     ("post", _P + "/photo"): {401, 422, 429, 503},
     ("get", _P): {401, 422},
     ("post", _P + "/{project_id}/upload-url"): {401, 404, 409, 422, 503},
-    ("post", _P + "/{project_id}/upload-complete"): {401, 404, 409, 422, 503},
+    ("post", _P + "/{project_id}/upload-complete"): {401, 404, 409, 422, 429, 503},
     ("get", _P + "/{project_id}"): {401, 404, 422, 503},
-    ("post", _P + "/{project_id}/protagonist"): {401, 404, 409, 422, 503},
+    ("post", _P + "/{project_id}/protagonist"): {401, 404, 409, 422, 429, 503},
     ("get", _P + "/{project_id}/transcript"): {401, 404, 422},
-    ("post", _P + "/{project_id}/transcript/confirm"): {401, 404, 409, 422, 503},
+    ("post", _P + "/{project_id}/transcript/confirm"): {401, 404, 409, 422, 429, 503},
     ("get", _P + "/{project_id}/shorts"): {401, 404, 422, 503},
     ("post", _P + "/{project_id}/retry"): {401, 404, 409, 422, 429, 503},
-    ("post", _P + "/{project_id}/shorts/{short_id}/hook-title"): {401, 404, 409, 422, 503},
+    ("post", _P + "/{project_id}/shorts/{short_id}/hook-title"): {401, 404, 409, 422, 429, 503},
 }
 
 

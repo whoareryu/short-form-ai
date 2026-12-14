@@ -30,11 +30,13 @@ class Settings(BaseSettings):
     job_lease_seconds: int = 1800
     job_max_attempts: int = 3
     job_queue_timeout_seconds: int = Field(7200, gt=0)  # queued로 이만큼 아무도 받지 않으면 실패(worker_unavailable)
+    worker_alive_seconds: int = Field(600, gt=0)  # 이 안에 claim이 있었으면(또는 리스가 남은 작업이 있으면) 대기 기한을 적용하지 않는다
     retry_backoff_seconds: int = Field(30, gt=0)  # 재시도 대기 = 이 값 * 시도 횟수
     max_shorts: int = Field(5, gt=0)
     max_short_seconds: float = Field(180, gt=0)
     max_active_projects_per_user: int = Field(3, gt=0)  # 진행 중(작업자가 처리 중인 상태) 프로젝트 상한
     max_daily_projects_per_user: int = Field(10, gt=0)  # 최근 24시간에 만들 수 있는 프로젝트 수
+    max_active_projects_total: int = Field(20, gt=0)  # 서비스 전체 진행 중 프로젝트 상한(작업자 한 대)
     # 로그인(구글·카카오 OAuth)과 쿠키 세션
     public_api_base_url: str = "http://localhost:8000"  # OAuth 콜백 주소의 기준
     google_client_id: str = ""

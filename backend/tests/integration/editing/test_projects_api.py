@@ -128,6 +128,22 @@ def test_project_limits_are_429_with_error_name(client, overrides, storage):
     assert res.status_code == 429 and res.json()["error"] == "DailyProjectLimitReached"
 
 
+def test_upload_complete_and_service_limits_are_429(client, overrides, storage):
+    overrides[get_editing_settings] = lambda: SETTINGS.model_copy(update={"max_active_projects_per_user": 1})
+    body = {"filename": "a.mp4", "content_type": "video/mp4", "size_bytes": 1}
+    waiting = client.post(PROJECTS, json=body).json()["project"]["id"]
+    storage.sizes[f"projects/{waiting}/source"] = 1
+    create_uploaded_project(client, storage)  # 진행 중 1개
+    res = client.post(f"{PROJECTS}/{waiting}/upload-complete")
+    assert res.status_code == 429 and res.json()["error"] == "TooManyActiveProjects"
+    assert client.get(f"{PROJECTS}/{waiting}").json()["status"] == "awaiting_upload"
+
+    overrides[get_editing_settings] = lambda: SETTINGS.model_copy(update={"max_active_projects_total": 1})
+    res = client.post(PROJECTS, json=body)
+    assert res.status_code == 429
+    assert res.json() == {"error": "ServiceBusy", "detail": "지금 이용자가 많아요. 잠시 뒤 다시 시도해 주세요"}
+
+
 def test_unknown_project_is_404(client):
     res = client.get(f"{PROJECTS}/{uuid4()}")
     assert res.status_code == 404

@@ -76,11 +76,13 @@ def get_editing_settings() -> EditingSettings:
         job_lease_seconds=s.job_lease_seconds,
         job_max_attempts=s.job_max_attempts,
         job_queue_timeout_seconds=s.job_queue_timeout_seconds,
+        worker_alive_seconds=s.worker_alive_seconds,
         retry_backoff_seconds=s.retry_backoff_seconds,
         max_shorts=s.max_shorts,
         max_short_seconds=s.max_short_seconds,
         max_active_projects_per_user=s.max_active_projects_per_user,
         max_daily_projects_per_user=s.max_daily_projects_per_user,
+        max_active_projects_total=s.max_active_projects_total,
     )
 
 

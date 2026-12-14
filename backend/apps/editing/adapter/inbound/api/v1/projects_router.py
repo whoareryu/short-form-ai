@@ -57,7 +57,7 @@ _ERROR_DESCRIPTIONS = {
     404: "프로젝트 없음",
     409: "현재 상태에서 할 수 없는 요청",
     422: "요청 검증 실패",
-    429: "횟수 제한: 재시도를 모두 씀(RetryLimitExceeded), 진행 중 프로젝트가 많음(TooManyActiveProjects), 하루 생성 수를 다 씀(DailyProjectLimitReached)",
+    429: "횟수 제한: 재시도를 모두 씀(RetryLimitExceeded), 진행 중 프로젝트가 많음(TooManyActiveProjects), 하루 생성 수를 다 씀(DailyProjectLimitReached), 서비스 전체가 붐빔(ServiceBusy)",
     503: "저장소 일시 장애",
 }
 
@@ -108,7 +108,7 @@ def issue_upload_url(
     return m.to_created_response(use_case.execute(project_id, user_id))
 
 
-@router.post("/{project_id}/upload-complete", responses=_errors(404, 409, 422, 503))
+@router.post("/{project_id}/upload-complete", responses=_errors(404, 409, 422, 429, 503))
 def complete_upload(
     project_id: UUID, user_id: CurrentUserIdDep, use_case: Annotated[CompleteUpload, Depends(get_complete_upload)]
 ) -> ProjectResponse:
@@ -122,7 +122,7 @@ def get_project(
     return m.to_project_response(use_case.execute(project_id, user_id))
 
 
-@router.post("/{project_id}/protagonist", responses=_errors(404, 409, 422, 503))
+@router.post("/{project_id}/protagonist", responses=_errors(404, 409, 422, 429, 503))
 def select_protagonist(
     project_id: UUID, user_id: CurrentUserIdDep,
     req: SelectProtagonistRequest,
@@ -138,7 +138,7 @@ def get_transcript(
     return m.to_transcript_response(use_case.execute(project_id, user_id))
 
 
-@router.post("/{project_id}/transcript/confirm", responses=_errors(404, 409, 422, 503))
+@router.post("/{project_id}/transcript/confirm", responses=_errors(404, 409, 422, 429, 503))
 def confirm_transcript(
     project_id: UUID, user_id: CurrentUserIdDep,
     req: ConfirmTranscriptRequest,
@@ -154,7 +154,7 @@ def list_shorts(
     return m.to_shorts_response(use_case.execute(project_id, user_id))
 
 
-@router.post("/{project_id}/shorts/{short_id}/hook-title", responses=_errors(404, 409, 422, 503))
+@router.post("/{project_id}/shorts/{short_id}/hook-title", responses=_errors(404, 409, 422, 429, 503))
 def edit_hook_title(
     project_id: UUID, short_id: str, user_id: CurrentUserIdDep,
     req: EditHookTitleRequest,

@@ -32,6 +32,7 @@ from apps.editing.domain.errors import (
     InvalidValue,
     ProjectNotFound,
     RetryLimitExceeded,
+    ServiceBusy,
     TooManyActiveProjects,
     UnknownPerson,
     UnknownShort,
@@ -120,6 +121,86 @@ def test_create_project_limits_projects_being_processed_per_user(env):
     # 끝난(done·failed) 프로젝트도 세지 않는다
     working[1].fail(FailureCode.JOB_FAILED, JobKind.PREPROCESS, T0)
     env.create()
+
+
+def test_create_project_limits_projects_being_processed_service_wide(env):
+    """서비스 전체 진행 중 상한은 사용자와 상관없이 센다. 사용자 한도보다 먼저 걸리면 ServiceBusy."""
+    settings = SETTINGS.model_copy(update={"max_active_projects_total": 2})
+    others = [uuid4(), uuid4()]
+    for owner in others:
+        pid = CreateProjectService(env.projects, env.storage, env.clock, settings).execute(
+            CreateProjectCommand(owner_id=owner, filename="a.mp4", content_type="video/mp4", size_bytes=1)).project.id
+        env.storage.sizes[env.projects.get(pid).source_key] = 1
+        CompleteUploadService(env.projects, env.jobs, env.storage, env.clock, settings).execute(pid, owner)
+    with pytest.raises(ServiceBusy) as e:
+        CreateProjectService(env.projects, env.storage, env.clock, settings).execute(
+            CreateProjectCommand(owner_id=OWNER, filename="a.mp4", content_type="video/mp4", size_bytes=1))
+    assert str(e.value) == "지금 이용자가 많아요. 잠시 뒤 다시 시도해 주세요"
+    env.projects.get(pid).fail(FailureCode.JOB_FAILED, JobKind.PREPROCESS, T0)  # 하나가 끝나면 다시 된다
+    CreateProjectService(env.projects, env.storage, env.clock, settings).execute(
+        CreateProjectCommand(owner_id=OWNER, filename="a.mp4", content_type="video/mp4", size_bytes=1))
+
+
+def test_create_and_transitions_lock_the_owner_first(env):
+    env.uploaded()
+    assert env.projects.locked_owners == [OWNER, OWNER]  # 만들기, 업로드 완료
+
+
+def fill_active(env):
+    """OWNER의 진행 중 프로젝트를 한도까지 채운다."""
+    return [env.uploaded() for _ in range(SETTINGS.max_active_projects_per_user)]
+
+
+def test_complete_upload_checks_active_limit(env):
+    """만들어 둔 프로젝트를 한꺼번에 업로드 완료해 한도를 넘지 못한다."""
+    waiting = [env.create().project.id for _ in range(2)]
+    for pid in waiting:
+        env.storage.sizes[env.projects.get(pid).source_key] = 100
+    working = fill_active(env)
+    with pytest.raises(TooManyActiveProjects):
+        env.complete_upload(waiting[0])
+    assert env.projects.get(waiting[0]).status == ProjectStatus.AWAITING_UPLOAD and not env.jobs.for_project(waiting[0])
+    working[0].fail(FailureCode.JOB_FAILED, JobKind.PREPROCESS, T0)
+    assert env.complete_upload(waiting[0]).status == "preprocessing"
+    with pytest.raises(TooManyActiveProjects):
+        env.complete_upload(waiting[1])
+    assert env.complete_upload(waiting[0]).status == "preprocessing"  # 재전송은 한도와 상관없이 멱등
+
+
+def test_user_choice_transitions_check_active_limit(env):
+    """주인공 선택·자막 확정·훅 제목 고침은 세지 않는 상태에서 진행 중으로 넘어가므로 한도를 본다."""
+    choosing = awaiting_protagonist(env)
+    review = reviewing(env)
+    finished = done_project(env)
+    fill_active(env)
+    with pytest.raises(TooManyActiveProjects):
+        select(env, choosing.id)
+    with pytest.raises(TooManyActiveProjects):
+        ConfirmTranscriptService(env.projects, env.jobs, env.storage, env.clock, SETTINGS).execute(
+            ConfirmTranscriptCommand(project_id=review.id, owner_id=OWNER, edits=[]))
+    with pytest.raises(TooManyActiveProjects):
+        edit_hook(env, finished.id)
+    assert (choosing.status, review.status, finished.status) == (
+        ProjectStatus.AWAITING_PROTAGONIST, ProjectStatus.AWAITING_TRANSCRIPT_REVIEW, ProjectStatus.DONE)
+
+
+def test_repeat_select_is_not_blocked_by_active_limit(env):
+    project = awaiting_protagonist(env)
+    select(env, project.id)
+    env.uploaded()
+    env.uploaded()  # 이 프로젝트(analyzing)를 더해 진행 중 3개
+    assert select(env, project.id).status == "analyzing"
+
+
+def test_retry_checks_active_limit(env):
+    project = env.uploaded()
+    project.fail(FailureCode.JOB_FAILED, JobKind.PREPROCESS, T0)
+    working = fill_active(env)
+    with pytest.raises(TooManyActiveProjects):
+        retry(env, project.id)
+    assert project.status == ProjectStatus.FAILED and project.retry_count == 0
+    working[0].fail(FailureCode.JOB_FAILED, JobKind.PREPROCESS, T0)
+    assert retry(env, project.id).status == "preprocessing"
 
 
 @pytest.mark.parametrize("status, counted", [
@@ -419,6 +500,25 @@ def test_get_project_fails_job_left_in_queue_past_timeout_and_retry_works(env):
     dto = retry(env, project.id)
     assert dto.status == "preprocessing"
     assert [j.status for j in env.jobs.for_project(project.id)] == [JobStatus.FAILED, JobStatus.QUEUED]
+
+
+def test_get_project_keeps_queued_job_past_timeout_while_worker_is_alive(env):
+    """작업자가 최근에 다른 작업을 받았거나 긴 작업을 처리 중이면 줄이 밀린 것이다. 대기 기한으로 실패시키지 않는다."""
+    waiting = env.uploaded()
+    busy = env.uploaded()
+    job = running_job(env, busy, attempts=1)  # T0에 받았다
+    env.clock.advance(SETTINGS.job_queue_timeout_seconds)
+    job.heartbeat("w1", env.clock.now(), LEASE)  # 받은 지 오래지만 리스가 남았다
+    assert env.get(waiting.id).status == "preprocessing"
+    env.clock.advance(LEASE)  # 리스도 끝났고 최근 claim도 없다
+    other = env.uploaded()
+    env.clock.advance(1)
+    env.jobs.latest_for_project(other.id, JobKind.PREPROCESS).claim("w1", env.clock.now(), LEASE)
+    env.clock.advance(SETTINGS.worker_alive_seconds - 1)
+    assert env.get(waiting.id).status == "preprocessing"  # 최근 claim이 있다
+    env.jobs.latest_for_project(other.id, JobKind.PREPROCESS).succeed("w1", env.clock.now())
+    env.clock.advance(2)
+    assert env.get(waiting.id).status == "failed"
 
 
 # 재시도(F-5)

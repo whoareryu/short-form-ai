@@ -11,6 +11,7 @@ from apps.editing.domain.errors import (
     LeaseLost,
     ProjectNotFound,
     RetryLimitExceeded,
+    ServiceBusy,
     StorageUnavailable,
     TooManyActiveProjects,
     UploadIncomplete,
@@ -25,6 +26,7 @@ _STATUS = {
     RetryLimitExceeded: status.HTTP_429_TOO_MANY_REQUESTS,
     TooManyActiveProjects: status.HTTP_429_TOO_MANY_REQUESTS,
     DailyProjectLimitReached: status.HTTP_429_TOO_MANY_REQUESTS,
+    ServiceBusy: status.HTTP_429_TOO_MANY_REQUESTS,
     StorageUnavailable: status.HTTP_503_SERVICE_UNAVAILABLE,
 }
 
