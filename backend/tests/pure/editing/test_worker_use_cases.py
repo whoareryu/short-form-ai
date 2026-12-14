@@ -478,15 +478,17 @@ def test_render_outputs_must_match_payload_short_ids_exactly(env):
 def test_rerender_outputs_must_be_only_the_edited_short(env):
     project, render = render_claimed(env)
     env.complete(render.job_id, OUTPUTS)
-    project.edit_hook_title("b", "새 제목", env.clock.now())
+    edited = project.edit_hook_title("b", "새 제목", env.clock.now())
     env.jobs.add(Job.enqueue(job_id=uuid4(), project_id=project.id, kind=JobKind.RENDER,
-                             payload={"shorts": [{"short_id": "b"}]}, max_attempts=2, now=env.clock.now()))
+                             payload={"shorts": [{"short_id": "b", "edl": dict(edited.edl)}]}, max_attempts=2,
+                             now=env.clock.now()))
     env.clock.advance(1)
     rerender = env.claim()
     with pytest.raises(InvalidJobResult, match="기대"):  # payload에 없는 a까지 보내면 거부한다
         env.complete(rerender.job_id, OUTPUTS)
     env.complete(rerender.job_id, {"outputs": [OUTPUTS["outputs"][1]]})
     assert project.status == ProjectStatus.DONE
+    assert project.shorts[1].edl["hook_title"] == "새 제목"  # 결과가 온 뒤에 반영한다
 
 
 def test_video_render_rejects_duration(env):

@@ -47,6 +47,7 @@ class ProjectDto(BaseModel):
     failed_stage: str | None
     failure_reason: str | None
     retries_left: int
+    rerender_failed_at: datetime | None  # 훅 제목 고침(재렌더)이 실패한 시각. 결과는 예전 그대로다
     source_url: str | None
     created_at: datetime
     updated_at: datetime

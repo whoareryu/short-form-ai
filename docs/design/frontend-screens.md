@@ -24,6 +24,7 @@ awaiting_protagonist ─주인공 선택→ analyzing
 analyzing ─┬─ 음성 영상 → awaiting_transcript_review ─자막 확정→ planning
            └─ 무음 영상 → planning
 planning → rendering → done
+done ─훅 제목 고침→ rendering ─실패→ done(예전 결과 그대로, rerender_failed_at이 차서 결과 화면에 "제목 바꾸기에 실패했어요. 다시 시도해 주세요")
 (done·failed 제외 모든 상태) → failed
 failed ─retry→ 실패한 단계의 상태
 ```

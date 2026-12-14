@@ -255,15 +255,13 @@ def test_record_render_partial_outputs_after_hook_edit():
     assert [s.output_name for s in p.shorts] == ["out/0.mp4", "out/1b.mp4"]
 
 
-def test_record_render_after_hook_edit_requires_the_edited_short():
-    # 재렌더 결과가 비어 오면 이전 영상이 새 제목인 척 남는다(Codex 교차 검토)
+def test_record_render_rejects_empty_outputs():
+    # 재렌더 결과가 비어 오면 이전 영상이 새 제목인 척 남는다(Codex 교차 검토).
+    # 고친 숏폼이 결과에 꼭 있는지는 유스케이스가 payload short_id 집합과 비교해 본다
     p = at(S.DONE)
     p.edit_hook_title("sh1", "새 제목", T1)
-    assert p.shorts[1].output_name is None  # 고친 숏폼의 이전 출력은 지운다
     with pytest.raises(InvalidValue):
         p.record_render({}, T1)
-    with pytest.raises(InvalidValue):
-        p.record_render({"sh0": "out/0b.mp4"}, T1)
     assert p.status == S.RENDERING
 
 
@@ -399,17 +397,47 @@ def done_with_hook(title: str = "때렸으면") -> Project:
 def test_edit_hook_title_changes_edl_and_moves_to_rendering():
     p = done_with_hook()
     T2 = T1 + timedelta(minutes=1)
-    assert p.edit_hook_title("sh1", "떼쓰면", T2) is True
+    edited = p.edit_hook_title("sh1", "떼쓰면", T2)
+    assert edited.short_id == "sh1" and edited.edl == {"version": 1, "hook_title": "떼쓰면"}
     assert p.status == S.RENDERING and p.updated_at == T2
-    assert p.shorts[1].edl == {"version": 1, "hook_title": "떼쓰면"}
-    assert p.shorts[0].edl == {"version": 1, "hook_title": "때렸으면"}
-    assert p.shorts[1].output_name is None  # 이전 영상은 지운다: 다시 만든 결과가 와야 done
-    assert p.shorts[0].output_name == "out/0.mp4"
+    # 저장된 숏폼은 렌더 결과가 올 때까지 예전 영상·제목 그대로다
+    assert [s.edl["hook_title"] for s in p.shorts] == ["때렸으면", "때렸으면"]
+    assert [s.output_name for s in p.shorts] == ["out/0.mp4", "out/1.mp4"]
+    p.record_render({"sh1": "out/1b.mp4"}, T2, edls={"sh1": edited.edl})
+    assert p.status == S.DONE and p.shorts[1].edl["hook_title"] == "떼쓰면" and p.shorts[1].output_name == "out/1b.mp4"
+    assert p.shorts[0].edl["hook_title"] == "때렸으면"
+
+
+@pytest.mark.parametrize("code", list(FailureCode))
+def test_failed_rerender_returns_to_done_with_previous_result(code):
+    p = done_with_hook()
+    retries = p.retry_count
+    T2 = T1 + timedelta(minutes=1)
+    p.edit_hook_title("sh1", "떼쓰면", T2)
+    p.fail(code, JobKind.RENDER, T2)
+    assert p.status == S.DONE and p.rerender_failed_at == T2 and p.updated_at == T2
+    assert p.failure_code is None and p.failed_stage is None and p.retry_count == retries
+    assert [s.edl["hook_title"] for s in p.shorts] == ["때렸으면", "때렸으면"]
+    assert [s.output_name for s in p.shorts] == ["out/0.mp4", "out/1.mp4"]
+    # 다시 고치면 표시를 지우고, 성공하면 남지 않는다
+    edited = p.edit_hook_title("sh1", "떼쓰면", T2)
+    assert edited is not None and p.rerender_failed_at is None
+    p.fail(code, JobKind.RENDER, T2)
+    edited = p.edit_hook_title("sh0", "다른 제목", T2)
+    assert p.rerender_failed_at is None
+    p.record_render({"sh0": "out/0b.mp4"}, T2, edls={"sh0": edited.edl})
+    assert p.rerender_failed_at is None and p.status == S.DONE
+
+
+def test_failed_first_render_still_fails_project():
+    p = at(S.RENDERING)  # 출력이 아직 없다
+    p.fail(FailureCode.JOB_FAILED, JobKind.RENDER, T1)
+    assert p.status == S.FAILED and p.rerender_failed_at is None
 
 
 def test_edit_hook_title_same_value_does_nothing():
     p = done_with_hook()
-    assert p.edit_hook_title("sh0", "때렸으면", T1 + timedelta(minutes=1)) is False
+    assert p.edit_hook_title("sh0", "때렸으면", T1 + timedelta(minutes=1)) is None
     assert p.status == S.DONE and p.updated_at == T1
 
 
@@ -431,8 +459,7 @@ def test_edit_hook_title_only_when_done(status):
 
 def test_edit_hook_title_without_previous_title():
     p = at(S.DONE)  # EDL에 hook_title이 없다
-    assert p.edit_hook_title("sh0", "제목", T1) is True
-    assert p.shorts[0].edl == {"hook_title": "제목"}
+    assert p.edit_hook_title("sh0", "제목", T1).edl == {"hook_title": "제목"}
 
 
 def test_record_render_updates_end_from_duration():

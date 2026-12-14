@@ -41,6 +41,8 @@ export type Project = {
   failed_stage: JobKind | null;
   failure_reason: string | null;
   retries_left: number; // 사용자가 더 할 수 있는 다시 시도 횟수. 0이면 영상을 다시 올려야 한다
+  /** 훅 제목 고침(재렌더)이 실패한 시각. status는 done이고 결과는 고치기 전 그대로다. 다시 고치면 null */
+  rerender_failed_at: string | null;
   source_url: string | null; // 원본 presigned GET. 업로드 전과 사진 프로젝트는 null
   created_at: string;
   updated_at: string;

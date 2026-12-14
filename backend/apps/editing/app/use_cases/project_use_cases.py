@@ -87,6 +87,7 @@ def _to_project_dto(project: Project, storage: ObjectStorage, settings: EditingS
         failed_stage=project.failed_stage.value if project.failed_stage else None,
         failure_reason=project.failure_reason,
         retries_left=project.retries_left(settings.max_project_retries),
+        rerender_failed_at=project.rerender_failed_at,
         source_url=source_url,
         created_at=project.created_at,
         updated_at=project.updated_at,
@@ -331,15 +332,16 @@ class EditHookTitleService(EditHookTitle):
 
     def execute(self, cmd: EditHookTitleCommand) -> ProjectDto:
         project = load_project(self._projects, cmd.project_id, for_update=True, owner_id=cmd.owner_id)
-        if not project.edit_hook_title(cmd.short_id, cmd.hook_title, self._clock.now()):
+        edited = project.edit_hook_title(cmd.short_id, cmd.hook_title, self._clock.now())
+        if edited is None:
             return _to_project_dto(project, self._storage, self._settings)  # 같은 값
         self._projects.save(project)
+        # 새 제목은 payload에만 담는다. 렌더가 성공하면 complete가 프로젝트에 반영한다
         if project.kind == ProjectKind.PHOTO:
-            enqueue_job(self._jobs, project, JobKind.PROMO_RENDER, promo_render_payload(project), self._clock,
+            enqueue_job(self._jobs, project, JobKind.PROMO_RENDER, promo_render_payload(project, edited), self._clock,
                         self._settings)
             return _to_project_dto(project, self._storage, self._settings)
-        edited = tuple(s for s in project.shorts if s.short_id == cmd.short_id)
-        enqueue_job(self._jobs, project, JobKind.RENDER, render_payload(project, edited), self._clock,
+        enqueue_job(self._jobs, project, JobKind.RENDER, render_payload(project, (edited,)), self._clock,
                     self._settings)
         return _to_project_dto(project, self._storage, self._settings)
 

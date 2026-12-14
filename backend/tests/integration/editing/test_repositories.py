@@ -61,7 +61,7 @@ def _fields(entity, names):
 
 PROJECT_FIELDS = (
     "id filename content_type size_bytes status media_kind persons protagonist_person_ids blur_enabled "
-    "transcript end_card shorts failure_code failure_reason failed_stage retry_count created_at updated_at"
+    "transcript end_card shorts failure_code failure_reason failed_stage retry_count rerender_failed_at created_at updated_at"
 ).split()
 JOB_FIELDS = (
     "id project_id kind status payload attempts max_attempts worker_id lease_expires_at last_error "

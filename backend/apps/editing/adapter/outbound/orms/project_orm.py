@@ -37,5 +37,6 @@ class ProjectOrm(Base):
     failure_reason: Mapped[str | None] = mapped_column(Text)
     failed_stage: Mapped[str | None] = mapped_column(String(20))
     retry_count: Mapped[int] = mapped_column(Integer)  # 사용자 재시도 횟수
+    rerender_failed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # 훅 제목 재렌더 실패 시각
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

@@ -30,8 +30,10 @@ awaiting_protagonist ─주인공 선택(person_ids 0~20개)→ analyzing
 analyzing ─analyze 결과─┬─ speech → awaiting_transcript_review ─자막 확정→ planning
                         └─ silent → planning
 planning ─plan 결과→ rendering ─render 결과→ done
-done ─훅 제목 고침(값이 다를 때)→ rendering(그 숏폼 하나만 다시 렌더)
-(done, failed 제외 모든 상태) ─fail(code, stage)→ failed
+done ─훅 제목 고침(값이 다를 때)→ rendering(그 숏폼 하나만 다시 렌더, 새 제목은 payload에만)
+rendering(재렌더) ─render 결과→ done(그 숏폼의 출력·edl을 payload 값으로 바꾼다)
+rendering(재렌더) ─fail(어떤 code든)→ done(예전 출력·훅 제목 그대로, rerender_failed_at = now, 재시도 횟수 쓰지 않음)
+(done, failed 제외 모든 상태, 재렌더 제외) ─fail(code, stage)→ failed
 failed ─retry→ 실패한 단계의 상태(preprocess→preprocessing, analyze→analyzing, plan→planning, render→rendering)
 ```
 
@@ -103,10 +105,12 @@ Project.create(*, project_id: UUID, owner_id: UUID, filename: str, content_type:
 .confirm_transcript(edits: Mapping[str, str], now)   # awaiting_transcript_review → planning, 없는 id면 UnknownSegment, 텍스트만 바꾼다
     # 빈 텍스트는 세그먼트를 남기고 자막 텍스트만 비운다. 중복 segment_id는 유스케이스가 InvalidValue로 거부한다
 .record_plan(shorts: Sequence[Short], now)           # planning → rendering, 1개 이상, short_id 중복 금지, index는 순서대로 0..n-1
-.record_render(outputs: Mapping[str, str], now)      # rendering → done, 반영한 뒤 모든 short에 출력이 있어야 함(재렌더는 일부만 와도 됨), 없는 short_id면 InvalidValue
-.edit_hook_title(short_id: str, hook_title: str, now) -> bool
-    # done → rendering, 그 short의 edl["hook_title"]을 바꾸고 True. 같은 값이면 바꾸지 않고 False. 없는 short_id면 UnknownShort
+.record_render(outputs: Mapping[str, str], now, durations=None, edls=None)  # rendering → done, outputs는 1개 이상, 반영한 뒤 모든 short에 출력이 있어야 함(재렌더는 일부만 와도 됨), 없는 short_id면 InvalidValue. edls(작업 payload의 edl)가 있으면 출력이 온 short의 edl을 바꾸고 rerender_failed_at을 지운다
+.edit_hook_title(short_id: str, hook_title: str, now) -> Short | None
+    # done → rendering, 고친 edl을 담은 Short를 돌려준다(저장된 숏폼은 바꾸지 않는다: 결과 영상과 제목이 늘 맞게). rerender_failed_at을 지운다.
+    # 같은 값이면 바꾸지 않고 None. 없는 short_id면 UnknownShort
 .fail(code: FailureCode, stage: JobKind, now)         # done·failed가 아니면 → failed. failure_reason은 code·stage로 만든 사용자용 문구
+    # 재렌더 중(rendering이고 모든 short에 예전 출력이 있음)이면 failed가 아니라 done으로 돌아가고 rerender_failed_at = now만 남긴다
 .retry(now, max_retries) -> JobKind                   # failed → failed_stage의 상태, 실패 필드를 비우고 그 단계를 돌려준다. failed_stage가 없으면(마이그레이션 전 행) InvalidStateTransition. retry_count가 max_retries 이상이면 RetryLimitExceeded, 아니면 retry_count += 1
 읽기 전용: id, filename, content_type, size_bytes, status, media_kind, persons, protagonist_person_ids(tuple),
            blur_enabled, transcript, shorts, failure_code, failure_reason, failed_stage, created_at, updated_at
@@ -162,7 +166,7 @@ Job.enqueue(*, job_id: UUID, project_id: UUID, kind: JobKind, payload: Mapping[s
   - 주인공 선택: `select_protagonist`가 False(같은 값 재전송)면 작업을 만들지 않는다.
   - 자막 확정: edits에 같은 segment_id가 두 번 이상 있으면 `InvalidValue`.
   - 재시도(`RetryProjectService(projects, jobs, storage, clock, settings)`): `get(for_update=True)` → `retry` → `latest_for_project(id, stage).payload`로 같은 종류 작업 생성.
-  - 훅 제목 고치기(`EditHookTitleService(projects, jobs, storage, clock, settings)`): `get(for_update=True)` → `edit_hook_title` → True면 render 작업 생성. payload는 처음 render와 같은 키이고 `shorts`에 고친 숏폼 하나만 담는다(`_shared.render_payload`).
+  - 훅 제목 고치기(`EditHookTitleService(projects, jobs, storage, clock, settings)`): `get(for_update=True)` → `edit_hook_title` → 고친 숏폼이 오면 render 작업 생성. payload는 처음 render와 같은 키이고 `shorts`에 고친 숏폼 하나(고친 edl)만 담는다(`_shared.render_payload`). 사진 프로젝트는 고친 구성표로 promo_render. complete가 payload의 edl을 프로젝트에 반영한다. 응답 `rerender_failed_at`이 재렌더 실패를 알린다(화면 결과 화면 안내 한 줄).
   - 업로드 URL 재발급(`IssueUploadUrlService(projects, storage, settings)`): awaiting_upload가 아니면 `InvalidStateTransition`. 생성과 같은 presigned PUT.
   - 인물 썸네일 URL과 숏폼 다운로드 URL은 `presign_get(artifact_key(name))`로 만든다. 숏폼 다운로드 URL만 `download_filename=f"short-{index + 1}.mp4"`를 넘긴다.
 - `worker_use_cases.py`: 위 5개 구현.

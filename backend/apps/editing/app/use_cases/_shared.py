@@ -123,7 +123,8 @@ def compose_payload(project: Project) -> dict:
     return {"prompt": project.prompt, "photos": [p.name for p in project.photos]}
 
 
-def promo_render_payload(project: Project) -> dict:
-    """사진 프로젝트의 숏폼은 promo-1 하나이고 그 edl이 장면 구성표다."""
-    [short] = project.shorts
+def promo_render_payload(project: Project, short: Short | None = None) -> dict:
+    """사진 프로젝트의 숏폼은 promo-1 하나이고 그 edl이 장면 구성표다. 훅 제목을 고친 재렌더는 고친 숏폼을 넘긴다."""
+    if short is None:
+        [short] = project.shorts
     return {"storyboard": dict(short.edl), "photos": [p.name for p in project.photos]}

@@ -500,6 +500,25 @@ def test_edit_hook_title_rerenders_that_short_only(client, storage):
     assert [s["hook_title"] for s in shorts] == ["때렸으면", "떼쓰면"]
 
 
+def test_failed_rerender_keeps_previous_result_and_marks_it(client, storage):
+    project_id = _done_with_two_shorts(client, storage)
+    before = client.get(f"{PROJECTS}/{project_id}").json()
+    assert before["rerender_failed_at"] is None
+    assert _hook(client, project_id, hook_title="떼쓰면").json()["status"] == "rendering"
+    job = claim(client)
+    res = client.post(f"{JOBS}/{job['job_id']}/fail", json={"worker_id": "w1", "error": "ffmpeg 오류"}, headers=AUTH)
+    assert res.status_code == 204
+
+    project = client.get(f"{PROJECTS}/{project_id}").json()
+    assert project["status"] == "done" and project["rerender_failed_at"] is not None
+    assert project["failure_code"] is None and project["retries_left"] == before["retries_left"]
+    shorts = client.get(f"{PROJECTS}/{project_id}/shorts").json()["shorts"]
+    assert [s["hook_title"] for s in shorts] == ["때렸으면", "때렸으면"]  # 예전 영상과 맞는 예전 제목
+    assert all(s["download_url"] for s in shorts)
+
+    assert _hook(client, project_id, hook_title="떼쓰면").json()["rerender_failed_at"] is None  # 다시 고칠 수 있다
+
+
 def test_edit_hook_title_same_value_creates_no_job(client, storage):
     project_id = _done_with_two_shorts(client, storage)
     res = _hook(client, project_id, hook_title="때렸으면")

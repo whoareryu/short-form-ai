@@ -2,6 +2,7 @@
 
 import re
 from collections.abc import Mapping, Sequence
+from typing import Any
 from dataclasses import replace
 from datetime import datetime
 from uuid import UUID
@@ -91,6 +92,7 @@ class Project:
         prompt: str | None = None,
         photos: Sequence[Photo] = (),
         reframe_enabled: bool = True,
+        rerender_failed_at: datetime | None = None,
     ) -> None:
         self._id = id
         self._owner_id = owner_id
@@ -115,6 +117,7 @@ class Project:
         self._prompt = prompt
         self._photos = tuple(photos)
         self._reframe_enabled = reframe_enabled
+        self._rerender_failed_at = rerender_failed_at
 
     @classmethod
     def create(
@@ -313,11 +316,15 @@ class Project:
         self._move(S.RENDERING, now)
 
     def record_render(self, outputs: Mapping[str, str], now: datetime,
-                      durations: Mapping[str, float] | None = None) -> None:
+                      durations: Mapping[str, float] | None = None,
+                      edls: Mapping[str, Mapping[str, Any]] | None = None) -> None:
         """일부 숏폼만 다시 만든 결과도 받는다. 반영한 뒤 모든 숏폼에 출력이 있어야 한다.
 
-        durations에 길이가 있는 숏폼은 end를 start + 길이로 바꾼다."""
+        durations에 길이가 있는 숏폼은 end를 start + 길이로 바꾼다. edls는 그 작업이 렌더한 edl(작업 payload)이고,
+        출력이 온 숏폼의 edl을 이것으로 바꾼다(훅 제목 고침은 결과 영상이 나온 뒤에야 반영된다)."""
         self._require(S.RENDERING)
+        if not outputs:  # 빈 결과로 done이 되면 다시 만들지 않은 영상이 새 제목인 척 남는다
+            raise InvalidValue("출력이 하나 이상 있어야 한다")
         ids = {s.short_id for s in self._shorts}
         missing = {s.short_id for s in self._shorts if s.output_name is None} - set(outputs)
         if set(outputs) - ids or missing:
@@ -325,34 +332,50 @@ class Project:
         for name in outputs.values():
             validate_artifact_name(name)
         durations = durations or {}
+        edls = edls or {}
         updated = []
         for s in self._shorts:
             if s.short_id in outputs:
                 s = s.with_output(outputs[s.short_id])
+                if s.short_id in edls:
+                    s = replace(s, edl=edls[s.short_id])
                 if s.short_id in durations:
                     s = replace(s, end=s.start + durations[s.short_id])
             updated.append(s)
         self._shorts = tuple(updated)
+        self._rerender_failed_at = None
         self._move(S.DONE, now)
 
-    def edit_hook_title(self, short_id: str, hook_title: str, now: datetime) -> bool:
-        """완성된 숏폼 하나의 훅 제목을 바꾸고 다시 만들기로 간다. 같은 값이면 바꾸지 않고 False."""
+    def edit_hook_title(self, short_id: str, hook_title: str, now: datetime) -> Short | None:
+        """완성된 숏폼 하나의 훅 제목을 고쳐 다시 만들기로 간다. 다시 렌더할 숏폼(고친 edl)을 돌려준다.
+
+        저장된 숏폼은 바꾸지 않는다: 새 제목은 재렌더 결과가 오면 record_render가 반영하고, 실패하면 예전
+        영상·제목이 그대로 남아 서로 맞는다. 같은 값이면 아무것도 바꾸지 않고 None."""
         self._require(S.DONE)
         target = next((s for s in self._shorts if s.short_id == short_id), None)
         if target is None:
             raise UnknownShort("없는 숏폼 id다")
         if target.edl.get("hook_title") == hook_title:
-            return False
-        # 이전 출력은 지운다: 다시 만든 결과에 이 숏폼이 꼭 와야 done이 된다(빈 결과로 옛 영상이 남지 않게)
-        edited = replace(target, edl={**target.edl, "hook_title": hook_title}, output_name=None)
-        self._shorts = tuple(edited if s is target else s for s in self._shorts)
+            return None
+        self._rerender_failed_at = None
         self._move(S.RENDERING, now)
-        return True
+        return replace(target, edl={**target.edl, "hook_title": hook_title})
+
+    def _is_rerendering(self) -> bool:
+        """훅 제목 고침으로 다시 만드는 중인지. 처음 렌더는 출력이 없고, 재렌더는 모든 숏폼에 예전 출력이 있다."""
+        return self._status == S.RENDERING and bool(self._shorts) and all(s.output_name for s in self._shorts)
 
     def fail(self, code: FailureCode, stage: JobKind, now: datetime) -> None:
-        """사용자에게 보여 줄 문구만 남긴다. 작업자 오류 원문은 Job.last_error에 있다."""
+        """사용자에게 보여 줄 문구만 남긴다. 작업자 오류 원문은 Job.last_error에 있다.
+
+        재렌더(훅 제목 고침)가 실패하면 failed가 아니라 done으로 돌아가 예전 결과를 그대로 두고
+        rerender_failed_at만 남긴다. 재시도 횟수도 쓰지 않는다."""
         if self._status in (S.DONE, S.FAILED):
             raise InvalidStateTransition(f"이미 끝난 프로젝트({self._status})")
+        if self._is_rerendering():
+            self._rerender_failed_at = now
+            self._move(S.DONE, now)
+            return
         self._failure_code = code
         self._failure_reason = _FAILURE_MESSAGES[code].format(stage=stage)
         self._failed_stage = stage
@@ -462,6 +485,11 @@ class Project:
     @property
     def retry_count(self) -> int:
         return self._retry_count
+
+    @property
+    def rerender_failed_at(self) -> datetime | None:
+        """마지막 훅 제목 고침(재렌더)이 실패한 시각. 다시 고치거나 렌더가 성공하면 None."""
+        return self._rerender_failed_at
 
     def retries_left(self, max_retries: int) -> int:
         """사용자가 더 할 수 있는 다시 시도 횟수. 다시 해도 같은 결과인 실패는 0."""

@@ -223,13 +223,16 @@ class CompleteJobService(CompleteJob):
 
     def _record_render(self, project: Project, job: Job, data: dict, now) -> None:
         """출력 short_id 집합은 payload shorts의 short_id 집합과 같아야 한다. duration은 홍보 영상만 보낸다."""
-        expected = {s["short_id"] for s in job.payload["shorts"]}
-        self._apply_render(project, data, now, expected, allow_duration=False)
+        edls = {s["short_id"]: s["edl"] for s in job.payload["shorts"]}
+        self._apply_render(project, data, now, edls, allow_duration=False)
 
     def _record_promo_render(self, project: Project, job: Job, data: dict, now) -> None:
-        self._apply_render(project, data, now, {s.short_id for s in project.shorts}, allow_duration=True)
+        [short] = project.shorts
+        self._apply_render(project, data, now, {short.short_id: job.payload["storyboard"]}, allow_duration=True)
 
-    def _apply_render(self, project: Project, data: dict, now, expected: set[str], *, allow_duration: bool) -> None:
+    def _apply_render(self, project: Project, data: dict, now, edls: dict[str, dict], *, allow_duration: bool) -> None:
+        """edls는 그 작업이 렌더한 숏폼별 edl(payload)이다. 출력 short_id 집합이 이 키와 같아야 하고 결과에 반영한다."""
+        expected = set(edls)
         result = parse_job_result(RenderResult, data)
         outputs = {o.short_id: o.output_name for o in result.outputs}
         if len(outputs) != len(result.outputs):
@@ -240,7 +243,7 @@ class CompleteJobService(CompleteJob):
         if durations and not allow_duration:
             raise InvalidJobResult("duration은 promo_render 결과만 보낼 수 있다")
         self._require_artifacts(project, list(outputs.values()))
-        project.record_render(outputs, now, durations)
+        project.record_render(outputs, now, durations, edls)
 
     def _enqueue(self, project: Project, kind: JobKind, payload: dict) -> None:
         enqueue_job(self._jobs, project, kind, payload, self._clock, self._settings)

@@ -71,6 +71,8 @@ class ProjectResponse(BaseModel):
     failed_stage: JobKindName | None
     failure_reason: str | None
     retries_left: int  # 사용자가 더 할 수 있는 재시도 횟수. 0이면 다시 올려야 한다
+    # 훅 제목 고침(재렌더)이 실패한 시각. status는 done이고 결과(영상·훅 제목)는 고치기 전 그대로다. 다시 고치면 null
+    rerender_failed_at: datetime | None
     source_url: str | None  # 원본 영상 presigned GET. 업로드 전에는 null
     created_at: datetime
     updated_at: datetime
