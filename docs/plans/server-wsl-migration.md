@@ -8,7 +8,7 @@
 1. Docker: Docker Desktop 연동을 끄고 WSL 안 docker-ce. 엔진은 systemd로 켜지고, 컨테이너는 compose `restart: unless-stopped`로 다시 뜬다.
 2. ffmpeg 8 정적 빌드(BtbN, NVENC 포함)를 `~/.local/opt`에 두고 `~/.local/bin`에 연결. apt 6.x는 HDR→SDR을 못 한다.
 3. 운영 작업자 LLM은 `CUTPICK_LLM_AUTH=api_key`. `ANTHROPIC_API_KEY`는 사용자가 넣는다. devlog는 내 Claude 로그인 그대로.
-4. devlog 서비스는 `ExecStartPre=-/usr/bin/git pull --ff-only`(실패해도 게시). 그날 커밋을 운영 폴더 git 기록으로 센다(`devlog/sources.py`).
+4. devlog 서비스는 `ExecStartPre=-/usr/bin/git pull --ff-only`(실패해도 게시). 그날 커밋을 운영 폴더 git 기록으로 센다(`devlog/sources.py`). → 2026-12-14 뺐다: 운영 폴더 갱신은 `scripts/deploy.sh`로만 한다(검사 없는 코드가 예약 작업으로 운영에 들어오지 않게).
 5. DB 백업은 로컬 14개 + R2 `backups/db/`(수명 주기 30일, `backend/scripts/setup_r2_bucket.py`).
 - Windows 자동 로그인과 로그인 시 WSL을 켜는 작업(KeepWSL)은 사용자가 이미 설정했다. `.wslconfig`의 `vmIdleTimeout=-1`.
 
