@@ -15,6 +15,7 @@ git pull --ff-only
 
 compose=(docker compose -f backend/docker-compose.prod.yml)
 if [ -n "$("${compose[@]}" ps -q)" ]; then
+  mkdir -p ~/Backups/cutpick-db/pre-migrate  # 백엔드 마이그레이션 직전 덤프. docker가 만들면 root 소유가 된다
   "${compose[@]}" pull -q
   "${compose[@]}" up -d
 else
