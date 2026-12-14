@@ -37,6 +37,13 @@ CutPick의 구성 요소, 배포, 작업 흐름, 코드 계층을 한곳에 모�
 | 저장소 | R2 버킷 `cutpick-media`. `projects/` 아래 객체는 14일 뒤 수명 주기 규칙으로 지운다 |
 | 검사 | `.github/workflows/ci.yml`이 `scripts/check.sh`를 돌린다(문서 그래프, 백엔드·작업자 테스트, 프론트 타입) |
 
+운영 절차(WSL PC, `~/srv/short-form`):
+- **갱신은 `scripts/deploy.sh`로만 한다.** 예약 단위는 `git pull`을 하지 않는다. 단위 파일이 설치본과 다르면 `deploy.sh`가 알리고, 복사와 `daemon-reload`는 사람이 한다.
+- **실패 알림**: 작업자·devlog·DB 백업 단위가 실패하면 `OnFailure`로 `cutpick-notify@<단위>.service`(`scripts/deploy/`)가 `scripts/notify.sh`로 단위 이름과 로그 끝 20줄을 보낸다. 주소는 `~/srv/short-form/alerts.env`(`alerts.env.example` 참고, git 무시)의 `CUTPICK_ALERT_URL`·`CUTPICK_ALERT_FORMAT`(plain·discord·slack). 비어 있거나 보내지 못하면 `~/srv/short-form/alerts.log`에 남는다. 작업자는 5분에 5번 넘게 죽으면 재시작을 멈추고 실패로 남는다.
+- **마이그레이션 직전 백업**: 백엔드 컨테이너는 `backend/scripts/start.sh`로 시작한다. 적용할 마이그레이션이 있으면 `~/Backups/cutpick-db/pre-migrate/pre-migrate-<UTC 시각>-<이전 리비전>.dump`를 먼저 뜨고, 덤프가 실패하면 업그레이드하지 않고 멈춘다(자동으로 지우지 않는다).
+- **되살리기**: `backend/scripts/restore_db.sh <파일 | r2:backups/db/<이름>>`는 임시 Postgres에 되살려 표마다 행 수를 찍고 지운다. 운영에 되살릴 때만 백엔드를 멈추고 `--into-prod`(확인 질문 뒤 `pg_restore --clean --if-exists`).
+- **이미지 고정**: `postgres`·`cloudflared`·`watchtower`는 `태그@digest`로 고정한다. 백엔드만 Watchtower가 `latest`를 따라간다.
+
 ## 3. 작업 흐름
 
 프로젝트 상태: `awaiting_upload → uploaded → preprocessing → awaiting_protagonist → analyzing → awaiting_transcript_review(음성만) → planning → rendering → done | failed`

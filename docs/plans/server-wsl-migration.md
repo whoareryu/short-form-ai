@@ -18,6 +18,7 @@
 | `worker/deploy/cutpick-worker.service` | 상시 작업자. PATH(`~/.local/bin`: claude·ffmpeg 8), `LD_LIBRARY_PATH`(venv 안 cuBLAS·cuDNN) |
 | `devlog/deploy/cutpick-devlog-{post,beforeafter,daily}.{service,timer}` | 19:00, 12:00, 23:55 (launchd plist와 같은 명령) |
 | `backend/deploy/cutpick-db-backup.{service,timer}` | 04:30 `backend/scripts/backup_db.sh` |
+| `scripts/deploy/cutpick-notify@.service` | 위 서비스들이 실패하면 `OnFailure`로 알림(2026-12-14 추가, `docs/ARCHITECTURE.md` 2절) |
 | `scripts/deploy.sh` | pull → 작업자 의존성 → 떠 있는 compose 묶음만 pull·up → 단위 파일 차이 알림 → 작업자 try-restart → 점검 |
 
 ## 3. 사전 준비 (맥은 그대로 운영)
