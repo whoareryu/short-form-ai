@@ -274,3 +274,22 @@ def test_publish_stops_at_once_when_status_check_fails(tmp_path, status, body):
     assert not any("media_publish" in u for _, u in fake.calls)
     assert ("DELETE", "acc.r2.cloudflarestorage.com/media/devlog/2026-12-11.mp4") in fake.calls
     assert not (out / "publishing.json").exists()
+
+
+def test_check_token_asks_me_with_bearer(tmp_path):
+    seen = []
+
+    def handler(r):
+        seen.append((r.url.path, dict(r.url.params), r.headers["authorization"]))
+        return httpx.Response(200, json={"id": "1"})
+
+    publish.check_token(_config(tmp_path), _client(handler))
+    assert seen == [(f"/{publish.VERSION}/me", {"fields": "id"}, "Bearer T0")]
+
+
+def test_check_token_failure_raises_without_token(tmp_path):
+    body = {"error": {"message": "Error validating access token: Session has expired", "code": 190}}
+    client = _client(lambda r: httpx.Response(400, json=body))
+    with pytest.raises(PublishError) as e:
+        publish.check_token(_config(tmp_path), client)
+    assert "400" in str(e.value) and "Session has expired" in str(e.value) and "T0" not in str(e.value)
