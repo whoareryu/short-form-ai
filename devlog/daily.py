@@ -36,8 +36,13 @@ def _collect(base: Path) -> None:
         print(message)
 
 
+def _shoot(day: date) -> None:
+    from devlog import screens
+    screens.refresh(ROOT, day)
+
+
 def run(day: date, base: Path, make: Callable[[date, Path], object] = make_video,
-        collect: Callable[[Path], None] = _collect) -> int:
+        collect: Callable[[Path], None] = _collect, shoot: Callable[[date], None] | None = None) -> int:
     try:
         collect(base)
     except Exception as e:  # 인사이트 때문에 만들기를 막지 않는다
@@ -46,6 +51,10 @@ def run(day: date, base: Path, make: Callable[[date, Path], object] = make_video
     if (out / "published.json").exists():
         print(f"{day} 이미 게시함")
         return 0
+    try:
+        (shoot or _shoot)(day)  # 화면 코드가 바뀐 날만 다시 찍어 그날 재료에 넣는다
+    except Exception as e:  # 캡처 때문에 일지를 막지 않는다
+        print(f"화면 캡처 건너뜀: {e}", file=sys.stderr)
     try:
         make(day, out)
     except SystemExit as e:  # 커밋이 없는 날
@@ -59,7 +68,11 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="오늘 개발 일지 숏츠를 만든다(게시는 devlog.post)")
     parser.add_argument("--date", type=date.fromisoformat, default=datetime.now(KST).date())
     args = parser.parse_args(argv)
-    return run(args.date, ROOT / "devlog" / "out")
+    code = run(args.date, ROOT / "devlog" / "out")
+    # 12:00 대기열 채우기는 23:55에만 한다(19:00 devlog.post가 부르는 run에 넣으면 게시가 늦어진다)
+    from devlog import promoreel  # 무거운 import(음성·렌더)를 게시 경로에 들이지 않는다
+    promoreel.top_up(ROOT / "devlog" / "out")
+    return code
 
 
 if __name__ == "__main__":

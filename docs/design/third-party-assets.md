@@ -15,6 +15,7 @@
 | 받아쓰기(리눅스 GPU, CPU 비교) | faster-whisper `large-v3-turbo`(CTranslate2 변환본, 파일 5개) | huggingface.co/dropbox-dash/faster-whisper-large-v3-turbo(옛 이름 mobiuslabsgmbh/…, 이동 안내로 연결) | MIT(모델 카드) | `worker/scripts/fetch_whisper.sh` |
 | 받아쓰기(CPU) | faster-whisper `small`(CTranslate2 변환본, 파일 4개) | huggingface.co/Systran/faster-whisper-small | MIT(모델 카드) | `worker/scripts/fetch_whisper.sh` |
 | 음성 구간(VAD) | Silero VAD `silero_vad_v6.onnx`(faster-whisper 패키지 안) | faster-whisper 패키지 | MIT(faster-whisper 패키지) | 패키지 버전 고정(`worker/requirements-cpu.txt`)으로 대신 |
+| 가상 상품 사진(개발 일지 계정 시연 릴스만) | FLUX.1-schnell, revision `169573f54945f633efbe126a40a5676b4228363c` (diffusers 형식, transformer·T5를 NF4로 줄여 씀) | huggingface.co/black-forest-labs/FLUX.1-schnell(약관 동의 뒤 받음, 자동 승인) | Apache 2.0(모델 카드) | revision 고정(`devlog/imagegen/gen.py`), Hugging Face 캐시 |
 | 구간 고르기·대본·장면 구성 | Claude(`claude -p`) | Anthropic | 서비스 이용 약관(모델 파일 없음) | 해당 없음 |
 
 - InsightFace는 가중치가 비상업 라이선스라 쓰지 않는다(`docs/design/worker-face-blur.md` 2장).

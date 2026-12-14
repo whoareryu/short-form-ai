@@ -156,3 +156,79 @@ def end_still(last: Path, day_number: int, work: Path) -> Path:
     dest = work / "end.png"
     img.save(dest)
     return dest
+
+
+def _gradient(number: int) -> tuple[Image.Image, ImageDraw.ImageDraw]:
+    top = CARD_COLORS[(number - 1) % len(CARD_COLORS)]
+    img = Image.new("RGB", (FG_W, FG_H))
+    draw = ImageDraw.Draw(img)
+    for y in range(FG_H):
+        k = 1 - 0.45 * y / FG_H
+        draw.line((0, y, FG_W, y), fill=tuple(int(c * k) for c in top))
+    return img, draw
+
+
+def _box_text(draw: ImageDraw.ImageDraw, text: str, box: tuple[int, int, int, int], size: int, fill) -> None:
+    """상자 안 가운데에 글자(두 줄까지, 넘치면 줄인다)."""
+    x0, y0, x1, y1 = box
+    font, lines = _fit(_clean(text), x1 - x0 - 60, 2, size, 36)
+    line_h = round(font.size * 1.25)
+    y = (y0 + y1 - line_h * len(lines)) / 2
+    for line in lines:
+        draw.text(((x0 + x1 - font.getlength(line)) / 2, y), line, font=font, fill=fill)
+        y += line_h
+
+
+def _arrow_down(draw: ImageDraw.ImageDraw, cx: int, y0: int, y1: int) -> None:
+    draw.line((cx, y0, cx, y1 - 18), fill=YELLOW, width=8)
+    draw.polygon([(cx - 26, y1 - 26), (cx + 26, y1 - 26), (cx, y1)], fill=YELLOW)
+
+
+def explain_card(kind: str, title: str, items: list[str], number: int) -> Image.Image:
+    """그날 변화를 그림으로: before_after(위 전·아래 후), steps(번호 상자 흐름), points(체크 목록)."""
+    img, draw = _gradient(number)
+    draw.text((60, 40), f"{number:02d}", font=_font(64), fill=YELLOW)
+    head, lines = _fit(_clean(title), FG_W - 260, 1, 64, 40)
+    draw.text(((FG_W - head.getlength(lines[0])) / 2, 48), lines[0], font=head, fill="white")
+    top, bottom, left, right = 160, FG_H - 40, 70, FG_W - 70
+    if kind == "before_after":
+        h = (bottom - top - 90) // 2
+        before, after = (left, top, right, top + h), (left, bottom - h, right, bottom)
+        draw.rounded_rectangle(before, radius=28, fill=None, outline=GREY, width=4)
+        draw.rounded_rectangle(after, radius=28, fill=(255, 250, 235), outline=YELLOW, width=6)
+        tag = _font(36)
+        draw.text((left + 24, top + 16), "전", font=tag, fill=GREY)
+        draw.text((left + 24, bottom - h + 16), "후", font=tag, fill=(150, 110, 20))
+        _box_text(draw, items[0], before, 58, (210, 214, 222))
+        _box_text(draw, items[1], after, 62, (30, 34, 44))
+        _arrow_down(draw, FG_W // 2, top + h + 10, bottom - h - 10)
+    elif kind == "steps":
+        n = len(items)
+        gap = 46
+        h = (bottom - top - gap * (n - 1)) // n
+        for i, text in enumerate(items):
+            y0 = top + i * (h + gap)
+            box = (left + 110, y0, right, y0 + h)
+            draw.rounded_rectangle(box, radius=24, fill=(255, 255, 255))
+            r = min(44, h // 2 - 6)
+            cy = y0 + h // 2
+            draw.ellipse((left + 10, cy - r, left + 10 + 2 * r, cy + r), fill=YELLOW)
+            num = _font(round(r * 1.1))
+            draw.text((left + 10 + r - num.getlength(str(i + 1)) / 2, cy - r * 0.62), str(i + 1), font=num, fill=(30, 34, 44))
+            _box_text(draw, text, box, 54 if n <= 3 else 46, (30, 34, 44))
+            if i < n - 1:
+                _arrow_down(draw, left + 10 + r, y0 + h + 4, y0 + h + gap - 4)
+    else:  # points
+        n = len(items)
+        h = (bottom - top) // n
+        for i, text in enumerate(items):
+            cy = top + i * h + h // 2
+            draw.ellipse((left, cy - 40, left + 80, cy + 40), fill=YELLOW)
+            draw.line((left + 20, cy, left + 36, cy + 18, left + 62, cy - 18), fill=(30, 34, 44), width=10, joint="curve")
+            font, lines = _fit(_clean(text), right - left - 120, 2, 64, 40)
+            line_h = round(font.size * 1.25)
+            y = cy - line_h * len(lines) / 2
+            for line in lines:
+                draw.text((left + 120, y), line, font=font, fill="white")
+                y += line_h
+    return img

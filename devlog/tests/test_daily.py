@@ -2,6 +2,8 @@ import json
 from datetime import datetime, timedelta, timezone
 from datetime import date
 
+import pytest
+
 from devlog import daily
 
 DAY = date(2026, 12, 11)
@@ -9,6 +11,11 @@ DAY = date(2026, 12, 11)
 
 def _no(base):
     pass
+
+
+@pytest.fixture(autouse=True)
+def _no_capture(monkeypatch):
+    monkeypatch.setattr(daily, "_shoot", lambda day: None)  # 실제 화면 빌드·캡처를 돌리지 않는다
 
 
 def test_daily_skips_everything_when_already_published(tmp_path):
@@ -52,6 +59,27 @@ def test_daily_collect_failure_still_makes(tmp_path, capsys):
     assert daily.run(DAY, tmp_path, make=lambda d, o: calls.append("make"), collect=collect) == 0
     assert calls == ["make"]
     assert "인사이트 건너뜀: 권한 없음" in capsys.readouterr().err
+
+
+def test_daily_shoots_before_make_and_survives_capture_failure(tmp_path, capsys):
+    calls = []
+
+    def shoot(day):
+        calls.append(("shoot", day))
+        raise RuntimeError("화면 서버가 뜨지 않았다")
+
+    assert daily.run(DAY, tmp_path, make=lambda d, o: calls.append("make"), collect=_no, shoot=shoot) == 0
+    assert calls == [("shoot", DAY), "make"]
+    assert "화면 캡처 건너뜀: 화면 서버가 뜨지 않았다" in capsys.readouterr().err
+
+
+def test_daily_does_not_shoot_published_day(tmp_path):
+    out = tmp_path / DAY.isoformat()
+    out.mkdir()
+    (out / "published.json").write_text("{}")
+    calls = []
+    daily.run(DAY, tmp_path, make=lambda d, o: None, collect=_no, shoot=calls.append)
+    assert calls == []
 
 
 def _posted(base, name, set_id, media_id, views=None, age=timedelta(days=4)):

@@ -79,3 +79,11 @@ def test_make_records_set_and_reuses_it_on_rerun(monkeypatch, tmp_path):
     assert _tag_lines(out) == first
     assert json.loads((out / "hashtags.json").read_text(encoding="utf-8")) == chosen
     assert not (out / "hashtag-sets.json").exists()  # 상태 파일은 out이 아니라 out.parent 기준
+
+
+def test_picture_for_draws_explain_card():
+    from devlog.make import picture_for
+    from devlog.script import Explain
+    ex = Explain.model_validate({"kind": "steps", "title": "흐름", "items": ["올리기", "받기"]})
+    img = picture_for("card:explain", None, 2, None, ex)
+    assert img.size == (1080, 820)

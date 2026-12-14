@@ -1,0 +1,13 @@
+# 가상 상품 사진 만들기(FLUX.1-schnell) 전용. 작업자 venv와 섞지 않는다(torch가 크고 CUDA 라이브러리가 겹친다).
+# 설치: cd devlog/imagegen && uv venv .venv --python 3.12
+#       uv pip install --python .venv/bin/python --index-url https://download.pytorch.org/whl/cu128 torch==2.11.0
+#       uv pip install --python .venv/bin/python -r requirements.txt
+# RTX 50(Blackwell, sm_120)은 CUDA 12.8 이상용 torch가 필요하다.
+torch==2.11.0
+diffusers==0.43.0
+transformers==5.27.1
+accelerate==1.16.0
+bitsandbytes==0.51.0
+sentencepiece==0.2.3
+protobuf==7.37.0
+pillow==13.0.0

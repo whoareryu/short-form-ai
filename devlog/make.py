@@ -16,11 +16,14 @@ from PIL import Image
 
 from devlog import ROOT
 from devlog import frames, hashtags, music, video
-from devlog.script import END_SECONDS, FADE, Script, write_script
+from devlog.script import END_SECONDS, EXPLAIN, FADE, Explain, Script, write_script
 from devlog.sources import KST, Materials, gather
 
 
-def picture_for(scene_image: str | None, card: str | None, number: int, m: Materials) -> Image.Image:
+def picture_for(scene_image: str | None, card: str | None, number: int, m: Materials,
+                explain: Explain | None = None) -> Image.Image:
+    if scene_image == EXPLAIN and explain is not None:
+        return frames.explain_card(explain.kind, explain.title, explain.items, number)
     if scene_image == "card:stats":
         return frames.stats_card(m.commits, m.day_number)
     if scene_image == "card:log":
@@ -50,7 +53,7 @@ def make(day: date, out: Path, run=subprocess.run) -> Path:
     if not m.commits:
         raise SystemExit(f"{day} 커밋이 없어 만들지 않는다")
     script = write_script(m, run)
-    stills = [frames.scene_still(picture_for(s.image, s.card, i, m), script.hook, s.subtitle, s.emphasis, work,
+    stills = [frames.scene_still(picture_for(s.image, s.card, i, m, s.explain), script.hook, s.subtitle, s.emphasis, work,
                                  f"scene-{i}") for i, s in enumerate(script.scenes, 1)]
     stills.append(frames.end_still(stills[-1], m.day_number, work))
     durations = [s.seconds for s in script.scenes] + [END_SECONDS + FADE]
