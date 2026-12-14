@@ -190,7 +190,8 @@ Job.enqueue(*, job_id: UUID, project_id: UUID, kind: JobKind, payload: Mapping[s
 
 ### adapter/inbound
 - `api/v1/projects_router.py`: prefix `/api/v1/projects`
-  - `POST ""` → 201 `CreatedProjectResponse`. 사용자 한도를 넘으면 429: 진행 중(done·failed 아닌) 프로젝트가 `max_active_projects_per_user`(기본 3)개면 `TooManyActiveProjects`, 최근 24시간에 만든 프로젝트가 `max_daily_projects_per_user`(기본 10)개면 `DailyProjectLimitReached`(서비스 기준 시간대가 따로 없어 달력 날짜가 아닌 24시간 창이다). 사진 프로젝트(`POST "/photo"`)도 같다. 화면은 `error` 이름으로 안내 문구를 만든다
+  - `POST ""` → 201 `CreatedProjectResponse`. 사용자 한도를 넘으면 429: 진행 중 프로젝트가 `max_active_projects_per_user`(기본 3)개면 `TooManyActiveProjects`, 최근 24시간에 만든 프로젝트가 `max_daily_projects_per_user`(기본 10)개면 `DailyProjectLimitReached`(서비스 기준 시간대가 따로 없어 달력 날짜가 아닌 24시간 창이다). 사진 프로젝트(`POST "/photo"`)도 같다. 화면은 `error` 이름으로 안내 문구를 만든다
+    - "진행 중"은 작업자가 처리하고 있거나 처리할 차례인 상태(`WORKING_STATUSES`: uploaded, preprocessing, analyzing, planning, rendering. 사진 프로젝트는 uploaded → planning(compose) → rendering(promo_render)이라 같은 집합)만이다. 업로드 대기(awaiting_upload)와 사용자 선택 대기(awaiting_protagonist, awaiting_transcript_review)는 삭제 API가 없어 멈춘 프로젝트가 사용자를 영구히 막지 않도록 세지 않는다. 24시간 생성 수는 상태와 관계없이 모두 센다
   - `GET ""?limit=20&offset=0` → 200 `ProjectListResponse{projects: [ProjectSummaryResponse], next_offset: int | null}`. 로그인 사용자 것만, `created_at` 내림차순(같으면 `id` 내림차순). `limit` 1~50(기본 20), `offset` 0~100000, 어기면 422. 항목은 `{id, filename, status, failure_code, created_at, updated_at}`. 다음 쪽이 없으면 `next_offset`은 null. 상태: Claude 결정(사용자가 병렬 진행 지시, 2026-12-11), 앱 첫 화면용(`docs/plans/flutter-app.md` 0단계 3번)
     - 유스케이스 `ListProjects(owner_id, limit, offset) -> ProjectPageDto(items: list[ProjectSummaryDto], next_offset: int | None)`. 저장소 `ProjectRepository.list_by_owner(owner_id, *, limit, offset) -> list[Project]`로 `limit + 1`개를 읽어 다음 쪽이 있는지 안다.
     - 목록은 만료 작업 정리(`GetProject`의 부수 효과)를 하지 않는다. 리스가 끝나 실패할 프로젝트도 상세를 열기 전까지는 처리 중으로 보일 수 있다.

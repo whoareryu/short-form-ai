@@ -33,7 +33,7 @@ class Settings(BaseSettings):
     retry_backoff_seconds: int = Field(30, gt=0)  # 재시도 대기 = 이 값 * 시도 횟수
     max_shorts: int = Field(5, gt=0)
     max_short_seconds: float = Field(180, gt=0)
-    max_active_projects_per_user: int = Field(3, gt=0)  # 진행 중(done·failed 아닌) 프로젝트 상한
+    max_active_projects_per_user: int = Field(3, gt=0)  # 진행 중(작업자가 처리 중인 상태) 프로젝트 상한
     max_daily_projects_per_user: int = Field(10, gt=0)  # 최근 24시간에 만들 수 있는 프로젝트 수
     # 로그인(구글·카카오 OAuth)과 쿠키 세션
     public_api_base_url: str = "http://localhost:8000"  # OAuth 콜백 주소의 기준

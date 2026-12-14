@@ -16,6 +16,15 @@ class ProjectStatus(StrEnum):
     FAILED = "failed"
 
 
+# 사용자 한도가 세는 "진행 중": 작업자가 처리하고 있거나 처리할 차례인 상태. 사진 프로젝트도
+# uploaded → planning(compose) → rendering(promo_render)이라 같은 집합이다. 업로드 대기(awaiting_upload)와
+# 사용자 선택 대기(awaiting_protagonist, awaiting_transcript_review)는 세지 않는다(삭제 API가 없어 멈춘 프로젝트가 막지 않게).
+WORKING_STATUSES = frozenset({
+    ProjectStatus.UPLOADED, ProjectStatus.PREPROCESSING, ProjectStatus.ANALYZING,
+    ProjectStatus.PLANNING, ProjectStatus.RENDERING,
+})
+
+
 class ProjectKind(StrEnum):
     VIDEO = "video"
     PHOTO = "photo"

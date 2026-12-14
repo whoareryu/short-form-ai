@@ -94,6 +94,6 @@ export type Shorts = { shorts: Short[] };
 
 /**
  * 모든 오류 응답 본문. 검증 오류(422 ValidationError)는 detail이 배열이다. 재시도 초과(429 RetryLimitExceeded)는 detail이 사용자에게 보여 줄 문구다.
- * 프로젝트 만들기(POST ""·"/photo")의 429는 error가 TooManyActiveProjects(진행 중 3개) 또는 DailyProjectLimitReached(24시간 10개)이고 화면이 문구를 만든다.
+ * 프로젝트 만들기(POST ""·"/photo")의 429는 error가 TooManyActiveProjects(작업자가 처리 중인 프로젝트 3개. 업로드·사용자 선택 대기는 세지 않음) 또는 DailyProjectLimitReached(24시간 10개)이고 화면이 문구를 만든다.
  */
 export type ErrorBody = { error: string; detail: unknown };

@@ -101,22 +101,41 @@ def test_create_project(env):
     assert created.project.created_at == T0
 
 
-def test_create_project_limits_active_projects_per_user(env):
-    ids = [env.create().project.id for _ in range(SETTINGS.max_active_projects_per_user)]
+def test_create_project_limits_projects_being_processed_per_user(env):
+    working = [env.uploaded() for _ in range(SETTINGS.max_active_projects_per_user)]  # preprocessing
     with pytest.raises(TooManyActiveProjects):
         env.create()
     # 남의 프로젝트는 세지 않는다
     CreateProjectService(env.projects, env.storage, env.clock, SETTINGS).execute(
         CreateProjectCommand(owner_id=uuid4(), filename="a.mp4", content_type="video/mp4", size_bytes=1))
-    # 끝난(done·failed) 프로젝트는 세지 않는다
-    env.projects.get(ids[0]).fail(FailureCode.JOB_FAILED, JobKind.PREPROCESS, T0)
+    # 사용자 선택을 기다리는 프로젝트는 세지 않는다(삭제 API가 없어 멈춘 프로젝트가 막지 않게)
+    working[0].record_preprocessing(MediaKind.SPEECH, [], T0)
+    assert working[0].status == ProjectStatus.AWAITING_PROTAGONIST
     env.create()
+    # 업로드 대기(awaiting_upload)도 세지 않는다: 둘을 더 만들어도 진행 중은 2개다
+    env.create()
+    env.uploaded()  # 진행 중 3개가 된다
+    with pytest.raises(TooManyActiveProjects):
+        env.create()
+    # 끝난(done·failed) 프로젝트도 세지 않는다
+    working[1].fail(FailureCode.JOB_FAILED, JobKind.PREPROCESS, T0)
+    env.create()
+
+
+@pytest.mark.parametrize("status, counted", [
+    (ProjectStatus.AWAITING_UPLOAD, False), (ProjectStatus.UPLOADED, True), (ProjectStatus.PREPROCESSING, True),
+    (ProjectStatus.AWAITING_PROTAGONIST, False), (ProjectStatus.ANALYZING, True),
+    (ProjectStatus.AWAITING_TRANSCRIPT_REVIEW, False), (ProjectStatus.PLANNING, True),
+    (ProjectStatus.RENDERING, True), (ProjectStatus.DONE, False), (ProjectStatus.FAILED, False),
+])
+def test_working_statuses_are_the_ones_counted(status, counted):
+    from apps.editing.domain.value_objects.statuses import WORKING_STATUSES
+    assert (status in WORKING_STATUSES) is counted
 
 
 def test_create_project_limits_projects_per_24_hours(env):
     for _ in range(SETTINGS.max_daily_projects_per_user):
-        created = env.create()
-        env.projects.get(created.project.id).fail(FailureCode.JOB_FAILED, JobKind.PREPROCESS, T0)  # 진행 중 한도는 피한다
+        env.create()  # 업로드 대기라 진행 중 한도에는 걸리지 않는다
         env.clock.advance(60)
     with pytest.raises(DailyProjectLimitReached):
         env.create()

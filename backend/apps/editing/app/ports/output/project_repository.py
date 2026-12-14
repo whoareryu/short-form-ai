@@ -19,7 +19,7 @@ class ProjectRepository(ABC):
 
     @abstractmethod
     def count_active_by_owner(self, owner_id: UUID) -> int:
-        """소유자의 진행 중(done·failed가 아닌) 프로젝트 수."""
+        """소유자의 진행 중(상태가 WORKING_STATUSES, 작업자가 처리 중인) 프로젝트 수."""
 
     @abstractmethod
     def count_created_by_owner_since(self, owner_id: UUID, since: datetime) -> int:

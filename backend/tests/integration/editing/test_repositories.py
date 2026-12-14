@@ -184,9 +184,15 @@ def test_project_counts_for_user_limits(db_session):
         repo.add(project)
         made.append(project)
     repo.add(_project())  # 다른 사용자
+    assert repo.count_active_by_owner(owner) == 0  # 업로드 대기는 세지 않는다
+    for p in made:
+        p.mark_uploaded(1, T0)
+        p.start_preprocessing(T0)
     made[0].fail(FailureCode.JOB_FAILED, JobKind.PREPROCESS, T0)
-    repo.save(made[0])
-    assert repo.count_active_by_owner(owner) == 2  # failed는 세지 않는다
+    made[1].record_preprocessing(MediaKind.SPEECH, [], T0)  # 사용자 선택 대기
+    for p in made:
+        repo.save(p)
+    assert repo.count_active_by_owner(owner) == 1  # preprocessing 하나만 센다
     assert repo.count_created_by_owner_since(owner, T0 + timedelta(minutes=10)) == 2  # 같은 시각 포함
     assert repo.count_created_by_owner_since(owner, T0) == 3
     assert repo.count_active_by_owner(uuid4()) == 0

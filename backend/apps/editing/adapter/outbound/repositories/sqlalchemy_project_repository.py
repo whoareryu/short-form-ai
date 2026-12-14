@@ -10,7 +10,7 @@ from apps.editing.adapter.outbound.orm_mappers import project_orm_mapper as mapp
 from apps.editing.adapter.outbound.orms.project_orm import ProjectOrm
 from apps.editing.app.ports.output.project_repository import ProjectRepository
 from apps.editing.domain.entities.project import Project
-from apps.editing.domain.value_objects.statuses import ProjectStatus
+from apps.editing.domain.value_objects.statuses import WORKING_STATUSES
 
 
 class SqlAlchemyProjectRepository(ProjectRepository):
@@ -31,9 +31,8 @@ class SqlAlchemyProjectRepository(ProjectRepository):
         return mapper.to_entity(row) if row else None
 
     def count_active_by_owner(self, owner_id: UUID) -> int:
-        finished = [ProjectStatus.DONE.value, ProjectStatus.FAILED.value]
         stmt = select(func.count()).select_from(ProjectOrm).where(
-            ProjectOrm.owner_id == owner_id, ProjectOrm.status.not_in(finished))
+            ProjectOrm.owner_id == owner_id, ProjectOrm.status.in_([s.value for s in WORKING_STATUSES]))
         return self._session.scalar(stmt) or 0
 
     def count_created_by_owner_since(self, owner_id: UUID, since: datetime) -> int:

@@ -112,17 +112,18 @@ def test_silent_flow_skips_transcript_review(client, storage):
     assert client.get(f"{PROJECTS}/{project_id}").json()["status"] == "done"
 
 
-def test_project_limits_are_429_with_error_name(client, overrides):
+def test_project_limits_are_429_with_error_name(client, overrides, storage):
     overrides[get_editing_settings] = lambda: SETTINGS.model_copy(
-        update={"max_active_projects_per_user": 1, "max_daily_projects_per_user": 1})
+        update={"max_active_projects_per_user": 1, "max_daily_projects_per_user": 3})
     body = {"filename": "a.mp4", "content_type": "video/mp4", "size_bytes": 1}
-    assert client.post(PROJECTS, json=body).status_code == 201
+    assert client.post(PROJECTS, json=body).status_code == 201  # 업로드 대기는 진행 중으로 세지 않는다
+    create_uploaded_project(client, storage)  # preprocessing: 진행 중 1개
     res = client.post(PROJECTS, json=body)
     assert res.status_code == 429 and res.json()["error"] == "TooManyActiveProjects"
     photo = {"prompt": "말차 라떼", "photos": [{"filename": "a.jpg", "content_type": "image/jpeg", "size_bytes": 1}]}
     assert client.post(f"{PROJECTS}/photo", json=photo).json()["error"] == "TooManyActiveProjects"
     overrides[get_editing_settings] = lambda: SETTINGS.model_copy(
-        update={"max_active_projects_per_user": 5, "max_daily_projects_per_user": 1})
+        update={"max_active_projects_per_user": 5, "max_daily_projects_per_user": 2})
     res = client.post(PROJECTS, json=body)
     assert res.status_code == 429 and res.json()["error"] == "DailyProjectLimitReached"
 
