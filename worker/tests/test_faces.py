@@ -396,3 +396,77 @@ def test_load_models_none_without_cv2(tmp_path, monkeypatch):
 def test_real_models_find_no_face_in_black_frame():
     detect, embed = load_models()
     assert detect(np.zeros((360, 640, 3), np.uint8)) == []
+
+
+# --- GPU 검출(OrtYuNet)과 고르기 ---
+
+HAS_DYN = (models.MODEL_DIR / models.YUNET_DYN).is_file() and load_models() is not None
+
+
+def _cartoon_faces() -> np.ndarray:
+    """얼굴 비슷한 그림 두 개(BGR 500×300, 32의 배수가 아니라 채우기를 거친다)."""
+    import cv2
+
+    img = np.full((300, 500, 3), 90, np.uint8)
+    for cx, cy, r in ((150, 150, 70), (360, 130, 45)):
+        cv2.ellipse(img, (cx, cy), (r, int(r * 1.3)), 0, 0, 360, (150, 180, 220), -1)
+        for dx in (-r // 3, r // 3):
+            cv2.circle(img, (cx + dx, cy - r // 4), r // 8, (40, 40, 40), -1)
+        cv2.ellipse(img, (cx, cy + r // 2), (r // 3, r // 8), 0, 0, 180, (60, 60, 150), -1)
+    return img
+
+
+@pytest.mark.skipif(not HAS_DYN, reason="가변 입력 사본이 없다(scripts/fetch_models.sh)")
+def test_ort_yunet_matches_cv2_rows():
+    """전후처리(채우기·stride 디코딩·NMS)가 cv2 FaceDetectorYN과 같다. CPU로 돌려 GPU 수치 차이를 뺀다."""
+    pytest.importorskip("onnxruntime")
+    import cv2
+
+    img, score = _cartoon_faces(), 0.1  # 그림이라 점수가 낮다(0.49, 0.25): 문턱을 낮춰 후보를 남긴다
+    ref = cv2.FaceDetectorYN.create(str(models.MODEL_DIR / models.YUNET), "", (500, 300), score)
+    want = ref.detect(img)[1]
+    got = models.OrtYuNet(models.MODEL_DIR / models.YUNET_DYN, ["CPUExecutionProvider"], score)(img)
+    assert want is not None and len(want) == len(got) == 2
+    order = lambda rows: rows[np.argsort(rows[:, 0])]  # noqa: E731
+    np.testing.assert_allclose(order(got), order(want), atol=1e-3)
+
+
+@pytest.mark.skipif(not HAS_DYN, reason="가변 입력 사본이 없다(scripts/fetch_models.sh)")
+def test_ort_yunet_finds_nothing_in_black_frame():
+    pytest.importorskip("onnxruntime")
+    rows = models.OrtYuNet(models.MODEL_DIR / models.YUNET_DYN, ["CPUExecutionProvider"])(np.zeros((360, 640, 3), np.uint8))
+    assert rows.shape == (0, 15)
+
+
+def test_gpu_find_none_without_copy(tmp_path):
+    assert models._gpu_find(tmp_path / models.YUNET_DYN) is None
+
+
+def test_gpu_find_none_without_cuda_provider(tmp_path, monkeypatch):
+    ort = pytest.importorskip("onnxruntime")
+    (tmp_path / models.YUNET_DYN).write_bytes(b"x")
+    monkeypatch.setattr(ort, "get_available_providers", lambda: ["CPUExecutionProvider"])
+    assert models._gpu_find(tmp_path / models.YUNET_DYN) is None
+
+
+def test_gpu_find_none_when_session_falls_back_to_cpu(tmp_path, monkeypatch):
+    """CUDA 라이브러리를 못 찾으면 onnxruntime은 조용히 CPU로 내려간다. 그때는 cv2(더 빠르다)를 쓴다."""
+    ort = pytest.importorskip("onnxruntime")
+    (tmp_path / models.YUNET_DYN).write_bytes(b"x")
+    monkeypatch.setattr(ort, "get_available_providers", lambda: ["CUDAExecutionProvider", "CPUExecutionProvider"])
+
+    class Fallen:
+        def __init__(self, model, providers):
+            self.session = type("S", (), {"get_providers": lambda self: ["CPUExecutionProvider"]})()
+
+    monkeypatch.setattr(models, "OrtYuNet", Fallen)
+    assert models._gpu_find(tmp_path / models.YUNET_DYN) is None
+
+
+@pytest.mark.skipif(load_models() is None, reason="cv2나 모델 파일이 없다(설치 승인 뒤 돈다)")
+def test_load_models_uses_cv2_without_gpu(monkeypatch, caplog):
+    monkeypatch.setattr(models, "_gpu_find", lambda model: None)
+    with caplog.at_level("INFO", logger="faces.models"):
+        detect, _ = load_models()
+    assert "얼굴 검출: cv2" in caplog.text
+    assert detect(np.zeros((360, 640, 3), np.uint8)) == []
