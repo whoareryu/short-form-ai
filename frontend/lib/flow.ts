@@ -37,8 +37,10 @@ export function screenOf(status: ProjectStatus): Screen {
       return "processing";
     default: {
       // 새 상태가 생기면 여기서 타입 오류가 난다: 어느 화면인지 정해 위에 더한다.
+      // 실행 중 모르는 값이 오면(배포 순서가 어긋날 때) 예전처럼 처리 중 화면으로 둔다.
       const unknown: never = status;
-      return unknown;
+      void unknown;
+      return "processing";
     }
   }
 }
