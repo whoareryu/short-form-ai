@@ -110,6 +110,9 @@ def _gpu_find(model: Path) -> Find | None:
     find = OrtYuNet(model, [CUDA])
     if find.session.get_providers()[0] != CUDA[0]:  # CUDA 라이브러리를 못 찾으면 조용히 CPU로 내려간다
         return None
+    if find.session.get_inputs()[0].name != "image":  # uint8 입력 이전 사본: fetch_models.sh를 다시 돌려야 한다
+        log.warning("얼굴 검출 사본이 예전 형식이라 cv2를 쓴다(scripts/fetch_models.sh로 다시 만든다)")
+        return None
     return find
 
 

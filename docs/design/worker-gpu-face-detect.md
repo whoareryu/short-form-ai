@@ -86,6 +86,7 @@ myMw9XIPGTc 표본의 10번째 프레임마다 302장, 1280×720으로 쟀다. c
 
 - **사본 입력을 uint8 RGB로.** `worker/scripts/yunet_dynamic.py`가 앞단 노드 3개를 붙인다. `OrtYuNet`은 크기가 같은 동안 채움 버퍼를 다시 쓰고, 크기가 바뀌면 새로 만든다. cv2 경로는 RGB를 받아 안에서 BGR로 바꾼다.
 - **표본 프레임 미리 읽기.** `worker/faces/video.py`의 읽기 스레드가 `PREFETCH`(16장)까지 먼저 읽는다. 중간에 멈추면 ffmpeg를 끝내고 큐를 비워 스레드를 정리한다.
+- **예전 사본 막기.** 사본 입력 이름이 `image`가 아니면(사본을 다시 만들기 전) 경고를 남기고 cv2를 쓴다. 새 코드가 예전 사본을 만나도 전처리가 실패하지 않는다.
 - **하지 않는 것: NVDEC 디코딩.** 디코딩만 잰 시간이 CPU 15.8초, NVDEC 27.9초, NVDEC+`scale_cuda` 15.9초였다. 뒤의 것은 화소가 달라져 트랙이 162개에서 154개로 바뀌었다.
 
 결과(실제 처리기, 세 번): 얼굴 찾기 24.3~24.5초. `faces.json`은 이전 GPU 결과와 바이트까지 같다(`docs/review-verification/worker-gpu-pc.md`).
