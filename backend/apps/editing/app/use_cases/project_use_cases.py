@@ -41,11 +41,12 @@ from apps.editing.app.ports.output.project_repository import ProjectRepository
 from apps.editing.app.use_cases._shared import (
     compose_payload,
     enqueue_job,
+    ensure_can_create_project,
     load_project,
     media_kind_of,
     plan_payload,
     promo_render_payload,
-    reap_expired_job,
+    reap_stale_jobs_for_project,
     render_payload,
     transcript_payload,
 )
@@ -85,7 +86,8 @@ def _to_project_dto(project: Project, storage: ObjectStorage, settings: EditingS
         failure_code=project.failure_code.value if project.failure_code else None,
         failed_stage=project.failed_stage.value if project.failed_stage else None,
         failure_reason=project.failure_reason,
-        retries_left=max(0, settings.max_project_retries - project.retry_count),
+        retries_left=project.retries_left(settings.max_project_retries),
+        rerender_failed_at=project.rerender_failed_at,
         source_url=source_url,
         created_at=project.created_at,
         updated_at=project.updated_at,
@@ -98,7 +100,7 @@ def _to_created_dto(project: Project, storage: ObjectStorage, settings: EditingS
         project.source_key,
         content_type=project.content_type,
         content_length=project.size_bytes,
-        expires_seconds=settings.presign_expires_seconds,
+        expires_seconds=settings.upload_presign_expires_seconds,
     )
     return CreatedProjectDto(
         project=_to_project_dto(project, storage, settings),
@@ -116,6 +118,8 @@ class CreateProjectService(CreateProject):
         self._settings = settings
 
     def execute(self, cmd: CreateProjectCommand) -> CreatedProjectDto:
+        now = self._clock.now()
+        ensure_can_create_project(self._projects, cmd.owner_id, now, self._settings)
         project = Project.create(
             project_id=uuid4(),
             owner_id=cmd.owner_id,
@@ -123,7 +127,7 @@ class CreateProjectService(CreateProject):
             content_type=cmd.content_type,
             size_bytes=cmd.size_bytes,
             max_size_bytes=self._settings.max_upload_bytes,
-            now=self._clock.now(),
+            now=now,
         )
         self._projects.add(project)
         return _to_created_dto(project, self._storage, self._settings)
@@ -140,13 +144,15 @@ class CreatePhotoProjectService(CreatePhotoProject):
         self._settings = settings
 
     def execute(self, cmd: CreatePhotoProjectCommand) -> CreatedPhotoProjectDto:
+        now = self._clock.now()
+        ensure_can_create_project(self._projects, cmd.owner_id, now, self._settings)
         project = Project.create_photo(
             project_id=uuid4(),
             owner_id=cmd.owner_id,
             prompt=cmd.prompt,
             photos=[(p.filename, p.content_type, p.size_bytes) for p in cmd.photos],
             max_photo_bytes=self._settings.max_photo_bytes,
-            now=self._clock.now(),
+            now=now,
         )
         self._projects.add(project)
         uploads = [
@@ -156,7 +162,7 @@ class CreatePhotoProjectService(CreatePhotoProject):
                     project.artifact_key(p.name),
                     content_type=p.content_type,
                     content_length=p.size_bytes,
-                    expires_seconds=self._settings.presign_expires_seconds,
+                    expires_seconds=self._settings.upload_presign_expires_seconds,
                 ),
                 upload_headers={"Content-Type": p.content_type},
             )
@@ -214,7 +220,7 @@ class ListProjectsService(ListProjects):
 
 
 class GetProjectService(GetProject):
-    """조회하면서 만료되고 시도가 소진된 작업을 정리한다(작업자가 모두 꺼져 있어도 실패가 드러나게)."""
+    """조회하면서 만료되고 시도가 소진된 작업과 대기 기한을 넘긴 작업을 정리한다(작업자가 모두 꺼져 있어도 실패가 드러나게)."""
 
     def __init__(self, projects: ProjectRepository, jobs: JobRepository, storage: ObjectStorage,
                  clock: Clock, settings: EditingSettings) -> None:
@@ -226,10 +232,7 @@ class GetProjectService(GetProject):
 
     def execute(self, project_id: UUID, owner_id: UUID) -> ProjectDto:
         load_project(self._projects, project_id, owner_id=owner_id)  # 남의 프로젝트면 정리하기 전에 404
-        now = self._clock.now()
-        job = self._jobs.expired_exhausted_for_project(project_id, now)
-        if job is not None:
-            reap_expired_job(self._projects, self._jobs, job, now)
+        reap_stale_jobs_for_project(self._projects, self._jobs, project_id, self._clock.now(), self._settings)
         return _to_project_dto(load_project(self._projects, project_id), self._storage, self._settings)
 
 
@@ -329,15 +332,16 @@ class EditHookTitleService(EditHookTitle):
 
     def execute(self, cmd: EditHookTitleCommand) -> ProjectDto:
         project = load_project(self._projects, cmd.project_id, for_update=True, owner_id=cmd.owner_id)
-        if not project.edit_hook_title(cmd.short_id, cmd.hook_title, self._clock.now()):
+        edited = project.edit_hook_title(cmd.short_id, cmd.hook_title, self._clock.now())
+        if edited is None:
             return _to_project_dto(project, self._storage, self._settings)  # 같은 값
         self._projects.save(project)
+        # 새 제목은 payload에만 담는다. 렌더가 성공하면 complete가 프로젝트에 반영한다
         if project.kind == ProjectKind.PHOTO:
-            enqueue_job(self._jobs, project, JobKind.PROMO_RENDER, promo_render_payload(project), self._clock,
+            enqueue_job(self._jobs, project, JobKind.PROMO_RENDER, promo_render_payload(project, edited), self._clock,
                         self._settings)
             return _to_project_dto(project, self._storage, self._settings)
-        edited = tuple(s for s in project.shorts if s.short_id == cmd.short_id)
-        enqueue_job(self._jobs, project, JobKind.RENDER, render_payload(project, edited), self._clock,
+        enqueue_job(self._jobs, project, JobKind.RENDER, render_payload(project, (edited,)), self._clock,
                     self._settings)
         return _to_project_dto(project, self._storage, self._settings)
 

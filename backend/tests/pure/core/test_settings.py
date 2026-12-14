@@ -21,7 +21,9 @@ def test_secrets_are_hidden():
 
 def test_http_defaults():
     settings = Settings(_env_file=None)
-    assert settings.expose_docs is True
+    assert settings.expose_docs is False  # 운영이 기본. 개발은 .env.example·scripts/dev.sh가 켠다
+    assert settings.upload_presign_expires_seconds == 1800
+    assert settings.presign_expires_seconds == 3600
     assert settings.cors_origin_regex == ""
     assert settings.max_request_bytes == 1_048_576
     assert settings.max_internal_request_bytes == 16_777_216

@@ -1,4 +1,7 @@
-"""`docs/spec/`의 JSON Schema와 pydantic 모델이 같은 키를 쓰는지 확인한다(jsonschema 의존성 없이)."""
+"""`docs/spec/`의 JSON Schema와 pydantic 모델이 같은 키와 경계값을 쓰는지 확인한다(jsonschema 의존성 없이).
+
+경계값은 pydantic이 만든 JSON Schema(`model_json_schema`)와 스펙의 같은 속성을 키워드별로 비교한다.
+"""
 
 import json
 from pathlib import Path
@@ -29,6 +32,118 @@ def assert_same_keys(schema: dict, model: type[BaseModel]) -> None:
     assert set(schema.get("required", [])) == required, model.__name__
     assert set(schema["properties"]) == set(model.model_fields), model.__name__
     assert schema["additionalProperties"] is False, model.__name__
+
+
+# 비교하는 경계 키워드. enum은 const도 한 값짜리 enum으로 본다
+BOUND_KEYS = ("minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum", "minLength", "maxLength",
+              "minItems", "maxItems")
+OBJECT = "객체"  # 객체를 가리키는 $ref는 따로 짝지어 비교한다
+
+
+def _resolve(node: dict, root: dict) -> dict | None:
+    """같은 파일 안의 $ref를 따라간다. 객체나 다른 파일을 가리키면 None."""
+    while "$ref" in node:
+        ref = node["$ref"]
+        if not ref.startswith("#/"):
+            return None
+        target = root
+        for part in ref[2:].split("/"):
+            target = target[part]
+        if "properties" in target:
+            return None
+        node = {**target, **{k: v for k, v in node.items() if k != "$ref"}}
+    return node
+
+
+def bounds(node: dict, root: dict) -> dict | str:
+    """스키마 조각의 경계값만 모은다. null을 허용하는 anyOf·type 목록은 null이 아닌 쪽을 본다."""
+    resolved = _resolve(node, root)
+    if resolved is None:
+        return OBJECT
+    branches = [b for b in resolved.get("anyOf", []) if b.get("type") != "null"]
+    if branches:
+        assert len(branches) == 1, resolved
+        branch = _resolve(branches[0], root)
+        if branch is None:
+            return OBJECT
+        resolved = {**resolved, **branch}
+    out: dict = {k: resolved[k] for k in BOUND_KEYS if k in resolved}
+    if "const" in resolved:
+        out["enum"] = [resolved["const"]]
+    elif "enum" in resolved:
+        out["enum"] = sorted(resolved["enum"], key=str)
+    if "items" in resolved:
+        out["items"] = bounds(resolved["items"], root)
+    return out
+
+
+# 스키마와 pydantic 모델이 달라 비교에서 뺀 속성: (파일, $defs 이름 또는 None=루트, 속성) -> 이유.
+# 값이 정말 다른 것은 어느 쪽이 맞는지 사람이 정한다(고치지 않고 보고만 했다, 2026-12-14).
+BOUND_EXCEPTIONS = {
+    ("job-results.schema.json", "person", "thumbnail_name"):
+        "maxLength 200은 pydantic 스키마에 없고 검증 함수 validate_artifact_name이 지킨다(아래 시험이 확인)",
+    ("job-results.schema.json", "output", "output_name"):
+        "maxLength 200은 pydantic 스키마에 없고 검증 함수 validate_artifact_name이 지킨다(아래 시험이 확인)",
+    ("job-results.schema.json", "plan", "shorts"):
+        "불일치: 스키마는 minItems 1·maxItems 5 고정, pydantic PlanResult는 제한이 없고 유스케이스가 "
+        "설정 max_shorts(기본 5)로 검사한다. 설정을 바꾸면 스키마와 어긋난다",
+}
+
+BOUND_PAIRS = [
+    ("edl.schema.json", None, Edl), ("edl.schema.json", "cut", Cut), ("edl.schema.json", "subtitle", SubtitleCue),
+    ("edl.schema.json", "sticker", StickerCue), ("edl.schema.json", "reframe", ReframeKey),
+    ("job-results.schema.json", "preprocess", r.PreprocessResult), ("job-results.schema.json", "person", r.PersonResult),
+    ("job-results.schema.json", "analyze", r.AnalyzeResult), ("job-results.schema.json", "segment", r.SegmentResult),
+    ("job-results.schema.json", "plan", r.PlanResult), ("job-results.schema.json", "short", r.ShortResult),
+    ("job-results.schema.json", "render", r.RenderResult), ("job-results.schema.json", "output", r.OutputResult),
+    ("job-results.schema.json", "compose", r.ComposeResult),
+    ("job-results.schema.json", "storyboard", sb.Storyboard), ("job-results.schema.json", "scene", sb.Scene),
+    ("job-results.schema.json", "end_card_text", sb.EndCardText),
+]
+
+
+@pytest.mark.parametrize("file, name, model", BOUND_PAIRS, ids=lambda v: getattr(v, "__name__", v))
+def test_schema_bounds_match_model(file, name, model):
+    root = load(file)
+    spec = root if name is None else root["$defs"][name]
+    generated = model.model_json_schema()
+    diffs = {}
+    for prop, node in spec["properties"].items():
+        if (file, name, prop) in BOUND_EXCEPTIONS:
+            continue
+        want, got = bounds(node, root), bounds(generated["properties"][prop], generated)
+        if want != got:
+            diffs[prop] = {"스키마": want, "pydantic": got}
+    assert diffs == {}, f"{file} {name or '(루트)'}"
+
+
+def test_bound_comparison_sees_real_values():
+    """비교가 비어서 통과하지 않는지: 알려진 경계값이 양쪽에서 보인다."""
+    root = load("job-results.schema.json")
+    scene = sb.Scene.model_json_schema()
+    assert bounds(root["$defs"]["scene"]["properties"]["seconds"], root) == {"minimum": 2, "maximum": 8}
+    assert bounds(scene["properties"]["seconds"], scene) == {"minimum": 2, "maximum": 8}
+    edl = Edl.model_json_schema()
+    assert bounds(edl["properties"]["hook_title"], edl) == {"maxLength": 40}
+    assert bounds(edl["properties"]["version"], edl) == {"enum": [1]}
+    words = bounds(edl["$defs"]["SubtitleCue"]["properties"]["word_times"], edl)
+    assert words == {"maxItems": 250, "items": {"minItems": 2, "maxItems": 2, "items": {"minimum": 0}}}
+
+
+def test_bound_exceptions_still_exist():
+    """뺀 속성이 스키마에 아직 있다(이름이 바뀌면 예외 목록도 고친다)."""
+    for file, name, prop in BOUND_EXCEPTIONS:
+        assert prop in load(file)["$defs"][name]["properties"]
+
+
+@pytest.mark.parametrize("model, field", [(r.PersonResult, "thumbnail_name"), (r.OutputResult, "output_name")])
+def test_artifact_names_are_limited_to_200_chars(model, field):
+    base = {"person_id": "p", "short_id": "s"}
+    keys = set(model.model_fields)
+    data = {k: v for k, v in base.items() if k in keys}
+    model.model_validate({**data, field: "a" * 200})
+    with pytest.raises(ValidationError):
+        model.model_validate({**data, field: "a" * 201})
 
 
 def test_edl_schema_matches_model():

@@ -42,7 +42,7 @@
    - 성공: `complete`. 응답을 못 받으면 같은 본문으로 다시 보낸다(계약상 안전).
    - `complete`가 422 `InvalidJobResult`: 처리기 버그다. `fail(retryable=false)`.
    - `complete`를 끝내 못 보내면 fail로 돌린다: 5xx·연결 오류가 세 번 이어지면 `fail(retryable=true)`, `LeaseLost`가 아닌 4xx면 `fail(retryable=false)`. 오류 문구에 실제 원인을 담고, fail도 못 보내면 로그만 남긴다(리스 만료 뒤 다시 처리).
-   - 처리기가 `Retryable` 예외를 내면 `fail(retryable=true)`, 그 밖의 예외는 `fail(retryable=false)`. 오류 문구는 2000자로 자른다.
+   - 처리기가 `Retryable` 예외를 내면 `fail(retryable=true)`, `Rejected(reason, 문구)`를 내면 `fail(retryable=false, reason)`(입력 자체를 받을 수 없음, 예: preprocess가 원본이 60분을 넘을 때 `source_too_long`. 기한 초과로 이미 fail을 보냈으면 다시 보내지 않는다), 그 밖의 예외는 `fail(retryable=false)`. 오류 문구는 2000자로 자른다.
    - 예외(감싼 원인 포함) 문구가 CUDA 메모리 부족이면(torch `CUDA out of memory`, ctranslate2 `CUDA failed with error out of memory`, onnxruntime `CUDA failure 2: out of memory`·`Failed to allocate memory for requested buffer`, `CUDA_ERROR_OUT_OF_MEMORY` 등, `loop.py`의 `CUDA_OOM_MARKERS`) `fail(retryable=true)`. 다른 GPU 작업이 끝나면 풀릴 수 있어서다.
    - 기한: 작업 종류별 최대 실행 시간(`DEADLINES`: preprocess·analyze·render 90분, plan 30분, compose 15분, promo_render 30분)을 heartbeat 스레드가 지킨다. 넘기면 리스 연장을 멈추고 `fail(retryable=true, "작업 시간 초과(<종류> <분>분)")`을 보낸 뒤, 이 프로세스의 자식·손자 프로세스(ffmpeg, `claude` 등, `/proc`로 찾는다)를 SIGKILL하고 `os._exit(70)`로 끝낸다. 스레드 안의 처리기는 안전하게 멈출 수 없어서다. systemd(`Restart=on-failure`)가 다시 띄운다. 기한은 GPU 잠금을 기다린 시간도 센다.
    - 어느 단계든 `LeaseLost`면 그 작업을 버리고 다음 claim으로 간다(이미 다른 작업자 몫).

@@ -13,7 +13,7 @@ import httpx
 from runner.client import ApiError, JobsClient, LeaseLost
 from runner.gpu_lock import gpu_lock
 from runner.handlers import Handler
-from runner.jobs import Context, Job, Retryable
+from runner.jobs import Context, Job, Rejected, Retryable
 
 log = logging.getLogger("runner")
 
@@ -168,6 +168,10 @@ class Worker:
             if not timed_out.is_set():
                 self._fail(job, str(e), retryable=True)
             return
+        except Rejected as e:  # 입력 자체를 받을 수 없다: 다시 하지 않고 사유를 알린다
+            if not timed_out.is_set():
+                self._fail(job, str(e), retryable=False, reason=e.reason)
+            return
         except Exception as e:  # noqa: BLE001  처리기의 어떤 실패도 작업 실패로 보고한다
             if timed_out.is_set():
                 return
@@ -247,6 +251,6 @@ class Worker:
         except (httpx.TransportError, ApiError) as e:
             log.error("fail 보내기도 실패(%s). 리스 만료 뒤 다시 처리된다: %s", e, job.job_id)
 
-    def _fail(self, job: Job, error: str, *, retryable: bool) -> None:
-        log.warning("작업 실패 보고: %s retryable=%s %s", job.job_id, retryable, error[:200])
-        self.client.fail(job.job_id, error, retryable)
+    def _fail(self, job: Job, error: str, *, retryable: bool, reason: str | None = None) -> None:
+        log.warning("작업 실패 보고: %s retryable=%s reason=%s %s", job.job_id, retryable, reason, error[:200])
+        self.client.fail(job.job_id, error, retryable, reason)

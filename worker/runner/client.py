@@ -55,9 +55,12 @@ class JobsClient:
     def complete(self, job_id: str, result: dict) -> None:
         self._post(f"/{job_id}/complete", {"worker_id": self.worker_id, "result": result})
 
-    def fail(self, job_id: str, error: str, retryable: bool) -> None:
+    def fail(self, job_id: str, error: str, retryable: bool, reason: str | None = None) -> None:
         text = (error or "알 수 없는 오류")[:2000]
-        self._post(f"/{job_id}/fail", {"worker_id": self.worker_id, "error": text, "retryable": retryable})
+        body = {"worker_id": self.worker_id, "error": text, "retryable": retryable}
+        if reason is not None:  # 사유가 있을 때만 보낸다
+            body["reason"] = reason
+        self._post(f"/{job_id}/fail", body)
 
     def close(self) -> None:
         self._http.close()

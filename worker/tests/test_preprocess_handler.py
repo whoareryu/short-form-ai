@@ -13,7 +13,8 @@ from faces import models
 from faces.models import Det
 from runner.handlers import HANDLERS
 from runner.handlers.preprocess import handle_preprocess
-from runner.jobs import Context, Job
+from runner.handlers import preprocess
+from runner.jobs import Context, Job, Rejected
 
 pytestmark = pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="ffmpeg 없음")
 
@@ -33,6 +34,17 @@ def run(video):
 
 def test_tone_audio_is_speech(make_video):
     assert run(make_video(4)) == {"media_kind": "speech", "persons": []}
+
+
+def test_source_longer_than_limit_is_rejected(make_video, monkeypatch):
+    assert preprocess.MAX_SOURCE_SECONDS == 3600  # 계약의 60분
+    video = make_video(4)
+    monkeypatch.setattr(preprocess, "MAX_SOURCE_SECONDS", 3)
+    with pytest.raises(Rejected) as e:
+        run(video)
+    assert e.value.reason == "source_too_long"
+    monkeypatch.setattr(preprocess, "MAX_SOURCE_SECONDS", 5)  # 상한 이하면 받는다
+    assert run(video)["media_kind"] == "speech"
 
 
 def test_no_audio_is_silent(make_video):

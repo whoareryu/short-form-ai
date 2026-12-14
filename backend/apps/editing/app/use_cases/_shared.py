@@ -3,6 +3,7 @@
 프로젝트 유스케이스와 작업자 유스케이스가 모두 쓴다. 유스케이스 모듈끼리 서로 import하지 않도록 여기에 둔다.
 """
 
+from datetime import datetime, timedelta
 from uuid import UUID, uuid4
 
 from apps.editing.app.dtos.settings import EditingSettings
@@ -12,7 +13,12 @@ from apps.editing.app.ports.output.project_repository import ProjectRepository
 from apps.editing.domain.entities.job import Job
 from apps.editing.domain.entities.project import Project
 from apps.editing.domain.value_objects.short import Short
-from apps.editing.domain.errors import InvalidStateTransition, ProjectNotFound
+from apps.editing.domain.errors import (
+    DailyProjectLimitReached,
+    InvalidStateTransition,
+    ProjectNotFound,
+    TooManyActiveProjects,
+)
 from apps.editing.domain.value_objects.statuses import FailureCode, JobKind, MediaKind, ProjectStatus
 from apps.editing.domain.value_objects.transcript import TranscriptSegment
 
@@ -24,6 +30,17 @@ def load_project(projects: ProjectRepository, project_id: UUID, *, for_update: b
     if project is None or (owner_id is not None and project.owner_id != owner_id):
         raise ProjectNotFound("프로젝트 없음")
     return project
+
+
+def ensure_can_create_project(projects: ProjectRepository, owner_id: UUID, now: datetime,
+                              settings: EditingSettings) -> None:
+    """사용자 한도: 진행 중 프로젝트 수, 최근 24시간 생성 수. 문구는 화면이 오류 이름으로 다시 만든다."""
+    if projects.count_active_by_owner(owner_id) >= settings.max_active_projects_per_user:
+        raise TooManyActiveProjects(
+            f"진행 중인 프로젝트가 {settings.max_active_projects_per_user}개예요. 하나가 끝난 뒤 다시 시도해 주세요")
+    if projects.count_created_by_owner_since(owner_id, now - timedelta(days=1)) >= settings.max_daily_projects_per_user:
+        raise DailyProjectLimitReached(
+            f"24시간에 프로젝트를 {settings.max_daily_projects_per_user}개까지 만들 수 있어요")
 
 
 def enqueue_job(jobs: JobRepository, project: Project, kind: JobKind, payload: dict,
@@ -45,6 +62,25 @@ def reap_expired_job(projects: ProjectRepository, jobs: JobRepository, job: Job,
     job.expire(now)
     jobs.save(job)
     fail_project(projects, job, FailureCode.LEASE_EXPIRED, now)
+
+
+def reap_queue_timed_out_job(projects: ProjectRepository, jobs: JobRepository, job: Job, now,
+                             timeout_seconds: int) -> None:
+    """대기 기한을 넘긴 queued 작업을 실패로 정리하고 프로젝트도 실패시킨다(작업자가 없을 때)."""
+    job.time_out_in_queue(now, timeout_seconds)
+    jobs.save(job)
+    fail_project(projects, job, FailureCode.WORKER_UNAVAILABLE, now)
+
+
+def reap_stale_jobs_for_project(projects: ProjectRepository, jobs: JobRepository, project_id: UUID, now,
+                                settings: EditingSettings) -> None:
+    """조회 때 그 프로젝트의 리스 만료·소진 작업과 대기 기한을 넘긴 작업을 정리한다."""
+    expired = jobs.expired_exhausted_for_project(project_id, now)
+    if expired is not None:
+        reap_expired_job(projects, jobs, expired, now)
+    stale = jobs.queue_timed_out_for_project(project_id, now, settings.job_queue_timeout_seconds)
+    if stale is not None:
+        reap_queue_timed_out_job(projects, jobs, stale, now, settings.job_queue_timeout_seconds)
 
 
 def transcript_payload(segments: tuple[TranscriptSegment, ...]) -> list[dict]:
@@ -87,7 +123,8 @@ def compose_payload(project: Project) -> dict:
     return {"prompt": project.prompt, "photos": [p.name for p in project.photos]}
 
 
-def promo_render_payload(project: Project) -> dict:
-    """사진 프로젝트의 숏폼은 promo-1 하나이고 그 edl이 장면 구성표다."""
-    [short] = project.shorts
+def promo_render_payload(project: Project, short: Short | None = None) -> dict:
+    """사진 프로젝트의 숏폼은 promo-1 하나이고 그 edl이 장면 구성표다. 훅 제목을 고친 재렌더는 고친 숏폼을 넘긴다."""
+    if short is None:
+        [short] = project.shorts
     return {"storyboard": dict(short.edl), "photos": [p.name for p in project.photos]}

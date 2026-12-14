@@ -2,7 +2,7 @@
 
 허브: [루트 CLAUDE.md](../../CLAUDE.md)
 
-> GPU 작업자와 API 서버가 지키는 계약이다. 기계가 읽는 원본은 `docs/spec/edl.schema.json`과 `docs/spec/job-results.schema.json`(JSON Schema draft 2020-12)이고, 백엔드 pydantic 모델(`backend/apps/editing/app/dtos/edl.py`, `job_results.py`)은 이 스키마에 손으로 맞춘다. `backend/tests/pure/editing/test_contracts.py`가 두 쪽의 키가 같은지 검사한다. 서버 내부 설계는 `docs/design/backend-editing.md`에 있다.
+> GPU 작업자와 API 서버가 지키는 계약이다. 기계가 읽는 원본은 `docs/spec/edl.schema.json`과 `docs/spec/job-results.schema.json`(JSON Schema draft 2020-12)이고, 백엔드 pydantic 모델(`backend/apps/editing/app/dtos/edl.py`, `job_results.py`)은 이 스키마에 손으로 맞춘다. `backend/tests/pure/editing/test_contracts.py`가 두 쪽의 키와 경계값(`minimum`·`maximum`·`exclusiveMinimum`·`minLength`·`maxLength`·`minItems`·`maxItems`·`enum`)이 같은지 검사하고, 작업자 구성표 검사(`worker/llm/compose.py`)는 `worker/tests/test_compose_contract.py`가 같은 스키마와 비교한다. 비교에서 뺀 항목과 이유는 `test_contracts.py`의 `BOUND_EXCEPTIONS`에 있다. 서버 내부 설계는 `docs/design/backend-editing.md`에 있다.
 
 ## 1. 공통
 
@@ -22,14 +22,17 @@
 | 리스 연장 | `POST /{job_id}/heartbeat` `{worker_id}` | 200 `{job_id, lease_expires_at, source_url}` |
 | 산출물 URL | `POST /{job_id}/artifact-urls` `{worker_id, put: [이름], get: [이름]}`(합계 50개 이하) | 200 `{put: {이름: URL}, get: {이름: URL}}` |
 | 완료 | `POST /{job_id}/complete` `{worker_id, result}` | 204 |
-| 실패 | `POST /{job_id}/fail` `{worker_id, error(1~2000자), retryable=false}` | 204 |
+| 실패 | `POST /{job_id}/fail` `{worker_id, error(1~2000자), retryable=false, reason?}` | 204 |
 
 - `source_url`은 원본 영상의 presigned GET URL이다. 만료되기 전에 heartbeat로 새 URL을 받는다.
 - heartbeat 중 저장소 장애로 URL을 발급하지 못해도 리스는 연장되고 `source_url`은 `null`이다. 이때 작업자는 이전 URL을 계속 쓴다.
 - 리스: heartbeat·complete·fail·artifact-urls는 작업이 running이고 `worker_id`가 같으면 허용한다. 리스가 만료됐어도 다른 작업자가 아직 가져가지 않았다면 허용한다. 그 밖에는 409 `LeaseLost`이고 `detail`에 현재 작업 상태가 들어간다.
 - 같은 작업자가 이미 성공한 작업에 complete를 다시 보내면 아무것도 바꾸지 않고 204다(응답을 못 받았을 때 재전송해도 안전하다). 본문은 비교하지 않으며 첫 결과만 반영된다.
+- 실패 사유 `reason`(선택): 작업자가 입력 자체를 받을 수 없다고 판단했을 때만 보낸다. 값은 `source_too_long` 하나다(preprocess가 probe한 원본 길이가 `MAX_SOURCE_SECONDS` 3600초(60분)를 넘음, 상수는 `worker/runner/handlers/preprocess.py`). `reason`이 있으면 `retryable`과 상관없이 작업을 재시도하지 않고 프로젝트를 그 사유(`failure_code`)로 실패시킨다. 이 실패는 사용자가 다시 시도할 수 없다(`retries_left` 0, `POST /retry` 409). 다른 값은 422 `ValidationError`. 사유가 없으면 키를 빼고 보낸다.
 - 재시도: `retryable=true`이고 시도가 남았으면 작업은 `retry_backoff_seconds(기본 30) × 시도 횟수`초 뒤에 다시 받을 수 있다. 아니면 작업과 프로젝트가 실패한다. 오류 원문은 작업에만 남고 사용자에게는 보이지 않는다.
 - 리스가 만료되고 시도가 소진된 작업은 claim이나 프로젝트 조회 때 실패로 정리된다.
+- 대기 기한: 받을 수 있게 된 뒤(`available_at`) `job_queue_timeout_seconds`(기본 7200초) 안에 아무 작업자도 받지 않은 queued 작업은 claim이나 프로젝트 조회 때 실패로 정리되고(작업 오류 `queue timeout`) 프로젝트는 `worker_unavailable`로 실패한다. 사용자는 다시 시도할 수 있다.
+- claim은 작업의 `claimed_at`을 남긴다. 공개 `GET /health`는 `{status, worker_last_claimed_at}`으로 모든 작업 중 가장 늦은 claim 시각(없으면 `null`)만 알린다.
 
 ## 3. 작업 종류별 payload (claim 응답)
 
@@ -50,7 +53,7 @@ payload는 작업을 만들 때의 스냅숏이다. 같은 작업을 다시 받�
 - `transcript[].text`가 빈 문자열이면 사용자가 그 세그먼트의 자막을 지운 것이다. 세그먼트(시간 구간)는 남는다.
 - `transcript`에는 사용자가 고친 텍스트가 그대로 들어간다. LLM에 넣을 때 프롬프트 인젝션 방어는 작업자 책임이다.
 - `render`의 `edl`은 plan 결과를 EDL 스키마로 검증하고 기본값을 채운 것이다.
-- `render`의 `shorts`는 일부 숏폼만 담을 수 있다. 사용자가 훅 제목을 고치면 그 숏폼 하나만 담아 다시 보낸다(같은 `shorts/{short_id}.mp4`로 덮어쓴다).
+- `render`의 `shorts`는 일부 숏폼만 담을 수 있다. 사용자가 훅 제목을 고치면 그 숏폼 하나만 담아 다시 보낸다(같은 `shorts/{short_id}.mp4`로 덮어쓴다). 새 제목은 payload에만 있고 complete가 받아들여질 때 프로젝트에 반영된다. 재렌더가 fail·리스 만료·대기 기한으로 끝나면 프로젝트는 예전 출력·제목 그대로 done으로 돌아간다. 그래서 작업자는 재렌더 결과를 complete 직전에 올려야 한다(올린 뒤 complete가 거부되면 저장소 파일만 새 제목이 된다).
 
 ## 4. 작업 종류별 결과 (complete의 `result`)
 
@@ -61,7 +64,7 @@ payload는 작업을 만들 때의 스냅숏이다. 같은 작업을 다시 받�
 | `preprocess` | `{media_kind, persons: [{person_id, thumbnail_name}]}` | person_id 중복 금지. 모든 `thumbnail_name`이 저장소에 있어야 한다 |
 | `analyze` | `{transcript: [{segment_id, start, end, text}]}`(기본 빈 목록) | silent면 빈 목록. segment_id 중복 금지. `0 <= start < end` |
 | `plan` | `{shorts: [{short_id, title, style, start, end, edl}]}` | 1~5개(`max_shorts`), 숏폼마다 출력 길이(`edl.cuts` 길이 합) `<= 180`초(`max_short_seconds`). `start`~`end`는 원본에서 컷이 걸친 범위라 이보다 길 수 있다(무음 영상은 원본 곳곳의 장면을 이어 붙인다). short_id 중복 금지. 배열 순서가 index다 |
-| `render` | `{outputs: [{short_id, output_name, duration?}]}` | payload `shorts`의 short_id마다 정확히 하나씩. 모든 `output_name`이 저장소에 있어야 한다. `duration`은 선택(0 초과 60 이하, 초)이고 홍보 영상(`promo_render`)만 보낸다. 있으면 그 숏폼의 `end`를 `start + duration`으로 바꾼다 |
+| `render` | `{outputs: [{short_id, output_name, duration?}]}` | 출력의 short_id 집합이 payload `shorts`의 short_id 집합과 정확히 같아야 한다(빠지거나, 남거나, 중복이면 422). 모든 `output_name`이 저장소에 있어야 한다. `duration`은 `render`에서 보내면 422이고 `promo_render`만 보낸다(0 초과 60 이하, 초). 있으면 그 숏폼의 `end`를 `start + duration`으로 바꾼다 |
 | `compose` | `{storyboard: {hook_title, scenes: [{photo, motion, caption, caption_at, seconds}], end_card: {title, cta, seconds?}, music}}` | 사진 번호는 1~payload `photos` 수, 모든 사진이 한 번 이상. 장면 `caption` 60자 이하, 장면 `seconds` 2~8, `end_card.seconds` 2.5~5(없으면 2.5). 훅 1.5초 + 장면 합 + `end_card.seconds`가 15~30초 |
 | `promo_render` | `render`와 같은 형식, `{outputs: [{short_id: "promo-1", output_name: "shorts/promo-1.mp4", duration: 18.4}]}` | `output_name`이 저장소에 있어야 한다. 음성을 넣어 영상 길이가 구성표 계산과 달라지면 `duration`(실제 길이, 초)을 보낸다 |
 

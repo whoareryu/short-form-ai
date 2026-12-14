@@ -11,6 +11,7 @@ from apps.editing.app.dtos.text import Text
 MAX_ARTIFACT_URLS = 50
 WorkerId = Annotated[Text, Field(min_length=1, max_length=100)]
 JobKindName = Literal["preprocess", "analyze", "plan", "render", "compose", "promo_render"]  # 도메인 JobKind와 같은 값
+FailReasonName = Literal["source_too_long"]  # 작업자가 알리는 실패 사유. 도메인 FailureCode 값의 일부
 
 
 class ClaimJobRequest(BaseModel):
@@ -47,6 +48,7 @@ class FailJobRequest(BaseModel):
     worker_id: WorkerId
     error: Text = Field(min_length=1, max_length=2000)
     retryable: bool = False
+    reason: FailReasonName | None = None  # 있으면 재시도하지 않고 프로젝트 실패 사유로 쓴다
 
 
 class ArtifactUrlsRequest(BaseModel):

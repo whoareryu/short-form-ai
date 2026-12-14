@@ -1,14 +1,16 @@
 """Project 저장소 구현."""
 
+from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from apps.editing.adapter.outbound.orm_mappers import project_orm_mapper as mapper
 from apps.editing.adapter.outbound.orms.project_orm import ProjectOrm
 from apps.editing.app.ports.output.project_repository import ProjectRepository
 from apps.editing.domain.entities.project import Project
+from apps.editing.domain.value_objects.statuses import WORKING_STATUSES
 
 
 class SqlAlchemyProjectRepository(ProjectRepository):
@@ -27,6 +29,16 @@ class SqlAlchemyProjectRepository(ProjectRepository):
             stmt = stmt.with_for_update().execution_options(populate_existing=True)
         row = self._session.scalars(stmt).one_or_none()
         return mapper.to_entity(row) if row else None
+
+    def count_active_by_owner(self, owner_id: UUID) -> int:
+        stmt = select(func.count()).select_from(ProjectOrm).where(
+            ProjectOrm.owner_id == owner_id, ProjectOrm.status.in_([s.value for s in WORKING_STATUSES]))
+        return self._session.scalar(stmt) or 0
+
+    def count_created_by_owner_since(self, owner_id: UUID, since: datetime) -> int:
+        stmt = select(func.count()).select_from(ProjectOrm).where(
+            ProjectOrm.owner_id == owner_id, ProjectOrm.created_at >= since)
+        return self._session.scalar(stmt) or 0
 
     def list_by_owner(self, owner_id: UUID, *, limit: int, offset: int) -> list[Project]:
         stmt = (select(ProjectOrm).where(ProjectOrm.owner_id == owner_id)

@@ -1,6 +1,6 @@
 """프로젝트 유스케이스 테스트."""
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 import pytest
@@ -26,11 +26,13 @@ from apps.editing.app.use_cases.project_use_cases import (
     SelectProtagonistService,
 )
 from apps.editing.domain.errors import (
+    DailyProjectLimitReached,
     InvalidStateTransition,
     InvalidUpload,
     InvalidValue,
     ProjectNotFound,
     RetryLimitExceeded,
+    TooManyActiveProjects,
     UnknownPerson,
     UnknownShort,
     UploadIncomplete,
@@ -97,6 +99,48 @@ def test_create_project(env):
     assert env.storage.put_content_types[project.source_key] == "video/mp4"
     assert env.storage.put_content_lengths[project.source_key] == 100
     assert created.project.created_at == T0
+
+
+def test_create_project_limits_projects_being_processed_per_user(env):
+    working = [env.uploaded() for _ in range(SETTINGS.max_active_projects_per_user)]  # preprocessing
+    with pytest.raises(TooManyActiveProjects):
+        env.create()
+    # 남의 프로젝트는 세지 않는다
+    CreateProjectService(env.projects, env.storage, env.clock, SETTINGS).execute(
+        CreateProjectCommand(owner_id=uuid4(), filename="a.mp4", content_type="video/mp4", size_bytes=1))
+    # 사용자 선택을 기다리는 프로젝트는 세지 않는다(삭제 API가 없어 멈춘 프로젝트가 막지 않게)
+    working[0].record_preprocessing(MediaKind.SPEECH, [], T0)
+    assert working[0].status == ProjectStatus.AWAITING_PROTAGONIST
+    env.create()
+    # 업로드 대기(awaiting_upload)도 세지 않는다: 둘을 더 만들어도 진행 중은 2개다
+    env.create()
+    env.uploaded()  # 진행 중 3개가 된다
+    with pytest.raises(TooManyActiveProjects):
+        env.create()
+    # 끝난(done·failed) 프로젝트도 세지 않는다
+    working[1].fail(FailureCode.JOB_FAILED, JobKind.PREPROCESS, T0)
+    env.create()
+
+
+@pytest.mark.parametrize("status, counted", [
+    (ProjectStatus.AWAITING_UPLOAD, False), (ProjectStatus.UPLOADED, True), (ProjectStatus.PREPROCESSING, True),
+    (ProjectStatus.AWAITING_PROTAGONIST, False), (ProjectStatus.ANALYZING, True),
+    (ProjectStatus.AWAITING_TRANSCRIPT_REVIEW, False), (ProjectStatus.PLANNING, True),
+    (ProjectStatus.RENDERING, True), (ProjectStatus.DONE, False), (ProjectStatus.FAILED, False),
+])
+def test_working_statuses_are_the_ones_counted(status, counted):
+    from apps.editing.domain.value_objects.statuses import WORKING_STATUSES
+    assert (status in WORKING_STATUSES) is counted
+
+
+def test_create_project_limits_projects_per_24_hours(env):
+    for _ in range(SETTINGS.max_daily_projects_per_user):
+        env.create()  # 업로드 대기라 진행 중 한도에는 걸리지 않는다
+        env.clock.advance(60)
+    with pytest.raises(DailyProjectLimitReached):
+        env.create()
+    env.clock.current = T0 + timedelta(days=1, seconds=1)  # 첫 프로젝트가 24시간 창을 벗어난다
+    env.create()
 
 
 def test_create_project_respects_max_size(env):
@@ -359,6 +403,24 @@ def test_get_project_does_not_reap_job_with_attempts_left(env):
     assert env.get(project.id).status == "preprocessing"
 
 
+def test_get_project_fails_job_left_in_queue_past_timeout_and_retry_works(env):
+    project = env.uploaded()
+    timeout = SETTINGS.job_queue_timeout_seconds
+    env.clock.advance(timeout - 1)
+    assert env.get(project.id).status == "preprocessing"
+    env.clock.advance(1)
+    dto = env.get(project.id)
+    assert dto.status == "failed" and dto.failure_code == "worker_unavailable"
+    assert dto.failure_reason == "지금 처리 서버가 응답하지 않아요. 잠시 뒤 다시 시도해 주세요"
+    assert dto.failed_stage == "preprocess" and dto.retries_left == SETTINGS.max_project_retries
+    [job] = env.jobs.for_project(project.id)
+    assert job.status == JobStatus.FAILED and job.last_error == "queue timeout"
+    assert job.id in env.jobs.locked
+    dto = retry(env, project.id)
+    assert dto.status == "preprocessing"
+    assert [j.status for j in env.jobs.for_project(project.id)] == [JobStatus.FAILED, JobStatus.QUEUED]
+
+
 # 재시도(F-5)
 
 
@@ -427,6 +489,18 @@ def test_issue_upload_url_in_awaiting_upload(env):
     assert created.upload_headers == {"Content-Type": "video/mp4"}
     assert env.storage.put_content_types[project.source_key] == "video/mp4"
     assert env.storage.put_content_lengths[project.source_key] == 100
+
+
+def test_upload_url_uses_upload_expiry_and_others_keep_presign_expiry(env):
+    """업로드 PUT URL만 upload_presign_expires_seconds, 원본 읽기 URL은 presign_expires_seconds."""
+    pid = env.create().project.id
+    project = env.projects.get(pid)
+    assert env.storage.put_expires[project.source_key] == SETTINGS.upload_presign_expires_seconds == 1800
+    issue_upload_url(env, pid)
+    assert env.storage.put_expires[project.source_key] == 1800
+    env.storage.sizes[project.source_key] = 100
+    env.complete_upload(pid)
+    assert env.storage.get_expires[project.source_key] == SETTINGS.presign_expires_seconds
 
 
 def test_issue_upload_url_after_upload_rejected(env):

@@ -91,6 +91,14 @@ export function ResultScreen({ project, onChange }: ScreenProps) {
         </div>
       </div>
 
+      {project.rerender_failed_at && (
+        <div className="px-5 md:px-0">
+          <p role="status" className="m-0 max-w-[560px] rounded-sm border border-danger bg-danger-soft px-4 py-3.5 text-sm font-semibold">
+            제목 바꾸기에 실패했어요. 다시 시도해 주세요.
+          </p>
+        </div>
+      )}
+
       {loadError ? (
         <div className="px-5 md:px-0">
           <div role="alert" className="flex max-w-[560px] items-start gap-3 rounded-sm border border-danger bg-danger-soft px-4 py-3.5">

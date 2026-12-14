@@ -132,6 +132,22 @@ def test_retryable_fail_requeues_then_final_fail_fails_project(client, storage, 
     assert client.post(f"{JOBS}/claim", json={"worker_id": "w1"}, headers=AUTH).status_code == 204
 
 
+def test_fail_with_source_too_long_reason_is_final(client, storage):
+    project_id = create_uploaded_project(client, storage)
+    job = claim(client)
+    bad = client.post(f"{JOBS}/{job['job_id']}/fail",
+                      json={"worker_id": "w1", "error": "x", "reason": "unknown"}, headers=AUTH)
+    assert bad.status_code == 422
+    res = client.post(f"{JOBS}/{job['job_id']}/fail",
+                      json={"worker_id": "w1", "error": "원본 길이 4000초", "reason": "source_too_long"}, headers=AUTH)
+    assert res.status_code == 204
+    project = client.get(f"{PROJECTS}/{project_id}").json()
+    assert project["status"] == "failed" and project["failure_code"] == "source_too_long"
+    assert project["failure_reason"] == "영상이 너무 길어요. 60분 이하 영상을 올려 주세요"
+    assert project["retries_left"] == 0
+    assert client.post(f"{PROJECTS}/{project_id}/retry").status_code == 409
+
+
 def test_artifact_urls(client, storage):
     project_id = create_uploaded_project(client, storage)
     job = claim(client)

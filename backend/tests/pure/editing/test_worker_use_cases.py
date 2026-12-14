@@ -431,6 +431,74 @@ def test_malformed_render_result(env):
     assert project.status == ProjectStatus.RENDERING
 
 
+def test_claim_fails_jobs_left_in_queue_past_timeout(env):
+    stale = env.project_preprocessing()
+    env.clock.advance(SETTINGS.job_queue_timeout_seconds)
+    fresh = env.project_preprocessing()
+    claimed = env.claim()
+    assert claimed.project_id == fresh.id  # 기한을 넘긴 작업은 받지 않고 실패로 정리한다
+    assert stale.status == ProjectStatus.FAILED and stale.failure_code == FailureCode.WORKER_UNAVAILABLE
+    assert stale.failed_stage == JobKind.PREPROCESS
+
+
+def test_worker_status_reports_last_claim_time(env):
+    from apps.editing.app.use_cases.worker_use_cases import GetWorkerStatusService
+    assert GetWorkerStatusService(env.jobs).execute().last_claimed_at is None
+    env.project_preprocessing()
+    env.clock.advance(5)
+    env.claim()
+    assert GetWorkerStatusService(env.jobs).execute().last_claimed_at == T0 + timedelta(seconds=5)
+
+
+def render_claimed(env):
+    """plan이 끝나 render 작업을 받은 상태. (프로젝트, 받은 render 작업)."""
+    project = env.project_preprocessing()
+    env.run(PERSONS)
+    project.select_protagonist(["p1"], True, env.clock.now())
+    project.record_analysis([], env.clock.now())
+    project.confirm_transcript({}, env.clock.now())
+    env.jobs.add(Job.enqueue(job_id=uuid4(), project_id=project.id, kind=JobKind.PLAN, payload={},
+                             max_attempts=2, now=env.clock.now()))
+    env.run(SHORTS)
+    return project, env.claim()
+
+
+def test_render_outputs_must_match_payload_short_ids_exactly(env):
+    project, render = render_claimed(env)
+    extra = {"outputs": [*OUTPUTS["outputs"], {"short_id": "c", "output_name": "out/c.mp4"}]}
+    with pytest.raises(InvalidJobResult, match="기대"):
+        env.complete(render.job_id, extra)
+    with pytest.raises(InvalidJobResult, match="기대"):
+        env.complete(render.job_id, {"outputs": [OUTPUTS["outputs"][1]]})
+    assert project.status == ProjectStatus.RENDERING
+    env.complete(render.job_id, OUTPUTS)
+    assert project.status == ProjectStatus.DONE
+
+
+def test_rerender_outputs_must_be_only_the_edited_short(env):
+    project, render = render_claimed(env)
+    env.complete(render.job_id, OUTPUTS)
+    edited = project.edit_hook_title("b", "새 제목", env.clock.now())
+    env.jobs.add(Job.enqueue(job_id=uuid4(), project_id=project.id, kind=JobKind.RENDER,
+                             payload={"shorts": [{"short_id": "b", "edl": dict(edited.edl)}]}, max_attempts=2,
+                             now=env.clock.now()))
+    env.clock.advance(1)
+    rerender = env.claim()
+    with pytest.raises(InvalidJobResult, match="기대"):  # payload에 없는 a까지 보내면 거부한다
+        env.complete(rerender.job_id, OUTPUTS)
+    env.complete(rerender.job_id, {"outputs": [OUTPUTS["outputs"][1]]})
+    assert project.status == ProjectStatus.DONE
+    assert project.shorts[1].edl["hook_title"] == "새 제목"  # 결과가 온 뒤에 반영한다
+
+
+def test_video_render_rejects_duration(env):
+    project, render = render_claimed(env)
+    with_duration = {"outputs": [{**OUTPUTS["outputs"][0], "duration": 3.0}, OUTPUTS["outputs"][1]]}
+    with pytest.raises(InvalidJobResult, match="duration"):
+        env.complete(render.job_id, with_duration)
+    assert project.status == ProjectStatus.RENDERING
+
+
 def test_complete_in_wrong_project_state(env):
     project = env.project_preprocessing()
     claimed = env.claim()
@@ -471,6 +539,19 @@ def test_fail_not_retryable_fails_project(env):
         env.fail(claimed.job_id, retryable=False, worker_id="w2")
     env.fail(claimed.job_id, retryable=False)
     assert project.status == ProjectStatus.FAILED
+
+
+def test_fail_with_reason_fails_project_with_that_code_without_retry(env):
+    project = env.project_preprocessing()
+    claimed = env.claim()
+    FailJobService(env.projects, env.jobs, env.clock, SETTINGS).execute(FailJobCommand(
+        job_id=claimed.job_id, worker_id="w1", error="원본 4000초", retryable=True, reason="source_too_long"))
+    assert env.jobs.get(claimed.job_id).status == JobStatus.FAILED  # retryable이어도 사유가 있으면 재시도하지 않는다
+    assert project.status == ProjectStatus.FAILED and project.failure_code == FailureCode.SOURCE_TOO_LONG
+    assert project.failure_reason == "영상이 너무 길어요. 60분 이하 영상을 올려 주세요"
+    assert project.retries_left(SETTINGS.max_project_retries) == 0
+    with pytest.raises(InvalidStateTransition):
+        project.retry(env.clock.now(), SETTINGS.max_project_retries)
 
 
 def urls(env, job_id, put=(), get=(), worker_id="w1"):

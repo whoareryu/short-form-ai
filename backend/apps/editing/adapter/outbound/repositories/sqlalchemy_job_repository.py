@@ -1,10 +1,10 @@
 """Job 저장소 구현(작업 큐)."""
 
 from collections.abc import Sequence
-from datetime import datetime
+from datetime import datetime, timedelta
 from uuid import UUID
 
-from sqlalchemy import and_, or_, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session
 
 from apps.editing.adapter.outbound.orm_mappers import job_orm_mapper as mapper
@@ -12,6 +12,12 @@ from apps.editing.adapter.outbound.orms.job_orm import JobOrm
 from apps.editing.app.ports.output.job_repository import JobRepository
 from apps.editing.domain.entities.job import Job
 from apps.editing.domain.value_objects.statuses import JobKind, JobStatus
+
+
+def _queue_timed_out(now: datetime, timeout_seconds: int):
+    # Job.is_queue_timed_out과 같은 조건(available_at + 기한 <= now)
+    return and_(JobOrm.status == JobStatus.QUEUED.value,
+                JobOrm.available_at <= now - timedelta(seconds=timeout_seconds))
 
 
 def _lease_expired(now: datetime):
@@ -68,6 +74,31 @@ class SqlAlchemyJobRepository(JobRepository):
             .execution_options(populate_existing=True)
         )
         return [mapper.to_entity(row) for row in self._session.scalars(stmt)]
+
+    def queue_timed_out(self, now: datetime, timeout_seconds: int) -> list[Job]:
+        stmt = (
+            select(JobOrm)
+            .where(_queue_timed_out(now, timeout_seconds))
+            .order_by(JobOrm.created_at)
+            .with_for_update(skip_locked=True)
+            .execution_options(populate_existing=True)
+        )
+        return [mapper.to_entity(row) for row in self._session.scalars(stmt)]
+
+    def queue_timed_out_for_project(self, project_id: UUID, now: datetime, timeout_seconds: int) -> Job | None:
+        stmt = (
+            select(JobOrm)
+            .where(JobOrm.project_id == project_id, _queue_timed_out(now, timeout_seconds))
+            .order_by(JobOrm.created_at.desc())
+            .limit(1)
+            .with_for_update(skip_locked=True)
+            .execution_options(populate_existing=True)
+        )
+        row = self._session.scalars(stmt).one_or_none()
+        return mapper.to_entity(row) if row else None
+
+    def last_claimed_at(self) -> datetime | None:
+        return self._session.scalar(select(func.max(JobOrm.claimed_at)))
 
     def latest_for_project(self, project_id: UUID, kind: JobKind) -> Job | None:
         stmt = (

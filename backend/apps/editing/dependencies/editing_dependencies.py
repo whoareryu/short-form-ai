@@ -34,6 +34,7 @@ from apps.editing.app.ports.input.worker_use_cases import (
     ClaimJob,
     CompleteJob,
     FailJob,
+    GetWorkerStatus,
     HeartbeatJob,
     IssueArtifactUrls,
 )
@@ -57,6 +58,7 @@ from apps.editing.app.use_cases.worker_use_cases import (
     ClaimJobService,
     CompleteJobService,
     FailJobService,
+    GetWorkerStatusService,
     HeartbeatJobService,
     IssueArtifactUrlsService,
 )
@@ -70,11 +72,15 @@ def get_editing_settings() -> EditingSettings:
     return EditingSettings(
         max_upload_bytes=s.max_upload_bytes,
         presign_expires_seconds=s.presign_expires_seconds,
+        upload_presign_expires_seconds=s.upload_presign_expires_seconds,
         job_lease_seconds=s.job_lease_seconds,
         job_max_attempts=s.job_max_attempts,
+        job_queue_timeout_seconds=s.job_queue_timeout_seconds,
         retry_backoff_seconds=s.retry_backoff_seconds,
         max_shorts=s.max_shorts,
         max_short_seconds=s.max_short_seconds,
+        max_active_projects_per_user=s.max_active_projects_per_user,
+        max_daily_projects_per_user=s.max_daily_projects_per_user,
     )
 
 
@@ -189,3 +195,7 @@ def get_issue_artifact_urls(session: SessionDep, storage: StorageDep,
                             settings: SettingsDep) -> IssueArtifactUrls:
     return IssueArtifactUrlsService(SqlAlchemyProjectRepository(session), SqlAlchemyJobRepository(session),
                                     storage, settings)
+
+
+def get_worker_status(session: SessionDep) -> GetWorkerStatus:
+    return GetWorkerStatusService(SqlAlchemyJobRepository(session))

@@ -18,7 +18,8 @@ export type ProjectStatus =
 export type ProjectKind = "video" | "photo";
 export type MediaKind = "speech" | "silent";
 export type SubtitleStyle = "full_subtitle" | "highlight";
-export type FailureCode = "job_failed" | "lease_expired";
+/** source_too_long은 다시 시도할 수 없다(retries_left 0). 영상을 60분 이하로 다시 올려야 한다. */
+export type FailureCode = "job_failed" | "lease_expired" | "worker_unavailable" | "source_too_long";
 export type JobKind = "preprocess" | "analyze" | "plan" | "render" | "compose" | "promo_render";
 
 export type Person = { person_id: string; thumbnail_url: string };
@@ -40,6 +41,8 @@ export type Project = {
   failed_stage: JobKind | null;
   failure_reason: string | null;
   retries_left: number; // 사용자가 더 할 수 있는 다시 시도 횟수. 0이면 영상을 다시 올려야 한다
+  /** 훅 제목 고침(재렌더)이 실패한 시각. status는 done이고 결과는 고치기 전 그대로다. 다시 고치면 null */
+  rerender_failed_at: string | null;
   source_url: string | null; // 원본 presigned GET. 업로드 전과 사진 프로젝트는 null
   created_at: string;
   updated_at: string;
@@ -89,5 +92,8 @@ export type EditHookTitleRequest = { hook_title: string };
 /** 준비 전 상태에서도 200 + 빈 목록이다. status가 done일 때만 읽는다. */
 export type Shorts = { shorts: Short[] };
 
-/** 모든 오류 응답 본문. 검증 오류(422 ValidationError)는 detail이 배열이다. 재시도 초과(429 RetryLimitExceeded)는 detail이 사용자에게 보여 줄 문구다. */
+/**
+ * 모든 오류 응답 본문. 검증 오류(422 ValidationError)는 detail이 배열이다. 재시도 초과(429 RetryLimitExceeded)는 detail이 사용자에게 보여 줄 문구다.
+ * 프로젝트 만들기(POST ""·"/photo")의 429는 error가 TooManyActiveProjects(작업자가 처리 중인 프로젝트 3개. 업로드·사용자 선택 대기는 세지 않음) 또는 DailyProjectLimitReached(24시간 10개)이고 화면이 문구를 만든다.
+ */
 export type ErrorBody = { error: string; detail: unknown };

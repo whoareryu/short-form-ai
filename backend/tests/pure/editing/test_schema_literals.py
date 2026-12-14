@@ -4,7 +4,7 @@ from typing import get_args
 
 import pytest
 
-from apps.editing.adapter.inbound.api.schemas.job_schemas import JobKindName
+from apps.editing.adapter.inbound.api.schemas.job_schemas import FailReasonName, JobKindName
 from apps.editing.adapter.inbound.api.schemas.project_schemas import (
     FailureCodeName,
     MediaKindName,
@@ -32,3 +32,7 @@ from apps.editing.domain.value_objects.statuses import (
 ])
 def test_literal_matches_domain_enum(literal, enum):
     assert get_args(literal) == tuple(e.value for e in enum)
+
+
+def test_worker_fail_reasons_are_failure_codes():
+    assert set(get_args(FailReasonName)) <= {c.value for c in FailureCode}

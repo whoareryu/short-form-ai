@@ -2,6 +2,7 @@
 
 from uuid import uuid4
 
+from apps.editing.dependencies.editing_dependencies import get_editing_settings
 from apps.editing.domain.errors import StorageUnavailable
 from tests.pure.editing.fakes import SETTINGS
 
@@ -109,6 +110,22 @@ def test_silent_flow_skips_transcript_review(client, storage):
     job = claim(client)
     complete(client, storage, job, {"outputs": [{"short_id": "sh1", "output_name": "sh1.mp4"}]})
     assert client.get(f"{PROJECTS}/{project_id}").json()["status"] == "done"
+
+
+def test_project_limits_are_429_with_error_name(client, overrides, storage):
+    overrides[get_editing_settings] = lambda: SETTINGS.model_copy(
+        update={"max_active_projects_per_user": 1, "max_daily_projects_per_user": 3})
+    body = {"filename": "a.mp4", "content_type": "video/mp4", "size_bytes": 1}
+    assert client.post(PROJECTS, json=body).status_code == 201  # 업로드 대기는 진행 중으로 세지 않는다
+    create_uploaded_project(client, storage)  # preprocessing: 진행 중 1개
+    res = client.post(PROJECTS, json=body)
+    assert res.status_code == 429 and res.json()["error"] == "TooManyActiveProjects"
+    photo = {"prompt": "말차 라떼", "photos": [{"filename": "a.jpg", "content_type": "image/jpeg", "size_bytes": 1}]}
+    assert client.post(f"{PROJECTS}/photo", json=photo).json()["error"] == "TooManyActiveProjects"
+    overrides[get_editing_settings] = lambda: SETTINGS.model_copy(
+        update={"max_active_projects_per_user": 5, "max_daily_projects_per_user": 2})
+    res = client.post(PROJECTS, json=body)
+    assert res.status_code == 429 and res.json()["error"] == "DailyProjectLimitReached"
 
 
 def test_unknown_project_is_404(client):
@@ -482,6 +499,25 @@ def test_edit_hook_title_rerenders_that_short_only(client, storage):
     assert client.get(f"{PROJECTS}/{project_id}").json()["status"] == "done"
     shorts = client.get(f"{PROJECTS}/{project_id}/shorts").json()["shorts"]
     assert [s["hook_title"] for s in shorts] == ["때렸으면", "떼쓰면"]
+
+
+def test_failed_rerender_keeps_previous_result_and_marks_it(client, storage):
+    project_id = _done_with_two_shorts(client, storage)
+    before = client.get(f"{PROJECTS}/{project_id}").json()
+    assert before["rerender_failed_at"] is None
+    assert _hook(client, project_id, hook_title="떼쓰면").json()["status"] == "rendering"
+    job = claim(client)
+    res = client.post(f"{JOBS}/{job['job_id']}/fail", json={"worker_id": "w1", "error": "ffmpeg 오류"}, headers=AUTH)
+    assert res.status_code == 204
+
+    project = client.get(f"{PROJECTS}/{project_id}").json()
+    assert project["status"] == "done" and project["rerender_failed_at"] is not None
+    assert project["failure_code"] is None and project["retries_left"] == before["retries_left"]
+    shorts = client.get(f"{PROJECTS}/{project_id}/shorts").json()["shorts"]
+    assert [s["hook_title"] for s in shorts] == ["때렸으면", "때렸으면"]  # 예전 영상과 맞는 예전 제목
+    assert all(s["download_url"] for s in shorts)
+
+    assert _hook(client, project_id, hook_title="떼쓰면").json()["rerender_failed_at"] is None  # 다시 고칠 수 있다
 
 
 def test_edit_hook_title_same_value_creates_no_job(client, storage):

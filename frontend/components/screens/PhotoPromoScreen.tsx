@@ -10,7 +10,7 @@ import { PHOTO_ACCEPT, photoIssues, photoTypeOf } from "@/components/upload/phot
 import type { CreatedPhotoProject } from "@/contracts/editing";
 import { ApiError } from "@/lib/api";
 import { loadMe } from "@/lib/auth";
-import { completeUpload, createPhotoProject, uploadToStorage } from "@/lib/editing";
+import { completeUpload, createPhotoProject, projectLimitMessage, uploadToStorage } from "@/lib/editing";
 import { PHOTO_STEPS } from "@/lib/flow";
 import { bytes } from "@/lib/format";
 
@@ -126,9 +126,10 @@ export function PhotoPromoScreen() {
         return;
       }
       const message =
-        e instanceof ApiError && e.status === 422
+        projectLimitMessage(e) ??
+        (e instanceof ApiError && e.status === 422
           ? "사진이나 프롬프트가 올릴 수 있는 범위를 넘었어요. 사진 형식·크기와 프롬프트 길이를 확인해 주세요."
-          : "업로드하지 못했어요. 잠시 뒤 다시 시도해 주세요.";
+          : "업로드하지 못했어요. 잠시 뒤 다시 시도해 주세요.");
       setView({ k: "error", message });
     }
   }

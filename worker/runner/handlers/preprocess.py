@@ -14,9 +14,10 @@ from faces.tracks import SAMPLE_FPS, scan
 from faces.video import sample_frames
 from media.probe import probe, silences
 from runner.io import download_source, put_artifact
-from runner.jobs import Context, Job
+from runner.jobs import Context, Job, Rejected
 
 SPEECH_MIN_RATIO = 0.2  # 말소리(무음이 아닌 구간) 비율이 이 값 이상이면 speech
+MAX_SOURCE_SECONDS = 3600  # 원본 길이 상한(60분). 넘으면 fail(reason=source_too_long), 계약 2장
 FACES_ARTIFACT = "analysis/faces.json"
 
 
@@ -51,6 +52,8 @@ def handle_preprocess(job: Job, ctx: Context) -> dict:
     with tempfile.TemporaryDirectory(prefix="cutpick-pre-") as tmp:
         src = download_source(ctx, Path(tmp) / "source")
         info = probe(src)
+        if info.duration > MAX_SOURCE_SECONDS:
+            raise Rejected("source_too_long", f"원본 길이 {info.duration:.0f}초가 상한 {MAX_SOURCE_SECONDS}초를 넘는다")
         media_kind = _media_kind(src, info)
         persons = _find_persons(src, info, ctx, Path(tmp))
     return {"media_kind": media_kind, "persons": persons}

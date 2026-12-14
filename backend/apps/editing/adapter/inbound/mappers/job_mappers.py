@@ -38,7 +38,8 @@ def to_complete_command(job_id: UUID, req: CompleteJobRequest) -> CompleteJobCom
 
 
 def to_fail_command(job_id: UUID, req: FailJobRequest) -> FailJobCommand:
-    return FailJobCommand(job_id=job_id, worker_id=req.worker_id, error=req.error, retryable=req.retryable)
+    return FailJobCommand(job_id=job_id, worker_id=req.worker_id, error=req.error, retryable=req.retryable,
+                          reason=req.reason)
 
 
 def to_artifact_urls_command(job_id: UUID, req: ArtifactUrlsRequest) -> ArtifactUrlsCommand:

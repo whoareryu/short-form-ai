@@ -16,7 +16,7 @@ class Settings(BaseSettings):
     database_url: str = Field(repr=False)  # 비밀번호가 들어 있다
     frontend_base_url: str = "http://localhost:3000"  # 쉼표로 여러 출처를 적을 수 있다
     cors_origin_regex: str = ""  # 예: Vercel 프리뷰 출처
-    expose_docs: bool = True  # 운영에서는 False로 /docs·/openapi.json을 끈다
+    expose_docs: bool = False  # 켜면 /docs·/redoc·/openapi.json을 연다. 개발에서만 켠다(.env.example, scripts/dev.sh)
     max_request_bytes: int = 1_048_576
     max_internal_request_bytes: int = 16_777_216  # /api/v1/internal/ 경로
     r2_endpoint_url: str = ""
@@ -25,12 +25,16 @@ class Settings(BaseSettings):
     r2_bucket: str = ""
     worker_token: SecretStr = SecretStr("")
     max_upload_bytes: int = 2 * 1024**3
-    presign_expires_seconds: int = 3600
+    presign_expires_seconds: int = 3600  # 다운로드·작업자 산출물·원본 읽기 URL
+    upload_presign_expires_seconds: int = Field(1800, gt=0)  # 사용자 업로드(원본 영상·사진) PUT URL
     job_lease_seconds: int = 1800
     job_max_attempts: int = 3
+    job_queue_timeout_seconds: int = Field(7200, gt=0)  # queued로 이만큼 아무도 받지 않으면 실패(worker_unavailable)
     retry_backoff_seconds: int = Field(30, gt=0)  # 재시도 대기 = 이 값 * 시도 횟수
     max_shorts: int = Field(5, gt=0)
     max_short_seconds: float = Field(180, gt=0)
+    max_active_projects_per_user: int = Field(3, gt=0)  # 진행 중(작업자가 처리 중인 상태) 프로젝트 상한
+    max_daily_projects_per_user: int = Field(10, gt=0)  # 최근 24시간에 만들 수 있는 프로젝트 수
     # 로그인(구글·카카오 OAuth)과 쿠키 세션
     public_api_base_url: str = "http://localhost:8000"  # OAuth 콜백 주소의 기준
     google_client_id: str = ""

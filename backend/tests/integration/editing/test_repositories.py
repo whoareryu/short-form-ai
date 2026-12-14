@@ -61,11 +61,11 @@ def _fields(entity, names):
 
 PROJECT_FIELDS = (
     "id filename content_type size_bytes status media_kind persons protagonist_person_ids blur_enabled "
-    "transcript end_card shorts failure_code failure_reason failed_stage retry_count created_at updated_at"
+    "transcript end_card shorts failure_code failure_reason failed_stage retry_count rerender_failed_at created_at updated_at"
 ).split()
 JOB_FIELDS = (
     "id project_id kind status payload attempts max_attempts worker_id lease_expires_at last_error "
-    "available_at created_at updated_at"
+    "available_at created_at updated_at claimed_at"
 ).split()
 
 
@@ -174,6 +174,30 @@ def test_project_list_by_owner_newest_first_with_offset(db_session):
     assert repo.list_by_owner(uuid4(), limit=2, offset=0) == []
 
 
+def test_project_counts_for_user_limits(db_session):
+    repo = SqlAlchemyProjectRepository(db_session)
+    owner = uuid4()
+    made = []
+    for minutes in (0, 10, 20):
+        project = Project.create(project_id=uuid4(), owner_id=owner, filename="a.mp4", content_type="video/mp4",
+                                 size_bytes=1, max_size_bytes=10, now=T0 + timedelta(minutes=minutes))
+        repo.add(project)
+        made.append(project)
+    repo.add(_project())  # 다른 사용자
+    assert repo.count_active_by_owner(owner) == 0  # 업로드 대기는 세지 않는다
+    for p in made:
+        p.mark_uploaded(1, T0)
+        p.start_preprocessing(T0)
+    made[0].fail(FailureCode.JOB_FAILED, JobKind.PREPROCESS, T0)
+    made[1].record_preprocessing(MediaKind.SPEECH, [], T0)  # 사용자 선택 대기
+    for p in made:
+        repo.save(p)
+    assert repo.count_active_by_owner(owner) == 1  # preprocessing 하나만 센다
+    assert repo.count_created_by_owner_since(owner, T0 + timedelta(minutes=10)) == 2  # 같은 시각 포함
+    assert repo.count_created_by_owner_since(owner, T0) == 3
+    assert repo.count_active_by_owner(uuid4()) == 0
+
+
 def test_job_round_trip_and_save(db_session):
     repo = SqlAlchemyJobRepository(db_session)
     job = _job(JobKind.ANALYZE, payload={"media_kind": "speech", "blur_enabled": True, "x": 1.5})
@@ -232,6 +256,29 @@ def test_latest_and_expired_exhausted_for_project(db_session):
     new.claim("w", T0 + timedelta(seconds=1), 60)  # 시도가 남은 더 최근 running 작업이 있으면 그것만 본다
     repo.save(new)
     assert repo.expired_exhausted_for_project(pid, expired) is None
+
+
+def test_queue_timed_out_and_last_claimed_at(db_session):
+    repo = SqlAlchemyJobRepository(db_session)
+    pid = uuid4()
+    old = _job(created=T0, project_id=pid)
+    new = _job(created=T0 + timedelta(seconds=10), project_id=pid)
+    for job in (old, new):
+        repo.add(job)
+    timeout = 100
+    assert repo.queue_timed_out_for_project(pid, T0 + timedelta(seconds=99), timeout) is None  # 기한 전
+    found = repo.queue_timed_out(T0 + timedelta(seconds=100), timeout)
+    assert old.id in {j.id for j in found} and new.id not in {j.id for j in found}
+    assert repo.queue_timed_out_for_project(pid, T0 + timedelta(seconds=100), timeout).id == old.id
+    assert repo.queue_timed_out_for_project(pid, T0 + timedelta(seconds=110), timeout).id == new.id  # 가장 늦은 것
+    assert repo.queue_timed_out_for_project(uuid4(), T0 + timedelta(seconds=110), timeout) is None
+
+    # running 작업은 대기 기한 대상이 아니다. claim 시각은 가장 늦은 것이 나온다(다른 테스트 행보다 늦게)
+    late = datetime(2099, 1, 1, tzinfo=UTC)
+    old.claim("w", late, 60)
+    repo.save(old)
+    assert old.id not in {j.id for j in repo.queue_timed_out(late, timeout)}
+    assert repo.last_claimed_at() == late
 
 
 def test_next_claimable_orders_by_created_at_and_filters_kind(db_session):

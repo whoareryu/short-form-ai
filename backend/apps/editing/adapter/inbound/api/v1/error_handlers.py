@@ -4,6 +4,7 @@ from fastapi import FastAPI, Request, status
 from fastapi.responses import JSONResponse
 
 from apps.editing.domain.errors import (
+    DailyProjectLimitReached,
     EditingError,
     InvalidStateTransition,
     JobNotFound,
@@ -11,6 +12,7 @@ from apps.editing.domain.errors import (
     ProjectNotFound,
     RetryLimitExceeded,
     StorageUnavailable,
+    TooManyActiveProjects,
     UploadIncomplete,
 )
 
@@ -21,6 +23,8 @@ _STATUS = {
     UploadIncomplete: status.HTTP_409_CONFLICT,
     LeaseLost: status.HTTP_409_CONFLICT,
     RetryLimitExceeded: status.HTTP_429_TOO_MANY_REQUESTS,
+    TooManyActiveProjects: status.HTTP_429_TOO_MANY_REQUESTS,
+    DailyProjectLimitReached: status.HTTP_429_TOO_MANY_REQUESTS,
     StorageUnavailable: status.HTTP_503_SERVICE_UNAVAILABLE,
 }
 

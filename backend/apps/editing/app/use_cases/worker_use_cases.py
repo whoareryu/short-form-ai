@@ -11,6 +11,7 @@ from apps.editing.app.dtos.job_dtos import (
     FailJobCommand,
     JobLeaseDto,
     JobWorkerCommand,
+    WorkerStatusDto,
 )
 from apps.editing.app.dtos.job_results import (
     AnalyzeResult,
@@ -28,6 +29,7 @@ from apps.editing.app.ports.input.worker_use_cases import (
     FailJob,
     HeartbeatJob,
     IssueArtifactUrls,
+    GetWorkerStatus,
 )
 from apps.editing.app.ports.output.clock import Clock
 from apps.editing.app.ports.output.job_repository import JobRepository
@@ -40,6 +42,7 @@ from apps.editing.app.use_cases._shared import (
     plan_payload,
     promo_render_payload,
     reap_expired_job,
+    reap_queue_timed_out_job,
     render_payload,
 )
 from apps.editing.domain.entities.job import Job
@@ -95,6 +98,9 @@ class ClaimJobService(ClaimJob):
         now = self._clock.now()
         for expired in self._jobs.expired_exhausted(now):
             reap_expired_job(self._projects, self._jobs, expired, now)
+        timeout = self._settings.job_queue_timeout_seconds
+        for stale in self._jobs.queue_timed_out(now, timeout):
+            reap_queue_timed_out_job(self._projects, self._jobs, stale, now, timeout)
 
         job = self._jobs.next_claimable(now, kinds)
         if job is None:
@@ -156,7 +162,7 @@ class CompleteJobService(CompleteJob):
             JobKind.PLAN: self._record_plan,
             JobKind.RENDER: self._record_render,
             JobKind.COMPOSE: self._record_compose,
-            JobKind.PROMO_RENDER: self._record_render,  # 출력 promo-1 하나, 렌더 결과와 같은 형식
+            JobKind.PROMO_RENDER: self._record_promo_render,  # 출력 promo-1 하나, 렌더 결과와 같은 형식
         }
 
     def execute(self, cmd: CompleteJobCommand) -> None:
@@ -167,7 +173,7 @@ class CompleteJobService(CompleteJob):
         job.ensure_owned_by(cmd.worker_id)
         project = load_project(self._projects, job.project_id, for_update=True)
         try:
-            self._handlers[job.kind](project, cmd.result, now)
+            self._handlers[job.kind](project, job, cmd.result, now)
         except (InvalidValue, InvalidArtifactName) as e:
             raise InvalidJobResult(f"{job.kind} 결과를 반영할 수 없다: {e}") from e
         self._projects.save(project)
@@ -179,20 +185,20 @@ class CompleteJobService(CompleteJob):
         if missing:
             raise InvalidJobResult(f"저장소에 없는 산출물: {missing}")
 
-    def _record_preprocess(self, project: Project, data: dict, now) -> None:
+    def _record_preprocess(self, project: Project, job: Job, data: dict, now) -> None:
         result = parse_job_result(PreprocessResult, data)
         self._require_artifacts(project, [p.thumbnail_name for p in result.persons])
         persons = [Person(p.person_id, p.thumbnail_name) for p in result.persons]
         project.record_preprocessing(MediaKind(result.media_kind), persons, now)
 
-    def _record_analyze(self, project: Project, data: dict, now) -> None:
+    def _record_analyze(self, project: Project, job: Job, data: dict, now) -> None:
         result = parse_job_result(AnalyzeResult, data)
         segments = [TranscriptSegment(s.segment_id, s.start, s.end, s.text) for s in result.transcript]
         project.record_analysis(segments, now)
         if project.status == ProjectStatus.PLANNING:
             self._enqueue(project, JobKind.PLAN, plan_payload(project))
 
-    def _record_plan(self, project: Project, data: dict, now) -> None:
+    def _record_plan(self, project: Project, job: Job, data: dict, now) -> None:
         result = parse_job_result(PlanResult, data)
         limits = self._settings
         if not 1 <= len(result.shorts) <= limits.max_shorts:
@@ -207,7 +213,7 @@ class CompleteJobService(CompleteJob):
         project.record_plan(shorts, now)
         self._enqueue(project, JobKind.RENDER, render_payload(project, project.shorts))
 
-    def _record_compose(self, project: Project, data: dict, now) -> None:
+    def _record_compose(self, project: Project, job: Job, data: dict, now) -> None:
         """장면 구성표를 숏폼 promo-1 하나의 edl로 둔다(훅 제목 고치기·결과 목록을 그대로 쓰게)."""
         sb = parse_job_result(ComposeResult, data).storyboard
         validate_storyboard(sb, len(project.photos))
@@ -215,14 +221,29 @@ class CompleteJobService(CompleteJob):
         project.record_plan([short], now)
         self._enqueue(project, JobKind.PROMO_RENDER, promo_render_payload(project))
 
-    def _record_render(self, project: Project, data: dict, now) -> None:
+    def _record_render(self, project: Project, job: Job, data: dict, now) -> None:
+        """출력 short_id 집합은 payload shorts의 short_id 집합과 같아야 한다. duration은 홍보 영상만 보낸다."""
+        edls = {s["short_id"]: s["edl"] for s in job.payload["shorts"]}
+        self._apply_render(project, data, now, edls, allow_duration=False)
+
+    def _record_promo_render(self, project: Project, job: Job, data: dict, now) -> None:
+        [short] = project.shorts
+        self._apply_render(project, data, now, {short.short_id: job.payload["storyboard"]}, allow_duration=True)
+
+    def _apply_render(self, project: Project, data: dict, now, edls: dict[str, dict], *, allow_duration: bool) -> None:
+        """edls는 그 작업이 렌더한 숏폼별 edl(payload)이다. 출력 short_id 집합이 이 키와 같아야 하고 결과에 반영한다."""
+        expected = set(edls)
         result = parse_job_result(RenderResult, data)
         outputs = {o.short_id: o.output_name for o in result.outputs}
         if len(outputs) != len(result.outputs):
             raise InvalidValue("short_id가 중복된다")
-        self._require_artifacts(project, list(outputs.values()))
+        if set(outputs) != expected:
+            raise InvalidJobResult(f"출력 short_id가 작업의 숏폼과 다르다: 받은 {sorted(outputs)}, 기대 {sorted(expected)}")
         durations = {o.short_id: o.duration for o in result.outputs if o.duration is not None}
-        project.record_render(outputs, now, durations)
+        if durations and not allow_duration:
+            raise InvalidJobResult("duration은 promo_render 결과만 보낼 수 있다")
+        self._require_artifacts(project, list(outputs.values()))
+        project.record_render(outputs, now, durations, edls)
 
     def _enqueue(self, project: Project, kind: JobKind, payload: dict) -> None:
         enqueue_job(self._jobs, project, kind, payload, self._clock, self._settings)
@@ -237,14 +258,18 @@ class FailJobService(FailJob):
         self._settings = settings
 
     def execute(self, cmd: FailJobCommand) -> None:
-        """오류 원문은 Job.last_error에만 남기고 Project에는 failure_code만 둔다."""
+        """오류 원문은 Job.last_error에만 남기고 Project에는 failure_code만 둔다.
+
+        작업자가 사유(reason)를 알리면 재시도하지 않고 그 사유로 프로젝트를 실패시킨다."""
         now = self._clock.now()
         job = _load_job(self._jobs, cmd.job_id, for_update=True)
-        retried = job.fail(cmd.worker_id, cmd.error, cmd.retryable, now,
+        retryable = cmd.retryable and cmd.reason is None
+        retried = job.fail(cmd.worker_id, cmd.error, retryable, now,
                            backoff_seconds=self._settings.retry_backoff_seconds)
         self._jobs.save(job)
         if not retried:
-            fail_project(self._projects, job, FailureCode.JOB_FAILED, now)
+            code = FailureCode(cmd.reason) if cmd.reason else FailureCode.JOB_FAILED
+            fail_project(self._projects, job, code, now)
 
 
 class IssueArtifactUrlsService(IssueArtifactUrls):
@@ -267,3 +292,13 @@ class IssueArtifactUrlsService(IssueArtifactUrls):
             get={n: self._storage.presign_get(project.artifact_key(n), expires_seconds=expires)
                  for n in cmd.get},
         )
+
+
+class GetWorkerStatusService(GetWorkerStatus):
+    """상태 점검용: 작업자가 마지막으로 작업을 받은 시각."""
+
+    def __init__(self, jobs: JobRepository) -> None:
+        self._jobs = jobs
+
+    def execute(self) -> WorkerStatusDto:
+        return WorkerStatusDto(last_claimed_at=self._jobs.last_claimed_at())

@@ -57,7 +57,7 @@ _ERROR_DESCRIPTIONS = {
     404: "프로젝트 없음",
     409: "현재 상태에서 할 수 없는 요청",
     422: "요청 검증 실패",
-    429: "재시도 횟수를 모두 씀",
+    429: "횟수 제한: 재시도를 모두 씀(RetryLimitExceeded), 진행 중 프로젝트가 많음(TooManyActiveProjects), 하루 생성 수를 다 씀(DailyProjectLimitReached)",
     503: "저장소 일시 장애",
 }
 
@@ -71,7 +71,7 @@ def _errors(*codes: int) -> dict:
     }
 
 
-@router.post("", status_code=status.HTTP_201_CREATED, responses=_errors(422, 503))
+@router.post("", status_code=status.HTTP_201_CREATED, responses=_errors(422, 429, 503))
 def create_project(
     req: CreateProjectRequest,
     user_id: CurrentUserIdDep,
@@ -80,7 +80,7 @@ def create_project(
     return m.to_created_response(use_case.execute(m.to_create_command(req, user_id)))
 
 
-@router.post("/photo", status_code=status.HTTP_201_CREATED, responses=_errors(422, 503))
+@router.post("/photo", status_code=status.HTTP_201_CREATED, responses=_errors(422, 429, 503))
 def create_photo_project(
     req: CreatePhotoProjectRequest,
     user_id: CurrentUserIdDep,

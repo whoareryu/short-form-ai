@@ -11,7 +11,7 @@ from apps.editing.app.ports.output.object_storage import ObjectStorage
 from apps.editing.app.ports.output.project_repository import ProjectRepository
 from apps.editing.domain.entities.job import Job
 from apps.editing.domain.entities.project import Project
-from apps.editing.domain.value_objects.statuses import JobKind, JobStatus
+from apps.editing.domain.value_objects.statuses import WORKING_STATUSES, JobKind, JobStatus
 
 OWNER = UUID("00000000-0000-4000-8000-000000000001")  # 테스트 프로젝트의 소유자
 
@@ -35,6 +35,12 @@ class InMemoryProjectRepository(ProjectRepository):
 
     def save(self, project: Project) -> None:
         self.items[project.id] = project
+
+    def count_active_by_owner(self, owner_id: UUID) -> int:
+        return sum(1 for p in self.items.values() if p.owner_id == owner_id and p.status in WORKING_STATUSES)
+
+    def count_created_by_owner_since(self, owner_id: UUID, since: datetime) -> int:
+        return sum(1 for p in self.items.values() if p.owner_id == owner_id and p.created_at >= since)
 
     def list_by_owner(self, owner_id: UUID, *, limit: int, offset: int) -> list[Project]:
         mine = sorted((p for p in self.items.values() if p.owner_id == owner_id),
@@ -68,6 +74,19 @@ class InMemoryJobRepository(JobRepository):
     def expired_exhausted(self, now: datetime) -> list[Job]:
         return [j for j in self.items.values() if j.is_expired_and_exhausted(now)]
 
+    def queue_timed_out(self, now: datetime, timeout_seconds: int) -> list[Job]:
+        return [j for j in self.items.values() if j.is_queue_timed_out(now, timeout_seconds)]
+
+    def queue_timed_out_for_project(self, project_id: UUID, now: datetime, timeout_seconds: int) -> Job | None:
+        found = [j for j in self.for_project(project_id) if j.is_queue_timed_out(now, timeout_seconds)]
+        if not found:
+            return None
+        self.locked.add(found[-1].id)
+        return found[-1]
+
+    def last_claimed_at(self) -> datetime | None:
+        return max((j.claimed_at for j in self.items.values() if j.claimed_at is not None), default=None)
+
     def latest_for_project(self, project_id: UUID, kind: JobKind) -> Job | None:
         jobs = [j for j in self.for_project(project_id) if j.kind == kind]
         return jobs[-1] if jobs else None
@@ -91,15 +110,19 @@ class FakeObjectStorage(ObjectStorage):
         self.put_content_types: dict[str, str | None] = {}
         self.put_content_lengths: dict[str, int | None] = {}
         self.get_filenames: dict[str, str | None] = {}  # presign_get에 넘긴 download_filename
+        self.put_expires: dict[str, int] = {}  # presign_put에 넘긴 만료(초)
+        self.get_expires: dict[str, int] = {}  # presign_get에 넘긴 만료(초)
 
     def presign_put(self, key: str, *, content_type: str | None, content_length: int | None,
                     expires_seconds: int) -> str:
         self.put_content_types[key] = content_type
         self.put_content_lengths[key] = content_length
+        self.put_expires[key] = expires_seconds
         return f"https://fake/put/{key}"
 
     def presign_get(self, key: str, *, expires_seconds: int, download_filename: str | None = None) -> str:
         self.get_filenames[key] = download_filename
+        self.get_expires[key] = expires_seconds
         return f"https://fake/get/{key}"
 
     def head(self, key: str) -> int | None:

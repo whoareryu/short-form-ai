@@ -23,8 +23,8 @@ def test_openapi_hides_internal_routes_and_declares_enums():
 # 공개 API가 실제로 내는 오류 응답(G-2). 401은 모든 경로(로그인 필수), 422는 모든 경로(경로 UUID·본문 검증), 503은 저장소를 쓰는 경로
 _P = "/api/v1/projects"
 _ERRORS = {
-    ("post", _P): {401, 422, 503},
-    ("post", _P + "/photo"): {401, 422, 503},
+    ("post", _P): {401, 422, 429, 503},
+    ("post", _P + "/photo"): {401, 422, 429, 503},
     ("get", _P): {401, 422},
     ("post", _P + "/{project_id}/upload-url"): {401, 404, 409, 422, 503},
     ("post", _P + "/{project_id}/upload-complete"): {401, 404, 409, 422, 503},
