@@ -119,6 +119,55 @@ def test_complete_is_resent_after_server_error():
     assert server.paths().count("/j1/complete") == 2
 
 
+def test_complete_server_errors_to_the_end_become_retryable_fail():
+    down = httpx.Response(503, json={"error": "StorageUnavailable", "detail": "R2"})
+    server = FakeServer(claims=[JOB], complete=[down, down, down])
+    assert make_worker(server, lambda j, c: {"shorts": []}).run_once() is True
+    assert server.paths().count("/j1/complete") == 3
+    body = server.body("/j1/fail")
+    assert body["retryable"] is True and "503 StorageUnavailable" in body["error"]
+
+
+def test_complete_connection_errors_to_the_end_become_retryable_fail():
+    server = FakeServer(claims=[JOB])
+
+    def transport(req):
+        if req.url.path.endswith("/complete"):
+            server.calls.append(("/j1/complete", {}))
+            raise httpx.ConnectError("연결 끊김")
+        return server(req)
+
+    client = JobsClient(BASE, "tok", "w-1", transport=httpx.MockTransport(transport))
+    Worker(client, {"plan": lambda j, c: {"shorts": []}}, sleep=lambda s: None).run_once()
+    assert server.paths().count("/j1/complete") == 3
+    body = server.body("/j1/fail")
+    assert body["retryable"] is True and "ConnectError" in body["error"]
+
+
+def test_complete_client_error_becomes_non_retryable_fail():
+    bad = httpx.Response(409, json={"error": "InvalidStateTransition", "detail": "queued"})
+    server = FakeServer(claims=[JOB], complete=[bad])
+    make_worker(server, lambda j, c: {"shorts": []}).run_once()
+    assert server.paths().count("/j1/complete") == 1
+    body = server.body("/j1/fail")
+    assert body["retryable"] is False and "InvalidStateTransition" in body["error"]
+
+
+def test_fail_after_complete_failure_is_only_logged():
+    down = httpx.Response(503, json={"error": "StorageUnavailable"})
+    server = FakeServer(claims=[JOB], complete=[down, down, down])
+
+    def transport(req):
+        if req.url.path.endswith("/fail"):
+            server.calls.append(("/j1/fail", {}))
+            return httpx.Response(500, json={"error": "InternalError"})
+        return server(req)
+
+    client = JobsClient(BASE, "tok", "w-1", transport=httpx.MockTransport(transport))
+    assert Worker(client, {"plan": lambda j, c: {"shorts": []}}, sleep=lambda s: None).run_once() is True
+    assert "/j1/fail" in server.paths()
+
+
 def test_lease_lost_drops_the_job():
     lost = httpx.Response(409, json={"error": "LeaseLost", "detail": "running"})
     server = FakeServer(claims=[JOB], complete=[lost])
