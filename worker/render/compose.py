@@ -16,7 +16,7 @@ from math import ceil
 from pathlib import Path
 
 from faces.reframe import cx_at
-from media.probe import MediaInfo
+from media.probe import SOURCE_INPUT, MediaInfo
 from render.overlays import HOOK_BAND, SUB_TOP
 
 OUT_W, OUT_H = 1080, 1920
@@ -132,7 +132,7 @@ def _inputs(src: Path, cuts: list[dict]) -> list[str]:
     cmd = []
     for cut in cuts:
         seek = round(cut["start"], 3) - SEEK_MARGIN
-        cmd += ["-threads", THREADS, *(["-ss", _num(seek)] if seek > 0 else []), "-i", str(src)]
+        cmd += ["-threads", THREADS, *(["-ss", _num(seek)] if seek > 0 else []), *SOURCE_INPUT, "-i", str(src)]
     return cmd
 
 

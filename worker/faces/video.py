@@ -9,7 +9,7 @@ from pathlib import Path
 
 import numpy as np
 
-from media.probe import MediaInfo
+from media.probe import SOURCE_INPUT, MediaInfo
 from render.compose import TO_SDR, hdr_to_sdr_supported
 
 MAX_SIDE = 1280
@@ -30,7 +30,7 @@ def sample_frames(src: Path, info: MediaInfo, fps: int) -> Iterator[np.ndarray]:
     size = w * h * 3
     with tempfile.TemporaryFile() as err:
         # 디코딩 스레드는 ffmpeg에 맡긴다: 10분 1080p에서 -threads 4는 31초, 자동은 15초(2026-12-14 측정)
-        proc = subprocess.Popen(["ffmpeg", "-v", "error", "-i", str(src), "-vf", vf, "-an",
+        proc = subprocess.Popen(["ffmpeg", "-v", "error", *SOURCE_INPUT, "-i", str(src), "-vf", vf, "-an",
                                  "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], stdout=subprocess.PIPE, stderr=err)
         chunks: queue.Queue[bytes | None] = queue.Queue(PREFETCH)
 

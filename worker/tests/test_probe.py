@@ -5,7 +5,7 @@ import subprocess
 
 import pytest
 
-from media.probe import probe, silences
+from media.probe import SOURCE_INPUT, MediaInfo, probe, silences
 
 pytestmark = pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="ffmpeg가 없다")
 
@@ -61,3 +61,42 @@ def test_probe_sdr_is_not_hdr(make_video):
 
 def test_probe_reads_average_fps(make_video):
     assert probe(make_video(1)).fps == pytest.approx(10.0)
+
+
+def test_source_mpd_pointing_at_local_file_is_refused(make_video, tmp_path):
+    # 내용이 DASH 목록(MPD)인 확장자 없는 원본은 작업자 PC의 다른 파일을 열지 않고 거부된다
+    target = make_video(2)
+    src = tmp_path / "source"
+    src.write_text(f"""<?xml version="1.0"?>
+<MPD xmlns="urn:mpeg:dash:schema:mpd:2011" type="static" mediaPresentationDuration="PT2S" minBufferTime="PT1S"
+     profiles="urn:mpeg:dash:profile:isoff-on-demand:2011">
+  <Period><AdaptationSet mimeType="video/mp4"><Representation id="1" bandwidth="1000">
+    <BaseURL>file://{target}</BaseURL>
+  </Representation></AdaptationSet></Period>
+</MPD>
+""")
+    with pytest.raises(subprocess.CalledProcessError):
+        probe(src)
+    with pytest.raises(subprocess.CalledProcessError):
+        silences(src)
+
+
+def test_source_without_extension_still_opens(make_video, tmp_path):
+    src = tmp_path / "source"
+    src.write_bytes(make_video(2, audio="tone").read_bytes())
+    assert probe(src).has_audio is True
+    silences(src)
+
+
+def test_render_commands_whitelist_every_source_input(tmp_path):
+    from render.compose import build_command, build_encode_command
+    src, png = tmp_path / "source", tmp_path / "hook.png"
+    info = MediaInfo(duration=10, width=1920, height=1080, rotation=0, has_audio=True, fps=30)
+    edl = {"cuts": [{"start": 0.5, "end": 2}, {"start": 5, "end": 7}]}
+    for cmd in (build_command(src, info, edl, [(png, 0, 1)], tmp_path / "out.mp4"),
+                build_encode_command(src, info, edl, [(png, 0, 1)], tmp_path / "out.mp4")):
+        sources = [i for i, a in enumerate(cmd) if a == str(src)]
+        assert len(sources) == 2
+        for i in sources:
+            assert cmd[i - 1 - len(SOURCE_INPUT):i - 1] == SOURCE_INPUT and cmd[i - 1] == "-i"
+        assert cmd[cmd.index(str(png)) - 2] != "file"  # 우리가 만든 PNG에는 붙이지 않는다

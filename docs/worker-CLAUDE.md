@@ -11,7 +11,7 @@ GPU 작업자. 백엔드와는 HTTP(`docs/spec/editing-worker-contract.md`)와 R
 - `tts/`: 사진 홍보 영상 AI 음성(Supertonic 3 ONNX, `voice.py`의 `load_voice`는 모델이 없으면 `None`). 모델은 `scripts/fetch_tts.sh`로 받는다(설치 승인 뒤). 모델 라이선스는 `tts/MODEL_LICENSE.txt`
 - `stt/`: 받아쓰기와 가짜 문장 거르기. `default_transcriber`가 `CUTPICK_STT_BACKEND`(auto|mlx|faster)로 맥 mlx-whisper(`requirements-mac.txt`)나 faster-whisper GPU·CPU(`faster.py`, `requirements-gpu.txt`·`requirements-cpu.txt`)를 고른다. 설계는 `docs/design/worker-linux-gpu.md`
 - `faces/`: 얼굴 찾기(YuNet·SFace 어댑터, `cv2`·모델 없으면 건너뜀. 검출은 onnxruntime CUDA와 가변 입력 사본이 있으면 GPU, 없으면 cv2: `docs/design/worker-gpu-face-detect.md`)·트랙·인물 묶기·`analysis/faces.json`·흐림 시간선(`docs/design/worker-face-blur.md`), plan이 쓰는 리프레이밍 키(`reframe.py`, `docs/design/worker-reframe.md`)
-- `media/`: ffprobe·무음 구간 등 영상 정보
+- `media/`: ffprobe·무음 구간 등 영상 정보. 사용자 원본은 `SOURCE_INPUT`(허용 형식·file 프로토콜)으로만 연다
 - `assets/`: 글꼴(`assets/fonts/`), 얼굴 모델(`assets/models/`, git 무시), 스티커 그림(`assets/stickers/`, 그림은 git 무시, 출처·라이선스는 `LICENSES.txt`)
 - `scripts/`: 얼굴 모델(`fetch_models.sh`, GPU 검출용 사본은 `uv`로 `yunet_dynamic.py`를 돌려 만든다)·faster-whisper 가중치(`fetch_whisper.sh`)·스티커 그림(`fetch_stickers.sh`) 받기. 설치 승인 뒤 실행
 - `runner/`: 폴링 루프(`python -m runner`)와 작업 종류별 처리기(`runner/handlers/`). `python -m runner.local`은 영상 한 개를 로컬에서 숏츠로. 설계와 GPU PC·맥북 실행 안내는 `docs/design/worker-runner.md`

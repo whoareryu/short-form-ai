@@ -11,7 +11,7 @@ from pathlib import Path
 
 import numpy as np
 
-from media.probe import probe
+from media.probe import SOURCE_INPUT, probe
 from render.compose import THREADS, TO_SDR, hdr_to_sdr_supported
 
 SAMPLE_FPS = 2
@@ -41,7 +41,7 @@ def read_samples(src: Path) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     size = WIDTH * h
     bright, motion, shift, prev = [], [], [], None
     with tempfile.TemporaryFile() as err:
-        proc = subprocess.Popen(["ffmpeg", "-v", "error", "-threads", THREADS, "-i", str(src), "-vf", vf, "-an",
+        proc = subprocess.Popen(["ffmpeg", "-v", "error", "-threads", THREADS, *SOURCE_INPUT, "-i", str(src), "-vf", vf, "-an",
                                  "-f", "rawvideo", "-pix_fmt", "gray", "-"], stdout=subprocess.PIPE, stderr=err)
         try:
             while len(chunk := proc.stdout.read(size)) == size:
@@ -119,7 +119,7 @@ def extract_frames(src: Path, cuts: list[Cut], out_dir: Path) -> list[Path]:
     for i, (start, end) in enumerate(cuts, 1):
         path = out_dir / f"scene-{i}.jpg"
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-threads", THREADS, "-ss", f"{(start + end) / 2:.3f}",
-                        "-i", str(src), "-frames:v", "1", "-vf", f"{sdr}scale={FRAME_WIDTH}:-2", "-q:v", "4",
+                        *SOURCE_INPUT, "-i", str(src), "-frames:v", "1", "-vf", f"{sdr}scale={FRAME_WIDTH}:-2", "-q:v", "4",
                         str(path)], check=True, capture_output=True)
         paths.append(path)
     return paths
