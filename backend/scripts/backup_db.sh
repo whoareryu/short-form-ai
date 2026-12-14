@@ -3,7 +3,7 @@
 # 사용: backend/scripts/backup_db.sh [저장 폴더]   (기본 ~/Backups/cutpick-db, 로컬은 최근 KEEP개만 남김)
 # R2 업로드는 운영 백엔드 컨테이너(cutpick-backend-1) 안에서 그 R2 값과 클라이언트로 한다. 컨테이너가 없으면 실패로 끝난다
 # 매일 실행: backend/deploy/cutpick-db-backup.timer(systemd)
-# 되살리기: docker exec -i cutpick-postgres-1 pg_restore -U app -d app --clean --if-exists < <파일>
+# 되살리기: backend/scripts/restore_db.sh <파일 | r2:backups/db/<이름>> (기본은 임시 컨테이너 확인, 운영은 --into-prod)
 set -euo pipefail
 
 DIR="${1:-$HOME/Backups/cutpick-db}"
