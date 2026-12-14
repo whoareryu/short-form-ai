@@ -17,6 +17,13 @@ compose=(docker compose -f backend/docker-compose.prod.yml)
 if [ -n "$("${compose[@]}" ps -q)" ]; then
   mkdir -p ~/Backups/cutpick-db/pre-migrate  # 백엔드 마이그레이션 직전 덤프. docker가 만들면 root 소유가 된다
   "${compose[@]}" pull -q
+  # compose의 시작 명령(scripts/start.sh)이 받은 이미지에 없으면 멈춘다: main 머지 직후 CI가 새 이미지를 올리기 전에
+  # 돌리면 예전 이미지로 컨테이너를 다시 만들다 실패해 백엔드·터널이 내려간다(2026-12-14 사고)
+  backend_image=$(sed -n 's/^ *image: *\(.*short-form-ai-backend.*\)$/\1/p' backend/docker-compose.prod.yml)
+  docker run --rm --entrypoint sh "$backend_image" -c 'test -x scripts/start.sh' || {
+    echo "받은 백엔드 이미지에 scripts/start.sh가 없다. CI가 새 이미지를 올린 뒤 다시 실행한다(지금 컨테이너는 그대로 둔다)"
+    exit 1
+  }
   "${compose[@]}" up -d
 else
   echo "운영 묶음이 떠 있지 않아 건너뛴다"
