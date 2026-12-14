@@ -1,6 +1,6 @@
 """EDL과 덧씌우기 PNG로 숏폼 한 편을 만드는 FFmpeg 명령을 만든다.
 
-컷은 trim/atrim + concat으로 잇고 1080×1920 화면을 만든 뒤 PNG를 시간 구간마다 덧씌운다. 가로 원본(9:16보다 넓은
+컷은 trim/atrim + concat으로 잇고(원본은 컷마다 시작 1초 앞에서 열어 그 앞을 디코딩하지 않는다) 1080×1920 화면을 만든 뒤 PNG를 시간 구간마다 덧씌운다. 가로 원본(9:16보다 넓은
 영상)은 자르지 않고 훅 띠와 자막 영역 사이(1080×820)에 들어가게 줄여 세로 가운데에 두고, 위아래는 같은 영상을 화면 가득 키워 흐리게 깐다
 (docs/design/worker-mac-pipeline.md 5.1). 세로 원본은 가운데 9:16을 잘라 채운다.
 EDL reframe가 있으면 흐린 배경 없이 원본 높이 전체의 9:16 크롭을 주인공 얼굴을 따라 옮겨 화면을 채운다. 크롭 x는 sendcmd가
@@ -21,6 +21,8 @@ from render.overlays import HOOK_BAND, SUB_TOP
 
 OUT_W, OUT_H = 1080, 1920
 THREADS = "4"  # 맥북 부담 한도(설계 3장)
+# 컷마다 원본을 시작보다 이만큼 앞에서 연다. 그 앞은 디코딩하지 않는다(원본 뒤쪽 컷도 빠르다, 2026-12-14 측정)
+SEEK_MARGIN = 1.0
 FG_TOP, FG_BOTTOM = HOOK_BAND[1], SUB_TOP  # 가로 원본은 훅 띠와 자막 영역 사이(y 460~1280)에만 놓는다
 
 
@@ -123,17 +125,30 @@ def _num(x: float) -> str:
     return f"{x:.3f}"  # 밀리초까지. 유효 숫자로 자르면(:g) 긴 영상에서 시각이 뭉개진다
 
 
-def _cuts(cuts: list[dict], info: MediaInfo, video: str | None, audio: str | None) -> list[str]:
-    """컷을 이어 [vc](HDR이면 SDR로 바꾼 뒤)와 [ac]를 만든다. video·audio는 입력 패드 이름(없으면 None)."""
+def _inputs(src: Path, cuts: list[dict]) -> list[str]:
+    """컷마다 원본 입력 하나. 컷 시작 SEEK_MARGIN초 앞으로 건너뛰어 열고, 자르기는 _cuts의 trim이 원본 시각 그대로 한다
+    (명령 앞의 -copyts -start_at_zero). 그래서 남는 프레임·소리 표본이 원본 전체를 열 때와 같다.
+    1초 안에서 시작하는 컷은 건너뛰지 않는다: -ss 0은 원본 시작 시각이 0이 아닐 때 오디오 앞 여분을 다르게 자른다."""
+    cmd = []
+    for cut in cuts:
+        seek = round(cut["start"], 3) - SEEK_MARGIN
+        cmd += ["-threads", THREADS, *(["-ss", _num(seek)] if seek > 0 else []), "-i", str(src)]
+    return cmd
+
+
+def _cuts(cuts: list[dict], info: MediaInfo, video: int | None, audio: int | None) -> list[str]:
+    """컷을 이어 [vc](HDR이면 SDR로 바꾼 뒤)와 [ac]를 만든다. video·audio는 첫 컷 입력 번호(컷 i는 그 번호+i, 없으면 None)."""
     graph = []
     for i, cut in enumerate(cuts):
         a, b = _num(cut["start"]), _num(cut["end"])
-        if video:
-            graph.append(f"[{video}]trim=start={a}:end={b},setpts=PTS-STARTPTS[v{i}]")
-        if audio:
-            graph.append(f"[{audio}]atrim=start={a}:end={b},asetpts=PTS-STARTPTS[a{i}]")
-    pads = "".join((f"[v{i}]" if video else "") + (f"[a{i}]" if audio else "") for i in range(len(cuts)))
-    to_sdr = bool(video) and info.hdr and hdr_to_sdr_supported()
+        if video is not None:
+            graph.append(f"[{video + i}:v]trim=start={a}:end={b},setpts=PTS-STARTPTS[v{i}]")
+        if audio is not None:
+            graph.append(f"[{audio + i}:a]atrim=start={a}:end={b},asetpts=PTS-STARTPTS[a{i}]")
+    pads = "".join((f"[v{i}]" if video is not None else "") + (f"[a{i}]" if audio is not None else "")
+                   for i in range(len(cuts)))
+    video, audio = video is not None, audio is not None
+    to_sdr = video and info.hdr and hdr_to_sdr_supported()
     graph.append(f"{pads}concat=n={len(cuts)}:v={int(bool(video))}:a={int(bool(audio))}"
                  + (("[vhdr]" if to_sdr else "[vc]") if video else "") + ("[ac]" if audio else ""))
     if to_sdr:
@@ -142,13 +157,13 @@ def _cuts(cuts: list[dict], info: MediaInfo, video: str | None, audio: str | Non
 
 
 def _finish(graph: list[str], overlays: list[tuple[Path, float, float]], first_png: int,
-            lut: Path | None = None) -> list[str]:
-    """[o0]에 LUT(있으면)를 먼저 입히고, 그 위에 PNG(입력 first_png번부터)를 시간 구간마다 덧씌워 [vout]으로.
-    LUT가 글자보다 먼저라 자막 색은 바뀌지 않는다."""
+            look: str | None = None) -> list[str]:
+    """[o0]에 색감 필터(있으면, render.luts)를 먼저 입히고, 그 위에 PNG(입력 first_png번부터)를 시간 구간마다 덧씌워
+    [vout]으로. 색감이 글자보다 먼저라 자막 색은 바뀌지 않는다."""
     base = "o0"
-    if lut:
-        graph.append(f"[o0]lut3d=file='{lut}'[lut]")
-        base = "lut"
+    if look:
+        graph.append(f"[o0]{look}[look]")
+        base = "look"
     for k, (_, start, end) in enumerate(overlays):
         src = base if k == 0 else f"o{k}"
         graph.append(f"[{src}][{k + first_png}:v]overlay=0:0:enable='between(t,{_num(start)},{_num(end)})'[o{k + 1}]")
@@ -163,19 +178,19 @@ def _encode(cmd: list[str], graph: list[str], audio: bool, out: Path) -> list[st
 
 
 def build_command(src: Path, info: MediaInfo, edl: dict, overlays: list[tuple[Path, float, float]],
-                  out: Path, cmds: Path | None = None, lut: Path | None = None) -> list[str]:
+                  out: Path, cmds: Path | None = None, look: str | None = None) -> list[str]:
     """한 단계: 원본에서 바로 숏폼을 만든다(흐릴 얼굴이 없을 때). cmds는 리프레이밍 sendcmd 파일(없으면 지금 배치),
-    lut는 EDL filter로 만든 .cube."""
+    look은 EDL filter의 색감 필터(render.luts.color_filter)."""
     audio = info.has_audio
-    graph = _cuts(edl["cuts"], info, "0:v", "0:a" if audio else None)
+    graph = _cuts(edl["cuts"], info, 0, 0 if audio else None)
     if cmds:
         graph.append(f"[vc]{_moving_crop(info, crop_xs(edl, info)[0], cmds)},scale={OUT_W}:{OUT_H},setsar=1[o0]")
     else:
         graph.append(_frame(info.width, info.height))
-    cmd = ["ffmpeg", "-v", "error", "-y", "-threads", THREADS, "-i", str(src)]
+    cmd = ["ffmpeg", "-v", "error", "-y", "-copyts", "-start_at_zero", *_inputs(src, edl["cuts"])]
     for png, _, _ in overlays:
         cmd += ["-i", str(png)]
-    return _encode(cmd, _finish(graph, overlays, 1, lut), audio, out)
+    return _encode(cmd, _finish(graph, overlays, len(edl["cuts"]), look), audio, out)
 
 
 # --- 두 단계: 얼굴을 흐릴 때(docs/design/worker-face-blur.md 4장) ---
@@ -215,30 +230,33 @@ def rate(fps: float) -> str:
 def build_decode_command(src: Path, info: MediaInfo, edl: dict, cmds: Path | None = None) -> list[str]:
     """첫 단계: 컷 잇기(+HDR 변환) → 앞 화면 크기로(리프레이밍은 움직이는 크롭만) → 일정한 프레임 수의 raw RGB를 표준 출력으로."""
     w, h = base_size(info.width, info.height, bool(cmds))
-    graph = _cuts(edl["cuts"], info, "0:v", None)
+    graph = _cuts(edl["cuts"], info, 0, None)
     if cmds:
         graph.append(f"[vc]{_moving_crop(info, crop_xs(edl, info)[0], cmds)},setsar=1[vb]")
     elif _portrait(info.width, info.height):
         graph.append(f"[vc]{_crop(info.width, info.height)},scale={w}:{h},setsar=1[vb]")
     else:
         graph.append(f"[vc]scale={w}:{h},setsar=1[vb]")
-    return ["ffmpeg", "-v", "error", "-threads", THREADS, "-i", str(src), "-filter_complex", ";".join(graph),
+    return ["ffmpeg", "-v", "error", "-copyts", "-start_at_zero", *_inputs(src, edl["cuts"]),
+            "-filter_complex", ";".join(graph),
             "-filter_complex_threads", THREADS, "-map", "[vb]", "-r", rate(info.fps), "-f", "rawvideo",
             "-pix_fmt", "rgb24", "-"]
 
 
 def build_encode_command(src: Path, info: MediaInfo, edl: dict, overlays: list[tuple[Path, float, float]],
-                         out: Path, reframe: bool = False, lut: Path | None = None) -> list[str]:
+                         out: Path, reframe: bool = False, look: str | None = None) -> list[str]:
     """둘째 단계: 표준 입력의 흐린 raw RGB + 원본 오디오 컷 → 한 단계와 같은 화면 만들기·덧씌우기·인코딩.
     리프레이밍이면 흐린 배경 없이 크롭을 1080×1920으로 키우기만 한다."""
     w, h = base_size(info.width, info.height, reframe)
     audio = info.has_audio
     graph = ["[0:v]null[vc]"]
     if audio:
-        graph += _cuts(edl["cuts"], info, None, "1:a")
+        graph += _cuts(edl["cuts"], info, None, 1)
     graph.append(f"[vc]scale={OUT_W}:{OUT_H},setsar=1[o0]" if reframe else _frame(w, h))
-    cmd = ["ffmpeg", "-v", "error", "-y", "-threads", THREADS, "-f", "rawvideo", "-pix_fmt", "rgb24",
-           "-s", f"{w}x{h}", "-r", rate(info.fps), "-i", "-", "-i", str(src)]
+    cmd = ["ffmpeg", "-v", "error", "-y", "-copyts", "-start_at_zero", "-threads", THREADS, "-f", "rawvideo",
+           "-pix_fmt", "rgb24", "-s", f"{w}x{h}", "-r", rate(info.fps), "-i", "-"]
+    if audio:  # 소리는 원본에서 컷마다(입력 1번부터)
+        cmd += _inputs(src, edl["cuts"])
     for png, _, _ in overlays:
         cmd += ["-i", str(png)]
-    return _encode(cmd, _finish(graph, overlays, 2, lut), audio, out)
+    return _encode(cmd, _finish(graph, overlays, 1 + (len(edl["cuts"]) if audio else 0), look), audio, out)

@@ -105,9 +105,10 @@
 
 추천: 스티커보다 먼저, 그래도 MVP 뒤에. 바뀌는 곳이 FFmpeg 필터 한 줄이고 라이선스 걱정이 없도록 .cube를 직접 만든다.
 
-- 프리셋 3개: `warm`(빨강 조금 올림·파랑 조금 내림), `cool`(반대), `vivid`(채도 1.15배). `worker/render/luts.py`가 numpy로 17×17×17 .cube를 만든다(곡선 몇 줄, 파일을 저장소에 넣지 않고 렌더 때 작업 폴더에 쓴다).
-- 받은 .cube를 쓰려면 라이선스가 적힌 것만(예: 제작자가 상업 사용과 재배포를 명시한 것) 쓰고 `docs/design/third-party-assets.md`에 줄을 더한다. 직접 만들기를 추천한다.
-- 적용 위치: `render/compose.py`에서 9:16 화면(`_frame`의 `[o0]`)을 만든 직후, 자막 덧씌우기 전에 `lut3d=file=…`. 글자 색은 바뀌지 않는다. 얼굴 흐림 두 단계 경로는 `build_encode_command`에 같은 자리로 넣는다.
+- 프리셋 3개: `warm`(빨강 조금 올림·파랑 조금 내림), `cool`(반대), `vivid`(채도 1.15배).
+- 2026-12-14 바뀜(사용자 승인): .cube를 `lut3d`로 입히면 1080×1920 프레임마다 3D 보간이 38초 숏폼에서 약 10초 걸려(`docs/review-verification/worker-gpu-pc.md`) 같은 수식을 가벼운 FFmpeg 필터로 낸다. `worker/render/luts.py`의 `color_filter`: warm·cool은 채널별 1D 표 `lutrgb`(같은 거듭제곱 식), vivid는 RGB 3×3 행렬 `colorchannelmixer`(l + 1.15(c − l)). 예전 .cube와 평균 색 차이 3 이하(`worker/tests/test_luts.py`). 처음 안은 numpy로 만든 17×17×17 .cube였다.
+- 받은 .cube를 쓰려면 라이선스가 적힌 것만(예: 제작자가 상업 사용과 재배포를 명시한 것) 쓰고 `docs/design/third-party-assets.md`에 줄을 더한다. 직접 만들기를 추천한다. 받은 .cube는 다시 `lut3d`라 느리다는 점을 감안한다.
+- 적용 위치: `render/compose.py`에서 9:16 화면(`_frame`의 `[o0]`)을 만든 직후, 자막 덧씌우기 전에 색감 필터. 글자 색은 바뀌지 않는다. 얼굴 흐림 두 단계 경로는 `build_encode_command`에 같은 자리로 넣는다.
 - 고르기: EDL `filter`(이미 있음)에 프리셋 id. plan이 `fun`이면 `warm`, `serious`면 `null`로 시작한다. 모르는 id면 render 실패. 계약 변경 없음.
 
 ## 6. 범위 추천

@@ -164,3 +164,27 @@ def test_blur_with_reframe_uses_crop_pixels(checker_video, tmp_path):
         assert a[R_FACE].var() > 1000
         assert b[R_FACE].var() < a[R_FACE].var() * 0.1
         assert b[R_OUTSIDE].var() == pytest.approx(a[R_OUTSIDE].var(), rel=0.2)
+
+
+@pytest.mark.parametrize("offset", [0.0, 1.37])
+def test_late_cuts_seek_but_keep_trim_frames(tmp_path, offset):
+    # 컷마다 원본을 시작 1초 앞에서 열어도(-ss) 원본 전체를 열 때와 바이트까지 같은 프레임이 나온다.
+    # 시작 시각이 0이 아닌 원본도 같다. 프레임 수는 Timeline 계산(cut_frames)과 맞는다
+    from faces.timeline import cut_frames
+    from render.compose import base_size, build_decode_command
+
+    src = tmp_path / "count.mp4"
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi",
+                    "-i", "nullsrc=s=160x90:r=10:d=12,geq=lum='16+N':cb=128:cr=128",
+                    "-c:v", "libx264", "-qp", "0", "-g", "25", "-preset", "ultrafast", "-pix_fmt", "yuv420p",
+                    "-output_ts_offset", str(offset), str(src)], check=True, capture_output=True)
+    info = probe(src)
+    cuts = [{"start": 0.05, "end": 0.33}, {"start": 5.999, "end": 6.5}, {"start": 9.03, "end": 9.58},
+            {"start": 3.2, "end": 4.4}]
+    cmd = build_decode_command(src, info, {"cuts": cuts})
+    assert [cmd[i + 1] for i, a in enumerate(cmd) if a == "-ss"] == ["4.999", "8.030", "2.200"]  # 첫 컷은 건너뛰지 않는다
+    whole = [a for i, a in enumerate(cmd) if a != "-ss" and (i == 0 or cmd[i - 1] != "-ss")]
+    seeked = subprocess.run(cmd, check=True, capture_output=True).stdout
+    assert seeked == subprocess.run(whole, check=True, capture_output=True).stdout
+    w, h = base_size(info.width, info.height)
+    assert len(seeked) // (w * h * 3) == sum(b - a for a, b in (cut_frames(c, 10) for c in cuts))

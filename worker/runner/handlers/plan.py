@@ -41,7 +41,7 @@ from stt.whisper import Word
 log = logging.getLogger(__name__)
 
 STYLE_BY_MOOD = {"serious": "full_subtitle", "fun": "highlight"}
-FILTER_BY_MOOD = {"serious": None, "fun": "warm"}  # LUT 프리셋(render/luts.py)
+FILTER_BY_MOOD = {"serious": None, "fun": "warm"}  # 색감 프리셋(render/luts.py)
 STT_ARTIFACT = "analysis/stt.json"
 # 스티커 고정 자리(화면 비율, 그림 가운데)와 크기: 훅 띠(160~460px) 아래 오른쪽. 179px 그림이 y 467~646에 놓여
 # 16:9 가로 원본의 앞 화면(y 656~)에 걸치지 않는다(얼굴을 가리지 않게, 눈 확인 docs/review-verification/worker-style-assets.md)
