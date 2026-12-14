@@ -10,6 +10,7 @@ from pathlib import Path
 
 from media.probe import MediaInfo, probe
 from render.compose import hdr_to_sdr_supported
+from render.luts import color_filter
 from runner.handlers import HANDLERS
 from runner.handlers.render import handle_render
 from runner.jobs import Context, Job
@@ -226,7 +227,7 @@ def test_reframed_hook_shows_only_first_seconds(make_video, tmp_path, monkeypatc
     assert {png.stem: (a, b) for png, a, b in seen}["hook"] == (0.0, 2.0)
 
 
-def test_filter_writes_lut_and_passes_it(make_video, tmp_path, monkeypatch):
+def test_filter_passes_color_filter(make_video, tmp_path, monkeypatch):
     import runner.handlers.render as render
 
     seen = []
@@ -235,7 +236,7 @@ def test_filter_writes_lut_and_passes_it(make_video, tmp_path, monkeypatch):
     edl = {"version": 1, "cuts": [{"start": 0, "end": 1}], "subtitles": [], "hook_title": None, "end_card": None}
     run(make_video(2), tmp_path / "plain", edl)
     run(make_video(2), tmp_path / "warm", {**edl, "filter": "warm"})
-    assert seen[0] is None and seen[1].name == "filter.cube"
+    assert seen[0] is None and seen[1] == color_filter("warm")
     with pytest.raises(ValueError, match="sepia"):
         run(make_video(2), tmp_path / "bad", {**edl, "filter": "sepia"})
 

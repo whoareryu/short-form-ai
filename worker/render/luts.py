@@ -1,40 +1,29 @@
-"""LUT 프리셋. 17×17×17 .cube를 numpy로 만들어 렌더 때 작업 폴더에 쓴다(저장소에 파일을 넣지 않는다).
+"""색감 프리셋. EDL `filter`가 프리셋 id다. docs/design/worker-style-assets.md 5장.
 
-EDL `filter`가 프리셋 id다. docs/design/worker-style-assets.md 5장.
+처음에는 17×17×17 .cube를 `lut3d`로 입혔으나 1080×1920 프레임마다 3D 보간이 렌더의 절반 넘게 걸려(2026-12-14 측정,
+docs/review-verification/worker-gpu-pc.md) 같은 수식을 가벼운 필터로 낸다.
+- warm·cool: 채널마다 거듭제곱 곡선이라 채널별 1D 표(`lutrgb`)로 같다.
+- vivid: 밝기(bt709 가중치 l)를 두고 채도만 1.15배, 곧 l + 1.15(c - l). 채널마다 선형이라 RGB 3×3 행렬
+  (`colorchannelmixer`)로 같다. YUV `eq=saturation`은 회색이 2~3 틀어져서 쓰지 않는다.
 """
 
-from pathlib import Path
 
-import numpy as np
-
-SIZE = 17
-
-
-def _warm(rgb: np.ndarray) -> np.ndarray:
-    r, g, b = rgb[..., 0], rgb[..., 1], rgb[..., 2]
-    return np.stack([r ** 0.9, g, b ** 1.12], axis=-1)  # 빨강 조금 올리고 파랑 조금 내린다
+def _saturation(k: float) -> str:
+    """l + k(c - l)의 RGB 행렬. 행 o의 열 c 계수 = (1-k)·가중치[c] + (o == c이면 k)."""
+    weights = {"r": 0.2126, "g": 0.7152, "b": 0.0722}
+    terms = [f"{o}{c}={(1 - k) * w + (k if o == c else 0):.5f}" for o in "rgb" for c, w in weights.items()]
+    return "colorchannelmixer=" + ":".join(terms)
 
 
-def _cool(rgb: np.ndarray) -> np.ndarray:
-    r, g, b = rgb[..., 0], rgb[..., 1], rgb[..., 2]
-    return np.stack([r ** 1.12, g, b ** 0.9], axis=-1)
+PRESETS = {
+    "warm": "lutrgb=r='255*pow(val/255,0.9)':b='255*pow(val/255,1.12)'",  # 빨강 조금 올리고 파랑 조금 내린다
+    "cool": "lutrgb=r='255*pow(val/255,1.12)':b='255*pow(val/255,0.9)'",
+    "vivid": _saturation(1.15),
+}
 
 
-def _vivid(rgb: np.ndarray) -> np.ndarray:
-    luma = rgb @ np.array([0.2126, 0.7152, 0.0722])
-    return luma[..., None] + 1.15 * (rgb - luma[..., None])  # 밝기는 두고 채도만 1.15배
-
-
-PRESETS = {"warm": _warm, "cool": _cool, "vivid": _vivid}
-
-
-def write_lut(preset: str, path: Path) -> Path:
-    """프리셋 id의 .cube를 path에 쓴다. 모르는 id면 ValueError(렌더 실패)."""
+def color_filter(preset: str) -> str:
+    """프리셋 id의 FFmpeg 필터. 모르는 id면 ValueError(렌더 실패)."""
     if preset not in PRESETS:
-        raise ValueError(f"모르는 LUT 프리셋: {preset}")
-    axis = np.linspace(0.0, 1.0, SIZE)
-    b, g, r = np.meshgrid(axis, axis, axis, indexing="ij")  # .cube는 빨강이 가장 빨리 바뀐다
-    out = np.clip(PRESETS[preset](np.stack([r, g, b], axis=-1)), 0.0, 1.0).reshape(-1, 3)
-    lines = [f"TITLE \"cutpick {preset}\"", f"LUT_3D_SIZE {SIZE}"] + [f"{x:.6f} {y:.6f} {z:.6f}" for x, y, z in out]
-    path.write_text("\n".join(lines) + "\n")
-    return path
+        raise ValueError(f"모르는 색감 프리셋: {preset}")
+    return PRESETS[preset]
