@@ -4,7 +4,10 @@
 하나라도 실패(재지 못한 것 포함)하면 종료 코드 1이다. 저장소 루트에서 작업자 venv로 실행한다.
 
     worker/.venv/bin/python -m harness.checks.promo_check <reel.mp4> <storyboard.json|meta.json> \
-        [--json OUT] [--brand CutPick] [--model DIR] [--music-dir DIR] [--threshold 이름=값 ...]
+        [--voice VOICE.wav] [--json OUT] [--brand CutPick] [--model DIR] [--music-dir DIR] [--threshold 이름=값 ...]
+
+--voice는 렌더가 섞기 전 AI 음성만 남긴 트랙(promo_render voice_track)이다. 주면 받아쓰기·음성 구간을 배경음악 없이
+그 트랙에서 재고, 없으면 영상의 섞인 소리에서 잰다. 결과 "audio"에 어느 쪽인지("voice"|"mix") 적는다.
 
 자막 시각과 장면 전환은 worker의 render.promo(narration_plan, promo_overlays, _lengths) 규칙을 import해 다시 계산한다.
 worker 코드는 고치지 않는다.
@@ -375,12 +378,16 @@ def load_storyboard(path: Path) -> dict:
 
 
 def check(video: Path, storyboard: dict, transcriber: Transcriber, music_dir: Path,
-          thresholds: dict = THRESHOLDS, brand: str = DEFAULT_BRAND, speech_finder: SpeechFinder | None = None) -> dict:
+          thresholds: dict = THRESHOLDS, brand: str = DEFAULT_BRAND, speech_finder: SpeechFinder | None = None,
+          voice: Path | None = None) -> dict:
+    """voice(음성만 트랙)가 있으면 받아쓰기·음성 구간을 그것에서, 없으면 영상의 섞인 소리에서 잰다.
+    길이·박자는 언제나 영상과 곡으로 잰다."""
     total = probe_seconds(video)
     beats = song_beats(storyboard, music_dir, total)
-    speech = speech_finder(video) if speech_finder else None
-    result = evaluate(storyboard, transcriber(video), total, beats, thresholds, brand, speech)
-    return {"video": str(video)} | result
+    audio = voice or video
+    speech = speech_finder(audio) if speech_finder else None
+    result = evaluate(storyboard, transcriber(audio), total, beats, thresholds, brand, speech)
+    return {"video": str(video), "audio": "voice" if voice else "mix"} | result
 
 
 def _threshold(text: str) -> tuple[str, float]:
@@ -395,6 +402,7 @@ def main(argv: list[str] | None = None, transcriber: Transcriber | None = None,
     parser = argparse.ArgumentParser(description="홍보 영상이 홍보 역할을 하는지 판정한다(실패가 있으면 종료 코드 1)")
     parser.add_argument("video", type=Path)
     parser.add_argument("storyboard", type=Path, help="장면 구성표 JSON 또는 storyboard를 담은 meta.json")
+    parser.add_argument("--voice", type=Path, help="섞기 전 AI 음성만 남긴 wav(없으면 영상 소리로 잰다)")
     parser.add_argument("--json", type=Path, help="결과 JSON을 쓸 곳(없으면 표준 출력)")
     parser.add_argument("--brand", default=DEFAULT_BRAND)
     parser.add_argument("--model", type=Path, default=DEFAULT_MODEL, help="faster-whisper 모델 폴더")
@@ -403,10 +411,11 @@ def main(argv: list[str] | None = None, transcriber: Transcriber | None = None,
     args = parser.parse_args(argv)
     music_dir = args.music_dir or (MUSIC_DIR if any(MUSIC_DIR.glob("*.mp3")) else MAIN_WORKER / "assets" / "music")
     result = check(args.video, load_storyboard(args.storyboard), transcriber or whisper_transcriber(args.model),
-                   music_dir, THRESHOLDS | dict(args.threshold), args.brand, speech_finder)
+                   music_dir, THRESHOLDS | dict(args.threshold), args.brand, speech_finder, args.voice)
     text = json.dumps(result, ensure_ascii=False, indent=2)
     if args.json:
         args.json.write_text(text + "\n", encoding="utf-8")
+        print(f"소리: {'음성만 트랙' if result['audio'] == 'voice' else '섞인 소리'}")
         for name, m in result["metrics"].items():
             print(f"{'통과' if m['passed'] else '실패'}  {name} = {m['value']}")
     else:

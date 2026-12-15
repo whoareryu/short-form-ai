@@ -190,9 +190,10 @@ def _zoompan(motion: str, frames: int) -> str:
 
 def build_promo_command(storyboard: dict, frames: list[Path], overlays: list[tuple[Path, float, float]],
                         music: tuple[Path, float] | None, out: Path,
-                        narration: list[tuple[Path, float]] = ()) -> list[str]:
+                        narration: list[tuple[Path, float]] = (), voice_out: Path | None = None) -> list[str]:
     """frames[n-1]은 사진 n의 장면 화면. music은 (곡, 시작 초), narration은 (음성 wav, 시작 초) 목록.
-    음성이 있으면 음성을 모아 음악을 그 기준으로 줄이고 섞은 뒤 전체를 −16 LUFS로 맞춘다. 둘 다 없으면 무음 트랙."""
+    음성이 있으면 음성을 모아 음악을 그 기준으로 줄이고 섞은 뒤 전체를 −16 LUFS로 맞춘다. 둘 다 없으면 무음 트랙.
+    voice_out을 주면 섞기 전 음성만 모은 트랙(영상과 같은 시각)을 그 wav로도 쓴다(검사 도구 측정용, 결과에 넣지 않는다)."""
     scenes = storyboard["scenes"]
     lengths = _lengths(storyboard)
     total = sum(lengths)
@@ -231,7 +232,8 @@ def build_promo_command(storyboard: dict, frames: list[Path], overlays: list[tup
             cmd += ["-i", str(wav)]
             graph.append(f"[{first + k}:a]aresample=48000,adelay=delays={round(start * 1000)}:all=1[n{k}]")
         graph.append(f"{''.join(f'[n{k}]' for k in range(len(narration)))}amix=inputs={len(narration)}:normalize=0,"
-                     f"volume={VOICE_GAIN},aformat=channel_layouts=stereo,apad,atrim=0:{_num(total)}[voice]")
+                     f"volume={VOICE_GAIN},aformat=channel_layouts=stereo,apad,atrim=0:{_num(total)}"
+                     + ("[voice0];[voice0]asplit[voice][vtrack]" if voice_out else "[voice]"))
         done = f"loudnorm=I={LOUDNESS}:TP=-1.5,aresample=48000[aout]"
         if music:
             graph += ["[voice]asplit[nar][key]", f"[mus][key]{DUCK}[duck]",
@@ -241,6 +243,8 @@ def build_promo_command(storyboard: dict, frames: list[Path], overlays: list[tup
     elif not music:
         cmd += ["-f", "lavfi", "-t", _num(total), "-i", "anullsrc=r=48000:cl=stereo"]
         graph.append(f"[{audio}:a]anull[aout]")
+    extra = ["-map", "[vtrack]", "-c:a", "pcm_s16le", "-t", _num(total), str(voice_out)] if narration and voice_out \
+        else []
     return cmd + ["-filter_complex", ";".join(graph), "-filter_complex_threads", THREADS,
                   "-map", "[vout]", "-map", "[aout]", *video_encoder(), "-b:v", "8M", "-r", str(FPS),
-                  "-c:a", "aac", "-b:a", "192k", "-t", _num(total), "-movflags", "+faststart", str(out)]
+                  "-c:a", "aac", "-b:a", "192k", "-t", _num(total), "-movflags", "+faststart", str(out), *extra]

@@ -289,6 +289,26 @@ def test_render_with_fake_voice(tmp_path):
     assert info.duration == pytest.approx(expected, abs=0.2)
 
 
+def test_render_leaves_voice_track_only_when_asked(tmp_path):
+    board = storyboard(["zoom_in", "pan_left", "static"], seconds=3.0)
+    inputs, out = tmp_path / "in", tmp_path / "out"
+    inputs.mkdir()
+    for n, color in enumerate(COLORS, 1):
+        photo(inputs / f"{n}.jpg", color=color)
+    job = Job(job_id="j1", project_id="p1", kind="promo_render", attempt=1,
+              payload={"storyboard": board, "photos": [f"inputs/{n}.jpg" for n in (1, 2, 3)]})
+    urls = lambda put, get: {"put": {n: (out / n).as_uri() for n in put},  # noqa: E731
+                             "get": {n: (inputs / n.removeprefix("inputs/")).as_uri() for n in get}}
+    track = tmp_path / "voice.wav"
+    result = handle_promo_render(job, Context(job=job, artifact_urls=urls), voice_loader=FakeVoice, voice_track=track)
+    assert set(result) == {"outputs"} and set(result["outputs"][0]) == {"short_id", "output_name", "duration"}
+    with wave.open(str(track)) as w:  # 영상과 같은 길이, 음악 없이 음성만
+        assert w.getnframes() / w.getframerate() == pytest.approx(result["outputs"][0]["duration"], abs=0.05)
+    cmd = build_promo_command(board, [tmp_path / "f.png"] * 3, [], None, tmp_path / "o.mp4",
+                              [(tmp_path / "v0.wav", 0.05)])
+    assert "[vtrack]" not in " ".join(cmd)  # 주지 않으면 지금 명령 그대로
+
+
 def test_render_old_storyboard_long_after_fit(tmp_path):
     board = storyboard(["static", "zoom_in"])
     for scene in board["scenes"]:

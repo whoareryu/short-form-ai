@@ -210,3 +210,33 @@ def test_main_writes_json_and_exit_code(tmp_path: Path):
                     "--threshold", "cut_beat_offset=99"],
                    transcriber=lambda _: good_words(), speech_finder=lambda _: [])  # CI에 faster_whisper 없음
     assert code == 1  # 박자는 재지 못하면 기준과 상관없이 실패
+
+
+def test_main_measures_voice_track_when_given(tmp_path: Path):
+    # --voice가 있으면 받아쓰기·음성 구간을 그 트랙에서 재고 결과에 "voice"라 적는다. 없으면 영상 소리("mix")
+    video = tmp_path / "v.mp4"
+    _ffmpeg("-f", "lavfi", "-i", "color=c=black:s=108x192:r=30:d=10", "-f", "lavfi", "-i",
+            "anullsrc=r=48000:cl=stereo", "-t", "10", "-c:v", "libx264", "-c:a", "aac", str(video))
+    voice = tmp_path / "voice.wav"
+    _ffmpeg("-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo", "-t", "10", str(voice))
+    meta = tmp_path / "meta.json"
+    meta.write_text(json.dumps({"storyboard": STORYBOARD}, ensure_ascii=False), encoding="utf-8")
+    heard = []
+
+    def transcriber(late: float):
+        return lambda path: heard.append(path) or tight_words(late)
+
+    out = tmp_path / "out.json"
+    base = [str(video), str(meta), "--json", str(out), "--music-dir", str(tmp_path)]
+    pc.main(base + ["--voice", str(voice)], transcriber=transcriber(0.0), speech_finder=lambda p: heard.append(p) or [])
+    data = json.loads(out.read_text(encoding="utf-8"))
+    assert heard == [voice, voice] and data["audio"] == "voice"
+    assert data["metrics"]["sync_offset"]["passed"]
+    # 음성 트랙에서도 장면2 문장을 자막보다 0.5초 늦게 읽으면 실패한다(기준값 그대로)
+    pc.main(base + ["--voice", str(voice)], transcriber=transcriber(0.5), speech_finder=lambda _: [])
+    data = json.loads(out.read_text(encoding="utf-8"))
+    assert data["audio"] == "voice" and not data["metrics"]["sync_offset"]["passed"]
+    assert data["metrics"]["sync_offset"]["lines"][2]["offset"] >= 0.5
+    heard.clear()
+    pc.main(base, transcriber=transcriber(0.0), speech_finder=lambda _: [])
+    assert heard == [video] and json.loads(out.read_text(encoding="utf-8"))["audio"] == "mix"
