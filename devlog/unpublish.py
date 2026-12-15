@@ -20,7 +20,7 @@ from devlog.publish import GRAPH, VERSION, Config, PublishError, load_config
 
 FIELDS = "id,caption,timestamp,permalink,media_product_type"
 MAX_PAGES = 50
-PERMISSION_HINT = "토큰에 instagram_manage_contents 권한이 필요하다(비즈니스 설정에서 시스템 사용자 토큰에 권한을 더한다)"
+PERMISSION_HINT = "토큰에 instagram_manage_contents 권한이 필요하다(권한을 넣어 토큰을 새로 받는다: docs/design/devlog-shorts.md 8절)"
 
 
 def _fail(what: str, res: httpx.Response) -> PublishError:
