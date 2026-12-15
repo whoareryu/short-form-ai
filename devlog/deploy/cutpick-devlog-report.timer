@@ -1,0 +1,10 @@
+# 매일 09:00(한국 시간)에 cutpick-devlog-report.service를 부른다. 꺼져 있던 동안 놓친 실행은 켜진 뒤 한 번 한다(Persistent).
+[Unit]
+Description=CutPick 인스타 인사이트 보고 매일 09:00
+
+[Timer]
+OnCalendar=*-*-* 09:00:00 Asia/Seoul
+Persistent=true
+
+[Install]
+WantedBy=timers.target

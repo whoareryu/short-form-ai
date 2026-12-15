@@ -13,6 +13,7 @@
 - 가상 상품 홍보 릴스: `worker/.venv/bin/python -m devlog.promoreel [--count N]`(12:00 대기열에 넣는다, 23:55 `devlog.daily`가 대기열이 2개 미만이면 한 편). 사진은 별도 venv `devlog/imagegen/`(설치는 `devlog/imagegen/requirements.txt`)이고, 도는 동안 작업자와 같은 GPU 잠금 `/tmp/cutpick-gpu.lock`(`CUTPICK_GPU_LOCK`)을 잡는다. 30분 안에 못 잡으면 그날은 건너뛴다. 설계 `docs/design/devlog-promo-reels.md`
 - 화면 자동 캡처: `worker/.venv/bin/python -m devlog.screens [--date YYYY-MM-DD] [--force]`(그날 `frontend/` 커밋이 있을 때만, `--force`는 늘). `daily.run`이 만들기 전에 부른다. 찍기는 별도 venv `devlog/capture/`(Playwright). 설계 `docs/design/devlog-visuals.md`
 - 중복 릴스 내리기: `worker/.venv/bin/python -m devlog.unpublish`(기본 `--list`, 중복 후보 제안만), `--delete MEDIA_ID ... --yes`(없으면 무엇을 지울지만 출력, 지운 뒤 `posts.json`·`published.json`에 `removed_at`). 토큰에 `instagram_manage_contents` 권한이 필요하다
+- 인사이트 보고: `worker/.venv/bin/python -m devlog.insights_report [--date YYYY-MM-DD] [--weekly] [--dry-run] [--offline] [--base DIR]`(09:00 `deploy/cutpick-devlog-report.timer`, 최근 14일 게시물 스냅숏 `out/insights/`, 보고서 `out/reports/`, 슬랙은 `devlog/.env`의 `SLACK_REPORT_WEBHOOK`, 월요일은 주간 보고도). 설계 `docs/design/devlog-insights-report.md`
 - 테스트: `worker/.venv/bin/python -m pytest -q devlog/tests`(`scripts/check.sh`가 돌린다)
 
 ## 파일
