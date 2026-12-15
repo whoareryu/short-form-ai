@@ -1,15 +1,17 @@
 import Link from "next/link";
 import { AppHeader } from "@/components/AppHeader";
-import { Logo } from "@/components/Logo";
+import { Logo, LogoMark } from "@/components/Logo";
 import { ClipCard } from "@/components/landing/ClipCard";
 import { FaceStage } from "@/components/landing/FaceStage";
+import { HeroBackdrop } from "@/components/landing/HeroBackdrop";
 import { HeroReel } from "@/components/landing/HeroReel";
-import { CLIPS, CREDITS, type Clip } from "@/components/landing/media";
+import { INTRO_INIT, IntroControls, IntroVideo } from "@/components/landing/IntroPlayer";
+import { CREDITS, GALLERY, type Clip } from "@/components/landing/media";
 import { PhotoReel } from "@/components/landing/PhotoReel";
 import { Reveal } from "@/components/landing/Reveal";
 import { Steps } from "@/components/landing/Steps";
 import { StickyCta } from "@/components/landing/StickyCta";
-import { SERVICE_DESCRIPTION } from "@/lib/brand";
+import { SERVICE_DESCRIPTION, SERVICE_NAME } from "@/lib/brand";
 
 // 누르면 살짝 눌린다(160ms). 노란 채움은 주 버튼 하나에만 쓴다.
 const BTN = "inline-flex h-12 items-center justify-center rounded-md px-6 text-base font-bold no-underline transition-[transform,background-color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97]";
@@ -39,8 +41,6 @@ const FEATURES = [
   },
 ];
 
-const GALLERY: Clip[] = [CLIPS.aerial, CLIPS.latte, CLIPS.dusk, CLIPS.light, CLIPS.lake, CLIPS.latteScenes, CLIPS.lantana];
-
 /** 갤러리 카드 아래 한 줄: 남의 영상이면 원작자, 홍보 영상이면 가상 상품 표시. */
 const origin = (c: Clip) => (c.source ? `원본 ${CREDITS[c.source].author}` : "가상 상품 · AI 예시");
 
@@ -50,35 +50,73 @@ export function LandingScreen() {
     <>
       <AppHeader />
       <main id="main" className="flex flex-col">
-        <section className="mx-auto flex w-full max-w-[1200px] flex-col gap-10 px-5 pb-14 pt-9 md:px-10 md:pb-20 md:pt-14 lg:grid lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:min-h-[calc(100svh-65px)] lg:items-center lg:gap-14 lg:py-12">
-          <div className="flex flex-col gap-6">
-            <h1 className="m-0 font-head text-[38px] leading-[1.12] tracking-[-0.04em] md:text-[56px] md:leading-[1.06]">
-              긴 영상에서
-              <br />
-              <span className="text-accent-text">숏폼만</span> 골라 잘라요
-            </h1>
-            <p className="m-0 max-w-[34em] text-[16px] leading-[1.7] text-fg-muted [text-wrap:pretty] md:text-[17px]">
-              영상을 올리면 AI가 볼 만한 구간을 고르고, 다른 사람 얼굴은 가리고, 세로 화면에 자막까지 입혀 드려요. 사진 몇 장으로
-              홍보 영상도 만들 수 있어요.
-            </p>
-            <div id="hero-cta" className="flex flex-col gap-2.5 min-[420px]:flex-row">
-              <Link href="/video" className={PRIMARY}>
-                숏폼 만들러 가기
-              </Link>
-              <Link href="/photo" className={SECONDARY}>
-                홍보 영상 만들러 가기
-              </Link>
+        {/* 첫 그리기 전에 인트로를 틀지 정한다(IntroPlayer). */}
+        <script dangerouslySetInnerHTML={{ __html: INTRO_INIT }} />
+        <section className="relative isolate overflow-hidden">
+          <HeroBackdrop />
+          <div className="mx-auto flex w-full max-w-[1200px] flex-col gap-10 px-5 pb-14 pt-8 md:px-10 md:pb-20 md:pt-12 lg:grid lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:min-h-[calc(100svh-65px)] lg:items-center lg:gap-14 lg:py-12">
+            <div className="flex flex-col gap-6">
+              <div className="glass-panel flex items-center gap-4 self-start rounded-lg py-4 pl-5 pr-6 md:gap-5 md:py-5 md:pl-6 md:pr-8">
+                <span aria-hidden="true" className="flex h-12 w-7 flex-none items-center justify-center md:h-14 md:w-8">
+                  <span className="flex scale-[2] md:scale-[2.3]">
+                    <LogoMark />
+                  </span>
+                </span>
+                <div className="flex flex-col gap-1.5">
+                  <p className="m-0 flex items-baseline gap-2.5">
+                    <span className="relative font-head text-[34px] font-bold leading-none tracking-[-0.04em] md:text-[44px]">
+                      <span className="brand-wipe inline-block">{SERVICE_NAME}</span>
+                      <span aria-hidden="true" className="brand-head pointer-events-none absolute -inset-y-1.5 inset-x-0">
+                        <span className="absolute inset-y-0 left-0 w-0.5 bg-accent-text" />
+                      </span>
+                    </span>
+                    <span className="text-[15px] font-bold text-accent-text md:text-[17px]">컷픽</span>
+                  </p>
+                  <p className="m-0 text-[14px] leading-[1.5] text-fg-muted md:text-[15px]">긴 영상에서 숏폼을 골라 편집해 주는 서비스</p>
+                </div>
+              </div>
+              <h1 className="m-0 font-head text-[38px] leading-[1.12] tracking-[-0.04em] md:text-[56px] md:leading-[1.06]">
+                긴 영상에서
+                <br />
+                <span className="text-accent-text">숏폼만</span> 골라 잘라요
+              </h1>
+              <p className="m-0 max-w-[34em] text-[16px] leading-[1.7] text-fg-muted [text-wrap:pretty] md:text-[17px]">
+                영상을 올리면 AI가 볼 만한 구간을 고르고, 다른 사람 얼굴은 가리고, 세로 화면에 자막까지 입혀 드려요. 사진 몇 장으로
+                홍보 영상도 만들 수 있어요.
+              </p>
+              <div id="hero-cta" className="flex flex-col gap-2.5 min-[420px]:flex-row">
+                <Link href="/video" className={PRIMARY}>
+                  숏폼 만들러 가기
+                </Link>
+                <Link href="/photo" className={SECONDARY}>
+                  홍보 영상 만들러 가기
+                </Link>
+              </div>
+              <ul aria-label="조건" className="m-0 flex list-none flex-wrap gap-x-4 gap-y-1 p-0 text-[14px] text-fg-subtle">
+                {["10분 이하 영상", "숏폼 2~5개", "처리 약 5~15분"].map((t) => (
+                  <li key={t} className="flex items-center gap-2">
+                    <span aria-hidden="true" className="size-1 rounded-full bg-fg-subtle" />
+                    {t}
+                  </li>
+                ))}
+              </ul>
             </div>
-            <ul aria-label="조건" className="m-0 flex list-none flex-wrap gap-x-4 gap-y-1 p-0 text-[14px] text-fg-subtle">
-              {["10분 이하 영상", "숏폼 2~5개", "처리 약 5~15분"].map((t) => (
-                <li key={t} className="flex items-center gap-2">
-                  <span aria-hidden="true" className="size-1 rounded-full bg-fg-subtle" />
-                  {t}
-                </li>
-              ))}
-            </ul>
+            <div className="glass-panel flex flex-col gap-3 rounded-lg p-3 md:gap-4 md:p-5">
+              <div className="flex items-center justify-between gap-3">
+                <span className="flex items-center gap-2 text-[13px] font-semibold text-fg-muted">
+                  <span aria-hidden="true" className="size-2 rounded-full bg-accent" />
+                  미리보기
+                </span>
+                <IntroControls />
+              </div>
+              <p className="sr-only">
+                소개 영상: 긴 영상의 타임라인에서 재생 헤드가 볼 만한 구간 넷을 고르고, 고른 구간이 9:16 숏폼으로 바뀐 뒤 CutPick 로고로 끝나요.
+              </p>
+              <HeroReel>
+                <IntroVideo />
+              </HeroReel>
+            </div>
           </div>
-          <HeroReel />
         </section>
 
         <Steps />

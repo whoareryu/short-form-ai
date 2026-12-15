@@ -1,0 +1,321 @@
+<!doctype html>
+<!--
+  CutPick 브랜드 인트로(7초). render.py가 Playwright로 열어 draw(t)를 프레임마다 불러 PNG로 받고 FFmpeg로 묶는다.
+  도형과 글자만 코드로 그린다(남의 영상·사진·로고 없음). 색은 frontend/app/globals.css의 편집실 토큰과 같다.
+  흐름: 긴 타임라인 등장 → 재생 헤드가 훑으며 구간 4개 고르기 → 컷 → 고른 구간이 9:16 숏폼으로 바뀜 → 모여서 로고 → 워드마크.
+-->
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<style>html,body{margin:0;background:#101113}canvas{display:block}</style>
+</head>
+<body>
+<canvas id="c" width="1500" height="1200"></canvas>
+<script>
+const W = 1000, H = 800, DUR = 7;
+const C = { bg: "#141518", track: "#1d1f23", line: "#34373c", fg: "#ecebe7", muted: "#a6a9af", accent: "#f2c14e" };
+const FONT = '"Pretendard Variable", Pretendard, sans-serif';
+const MONO = '"JetBrains Mono", "DejaVu Sans Mono", monospace';
+const ctx = document.getElementById("c").getContext("2d");
+const SCALE = 1.5; // 1000x800 좌표로 그리고 1500x1200으로 뽑는다(고해상도 화면용)
+
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const lerp = (a, b, k) => a + (b - a) * k;
+const seg = (t, a, b) => clamp((t - a) / (b - a)); // t가 a~b 사이에서 0→1
+const outCubic = (k) => 1 - Math.pow(1 - k, 3);
+const outQuint = (k) => 1 - Math.pow(1 - k, 5);
+const inOut = (k) => (k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2);
+
+// 타임라인: 장면 28개(장면마다 색이 다른 가짜 썸네일). 고르는 구간은 장면 번호 범위.
+const TL = { x: 60, y: 350, w: 880, h: 84 };
+const N = 28;
+const HUES = Array.from({ length: N }, (_, i) => [[205, 38], [28, 52], [150, 30], [345, 40], [45, 55], [260, 30], [185, 42]][(i * 5 + (i >> 2)) % 7]);
+const PICKS = [[2, 5], [9, 12], [15, 18], [22, 25]]; // [시작 장면, 끝 장면) — 구간 4개
+const sceneX = (i) => TL.x + (TL.w / N) * i;
+const PICK_T = PICKS.map(([a]) => 1.15 + ((sceneX(a) - TL.x) / TL.w) * 1.75); // 재생 헤드가 지나는 순간
+
+// 9:16 카드 자리(가운데 정렬 4장)
+const CW = 168, CH = CW * 16 / 9, GAP = 34;
+const cardX = (k) => W / 2 - (4 * CW + 3 * GAP) / 2 + k * (CW + GAP);
+const CARD_Y = 200;
+
+function rr(x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, r);
+}
+
+function scene(x, y, w, h, [hue, sat], alpha = 1) {
+  // 가짜 장면: 하늘·땅 두 색 그라데이션과 지평선
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  const g = ctx.createLinearGradient(0, y, 0, y + h);
+  g.addColorStop(0, `hsl(${hue} ${sat}% 46%)`);
+  g.addColorStop(0.55, `hsl(${hue + 18} ${sat - 8}% 30%)`);
+  g.addColorStop(1, `hsl(${hue + 30} ${sat - 14}% 18%)`);
+  ctx.fillStyle = g;
+  ctx.fillRect(x, y, w, h);
+  ctx.fillStyle = `hsla(${hue + 40} ${sat}% 70% / 0.35)`;
+  ctx.beginPath();
+  ctx.arc(x + w * 0.68, y + h * 0.32, Math.min(w, h) * 0.16, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+function grid(alpha) {
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.strokeStyle = "#22242a";
+  ctx.lineWidth = 1;
+  for (let x = 0; x <= W; x += 40) { ctx.beginPath(); ctx.moveTo(x + 0.5, 0); ctx.lineTo(x + 0.5, H); ctx.stroke(); }
+  for (let y = 0; y <= H; y += 40) { ctx.beginPath(); ctx.moveTo(0, y + 0.5); ctx.lineTo(W, y + 0.5); ctx.stroke(); }
+  ctx.restore();
+}
+
+function timecode(sec) {
+  const m = Math.floor(sec / 60), s = Math.floor(sec % 60), f = Math.floor((sec % 1) * 30);
+  return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}:${String(f).padStart(2, "0")}`;
+}
+
+function playhead(x, top, bottom, alpha = 1) {
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.fillStyle = C.accent;
+  ctx.fillRect(x - 1.5, top, 3, bottom - top);
+  ctx.beginPath();
+  ctx.moveTo(x - 9, top - 14); ctx.lineTo(x + 9, top - 14); ctx.lineTo(x + 9, top - 5); ctx.lineTo(x, top + 3); ctx.lineTo(x - 9, top - 5);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
+function logo(cx, cy, h, offset, alpha) {
+  // 슬라이스 로고(components/Logo.tsx와 같은 모양): 9:16 프레임을 사선으로 자른 두 조각, 아래 조각이 오른쪽으로 어긋난다.
+  const w = h * 13 / 24, x = cx - w / 2, y = cy - h / 2;
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.fillStyle = C.accent;
+  ctx.beginPath();
+  ctx.moveTo(x, y); ctx.lineTo(x + w, y); ctx.lineTo(x + w, y + h * 0.30); ctx.lineTo(x, y + h * 0.54);
+  ctx.closePath(); ctx.fill();
+  const o = offset;
+  ctx.beginPath();
+  ctx.moveTo(x + o, y + h * 0.66); ctx.lineTo(x + w + o, y + h * 0.42); ctx.lineTo(x + w + o, y + h); ctx.lineTo(x + o, y + h);
+  ctx.closePath(); ctx.fill();
+  ctx.restore();
+}
+
+function draw(t) {
+  ctx.setTransform(SCALE, 0, 0, SCALE, 0, 0);
+  ctx.clearRect(0, 0, W, H);
+  ctx.fillStyle = C.bg;
+  ctx.fillRect(0, 0, W, H);
+  grid(1 - seg(t, 4.9, 5.6) * 0.6);
+
+  // ── 1. 타임라인 (0~3.6초) ──
+  const tlIn = outQuint(seg(t, 0.05, 0.9));
+  const cut = seg(t, 3.0, 3.35);            // 컷: 고르지 않은 장면이 흐려지고 내려간다
+  const morph = inOut(seg(t, 3.3, 4.6));    // 고른 구간 → 9:16 카드
+  const tlAlpha = 1 - seg(t, 3.0, 3.6);
+
+  if (t < 3.7) {
+    ctx.save();
+    ctx.globalAlpha = tlIn * tlAlpha;
+    // 눈금과 시간
+    ctx.fillStyle = C.muted;
+    ctx.font = `500 16px ${MONO}`;
+    for (let i = 0; i <= 10; i++) {
+      const x = TL.x + (TL.w / 10) * i + (1 - tlIn) * 160;
+      ctx.fillRect(x, TL.y - 30, 1, 12);
+      if (i % 2 === 0 && i < 10) ctx.fillText(`${String(i).padStart(2, "0")}:00`, x + 6, TL.y - 19);
+    }
+    // 트랙 바탕
+    ctx.fillStyle = C.track;
+    ctx.fillRect(TL.x - 10, TL.y - 8, TL.w + 20, TL.h + 16);
+    // 오디오 트랙: 회색 파형
+    ctx.fillRect(TL.x - 10, TL.y + TL.h + 14, TL.w + 20, 54);
+    ctx.fillStyle = "#4a4e55";
+    for (let x = 0; x < TL.w; x += 5) {
+      const a = 6 + 18 * Math.abs(Math.sin(x * 0.031) * Math.cos(x * 0.0113 + 1.3));
+      ctx.fillRect(TL.x + x + (1 - tlIn) * 160, TL.y + TL.h + 41 - a / 2, 3, a);
+    }
+    ctx.restore();
+  }
+
+  // 장면 썸네일
+  for (let i = 0; i < N; i++) {
+    const pick = PICKS.findIndex(([a, b]) => i >= a && i < b);
+    const enter = outQuint(seg(t, 0.05 + i * 0.018, 0.75 + i * 0.018));
+    const x0 = sceneX(i) + (1 - enter) * 220, w0 = TL.w / N - 2;
+    if (pick < 0) {
+      const a = enter * (1 - cut) * (t < 3.7 ? 1 : 0);
+      if (a <= 0) continue;
+      scene(x0, TL.y + cut * 40, w0, TL.h, HUES[i], a * (1 - cut * 0.5));
+      continue;
+    }
+    if (morph > 0) continue; // 카드로 그린다
+    scene(x0, TL.y, w0, TL.h, HUES[i], enter);
+  }
+
+  // 고른 구간: 재생 헤드가 지나가면 노란 테두리가 생긴다
+  PICKS.forEach(([a, b], k) => {
+    const on = outCubic(seg(t, PICK_T[k], PICK_T[k] + 0.22));
+    if (on <= 0) return;
+    const x = sceneX(a) - 1, w = sceneX(b) - sceneX(a);
+    // 카드로 바뀌는 사각형
+    const tx = cardX(k), ty = CARD_Y + Math.sin(k * 1.7) * 6;
+    const lift = seg(t, 3.3, 4.6);
+    const rx = lerp(x, tx, morph), ry = lerp(TL.y, ty, morph) - Math.sin(lift * Math.PI) * 30;
+    const rw = lerp(w, CW, morph), rh = lerp(TL.h, CH, morph);
+    // 4.7초부터 카드들이 가운데로 모이며 작아진다
+    const gather = inOut(seg(t, 4.75, 5.45));
+    const gx = lerp(rx, W / 2 - rw * (1 - gather * 0.85) / 2, gather);
+    const gy = lerp(ry, H / 2 - 70 - rh * (1 - gather * 0.85) / 2, gather);
+    const gw = rw * (1 - gather * 0.85), gh = rh * (1 - gather * 0.85);
+    const fade = 1 - seg(t, 5.25, 5.5);
+    if (fade <= 0) return;
+
+    ctx.save();
+    ctx.globalAlpha = fade;
+    rr(gx, gy, gw, gh, lerp(2, 10, morph));
+    ctx.clip();
+    // 카드 안 장면: 구간의 장면들을 이어 붙이다가 카드가 되면 가운데 장면 하나를 세로로 채운다
+    if (morph < 1) {
+      for (let i = a; i < b; i++) {
+        const sx = gx + ((i - a) / (b - a)) * gw;
+        scene(sx, gy, gw / (b - a) + 1, gh, HUES[i], 1);
+      }
+    }
+    ctx.globalAlpha = fade * morph;
+    scene(gx, gy, gw, gh, HUES[a + 1], 1);
+    // 자막 줄(카드가 된 뒤)
+    const sub = seg(t, 4.2, 4.6) * (1 - gather);
+    if (sub > 0) {
+      ctx.globalAlpha = fade * sub;
+      ctx.fillStyle = "rgba(0,0,0,0.55)";
+      rr(gx + gw * 0.08, gy + gh * 0.72, gw * 0.84, 36, 4); ctx.fill();
+      ctx.fillStyle = C.fg;
+      ctx.font = `700 18px ${FONT}`;
+      ctx.textAlign = "center";
+      ctx.fillText(["여기가 하이라이트", "이 장면 꼭 보세요", "딱 30초 요약", "마지막이 진짜"][k], gx + gw / 2, gy + gh * 0.72 + 24);
+      ctx.textAlign = "start";
+    }
+    ctx.restore();
+
+    // 노란 선택 테두리와 번호
+    ctx.save();
+    ctx.globalAlpha = fade * on;
+    ctx.strokeStyle = C.accent;
+    ctx.lineWidth = 3;
+    rr(gx, gy, gw, gh, lerp(2, 10, morph));
+    ctx.stroke();
+    ctx.fillStyle = "rgba(242,193,78,0.16)";
+    if (morph === 0) ctx.fill();
+    const lab = 1 - gather;
+    if (lab > 0) {
+      ctx.globalAlpha = fade * on * lab;
+      ctx.fillStyle = C.accent;
+      rr(gx, gy - 32, 48, 25, 4); ctx.fill();
+      ctx.fillStyle = "#1b1c1f";
+      ctx.font = `700 16px ${MONO}`;
+      ctx.fillText(`0${k + 1}`, gx + 11, gy - 13.5);
+    }
+    ctx.restore();
+
+    // 컷 순간: 구간 양끝에 짧은 흰 선이 번쩍인다
+    const flash = seg(t, 3.0, 3.1) * (1 - seg(t, 3.1, 3.35));
+    if (flash > 0) {
+      ctx.save();
+      ctx.globalAlpha = flash;
+      ctx.fillStyle = "#fff";
+      ctx.fillRect(x - 2, TL.y - 22, 4, TL.h + 96);
+      ctx.fillRect(x + w - 2, TL.y - 22, 4, TL.h + 96);
+      ctx.restore();
+    }
+  });
+
+  // 재생 헤드와 타임코드 (1.0~3.1초)
+  const headIn = seg(t, 0.8, 1.1) * (1 - seg(t, 2.95, 3.15));
+  if (headIn > 0) {
+    const k = seg(t, 1.15, 2.9);
+    playhead(TL.x + TL.w * k, TL.y - 22, TL.y + TL.h + 74, headIn);
+  }
+  const tcA = tlIn * (1 - seg(t, 3.0, 3.4));
+  if (tcA > 0) {
+    ctx.save();
+    ctx.globalAlpha = tcA;
+    ctx.fillStyle = C.fg;
+    ctx.font = `600 36px ${MONO}`;
+    ctx.fillText(timecode(seg(t, 1.15, 2.9) * 600), TL.x, TL.y - 78);
+    ctx.fillStyle = C.muted;
+    ctx.font = `600 24px ${FONT}`;
+    ctx.fillText("긴 원본 10분", TL.x + 236, TL.y - 80);
+    const picked = PICK_T.filter((p) => t >= p).length;
+    ctx.textAlign = "right";
+    ctx.fillStyle = picked ? C.accent : C.muted;
+    ctx.fillText(`고른 구간 ${picked}`, TL.x + TL.w, TL.y - 80);
+    ctx.restore();
+  }
+
+  // 카드 아래 안내 (3.9~4.75초)
+  const cap = seg(t, 3.9, 4.2) * (1 - seg(t, 4.6, 4.8));
+  if (cap > 0) {
+    ctx.save();
+    ctx.globalAlpha = cap;
+    ctx.fillStyle = C.muted;
+    ctx.font = `700 28px ${FONT}`;
+    ctx.textAlign = "center";
+    ctx.fillText("9:16 숏폼 4개", W / 2, CARD_Y + CH + 72);
+    ctx.restore();
+  }
+
+  // ── 2. 로고와 워드마크 (5.2~7초) ──
+  const lg = outQuint(seg(t, 5.2, 5.7));
+  if (lg > 0) {
+    const split = outCubic(seg(t, 5.55, 5.95));
+    const slide = outQuint(seg(t, 5.75, 6.3));
+    const lh = 96 * lerp(0.6, 1, lg);
+    ctx.font = `700 92px ${FONT}`;
+    const tw = ctx.measureText("CutPick").width;
+    const total = 52 + 30 + tw;
+    const lx = lerp(W / 2, W / 2 - total / 2 + 26, slide);
+    logo(lx, H / 2 - 40, lh, 7 * split, lg);
+
+    // 워드마크: 노란 재생 헤드가 왼쪽에서 오른쪽으로 지나가며 글자를 드러낸다
+    const wx = W / 2 - total / 2 + 52 + 30, wy = H / 2 - 40 + 32;
+    const wipe = inOut(seg(t, 5.85, 6.45));
+    if (wipe > 0) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(wx - 4, wy - 90, (tw + 8) * wipe, 120);
+      ctx.clip();
+      ctx.fillStyle = C.fg;
+      ctx.font = `700 92px ${FONT}`;
+      ctx.letterSpacing = "-3px";
+      ctx.fillText("CutPick", wx, wy);
+      ctx.restore();
+      if (wipe < 1) playhead(wx + (tw + 8) * wipe, wy - 84, wy + 22, 1 - seg(t, 6.35, 6.45));
+    }
+    const tag = outCubic(seg(t, 6.3, 6.7));
+    if (tag > 0) {
+      ctx.save();
+      ctx.globalAlpha = tag;
+      ctx.textAlign = "center";
+      ctx.fillStyle = C.muted;
+      ctx.font = `600 27px ${FONT}`;
+      ctx.fillText("긴 영상에서 숏폼만 골라 편집해요", W / 2, H / 2 + 90 + (1 - tag) * 10);
+      ctx.fillStyle = C.accent;
+      ctx.font = `700 19px ${FONT}`;
+      ctx.letterSpacing = "6px";
+      ctx.fillText("컷 픽", W / 2 + 3, H / 2 + 138 + (1 - tag) * 10);
+      ctx.restore();
+    }
+  }
+}
+
+window.DUR = DUR;
+window.draw = draw;
+window.ready = document.fonts.load(`700 92px ${FONT}`).then(() => document.fonts.load(`600 26px ${MONO}`)).then(() => document.fonts.ready);
+</script>
+</body>
+</html>

@@ -136,3 +136,63 @@
 .hero-head {
   animation: heroHead 6s linear infinite;
 }
+
+/* 첫 화면 유리 패널(브랜드 칸, 미리보기 모니터). 뒤의 트랙·빛 번짐(components/landing/HeroBackdrop.tsx)이 흐리게 비친다.
+   편집실의 "그림자 없는 선 패널" 원칙에서 첫 화면 히어로만 예외다(사용자 요청 2026-12-16). */
+.glass-panel {
+  background: color-mix(in oklab, var(--color-surface) 58%, transparent);
+  -webkit-backdrop-filter: blur(18px) saturate(1.4);
+  backdrop-filter: blur(18px) saturate(1.4);
+  border: 1px solid rgb(255 255 255 / 0.09);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.06);
+}
+[data-theme="light"] .glass-panel {
+  background: color-mix(in oklab, white 55%, transparent);
+  border-color: rgb(0 0 0 / 0.08);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.8);
+}
+/* 뒤 트랙: 같은 조각 줄을 두 번 이어 두고 절반만큼 흘려 끊김 없이 돈다. */
+@keyframes heroLane {
+  to { transform: translateX(-50%); }
+}
+.hero-lane {
+  animation: heroLane 80s linear infinite;
+}
+/* 워드마크 등장: 재생 헤드가 왼쪽에서 오른쪽으로 지나가며 글자를 드러낸다. 움직임 줄이기면 글자는 바로 보이고 헤드는 숨는다. */
+@keyframes brandWipe {
+  from { clip-path: inset(0 100% 0 0); }
+}
+.brand-wipe {
+  animation: brandWipe 0.7s cubic-bezier(0.65, 0, 0.35, 1) 0.15s both;
+}
+@keyframes brandHead {
+  0% { transform: translateX(0); opacity: 1; }
+  85% { opacity: 1; }
+  100% { transform: translateX(100%); opacity: 0; }
+}
+.brand-head {
+  opacity: 0;
+  animation: brandHead 0.7s cubic-bezier(0.65, 0, 0.35, 1) 0.15s both;
+}
+
+/* 인트로 영상(components/landing/IntroPlayer.tsx): <html data-intro="play">일 때만 카드 위에 겹치고, 끝나면 0.45초에 사라진다.
+   재생 중에는 카드 펼치기를 멈춰 두었다가 인트로가 끝나면 펼친다. */
+.intro-layer {
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.45s ease-out, visibility 0s linear 0.45s;
+}
+html[data-intro="play"] .intro-layer {
+  opacity: 1;
+  visibility: visible;
+  transition: none;
+}
+html[data-intro="play"] .hero-deal {
+  animation-play-state: paused;
+}
+html[data-intro="play"] .intro-skip {
+  display: inline-flex;
+}
+html[data-intro="play"] .intro-replay {
+  display: none;
+}
