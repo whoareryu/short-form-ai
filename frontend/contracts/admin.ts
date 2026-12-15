@@ -8,3 +8,99 @@ export const ADMIN_ONLY = "admin_only";
 
 /** GET /admin/me. 관리자면 200, 아니면 403 admin_only, 로그인하지 않았으면 401. */
 export type AdminMe = { id: string; nickname: string | null };
+
+/** 사용자 한 명의 집계(설계 2.2). 숏폼은 완료 프로젝트만, 세션은 만료 전만 센다. */
+export type CustomerStats = {
+  projects: number;
+  video_projects: number;
+  photo_projects: number;
+  done: number;
+  failed: number;
+  shorts: number;
+  uploaded_bytes: number;
+  live_sessions: number;
+};
+
+/** 가입자. 이메일은 서버가 가린 값만 온다. 이름은 오지 않는다. */
+export type Customer = {
+  id: string;
+  nickname: string | null;
+  email_masked: string | null;
+  provider: string;
+  created_at: string;
+  last_login_at: string;
+  /** 프로젝트 최근 갱신, 없으면 최근 로그인 */
+  last_active_at: string;
+  stats: CustomerStats;
+};
+
+/** GET /admin/users?cursor=. 최근 활동 내림차순 50명씩. */
+export type CustomerPage = { items: Customer[]; next_cursor: string | null };
+
+/** 상세의 프로젝트. 파일 이름·자막·요청문은 오지 않는다. */
+export type CustomerProject = {
+  id: string;
+  kind: string;
+  status: string;
+  failed_stage: string | null;
+  created_at: string;
+};
+
+/** GET /admin/users/{id} */
+export type CustomerDetail = { customer: Customer; projects: CustomerProject[] };
+
+/** POST /admin/users/{id}/email 본문(사유 선택, 1~100자)과 응답. 부를 때마다 감사 로그에 남는다. */
+export type RevealEmailRequest = { reason?: string };
+export type RevealedEmail = { email: string | null };
+
+export type InsightRange = "today" | "7d" | "30d";
+
+export type DailyCount = { day: string; signups: number; video_projects: number; photo_projects: number };
+
+/** 작업 종류별 통계. 시간은 초, 표본이 없으면 null. */
+export type JobStageStats = {
+  kind: string;
+  jobs: number;
+  succeeded: number;
+  failed: number;
+  pending: number;
+  retried: number;
+  wait_p50: number | null;
+  wait_p90: number | null;
+  run_p50: number | null;
+  run_p90: number | null;
+};
+
+/** GET /admin/insights?range=. 날짜는 한국 날짜, 활성 사용자는 기간과 상관없이 최근 7일. */
+export type Insights = {
+  range: InsightRange;
+  since: string;
+  signups: number;
+  active_users_7d: number;
+  completion_rate: number | null;
+  totals: {
+    projects: number;
+    video_projects: number;
+    photo_projects: number;
+    done: number;
+    failed: number;
+    uploaded_bytes: number;
+  };
+  daily: DailyCount[];
+  failures: { failed_stage: string | null; failure_code: string | null; count: number }[];
+  retries: { retry_count: number; projects: number }[];
+  jobs: JobStageStats[];
+};
+
+export type WeeklyReport = {
+  week: string;
+  start: string;
+  end: string;
+  posts: number;
+  linked: number;
+  baseline_views: number | null;
+  suggest: Record<string, string | null>;
+};
+
+/** GET /admin/insights/weekly-reports. connected=false면 서버에 보고 폴더가 붙어 있지 않다. */
+export type WeeklyReports = { connected: boolean; reports: WeeklyReport[] };

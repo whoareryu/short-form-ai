@@ -1,51 +1,36 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { AppHeader } from "@/components/AppHeader";
-import { ADMIN_ONLY, type AdminMe } from "@/contracts/admin";
-import { api, ApiError } from "@/lib/api";
+import Link from "next/link";
+import { AdminFrame, AdminStatus, H1, H2, P, useAdminApi } from "@/components/admin/AdminFrame";
+import type { AdminMe } from "@/contracts/admin";
 
-type State = { kind: "loading" } | { kind: "ok"; me: AdminMe } | { kind: "denied" } | { kind: "error" };
+const SECTIONS = [
+  { href: "/admin/users", title: "고객", text: "가입자별 프로젝트·완료·실패·숏폼 수, 올린 용량, 최근 활동. 이메일은 가려서 보여요." },
+  { href: "/admin/insights", title: "인사이트", text: "가입 추이, 프로젝트·작업 수, 단계별 성공·실패, 대기·처리 시간, 주간 보고." },
+];
 
-const H1 = "m-0 font-head text-[32px] leading-[1.12] tracking-[-0.04em] md:text-[44px]";
-const P = "m-0 text-base leading-[1.6] text-fg-muted";
-
-/** /admin: 관리자 대시보드 틀. 화면은 안내만 바꾸고, 실제 보호는 서버가 모든 관리자 API에서 한다. */
+/** /admin: 관리자 대시보드 첫 화면. 화면은 안내만 바꾸고, 실제 보호는 서버가 모든 관리자 API에서 한다. */
 export function AdminScreen() {
-  const [state, setState] = useState<State>({ kind: "loading" });
-
-  useEffect(() => {
-    // 401·access_restricted는 api()가 로그인 화면으로 보낸다.
-    api<AdminMe>("/api/v1/admin/me").then(
-      (me) => setState({ kind: "ok", me }),
-      (e) => setState({ kind: e instanceof ApiError && e.error === ADMIN_ONLY ? "denied" : "error" }),
-    );
-  }, []);
-
+  const load = useAdminApi<AdminMe>("/api/v1/admin/me");
   return (
-    <>
-      <AppHeader />
-      <main id="main" className="mx-auto flex w-full max-w-[960px] flex-col gap-6 px-5 py-10 md:px-10 md:py-16">
-        {state.kind === "loading" && <div aria-busy="true" aria-label="관리자 확인 중" className="h-10 w-2/5 rounded-sm bg-raised" />}
-        {state.kind === "denied" && (
-          <>
-            <h1 className={H1}>관리자만 볼 수 있어요</h1>
-            <p className={P}>이 화면은 관리자로 등록된 계정에서만 열려요.</p>
-          </>
-        )}
-        {state.kind === "error" && (
-          <>
-            <h1 className={H1}>불러오지 못했어요</h1>
-            <p className={P}>잠시 뒤 다시 열어 주세요.</p>
-          </>
-        )}
-        {state.kind === "ok" && (
-          <>
-            <h1 className={H1}>관리자 대시보드</h1>
-            <p className={P}>{state.me.nickname ?? "관리자"} 님으로 들어왔어요. 고객 정보, 인사이트, 방문 로그, 접근 감지는 차례로 추가돼요.</p>
-          </>
-        )}
-      </main>
-    </>
+    <AdminFrame current="/admin">
+      <AdminStatus load={load} />
+      {load.kind === "ok" && (
+        <>
+          <h1 className={H1}>관리자 대시보드</h1>
+          <p className={P}>{load.data.nickname ?? "관리자"} 님으로 들어왔어요. 방문 로그와 접근 감지는 차례로 추가돼요.</p>
+          <ul className="m-0 grid list-none grid-cols-1 gap-px overflow-hidden rounded-sm border border-line bg-line p-0 md:grid-cols-2">
+            {SECTIONS.map((s) => (
+              <li key={s.href} className="bg-surface">
+                <Link href={s.href} className="flex h-full flex-col gap-2 p-5 no-underline hover:bg-raised">
+                  <span className={`${H2} text-fg`}>{s.title}</span>
+                  <span className="text-sm leading-[1.6] text-fg-muted">{s.text}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </AdminFrame>
   );
 }

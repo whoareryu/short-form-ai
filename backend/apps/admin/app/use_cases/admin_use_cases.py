@@ -19,10 +19,12 @@ class RecordAdminCallService(RecordAdminCall):
         self._clock = clock
 
     def execute(self, call: AdminCall) -> None:
-        action = AuditAction.DENIED if call.denied else AuditAction.VIEW
+        reveal = call.reveal_target is not None and not call.denied
+        action = AuditAction.DENIED if call.denied else AuditAction.REVEAL_EMAIL if reveal else AuditAction.VIEW
         self._log.add(AuditEntry(
             id=uuid4(), at=self._clock.now(), actor_user_id=call.actor_user_id,
             action=action, path=call.path, status=call.status,
+            target=f"user:{call.reveal_target}" if reveal else None, reason=call.reason if reveal else None,
         ))
 
 
