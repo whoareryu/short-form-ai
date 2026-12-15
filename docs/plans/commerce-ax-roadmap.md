@@ -168,6 +168,8 @@
 | 1D 권리·표시 규칙 | `studio/rights.json`(자산별 출처·라이선스·동의), 표시 문구 상수 | `rights_manifest` = 1.0 | `harness/checks/rights_check.py`(기록 없는 자산이 있으면 실패, 위반 사례 테스트) |
 | 1E 로컬 생성 측정 | Wan i2v 측정 스크립트를 `studio/gen/`로 옮겨 GPU 잠금 추가, 5초 720p·3초 480p 측정 | 측정값 기록: `i2v_seconds_per_clip`, `i2v_peak_vram_gib` ≤ 15.0. 채택 기준(안): 3초 클립 ≤ 300초면 로컬 i2v 채택, 아니면 `still_motion` 위주 | 한가한 시간에 실제 실행, 결과는 검증 기록 |
 
+NAVER 보류(사용자 결정 2026-12-15): 당분간 YouTube만 모은다(`studio.trends --youtube`). 쇼핑 분야 추세는 보조 신호라 1주차 진행에 지장이 없다. 키를 받으면 `--naver`로 더한다.
+
 사람이 할 일: YouTube Data API 키, NAVER API HUB 인증 정보(네이버 클라우드 플랫폼 콘솔 → All Services → Application Services → NAVER API HUB → Application 등록 → API 관리 → 인증 정보)를 `studio/.env`(git 무시)의 `NAVER_API_HUB_KEY_ID`·`NAVER_API_HUB_KEY`에(YouTube는 `YOUTUBE_API_KEY`). NAVER API HUB 요금·무료 호출 한도는 확인하지 못했다(확인 필요, 키 발급 때 콘솔에서 확인), 정답 라벨 60편(이 시간이 트렌드 리서치 수작업 기준값), 수작업 기획서 1건 작성 시간 재기, Wan 측정 실행 승인.
 
 ### 2주차(12-23 ~ 12-29): 변형 생산·캐릭터·품질 검사
@@ -219,7 +221,7 @@
 | 진행 중인 일 | 관계 | 순서 |
 | --- | --- | --- |
 | 홍보 영상 개편(`docs/plans/promo-curiosity.md`, 1-1단계 PR #33) | 변형 렌더가 `worker/render/promo.py`·`worker/tts/fit.py`·음악을 그대로 쓰고, 같은 파일을 개편이 크게 바꾼다 | 1주차는 겹치지 않는다. 2B의 worker 클립 장면 인자는 개편 5단계(하드 컷·박자) 머지 뒤. 그 전에는 `still_motion`만으로 2주차 지표를 잰다 |
-| LLM 혼합 라우팅(PR #31, 설계 승인 대기) | 태깅·기획·슬롯 라벨이 `claude -p`(`worker/llm/claude_cli.py`)를 쓴다 | 내부 도구라 지금 기본(내 로그인)으로 시작하고, 라우팅이 머지되면 그 기본값을 따른다. `worker/llm/`은 이 로드맵에서 고치지 않는다 |
+| LLM 혼합 라우팅(PR #31, 승인·머지됨 2026-12-15) | 태깅·기획·슬롯 라벨이 `claude -p`(`worker/llm/claude_cli.py`)를 쓴다 | 내부 도구라 지금 기본(내 로그인)으로 시작하고, 라우팅이 머지되면 그 기본값을 따른다. `worker/llm/`은 이 로드맵에서 고치지 않는다 |
 | split 보정 실험(진행 중) | 긴 영상 숏폼 분할 쪽. 샷 분해는 `worker/plan/silent.py`를 import만 한다 | 독립. `worker/plan/`은 고치지 않는다 |
 | 운영 준비 P0~P2(`docs/plans/ops-readiness-2026-12.md`) | GPU·작업자 공유, 알림, 개인정보 | 운영 P0가 먼저. 생성 배치는 GPU 잠금 + 한가한 시간이라 운영 작업을 밀지 않는다. 백엔드·화면은 3주 동안 바꾸지 않아 겹치지 않는다 |
 | 인사이트 보고(PR #30, 머지됨 ca113c1) | 3B가 주간 보고를 넓힌다 | 의존 없음. 3B는 `devlog/insights_report.py` 위에서 바로 시작한다 |

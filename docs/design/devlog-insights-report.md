@@ -2,7 +2,7 @@
 
 허브: [루트 CLAUDE.md](../../CLAUDE.md)
 
-상태: 설계 승인 대기(2026-12-15, 구현과 같은 PR). 코드는 `devlog/insights_report.py`, 실행 설정은 `devlog/deploy/cutpick-devlog-report.{service,timer}`. 기존 인사이트 모으기는 `docs/design/devlog-shorts.md` 9절, 형식별 보고는 `docs/design/devlog-growth.md` 8절.
+상태: 승인됨(2026-12-15, PR #30 머지). 코드는 `devlog/insights_report.py`, 실행 설정은 `devlog/deploy/cutpick-devlog-report.{service,timer}`. 기존 인사이트 모으기는 `docs/design/devlog-shorts.md` 9절, 형식별 보고는 `docs/design/devlog-growth.md` 8절.
 
 ## 0. 열린 질문(사용자가 고른다)
 | # | 질문 | 추천 | 까닭 |
