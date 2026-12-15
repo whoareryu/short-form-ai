@@ -168,6 +168,8 @@
 | 1D 권리·표시 규칙 | `studio/rights.json`(자산별 출처·라이선스·동의), 표시 문구 상수 | `rights_manifest` = 1.0 | `harness/checks/rights_check.py`(기록 없는 자산이 있으면 실패, 위반 사례 테스트) |
 | 1E 로컬 생성 측정 | Wan i2v 측정 스크립트를 `studio/gen/`로 옮겨 GPU 잠금 추가, 5초 720p·3초 480p 측정 | 측정값 기록: `i2v_seconds_per_clip`, `i2v_peak_vram_gib` ≤ 15.0. 채택 기준(안): 3초 클립 ≤ 300초면 로컬 i2v 채택, 아니면 `still_motion` 위주 | 한가한 시간에 실제 실행, 결과는 검증 기록 |
 
+NAVER 보류(사용자 결정 2026-12-15): 당분간 YouTube만 모은다(`studio.trends --youtube`). 쇼핑 분야 추세는 보조 신호라 1주차 진행에 지장이 없다. 키를 받으면 `--naver`로 더한다.
+
 사람이 할 일: YouTube Data API 키, NAVER API HUB 인증 정보(네이버 클라우드 플랫폼 콘솔 → All Services → Application Services → NAVER API HUB → Application 등록 → API 관리 → 인증 정보)를 `studio/.env`(git 무시)의 `NAVER_API_HUB_KEY_ID`·`NAVER_API_HUB_KEY`에(YouTube는 `YOUTUBE_API_KEY`). NAVER API HUB 요금·무료 호출 한도는 확인하지 못했다(확인 필요, 키 발급 때 콘솔에서 확인), 정답 라벨 60편(이 시간이 트렌드 리서치 수작업 기준값), 수작업 기획서 1건 작성 시간 재기, Wan 측정 실행 승인.
 
 ### 2주차(12-23 ~ 12-29): 변형 생산·캐릭터·품질 검사
