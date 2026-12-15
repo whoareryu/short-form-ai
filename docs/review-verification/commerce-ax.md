@@ -171,3 +171,52 @@
 - `worker/.venv/bin/python -m harness.checks.shot_check studio/library/shots studio/data/shots studio/data/matrix/sample-n20.json`: 통과(`shot_split_f1` 0.9778, `matrix_unique` 1.0, `matrix_even` 1, `rights_manifest` 1.0)
 - `worker/.venv/bin/python -m pytest -q studio/tests harness/tests`: 197개 통과
 - `scripts/check.sh`: 결과는 PR에 적는다
+
+## 2C 품질 지표(`harness/checks/variant_check.py`)
+
+> 실행일: 2026-12-15 23:06~23:33 KST · 승인: 사용자 2026-12-15(모델 받기 포함) · 보정 도구: `harness/tools/variant_calib.py` · 결과 파일은 git 밖 `studio/data/variant-calib/`
+
+### 1. 모델과 받은 용량
+- DINOv2 `facebook/dinov2-base`(Apache 2.0) 346MB, SigLIP `google/siglip-base-patch16-224`(Apache 2.0) 813MB, BiRefNet `BiRefNet-general-bb_swin_v1_tiny-epoch_232.onnx`(MIT, GitHub 릴리스 v1) 224MB. 라이선스 근거는 `docs/design/third-party-assets.md`.
+- CLIP은 받지 않았다. 두 후보(`openai/clip-vit-base-patch32`, `laion/CLIP-ViT-B-32-laion2B-s34B-b79K`) 모델 카드가 "Any deployed use case ... whether commercial or not"를 범위 밖으로 적어 상업 검사에 쓸 수 있는지 불분명하다. 보조 기록 `clip_i`는 SigLIP 이미지 인코더로 잰다.
+- 새 파이썬 패키지는 설치하지 않았다. DINOv2·SigLIP은 `devlog/imagegen/.venv`(torch 2.11.0, transformers 5.27.1)에서 CPU로, BiRefNet은 `worker/.venv`의 onnxruntime CPU로 돌렸다. transformers는 torchvision이 없다고 경고하고 PIL 전처리로 대신했다.
+
+### 2. 보정 세트
+- 재료(실존 브랜드·인물 없음): FLUX.1-schnell(`devlog/imagegen/gen.py`, 768×1024)로 흰 배경 가상 상품 17개와 빈 배경 6장을 만들었다. 무리는 화장품 용기 6(펌프 병 2, 스포이트 병, 크림 단지, 튜브, 토너 병), 컵 6(텀블러, 같은 모양 머그 2(크림색·테라코타), 유리컵, 법랑 머그, 찻잔), 평가용 가방 5(갈색·버건디 같은 모양 핸드백 2, 퀼팅 크로스백, 밀짚 토트, 백팩). 모아 본 그림으로 사람·글자·로고가 없음을 눈으로 확인했다.
+- 생성은 GPU 잠금(`flock /tmp/cutpick-gpu.lock`)과 `systemd-run --user --scope -p MemoryMax=17G -p MemorySwapMax=0` 안에서 두 번 돌렸다: 18장 23:06:58~23:11:45, 가방 5장 23:11:54~23:17:31. 둘째 실행 중 한 장이 단계당 52초로 느려졌고 그때 nvidia-smi가 15.9GB/16.3GB였다(WSL 안에는 다른 GPU 프로세스·Ollama 모델이 없었다. 원인은 확인하지 못했다).
+- 제품 잘라내기: 처음에는 귀퉁이 색 채우기로 배경을 지웠으나 반투명 병 몸통이 지워지고 그림자가 제품에 붙어 버렸다(첫 시험의 DINOv2 동일 오류율 0.114, 그 숫자는 쓰지 않는다). 그래서 BiRefNet으로 바꿨다. CPU 한 장 18~25초, 최대 RSS는 기본 12.3GB였고 메모리 아레나를 끄자 6.8GB로 줄었다(`MemoryMax=12G` 안에서 돌림). 잘라 낸 17개를 눈으로 봤고 그림자 없이 모양이 온전했다.
+- "같은 제품 다른 사진": 잘라 낸 제품을 배경 6장에 하나씩 붙였다(높이 30~55%, 기울기 ±8°, 밝기 0.8~1.15, 색온도 ±8%, JPEG 품질 80, seed 20261215). 2B가 제품을 잘라 배경에 합성하는 방식과 같다. 한계: 원본 화소가 같아 실제로 다시 찍은 사진(다른 각도·조명)보다 쉬운 쌍이고, i2v가 제품을 조금씩 바꾸는 경우는 들어 있지 않다. 같은 프롬프트에 seed만 바꾼 사진은 다른 제품이 나올 수 있어 쓰지 않았다.
+- 쌍: 기준 사진(흰 배경, 제품 상자)과 같은 무리 합성 샷(제품 상자)을 `square_crop`(상자 긴 변 정사각, 224) 두 개로 비교했다. 맞춤용(화장품+컵) 같은 제품 72쌍, 다른 제품 360쌍. 평가용(가방, τ를 정하는 데 쓰지 않음) 30쌍/120쌍.
+
+### 3. 결과(`studio/data/variant-calib/run1/calib.json`, 23:25~23:29)
+
+| 모델 | τ(동일 오류율 지점) | 동일 오류율 | 같은 제품 최솟값 / 다른 제품 최댓값 | 평가용 가방: 놓침 / 잘못 받음 |
+| --- | --- | --- | --- | --- |
+| DINOv2 CLS | **0.6656** | 0.0694 | 0.495 / 0.817 | 0.0 / **0.10** (다른 제품 최댓값 0.904) |
+| SigLIP(`clip_i`, 기록만) | 0.8249 | 0.0278 | 0.775 / 0.881 | 0.0 / 0.0 |
+
+- `THRESHOLDS["product_tau"] = 0.6656`으로 고정했다.
+- τ에서 DINOv2가 틀린 쌍: 잘못 받음은 같은 모양에 색만 다른 제품에 몰렸다. 크림색↔테라코타 머그 6/6·6/6, 갈색↔버건디 핸드백 6/6·6/6, 검정 펌프↔로즈골드 펌프 병 3/6·5/6, 테라코타 머그↔민트 법랑 머그 2/6·3/6. 놓침은 반투명 펌프 병 2개와 스포이트 병·토너 병에서 1~2개씩. SigLIP은 펌프 병 두 개(잘못 받음 6·3, 놓침 2)와 머그 1쌍만 틀렸다.
+- 무리별로 따로 정하면 τ가 0.61(화장품)·0.72(컵)·0.88(가방)로 크게 다르다. 하나의 τ로는 범주마다 오류율이 달라진다.
+
+### 4. 끝에서 끝 실행(`variant_check`, 실제 DINOv2·SigLIP·YuNet·SFace, 23:32)
+평가용 가방 합성 샷 6장과 그 6장을 1초씩 이은 6초 영상(사람 없음)으로 변형 목록 셋을 만들어 `worker/.venv/bin/python -m harness.checks.variant_check`를 돌렸다. 기준은 갈색 핸드백. 한 편에 6.5~7.2초(CPU).
+
+| 변형 | 샷 제품 | 종료 코드 | `product_fidelity` | 샷 DINOv2 | `clip_i` 평균 | `unknown_faces` |
+| --- | --- | --- | --- | --- | --- | --- |
+| same | 같은 갈색 핸드백 | 0(통과) | 1.0 | 0.911~0.951 | 0.909 | 0 |
+| other | 밀짚 토트(다른 모양) | 1(실패) | 0.0 | 0.533~0.606 | 0.664 | 0 |
+| color | 버건디 핸드백(같은 모양, 다른 색) | **0(잘못 통과)** | 1.0 | 0.866~0.904 | 0.767 | 0 |
+
+- 다른 모양 제품으로 바꾼 위반은 잡았지만, 색만 다른 제품으로 바꾼 위반은 DINOv2 기준으로 통과했다. SigLIP 평균 0.767은 SigLIP τ 0.8249 아래라 보조 기록으로는 드러난다(판정에는 쓰지 않는다).
+- 얼굴 검출은 cv2(CPU) 경로였다. 사람 없는 6초 영상을 초당 5장으로 보고 `unknown_faces` 0, 캐릭터가 없어 `face_consistency`는 재지 않았다(통과).
+
+### 5. 얼굴 지표
+- 실존 인물 사진은 쓰지 않았고, worker 테스트에도 얼굴 그림이 없다(가짜 검출기·임베더만 있다). 그래서 `face_consistency`·`unknown_faces` 위반 사례는 단위 테스트(`harness/tests/test_variant_check.py`, 가짜 검출기와 2차원 가짜 임베딩)로만 확인했다: 다른 얼굴로 바뀜(일관성 0.5, 모르는 얼굴 5 → 실패), 캐릭터 옆에 모르는 얼굴(모르는 얼굴 1 → 실패), 캐릭터 없는 편에 얼굴(실패), 기준 얼굴을 못 찾음(실패).
+- 실제 얼굴 측정은 2D 캐릭터(AI 가상 캐릭터 규칙 개정) 뒤로 미룬다.
+
+### 6. 판정과 남은 일
+- 2C 산출물(`variant_check.py`, τ 고정, 위반 사례 실패 확인)은 갖췄다. 다만 **색만 다른 제품을 잡지 못하는 것**이 실측으로 확인됐다. 커머스에서는 색이 다르면 다른 상품이라 사람이 정할 일이다: (가) 주 지표를 SigLIP으로 바꾸기(이 세트에서 동일 오류율 0.028, 평가용 오류 0), (나) DINOv2에 색 비교를 더하기, (다) 지금대로 두고 색 확인은 사람이 보기. 이번에는 로드맵 정의를 바꾸지 않았다.
+- 보정 세트가 작고(제품 12개, 쌍 432개) 같은 원본 화소 합성이라 τ는 낙관적일 수 있다. 실제 제품 사진(로드맵 "사람이 할 일")과 i2v 샷으로 다시 재야 한다.
+- 2B가 아직 없어 변형 목록(JSON) 형식은 이 검사가 먼저 정했다(`variant_check.py` 머리 주석). 샷 제품 상자는 합성 단계가 적어 줘야 하고, i2v 클립 안에서 제품이 움직이는 경우는 샷 정지 화면 한 장으로만 본다.
+- `unknown_faces`는 또렷한 얼굴(짧은 변 40px 이상, 점수 0.9 이상, 가장자리 밖)만 센다. 작은 배경 인물은 놓친다.
