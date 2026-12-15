@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type DragEvent, type ReactNode } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AppHeader } from "@/components/AppHeader";
 import { Logo } from "@/components/Logo";
@@ -45,6 +46,9 @@ export function UploadScreen() {
   const [view, setView] = useState<View>({ k: "idle" });
   const [drag, setDrag] = useState<{ name?: string } | null>(null);
   const [progress, setProgress] = useState<Progress>({ loaded: 0, total: 0, start: 0 });
+  /** 영상 속 사람의 동의와 처리방침 동의. 체크하지 않으면 업로드를 시작하지 않는다. */
+  const [agreed, setAgreed] = useState(false);
+  const [nudge, setNudge] = useState(false);
 
   const dropUrl = () => {
     if (urlRef.current) URL.revokeObjectURL(urlRef.current);
@@ -57,7 +61,13 @@ export function UploadScreen() {
     };
   }, []);
 
-  const pick = () => input.current?.click();
+  const pick = () => {
+    if (!agreed) {
+      setNudge(true);
+      return;
+    }
+    input.current?.click();
+  };
 
   async function upload(p: Picked) {
     const c = new AbortController();
@@ -117,6 +127,10 @@ export function UploadScreen() {
   }
 
   async function accept(file: File) {
+    if (!agreed) {
+      setNudge(true);
+      return;
+    }
     // 고른 순간 로그인 여부를 본다. 아직 읽는 중이면 끝날 때까지 기다린다.
     let me;
     try {
@@ -252,6 +266,36 @@ export function UploadScreen() {
               </p>
             )}
             {panel}
+            <label className="mt-3 flex cursor-pointer items-start gap-3 py-1 text-[14px] leading-[1.55] text-fg-muted">
+              <input
+                type="checkbox"
+                checked={agreed}
+                disabled={busy}
+                onChange={(e) => {
+                  setAgreed(e.target.checked);
+                  setNudge(false);
+                }}
+                className="peer sr-only"
+              />
+              <span
+                aria-hidden="true"
+                className={`grid size-[22px] flex-none place-items-center rounded-sm border-[1.5px] text-xs font-bold text-accent-ink peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent-text ${agreed ? "border-accent-text bg-accent" : "border-line-strong"}`}
+              >
+                {agreed ? "✓" : ""}
+              </span>
+              <span>
+                영상에 나오는 사람에게 동의를 받았고,{" "}
+                <Link href="/privacy" className="underline underline-offset-[3px]">
+                  개인정보처리방침
+                </Link>
+                에 동의해요.
+              </span>
+            </label>
+            {nudge && !agreed && (
+              <p role="alert" className="m-0 mt-2 text-[14px] font-medium text-danger">
+                동의에 체크해야 영상을 올릴 수 있어요.
+              </p>
+            )}
           </div>
         </section>
 
@@ -294,6 +338,14 @@ export function UploadScreen() {
         <div className="mx-auto flex max-w-[1200px] flex-col gap-2 px-5 py-8 md:flex-row md:items-center md:justify-between md:px-10">
           <Logo small />
           <p className="m-0 text-sm text-fg-subtle">{SERVICE_DESCRIPTION}</p>
+          <nav aria-label="약관과 정책" className="flex gap-4 text-sm text-fg-subtle">
+            <Link href="/terms" className="underline underline-offset-[3px]">
+              이용 약관
+            </Link>
+            <Link href="/privacy" className="underline underline-offset-[3px]">
+              개인정보처리방침
+            </Link>
+          </nav>
         </div>
       </footer>
       {needLogin && <LoginRequiredDialog onLogin={() => router.push("/login?next=/")} onClose={() => setNeedLogin(false)} />}
