@@ -17,6 +17,7 @@
 | 받아쓰기(CPU) | faster-whisper `small`(CTranslate2 변환본, 파일 4개) | huggingface.co/Systran/faster-whisper-small | MIT(모델 카드) | `worker/scripts/fetch_whisper.sh` |
 | 음성 구간(VAD) | Silero VAD `silero_vad_v6.onnx`(faster-whisper 패키지 안) | faster-whisper 패키지 | MIT(faster-whisper 패키지) | 패키지 버전 고정(`worker/requirements-cpu.txt`)으로 대신 |
 | 가상 상품 사진(개발 일지 계정 시연 릴스만) | FLUX.1-schnell, revision `169573f54945f633efbe126a40a5676b4228363c` (diffusers 형식, transformer·T5를 NF4로 줄여 씀) | huggingface.co/black-forest-labs/FLUX.1-schnell(약관 동의 뒤 받음, 자동 승인) | Apache 2.0(모델 카드) | revision 고정(`devlog/imagegen/gen.py`), Hugging Face 캐시 |
+| 이미지→영상 측정(로드맵 1E, studio) | Wan2.2 TI2V-5B, revision `b8fff7315c768468a5333511427288870b2e9635` (diffusers 형식, bf16으로 올려 씀) | huggingface.co/Wan-AI/Wan2.2-TI2V-5B-Diffusers(동의 절차 없음) | Apache 2.0(모델 카드 메타데이터와 "License Agreement" 절, 허브 API `license:apache-2.0`, 2026-12-15 확인). 생성물에 권리를 주장하지 않는다고 적혀 있다. 카드가 가리키는 `LICENSE.txt`는 이 저장소에 없다 | revision 고정(`studio/gen/i2v.py`), Hugging Face 캐시(약 32GiB) |
 | 구간 고르기·대본·장면 구성 | Claude(`claude -p`) | Anthropic | 서비스 이용 약관(모델 파일 없음) | 해당 없음 |
 
 - InsightFace는 가중치가 비상업 라이선스라 쓰지 않는다(`docs/design/worker-face-blur.md` 2장).

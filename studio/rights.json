@@ -1,4 +1,27 @@
 {
   "version": 1,
-  "assets": []
+  "assets": [
+    {
+      "id": "gen-flux-noeulmeomum-1",
+      "kind": "product_photo",
+      "path": "devlog/out/queue/promo-20261214-f21df404-1/photos/shot-1.png",
+      "source": "FLUX.1-schnell로 만든 가상 상품 사진(devlog 가상 상품 릴스 2026-12-14, 사람·글자·로고 없음). 1E i2v 측정 입력",
+      "license": "ai_generated",
+      "recorded_at": "2026-12-15",
+      "contains_person": false,
+      "real_brand": false,
+      "sha256": "51f918f013d7bf03ca9fee6924fd56ea089b3344024859d2779a6882da74ffe0"
+    },
+    {
+      "id": "gen-flux-noeulmeomum-3",
+      "kind": "product_photo",
+      "path": "devlog/out/queue/promo-20261214-f21df404-1/photos/shot-3.png",
+      "source": "FLUX.1-schnell로 만든 가상 상품 사진(devlog 가상 상품 릴스 2026-12-14, 사람·글자·로고 없음). 1E i2v 측정 입력",
+      "license": "ai_generated",
+      "recorded_at": "2026-12-15",
+      "contains_person": false,
+      "real_brand": false,
+      "sha256": "03eb7c765fe1b3274f42e435e9fd3f29b417b29ce3b86d008cbd71a1847b3cf3"
+    }
+  ]
 }
