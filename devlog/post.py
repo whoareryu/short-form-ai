@@ -20,6 +20,7 @@ from devlog.publish import PublishError, load_config, publish
 from devlog.sources import KST
 
 POSTS = reelqueue.POSTS
+LINK_KEYS = ("plan_id", "tags")  # 대기열 meta에 있으면 posts.json에 옮긴다(기획 연결, 설계 insights-report 8장)
 
 
 def _send(folder: Path, video: str) -> str | None:
@@ -106,6 +107,11 @@ def _posted_today(base: Path, today: date, records: list[dict], kind: str) -> bo
     return any(_post_day(m) == today.isoformat() for m in markers)
 
 
+def _link(folder: Path) -> dict:
+    meta = reelqueue.read_meta(folder) or {}
+    return {k: meta[k] for k in LINK_KEYS if meta.get(k)}
+
+
 def _dest(base: Path, day: date) -> Path:
     return base / reelqueue.POSTED / day.isoformat()
 
@@ -122,7 +128,7 @@ def _recover(base: Path, records: list[dict]) -> list[dict]:
         if not any(r["media_id"] == rec["media_id"] for r in records):
             source = json.loads((folder / "meta.json").read_text(encoding="utf-8"))["source"]
             records = records + [{"date": day.isoformat(), "kind": "beforeafter", "media_id": rec["media_id"],
-                                  "source": source}]
+                                  "source": source, **_link(folder)}]
             _write(base, records)
         _move_to_posted(folder, day)
     return records
@@ -164,7 +170,8 @@ def run(today: date, base: Path, send: Callable[[Path, str], str | None] = _send
         print(f"{folder.name} 이미 게시됨")
         return 0
     source = reelqueue.read_meta(folder)["source"] if kind == "beforeafter" else None
-    _write(base, records + [{"date": today.isoformat(), "kind": kind, "media_id": media_id, "source": source}])
+    link = _link(folder) if kind == "beforeafter" else {}
+    _write(base, records + [{"date": today.isoformat(), "kind": kind, "media_id": media_id, "source": source, **link}])
     if kind == "beforeafter":
         _move_to_posted(folder, today)
     print(f"{today} 게시함({kind}): {media_id}")
