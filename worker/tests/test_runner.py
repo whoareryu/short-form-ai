@@ -10,7 +10,7 @@ import httpx
 import pytest
 
 from runner.client import JobsClient, LeaseLost
-from runner.config import ConfigError, from_env
+from runner.config import ConfigError, from_env, require_gpu
 from runner.jobs import Rejected, Retryable
 from runner.loop import Unauthorized, Worker
 
@@ -405,3 +405,25 @@ def test_kill_descendants_kills_children_and_grandchildren():
         threading.Event().wait(0.02)
     else:
         raise AssertionError("손자 sleep이 살아 있다")
+
+
+def test_require_gpu_is_off_by_default():
+    require_gpu(lambda: 0, {})
+    require_gpu(lambda: 0, {"CUTPICK_REQUIRE_GPU": "0"})
+
+
+def test_require_gpu_passes_with_a_cuda_device():
+    require_gpu(lambda: 1, {"CUTPICK_REQUIRE_GPU": "1"})
+
+
+def test_require_gpu_fails_without_cuda_device():
+    with pytest.raises(ConfigError, match="CUDA 장치가 없다"):
+        require_gpu(lambda: 0, {"CUTPICK_REQUIRE_GPU": "1"})
+
+
+def test_require_gpu_fails_when_cuda_cannot_be_read():
+    def broken() -> int:
+        raise ImportError("No module named 'ctranslate2'")
+
+    with pytest.raises(ConfigError, match="확인하지 못했다"):
+        require_gpu(broken, {"CUTPICK_REQUIRE_GPU": "1"})

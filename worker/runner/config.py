@@ -2,7 +2,7 @@
 
 import os
 import socket
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -53,3 +53,19 @@ def from_env(env: Mapping[str, str] | None = None) -> Config:
         poll_seconds=float(env.get("POLL_SECONDS") or 5),
         heartbeat_seconds=float(env.get("HEARTBEAT_SECONDS") or 300),
     )
+
+
+def require_gpu(count_cuda_devices: Callable[[], int], env: Mapping[str, str] | None = None) -> None:
+    """CUTPICK_REQUIRE_GPU=1인데 CUDA 장치가 안 보이면 ConfigError. 드라이버가 바뀌어 조용히 CPU로 도는 일을 막는다.
+
+    시작에서 실패해야 systemd가 재시작 한도 뒤 실패로 남기고 OnFailure 알림을 보낸다.
+    """
+    env = os.environ if env is None else env
+    if env.get("CUTPICK_REQUIRE_GPU", "").strip() != "1":
+        return
+    try:
+        count = count_cuda_devices()
+    except Exception as e:  # ctranslate2가 없거나 CUDA 드라이버를 못 읽으면
+        raise ConfigError(f"CUTPICK_REQUIRE_GPU=1인데 CUDA 장치를 확인하지 못했다: {type(e).__name__}: {e}") from e
+    if count < 1:
+        raise ConfigError("CUTPICK_REQUIRE_GPU=1인데 CUDA 장치가 없다(nvidia-smi, 드라이버, LD_LIBRARY_PATH 확인)")

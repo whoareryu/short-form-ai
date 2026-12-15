@@ -7,9 +7,10 @@ import sys
 import time
 
 from runner.client import JobsClient
-from runner.config import ConfigError, from_env, load_env_file
+from runner.config import ConfigError, from_env, load_env_file, require_gpu
 from runner.handlers import HANDLERS
 from runner.loop import Unauthorized, Worker
+from stt.faster import cuda_device_count
 
 
 def main() -> int:
@@ -18,6 +19,7 @@ def main() -> int:
     load_env_file()
     try:
         config = from_env()
+        require_gpu(cuda_device_count)
     except ConfigError as e:
         logging.error("%s", e)
         return 2

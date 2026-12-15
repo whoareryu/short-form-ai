@@ -1,5 +1,7 @@
 # main에 머지되어 CI가 통과하면 백엔드 Docker 이미지를 GHCR에 올린다.
 # 온프레미스 서버는 ghcr.io/<owner>/short-form-ai-backend:latest(또는 커밋 SHA 태그)를 받아 실행한다.
+# 이미지마다 :<커밋 SHA> 태그와 org.opencontainers.image.revision 라벨을 붙인다(롤백과 scripts/deploy.sh 확인용).
+# :latest는 그 커밋이 지금 main 최신일 때만 붙인다. 옛 커밋의 CI를 다시 돌려도 latest가 뒤로 가지 않는다.
 name: Backend image
 
 on:
@@ -42,13 +44,34 @@ jobs:
         id: name
         run: echo "image=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/short-form-ai-backend" >> "$GITHUB_OUTPUT"
 
+      # 빌드할 커밋이 지금 main 최신이면 latest도, 아니면 SHA 태그만 붙인다
+      - name: 태그 정하기
+        id: tags
+        env:
+          GH_TOKEN: ${{ github.token }}
+          IMAGE: ${{ steps.name.outputs.image }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          head=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
+          {
+            echo "list<<EOF"
+            echo "$IMAGE:$SHA"
+            if [ "$head" = "$SHA" ]; then
+              echo "$IMAGE:latest"
+            else
+              echo "main 최신($head)이 아니라 latest는 붙이지 않는다" >&2
+            fi
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+
       - uses: docker/build-push-action@v6
         with:
           context: backend
           push: true
           platforms: linux/amd64,linux/arm64
-          tags: |
-            ${{ steps.name.outputs.image }}:latest
-            ${{ steps.name.outputs.image }}:${{ github.event.workflow_run.head_sha }}
+          tags: ${{ steps.tags.outputs.list }}
+          labels: |
+            org.opencontainers.image.revision=${{ github.event.workflow_run.head_sha }}
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
