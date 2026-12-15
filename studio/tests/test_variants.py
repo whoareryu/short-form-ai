@@ -90,7 +90,22 @@ def test_make_variant(tmp_path, monkeypatch):
     manifest = json.loads((folder / "variant.json").read_text(encoding="utf-8"))
     assert manifest["characters"] == [] and len(manifest["shots"]) == 3
     assert all((folder / s["image"]).is_file() for s in manifest["shots"])
+    assert timing["lock_wait_seconds"] == 0.0
     assert set(timing) >= {"lock_wait_seconds", "flux_seconds", "compose_seconds", "render_seconds", "total_seconds"}
+
+
+def test_lock_held_for_whole_variant(tmp_path, monkeypatch):
+    events = []
+
+    @contextlib.contextmanager
+    def lock():
+        events.append("잡음")
+        yield
+        events.append("놓음")
+
+    monkeypatch.setattr(variants, "_make", lambda *a, **kw: events.append("만듦") or {"total_seconds": 1.0})
+    variants.make_variant({}, LIB, {}, tmp_path, lock=lock)
+    assert events == ["잡음", "만듦", "놓음"]
 
 
 def test_batch_stops_before_until_and_counts(tmp_path):

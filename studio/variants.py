@@ -6,8 +6,8 @@
 
 - prepare: 가상 상품 기준 사진(흰 배경)을 FLUX로 만들고 BiRefNet(2C)으로 잘라 둔다(<out>/products/). 기준 사진은
   studio/rights.json에 적은 뒤에 run을 돌린다(적지 않았으면 run이 멈춘다).
-- run: 후보(캐릭터는 2D 전까지 없음)로 studio.matrix 행 N개를 뽑아 한 편씩 만든다. GPU는 사진 생성과 렌더(NVENC)
-  동안만 잠금(devlog.promoreel.gpu_lock, /tmp/cutpick-gpu.lock)을 잡고 놓는다(운영 작업자가 사이에 끼어들 수 있다).
+- run: 후보(캐릭터는 2D 전까지 없음)로 studio.matrix 행 N개를 뽑아 한 편씩 만든다. 편마다 GPU 잠금
+  (devlog.promoreel.gpu_lock, /tmp/cutpick-gpu.lock)을 잡고 끝나면 놓는다(운영 작업자가 편 사이에 끼어든다).
   --until 시각까지 끝내지 못할 편은 시작하지 않는다(가장 오래 걸린 편 기준). 장면 구성표는 claude -p(구독 로그인,
   devlog 가상 상품 릴스와 같은 compose_storyboard)가 쓰고 호출 수·비용을 남긴다.
 - 결과: <out>/<배치>/<행 id>/video.mp4, meta.json(구성표·표시·권리·시간), caption.txt, variant.json(2C variant_check
@@ -17,6 +17,7 @@
 """
 
 import argparse
+import contextlib
 import hashlib
 import json
 import logging
@@ -138,9 +139,19 @@ def caption(product: dict, background: dict, mood: str) -> str:
                       "가상 브랜드·가상 상품으로 만든 변형 영상 예시예요.", "", TAGS, "", f"🎵 {song.credit()}"]) + "\n"
 
 
-def make_variant(row: dict, library: dict, products: dict, folder: Path, *, run=subprocess.run, llm=None,
-                 lock=scene.gpu_lock, voice_loader=load_voice) -> dict:
-    """한 편. 시간 기록(dict)을 돌려준다. 실패하면 예외."""
+def make_variant(row: dict, library: dict, products: dict, folder: Path, *, lock=scene.gpu_lock, **kw) -> dict:
+    """한 편. 시간 기록(dict)을 돌려준다. 실패하면 예외. FLUX, 음성(Supertonic이 CUDA를 쓴다), 렌더(NVENC)가 모두
+    GPU를 쓰므로 편 하나 내내 잠금을 잡고 끝나면 놓는다(편 사이에 운영 작업자가 끼어든다)."""
+    asked = time.monotonic()
+    with lock():
+        waited = time.monotonic() - asked
+        timing = _make(row, library, products, folder, **kw)
+    timing["lock_wait_seconds"] = round(waited, 1)
+    return timing
+
+
+def _make(row: dict, library: dict, products: dict, folder: Path, *, run=subprocess.run, llm=None,
+          voice_loader=load_voice) -> dict:
     t0 = time.monotonic()
     product = next(p for p in library["product"] if p["id"] == row["product"])
     background = next(b for b in library["background"] if b["id"] == row["background"])
@@ -148,7 +159,7 @@ def make_variant(row: dict, library: dict, products: dict, folder: Path, *, run=
     shutil.rmtree(folder, ignore_errors=True)
     folder.mkdir(parents=True)
     prompts = [f"{background['prompt']}, {view}{scene.BACKGROUND_STYLE}" for view in scene.VIEWS]
-    bgs, wait1, gen = scene.flux(prompts, row_seed(rid), folder / "bg", run, lock)
+    bgs, _, gen = scene.flux(prompts, row_seed(rid), folder / "bg", run, contextlib.nullcontext)
     ref = products[row["product"]]
     with Image.open(ROOT / ref["cut"]) as cut:
         cut.load()
@@ -179,13 +190,10 @@ def make_variant(row: dict, library: dict, products: dict, folder: Path, *, run=
         narration = [(voice.synth(text, work / f"voice-{k}.wav"), start)
                      for k, (text, _, start, _) in enumerate(narration_plan(storyboard))] if voice else []
         cmd = build_promo_command(storyboard, frames, overlays, track_for(storyboard["music"]), video, narration)
-        asked = time.monotonic()
-        with lock():
-            got = time.monotonic()
-            run(cmd, check=True, capture_output=True)
-            rendered = time.monotonic()
-    timing = {"lock_wait_seconds": round(wait1 + got - asked, 1), "flux_seconds": round(gen, 1),
-              "compose_seconds": round(compose_s, 1), "render_seconds": round(rendered - got, 1),
+        got = time.monotonic()
+        run(cmd, check=True, capture_output=True)
+        rendered = time.monotonic()
+    timing = {"flux_seconds": round(gen, 1), "compose_seconds": round(compose_s, 1), "render_seconds": round(rendered - got, 1),
               "total_seconds": round(time.monotonic() - t0, 1)}
     generated = [*bgs, *(folder / s["image"] for s in shots)]
     meta = {"id": rid, "row": row, "product": product, "background": background, "storyboard": storyboard,
