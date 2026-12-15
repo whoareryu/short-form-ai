@@ -22,6 +22,72 @@
       "contains_person": false,
       "real_brand": false,
       "sha256": "03eb7c765fe1b3274f42e435e9fd3f29b417b29ce3b86d008cbd71a1847b3cf3"
+    },
+    {
+      "id": "gen-flux-movie-noeul-0",
+      "kind": "generated",
+      "path": "studio/data/movies/noeul/poster.png",
+      "source": "FLUX.1-schnell로 만든 가상 영화 '노을이 머무는 곳' 이미지(영화 홍보 쇼츠 검증용, 2026-12-15). 포스터(인물 실루엣). 실존 인물·브랜드 없음",
+      "license": "ai_generated",
+      "recorded_at": "2026-12-15",
+      "contains_person": true,
+      "real_brand": false,
+      "sha256": "8902e162a17337e6eef2ebfd42b18fe82f3953bb5d130ddafd777bc4a882768b"
+    },
+    {
+      "id": "gen-flux-movie-noeul-1",
+      "kind": "generated",
+      "path": "studio/data/movies/noeul/stills/01.png",
+      "source": "FLUX.1-schnell로 만든 가상 영화 '노을이 머무는 곳' 이미지(영화 홍보 쇼츠 검증용, 2026-12-15). 스틸: 사진관 실내, 인물 없음. 실존 인물·브랜드 없음",
+      "license": "ai_generated",
+      "recorded_at": "2026-12-15",
+      "contains_person": false,
+      "real_brand": false,
+      "sha256": "9ce45e0ead586a1fb3b491e7074d1e811ff86ccff10d9de4eca55dbf1b713dc4"
+    },
+    {
+      "id": "gen-flux-movie-noeul-2",
+      "kind": "generated",
+      "path": "studio/data/movies/noeul/stills/02.png",
+      "source": "FLUX.1-schnell로 만든 가상 영화 '노을이 머무는 곳' 이미지(영화 홍보 쇼츠 검증용, 2026-12-15). 스틸: 노인 손과 사진(AI 인물). 실존 인물·브랜드 없음",
+      "license": "ai_generated",
+      "recorded_at": "2026-12-15",
+      "contains_person": true,
+      "real_brand": false,
+      "sha256": "2baa10db29c11b89ecd6e88166e0842adbf740e99804151600e9cadb09c725f9"
+    },
+    {
+      "id": "gen-flux-movie-noeul-3",
+      "kind": "generated",
+      "path": "studio/data/movies/noeul/stills/03.png",
+      "source": "FLUX.1-schnell로 만든 가상 영화 '노을이 머무는 곳' 이미지(영화 홍보 쇼츠 검증용, 2026-12-15). 스틸: 창밖 여성(AI 인물). 실존 인물·브랜드 없음",
+      "license": "ai_generated",
+      "recorded_at": "2026-12-15",
+      "contains_person": true,
+      "real_brand": false,
+      "sha256": "4659fa4e8a9a940718bc3d7ae84ca38d555824016cbfea17a99a3b8f9f1062e8"
+    },
+    {
+      "id": "gen-flux-movie-noeul-4",
+      "kind": "generated",
+      "path": "studio/data/movies/noeul/stills/04.png",
+      "source": "FLUX.1-schnell로 만든 가상 영화 '노을이 머무는 곳' 이미지(영화 홍보 쇼츠 검증용, 2026-12-15). 스틸: 사진사와 여성(AI 인물). 실존 인물·브랜드 없음",
+      "license": "ai_generated",
+      "recorded_at": "2026-12-15",
+      "contains_person": true,
+      "real_brand": false,
+      "sha256": "b94da5fef015d52fd09e575cd503cf85604f15fb7783d02e4b8a1ed13b3b9897"
+    },
+    {
+      "id": "gen-flux-movie-noeul-5",
+      "kind": "generated",
+      "path": "studio/data/movies/noeul/stills/05.png",
+      "source": "FLUX.1-schnell로 만든 가상 영화 '노을이 머무는 곳' 이미지(영화 홍보 쇼츠 검증용, 2026-12-15). 스틸: 문 닫은 가게 간판(CLOSED). 실존 인물·브랜드 없음",
+      "license": "ai_generated",
+      "recorded_at": "2026-12-15",
+      "contains_person": false,
+      "real_brand": false,
+      "sha256": "265480b9d82f06891b4991043f4c5c24ecb3b36fd30101579781ae04a23f57ec"
     }
   ]
 }
