@@ -16,7 +16,7 @@ export function UploadIncomplete({ project }: { project: Project }) {
             ? "사진을 올리는 도중에 멈췄어요. 사진과 프롬프트를 처음부터 다시 올려 주세요."
             : `${project.filename} 파일을 올리는 도중에 멈췄어요. 처음 화면에서 영상을 다시 올려 주세요.`}
         </p>
-        <a href={photo ? "/photo" : "/"} className="flex h-12 items-center rounded-md bg-accent px-[26px] text-[15px] font-bold text-accent-ink no-underline transition-transform active:scale-[0.98]">
+        <a href={photo ? "/photo" : "/video"} className="flex h-12 items-center rounded-md bg-accent px-[26px] text-[15px] font-bold text-accent-ink no-underline transition-transform active:scale-[0.98]">
           {photo ? "사진 다시 올리기" : "새 영상 올리기"}
         </a>
       </main>

@@ -1,5 +1,5 @@
-import { UploadScreen } from "@/components/screens/UploadScreen";
+import { LandingScreen } from "@/components/screens/LandingScreen";
 
 export default function Page() {
-  return <UploadScreen />;
+  return <LandingScreen />;
 }

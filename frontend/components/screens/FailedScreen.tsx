@@ -33,7 +33,7 @@ export function FailedScreen({ project, onChange }: ScreenProps) {
   const name = stage ? STAGE_INFO[stage].name : null;
   const retryable = stage !== null && limitMessage === null && !tooLong;
   const photo = project.kind === "photo";
-  const restart = photo ? { href: "/photo", label: "새로 만들기" } : { href: "/", label: "새 영상 올리기" };
+  const restart = photo ? { href: "/photo", label: "새로 만들기" } : { href: "/video", label: "새 영상 올리기" };
 
   const retry = async () => {
     if (busy) return;
