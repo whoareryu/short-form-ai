@@ -179,17 +179,15 @@ BAD_SPLITS = {
     "overlap": {"shorts": [short(["s0", "s1"]), short(["s1", "s2"])]},
     "too_few": {"shorts": [short(["s0", "s1"])]},
     "too_many": {"shorts": [short([f"s{i}"]) for i in range(6)]},
-    "not_contiguous": {"shorts": [short(["s0", "s2"]), short(["s4", "s5"])]},
-    "out_of_order": {"shorts": [short(["s1", "s0"]), short(["s4", "s5"])]},
-    "repeated_id": {"shorts": [short(["s0", "s0"]), short(["s4", "s5"])]},
     "empty_ids": {"shorts": [short([]), short(["s4", "s5"])]},
     "extra_key": {"shorts": [short(["s0", "s1"], start=0), short(["s4", "s5"])]},
     "int_id": {"shorts": [short([0, 1]), short(["s4", "s5"])]},
-    "under_15s": {"shorts": [short(["s0"]), short(["s4", "s5"])]},
     "no_hook_title": {"shorts": [{"title": "a", "segment_ids": ["s0", "s1"]}, short(["s4", "s5"])]},
     "blank_hook_title": {"shorts": [short(["s0", "s1"], hook="  "), short(["s4", "s5"])]},
-    "emphasis_other_short": {"shorts": [short(["s0", "s1"], emphasis={"s4": ["문장"]}), short(["s4", "s5"])]},
-    "emphasis_too_many": {"shorts": [short(["s0", "s1"], emphasis={"s0": ["문장"] * 11}), short(["s4", "s5"])]},
+    # 보정으로도 못 고치는 것: 15초로 늘릴 자리가 없음, 채운 구간이 다른 숏폼과 겹침, 60초 넘는 문장 하나
+    "under_15s_boxed_in": {"shorts": [short(["s0"]), short(["s1", "s2"])]},
+    "gap_fill_overlaps": {"shorts": [short(["s0", "s2"]), short(["s1"])]},
+    "emphasis_not_list": {"shorts": [short(["s0", "s1"], emphasis={"s0": 3}), short(["s4", "s5"])]},
     "non_json": "숏폼은 두 개로 나누면 좋겠습니다.",
     "array": [short(["s0", "s1"])],
 }
@@ -213,19 +211,88 @@ def test_split_rejects_hook_title_over_40():
     assert split_shorts(SEGMENTS, run=FakeRun(ok))[0].hook_title == "가" * 40
 
 
-def test_split_rejects_short_over_60s():
-    answer = {"shorts": [short(["s0", "s1", "s2", "s3", "s4", "s5", "s6"]), short(["s7", "s8"])]}
+def test_split_rejects_single_sentence_over_60s():
     segments = [{"segment_id": f"s{i}", "start": i * 10.0, "end": i * 10.0 + 9.0, "text": "x"} for i in range(9)]
-    with pytest.raises(LlmOutputError, match="60"):
-        split_shorts(segments, run=FakeRun(answer, answer))  # s0~s6: 0~69초
-
-
-def test_split_rejects_emphasis_word_not_in_sentence():
-    answer = {"shorts": [short(["s0", "s1"], emphasis={"s0": ["사표"]}), short(["s4", "s5"])]}
+    segments[0] = {"segment_id": "s0", "start": 0.0, "end": 69.0, "text": "아주 긴 말"}
+    segments[1:] = [{**s, "start": s["start"] + 60, "end": s["end"] + 60} for s in segments[1:]]
+    answer = {"shorts": [short(["s0"]), short(["s7", "s8"])]}
     run = FakeRun(answer, answer)
-    with pytest.raises(LlmOutputError, match="사표"):
-        split_shorts(SEGMENTS, run=run)
+    with pytest.raises(LlmOutputError, match="15~60초로 맞출 수 없다"):
+        split_shorts(segments, run=run)
     assert len(run.calls) == 2
+
+
+REPAIRED_SPANS = {
+    "fill_gap": (["s0", "s2"], ["s0", "s1", "s2"]),
+    "sort": (["s1", "s0"], ["s0", "s1"]),
+    "dedupe": (["s0", "s0", "s1"], ["s0", "s1"]),
+    "grow_after": (["s0"], ["s0", "s1"]),  # 9초 -> 19초
+    "grow_before_when_after_taken": (["s3"], ["s2", "s3"]),  # s4는 다른 숏폼 자리
+}
+
+
+@pytest.mark.parametrize("ids,fixed", REPAIRED_SPANS.values(), ids=REPAIRED_SPANS.keys())
+def test_split_repairs_span_without_retry(ids, fixed):
+    run = FakeRun({"shorts": [short(ids), short(["s4", "s5"])]})
+    shorts = split_shorts(SEGMENTS, run=run)
+    assert [s.segment_ids for s in shorts] == [fixed, ["s4", "s5"]]
+    assert len(run.calls) == 1
+
+
+def test_split_trims_short_over_60s_from_the_end():
+    segments = [{"segment_id": f"s{i}", "start": i * 10.0, "end": i * 10.0 + 9.0, "text": "x"} for i in range(9)]
+    answer = {"shorts": [short(["s0", "s1", "s2", "s3", "s4", "s5", "s6"]), short(["s7", "s8"])]}  # 0~69초
+    shorts = split_shorts(segments, run=FakeRun(answer))
+    assert shorts[0].segment_ids == ["s0", "s1", "s2", "s3", "s4", "s5"]  # 0~59초
+
+
+LONG = [{"segment_id": f"s{i}", "start": i * 10.0, "end": i * 10.0 + 9.0, "text": "x"} for i in range(20)]
+
+
+@pytest.mark.parametrize("ids", [
+    [f"s{i}" for i in range(13)],  # 0~129초: 자막 전체 같은 답은 앞 60초로 자르지 않는다
+    ["s0", "s7"],  # 채우면 0~79초: 빈 곳 채우기는 60초 이하일 때만
+], ids=["over_120s", "gap_fill_over_60s"])
+def test_split_does_not_trim_far_off_spans(ids):
+    answer = {"shorts": [short(ids), short(["s15", "s16"])]}
+    run = FakeRun(answer, answer)
+    with pytest.raises(LlmOutputError, match="보정 뒤 숏폼이 1개"):
+        split_shorts(LONG, run=run)
+    assert len(run.calls) == 2
+
+
+def test_split_grow_never_crosses_60s():
+    """늘릴 다음 문장이 60초를 넘기면 앞 문장으로 늘린다."""
+    segments = [{"segment_id": "a", "start": 0.0, "end": 9.0, "text": "x"},
+                {"segment_id": "b", "start": 10.0, "end": 20.0, "text": "x"},
+                {"segment_id": "c", "start": 21.0, "end": 30.0, "text": "x"},
+                {"segment_id": "d", "start": 31.0, "end": 95.0, "text": "x"},
+                {"segment_id": "e", "start": 96.0, "end": 120.0, "text": "x"}]
+    shorts = split_shorts(segments, run=FakeRun({"shorts": [short(["c"]), short(["e"])]}))
+    assert [s.segment_ids for s in shorts] == [["b", "c"], ["e"]]
+
+
+def test_split_drops_unrepairable_short_and_keeps_the_rest():
+    answer = {"shorts": [short(["s0", "s1"]), short(["s9"]), short(["s4", "s5"])]}
+    run = FakeRun(answer)
+    assert [s.segment_ids for s in split_shorts(SEGMENTS, run=run)] == [["s0", "s1"], ["s4", "s5"]]
+    assert len(run.calls) == 1
+
+
+def test_split_emphasis_repairs():
+    segments = [{**s, "text": "F2키를 눌러 회사에 사표를 냈다"} for s in SEGMENTS]
+    emphasis = {"s0": "사표", "s1": ["F2 키", "  ", "김", "사표", "사표", "없는 말"], "s4": ["사표"]}
+    answer = {"shorts": [short(["s0", "s1"], emphasis=emphasis), short(["s4", "s5"])]}
+    shorts = split_shorts(segments, run=FakeRun(answer))
+    # 문자열은 목록으로, 띄어쓰기만 다르면 문장 표기로, 1글자·없는 말·중복·구간 밖 문장은 뺀다
+    assert shorts[0].emphasis == {"s0": ["사표"], "s1": ["F2키", "사표"]}
+
+
+def test_split_caps_emphasis_words():
+    answer = {"shorts": [short(["s0", "s1"], emphasis={"s0": [f"문장{i}" for i in range(11)]}),
+                         short(["s4", "s5"])]}
+    segments = [{**s, "text": " ".join(f"문장{i}" for i in range(11))} for s in SEGMENTS]
+    assert len(split_shorts(segments, run=FakeRun(answer))[0].emphasis["s0"]) == 10
 
 
 SHORT_TRANSCRIPT = [{"segment_id": "a", "start": 1.0, "end": 6.0, "text": "짧은 영상"},
@@ -337,12 +404,12 @@ WORD_SEGMENTS = [{"segment_id": f"s{i}", "start": i * 10.0, "end": i * 10.0 + 9.
 
 
 @pytest.mark.parametrize("word", ["  ", "다", "표를", "사표를 냈어"], ids=["blank", "one_char", "mid_word", "not_there"])
-def test_split_rejects_bad_emphasis_word(word):
+def test_split_drops_bad_emphasis_word(word):
+    """문장에 없는 강조 단어는 그 단어만 빼고(낱말 중간에서 시작하는 것도 없는 것), 숏폼은 다시 묻지 않고 받는다."""
     answer = {"shorts": [short(["s0", "s1"], emphasis={"s0": [word]}), short(["s4", "s5"])]}
-    run = FakeRun(answer, answer)
-    with pytest.raises(LlmOutputError):
-        split_shorts(WORD_SEGMENTS, run=run)
-    assert len(run.calls) == 2
+    run = FakeRun(answer)
+    assert split_shorts(WORD_SEGMENTS, run=run)[0].emphasis == {}
+    assert len(run.calls) == 1
 
 
 @pytest.mark.parametrize("word", ["사표", "사표를", "회사에 사표를"])
