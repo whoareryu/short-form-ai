@@ -19,7 +19,7 @@ from devlog import ROOT, daily, reelqueue
 from devlog.publish import PublishError, load_config, publish
 from devlog.sources import KST
 
-POSTS = "posts.json"
+POSTS = reelqueue.POSTS
 
 
 def _send(folder: Path, video: str) -> str | None:
@@ -137,6 +137,8 @@ def run(today: date, base: Path, send: Callable[[Path, str], str | None] = _send
     if kind == "beforeafter":
         for folder in reelqueue.held(base):
             print(f"대기열 항목 {folder.name}: 사람 확인 필요", file=sys.stderr)
+        for folder in reelqueue.repeats(base):
+            print(f"대기열 항목 {folder.name}: 같은 원본을 이미 올려 건너뜀(원본당 1편)")
     if _posted_today(base, today, records, kind):
         print(f"{today} {kind} 이미 게시함")
         return 0

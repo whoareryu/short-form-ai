@@ -242,6 +242,36 @@ def test_post_skips_devlog_left_publishing(tmp_path):
     assert send.calls == []
 
 
+def _posted_folder(base, day, source, short_id, **extra):
+    d = base / reelqueue.POSTED / day
+    d.mkdir(parents=True)
+    rec = {"date": day, "how": "api", "media_id": f"M-{day}", "source": source, "short_id": short_id, **extra}
+    (d / "published.json").write_text(json.dumps(rec), encoding="utf-8")
+
+
+def test_post_skips_second_short_of_posted_source(tmp_path, capsys):
+    """원본당 1편: 같은 원본 두 번째 편은 건너뛰고 다른 원본을 올린다."""
+    _posted_folder(tmp_path, "2026-12-11", "flowers", "short-1")
+    second = _queue(tmp_path, "flowers", "short-2")
+    other = _queue(tmp_path, "camping", "short-1")
+    send = Sender()
+    assert post.run(TODAY, tmp_path, send, kind="beforeafter") == 0
+    assert send.calls == [(other.name, "reel.mp4")] and second.exists()
+    assert "flowers-short-2" in capsys.readouterr().out
+
+
+def test_post_nothing_when_only_posted_sources_left(tmp_path):
+    """posts.json에만 남은 게시도 세고, 내린 게시(removed_at)도 이미 올린 원본으로 센다."""
+    _posts(tmp_path, [{"date": "2026-12-10", "kind": "beforeafter", "media_id": "X", "source": "flowers",
+                       "removed_at": "2026-12-11T00:00:00+00:00"}])
+    _posted_folder(tmp_path, "2026-12-11", "camping", "short-1", removed_at="2026-12-11T00:00:00+00:00")
+    _queue(tmp_path, "flowers", "short-2")
+    _queue(tmp_path, "camping", "short-2")
+    send = Sender()
+    assert post.run(TODAY, tmp_path, send, kind="beforeafter") == 0
+    assert send.calls == []
+
+
 def _ambiguous(folder, video, send):
     send.calls.append((folder.name, video))
     (folder / "publishing.json").write_text(json.dumps({"container": "C1", "at": "2026-12-12T10:00:00+00:00"}))

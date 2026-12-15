@@ -11,7 +11,7 @@ from devlog import ROOT, music, reelqueue
 from devlog.sources import KST, SOURCE_CREDITS
 from llm.claude_cli import LlmError, run_claude
 
-MAX_PER_SOURCE = 2
+MAX_PER_SOURCE = 1  # 원본당 1편(사용자 결정 2026-12-15, 같은 원본이 피드에 반복돼 보였다)
 TAGS = "#CutPick #개발일지 #숏폼편집 #영상편집자동화 #자동편집"
 SAMPLES = Path("worker/samples")
 WORK = Path("worker/out/beforeafter")
