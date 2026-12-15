@@ -384,3 +384,25 @@ def test_main_devlog_makes_before_posting(monkeypatch):
     calls.clear()
     assert post.main(["--date", DAY, "--kind", "beforeafter"]) == 0
     assert calls == [("post", TODAY, "beforeafter")]  # 전후 비교는 일지를 만들지 않는다
+
+
+TAGS = {"hook": "question", "format": "comparison_test", "cta": "search"}
+
+
+def test_post_copies_plan_link_from_queue_meta(tmp_path):
+    reel = tmp_path / "v.mp4"
+    reel.write_bytes(b"r")
+    reelqueue.add(tmp_path, "var-matcha", "1", reel, "cap", {"plan_id": "c-20261217-matcha-01", "tags": TAGS})
+    assert post.run(TODAY, tmp_path, Sender(), kind="beforeafter") == 0
+    assert _read(tmp_path) == [{"date": DAY, "kind": "beforeafter", "media_id": "M1", "source": "var-matcha",
+                                "plan_id": "c-20261217-matcha-01", "tags": TAGS}]
+
+
+def test_post_recover_copies_plan_link(tmp_path):
+    reel = tmp_path / "v.mp4"
+    reel.write_bytes(b"r")
+    item = reelqueue.add(tmp_path, "var-a", "1", reel, "cap", {"plan_id": "c-a", "tags": TAGS})
+    (item / "published.json").write_text(json.dumps({"media_id": "OLD", "at": "2026-12-11T03:00:00+00:00"}))
+    assert post.run(TODAY, tmp_path, Sender(), kind="beforeafter") == 0
+    assert _read(tmp_path)[0] == {"date": "2026-12-11", "kind": "beforeafter", "media_id": "OLD", "source": "var-a",
+                                  "plan_id": "c-a", "tags": TAGS}

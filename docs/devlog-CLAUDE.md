@@ -13,7 +13,8 @@
 - 가상 상품 홍보 릴스: `worker/.venv/bin/python -m devlog.promoreel [--count N]`(12:00 대기열에 넣는다, 23:55 `devlog.daily`가 대기열이 2개 미만이면 한 편). 사진은 별도 venv `devlog/imagegen/`(설치는 `devlog/imagegen/requirements.txt`)이고, 도는 동안 작업자와 같은 GPU 잠금 `/tmp/cutpick-gpu.lock`(`CUTPICK_GPU_LOCK`)을 잡는다. 30분 안에 못 잡으면 그날은 건너뛴다. 설계 `docs/design/devlog-promo-reels.md`
 - 화면 자동 캡처: `worker/.venv/bin/python -m devlog.screens [--date YYYY-MM-DD] [--force]`(그날 `frontend/` 커밋이 있을 때만, `--force`는 늘). `daily.run`이 만들기 전에 부른다. 찍기는 별도 venv `devlog/capture/`(Playwright). 설계 `docs/design/devlog-visuals.md`
 - 중복 릴스 내리기: `worker/.venv/bin/python -m devlog.unpublish`(기본 `--list`, 중복 후보 제안만), `--delete MEDIA_ID ... --yes`(없으면 무엇을 지울지만 출력, 지운 뒤 `posts.json`·`published.json`에 `removed_at`). 토큰에 `instagram_manage_contents` 권한이 필요하다
-- 인사이트 보고: `worker/.venv/bin/python -m devlog.insights_report [--date YYYY-MM-DD] [--weekly] [--dry-run] [--offline] [--base DIR]`(09:00 `deploy/cutpick-devlog-report.timer`, 최근 14일 게시물 스냅숏 `out/insights/`, 보고서 `out/reports/`, 슬랙은 `devlog/.env`의 `SLACK_REPORT_WEBHOOK`, 월요일은 주간 보고도). 설계 `docs/design/devlog-insights-report.md`
+- 인사이트 보고: `worker/.venv/bin/python -m devlog.insights_report [--date YYYY-MM-DD] [--weekly] [--dry-run] [--offline] [--base DIR]`(09:00 `deploy/cutpick-devlog-report.timer`, 최근 14일 게시물 스냅숏 `out/insights/`, 보고서 `out/reports/`, 슬랙은 `devlog/.env`의 `SLACK_REPORT_WEBHOOK`, 월요일은 주간 보고도, 주간에는 기획 연결 게시물의 태그별 표·다음 기획 제안과 `weekly-<주>.json`). 설계 `docs/design/devlog-insights-report.md`
+- 성과 연결 판정(로드맵 3B): `worker/.venv/bin/python -m harness.checks.loop_check [--base devlog/out] [--plans studio/library/plans] [--date YYYY-MM-DD] [--json OUT]`(`insights_coverage`, `loop_report`, `suggestion_hit`, 분모 규칙은 설계 8.3)
 - 테스트: `worker/.venv/bin/python -m pytest -q devlog/tests`(`scripts/check.sh`가 돌린다)
 
 ## 파일
@@ -27,7 +28,7 @@
 - `publish.py`: 인스타그램 릴스 게시(R2 서명 주소 → 컨테이너 → 상태 확인 → 게시), 인사이트 조회, 만료 없는 시스템 사용자 토큰
 - `unpublish.py`: 계정 릴스 목록에서 중복 후보 찾기(`posts.json` 같은 kind+source, 캡션 첫 줄), 지정한 릴스 지우기(`DELETE /<IG_MEDIA_ID>`)
 - `daily.py`: 매일 만들기(인사이트 모으기 → 만들기, 이미 게시한 날·커밋 없는 날 건너뜀)
-- `post.py`: 종류별 하루 한 편 게시(19:00 그날 개발 일지, 12:00 전후 비교 대기열, `posts.json` 기록)
+- `post.py`: 종류별 하루 한 편 게시(19:00 그날 개발 일지, 12:00 전후 비교 대기열, `posts.json` 기록. 대기열 `meta.json`의 `plan_id`·`tags`가 있으면 기록에 옮긴다)
 - `screens.py`, `capture/`: 화면 자동 캡처(가짜 API로 우리 화면을 찍고 달라진 것만 `worker/out/screens/auto/`에)
 - `promoreel.py`, `imagegen/`: 가상 상품 홍보 릴스(구상 `claude -p` → FLUX 사진 → 서비스 홍보 영상 코드 → 12:00 대기열)
 - `deploy/`: 매일 실행 설정(systemd 서비스·타이머)

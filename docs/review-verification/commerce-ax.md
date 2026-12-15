@@ -58,3 +58,42 @@
 - 720p 5초는 bf16 그대로는 16GB에 안 들어가고(3번), 오프로드는 시스템 메모리 23GB에 안 들어간다(4·5번). fp8로만 돌았고(7번) 한 편에 28분이라 밤 배치(2B `variant_throughput` ≥ 20편/6시간)에는 쓸 수 없다.
 - 2번과 8번의 속도 차이 원인(VRAM 넘침 가설) 확인. Windows 드라이버의 "CUDA 시스템 메모리 대체" 설정을 끄고 재면 넘침이면 메모리 부족 오류로 바뀔 것이다(운영 PC 설정이라 사람이 정한다).
 - `ftfy` 대역: 영어 평문 프롬프트만 쓰는 동안은 영향이 없다. 한글이나 특수 문자를 넣으려면 `ftfy` 설치를 사람이 승인해야 한다.
+
+## 3B 성과 연결(게시물 ↔ 기획 ID ↔ 태그, 주간 태그별 표·기획 제안)
+
+> 실행일: 2026-12-15 KST · 설계: `docs/design/devlog-insights-report.md` 8장 · 검사: `harness/checks/loop_check.py` · 인스타 API·슬랙은 부르지 않았다(`--offline --dry-run`만). 운영 폴더에는 쓰지 않았고, 운영 `devlog/out`의 JSON 기록만 임시 폴더로 복사해 돌렸다.
+
+### 1. 실제 기록으로 돌린 것
+- 입력: 운영 `devlog/out`의 `posts.json`(7편: 2026-12-12 ~ 12-15, 그중 3편은 `removed_at`), 날짜·`beforeafter/` 폴더의 `published.json`·`meta.json`, 스냅숏 `insights/2026-12-15.json`. 날짜 폴더에 3일 뒤 `insights.json`은 아직 없다.
+- `worker/.venv/bin/python -m devlog.insights_report --date 2026-12-15 --weekly --offline --dry-run --base <사본>` → 종료 0. 주간 보고 `weekly-2026-W50.md`(2026-12-08 ~ 12-14)에 `## 태그별 성과(기획 연결 게시물)`·`## 다음 기획 제안(태그, 숫자 규칙)` 절과 `weekly-2026-W50.json`이 나왔다. 오프라인이라 조회수를 받은 게시물이 0편이고 기획 ID가 붙은 게시물도 없어 표는 "연결된 게시물이 없다" 한 줄, 제안은 세 축 모두 보류였다. 슬랙 글에는 "기획 제안(연결 0편): 보류" 줄이 붙었다.
+- `worker/.venv/bin/python -m harness.checks.loop_check --base <사본> --json <결과>`(검사일 2026-12-15) → 종료 1.
+
+| 지표 | 값 | 판정 |
+| --- | --- | --- |
+| `insights_coverage` | 없음(n = 0, 제외: 연결 전 게시 7) | 실패(대상 없음은 통과로 치지 않는다) |
+| `loop_report` | 참(`weekly-2026-W50.md`) | 통과 |
+| `suggestion_hit` | 없음(n = 0) | 판정 보류 |
+
+지금 게시물은 모두 연결 시작일(2026-12-16) 앞이라 분모에 들지 않는다. 기획에서 영상을 만들어 대기열 `meta.json`에 `plan_id`·`tags`를 넣는 단계(3A)가 아직 없어서, `insights_coverage`는 3A 게시물이 올라가고 다음 날 09:00 스냅숏이 찍힌 뒤에야 값이 나온다. `loop_report`는 `--weekly`로 손으로 만든 보고로 잰 것이라, 월요일 09:00 타이머가 만든 실제 주간 보고로는 아직 재지 않았다.
+
+### 2. 채워진 표 모양(가짜 연결 기록)
+실제 연결 게시물이 없어서 표가 채워진 모양은 **가짜 기록**으로만 확인했다. 임시 폴더에 2026-12-15 ~ 12-18 연결 게시물 4편(`plan_id` `c-fake-a`, 조회 900·700·100·300)을 만들고 `--date 2026-12-21 --offline --dry-run`으로 돌렸다.
+
+| 축 | 값 | 편 | 조회 중앙값 | 평균 저장 | 평균 공유 |
+| --- | --- | --- | --- | --- | --- |
+| hook | question | 2 | 800 | 0.5 | 1.0 |
+| hook | pov | 2 | 200 | 2.5 | 1.0 |
+| format | comparison_test | 2 | 500 | 1.0 | 1.0 |
+| format | unboxing | 2 | 500 | 2.0 | 1.0 |
+| cta | search | 4 | 500 | 1.5 | 1.0 |
+
+제안: hook **question**(중앙값 800 > 전체 500), format·cta는 보류. 같은 폴더로 돌린 `loop_check --date 2026-12-21`은 `insights_coverage` = 0.0(n = 3, 세 편 모두 "스냅숏에 조회수 없음")으로 실패했다. 오프라인 실행은 스냅숏을 남기지 않으므로 맞는 결과이고, 스냅숏이 빠지면 커버리지가 떨어지는 것을 보여 준다.
+
+### 3. 테스트
+- `harness/tests/test_loop_check.py` 14건: 통과 사례 1건, 위반 사례(기획 파일 없음, 기획 ID 없음, 태깅 전용 값 `unclear`, 태그 빠짐, 스냅숏 없음, 게시 전 스냅숏, 목록에 없는 새 경로가 분모에 듦, 분모 0, 보고 절 빠짐·JSON 깨짐, 주간 보고 없음, 제안 적중 0.5 미만)는 모두 실패로 나온다. `suggestion_hit`은 n = 6에서 판정, 이웃하지 않은 주는 세지 않는다.
+- `devlog/tests/test_insights_report.py`(태그 표·제안·JSON·스냅숏에 기획 연결 보존 5건 추가), `devlog/tests/test_post.py`(대기열 `meta.json`의 `plan_id`·`tags`를 `posts.json`에 옮김, 마무리 경로 포함 2건 추가).
+
+### 4. 남은 일
+- 3A가 대기열 `meta.json`에 `plan_id`·`tags`를 넣는다. 새 대기열 앞머리를 `promo-`로 쓰면 분모 규칙(설계 8.3 제외 2)을 먼저 고친다.
+- 첫 실제 월요일 보고(3A 게시 뒤)로 `loop_report`·`insights_coverage`를 다시 잰다. `suggestion_hit`은 연결 게시물이 두 주 이어진 뒤에야 n이 생긴다.
+- `studio.plan`이 `weekly-*.json`의 `suggest`를 읽는 연결.

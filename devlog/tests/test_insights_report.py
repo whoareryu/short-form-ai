@@ -219,3 +219,60 @@ def test_main_offline_dry_run_writes_reports_not_snapshot(base, capsys):
     assert (base / "reports" / "daily-2026-12-15.md").exists()
     assert not (base / "insights").exists()
     assert "일일 보고" in capsys.readouterr().out
+
+
+def _linked_post(base, day, media_id, hook, fmt="comparison_test", cta="search", plan="c-a"):
+    _post(base, day, "beforeafter", media_id, f"{day}T03:00:00+00:00", source=f"var-{media_id}")
+    path = base / "posts.json"
+    records = json.loads(path.read_text())
+    records[-1].update(plan_id=plan, tags={"hook": hook, "format": fmt, "cta": cta})
+    path.write_text(json.dumps(records))
+
+
+def test_snapshot_keeps_plan_link(base):
+    _linked_post(base, "2026-12-15", "v15", "question")
+    snap = _snap(base, DAY, {"d12": _metrics(1), "b13": _metrics(1), "v15": _metrics(5)})
+    assert snap["posts"]["v15"]["plan_id"] == "c-a" and snap["posts"]["v15"]["tags"]["hook"] == "question"
+    assert "plan_id" not in snap["posts"]["d12"]
+
+
+def test_weekly_tag_table_and_plan_suggestion(base):
+    _linked_post(base, "2026-12-15", "v1", "question")
+    _linked_post(base, "2026-12-16", "v2", "question")
+    _linked_post(base, "2026-12-17", "v3", "pov")
+    _linked_post(base, "2026-12-18", "v4", "pov")
+    _post(base, "2026-12-16", "devlog", "d16", "2026-12-16T10:00:00+00:00")
+    values = {"d12": _metrics(1), "b13": _metrics(1), "d16": _metrics(9999),
+              "v1": _metrics(900), "v2": _metrics(700), "v3": _metrics(100), "v4": _metrics(300)}
+    snap = _snap(base, MONDAY, values)
+    loop = ir.loop_data(MONDAY, snap)
+    assert loop["posts"] == 5 and len(loop["linked"]) == 4 and loop["baseline_views"] == 500
+    assert loop["suggest"] == {"hook": "question", "format": None, "cta": None}  # 한 값뿐인 축은 기준선과 같아 보류
+    md, slack = ir.weekly(MONDAY, snap)
+    assert ir.TAG_SECTION in md and ir.PLAN_SECTION in md
+    assert "| hook | question | 2 | 800 | 1.0 | 0.0 |" in md and "| hook | pov | 2 | 200 | 1.0 | 0.0 |" in md
+    assert "- hook: **question**(조회 중앙값 800, 연결 게시물 전체 중앙값 500)" in md
+    assert "- format: 보류(" in md
+    assert "• 기획 제안(연결 4편): hook=question" in slack
+
+
+def test_weekly_without_linked_posts_still_has_sections(base):
+    md, slack = ir.weekly(MONDAY, _snap(base, MONDAY, {"d12": _metrics(1), "b13": _metrics(1)}))
+    assert ir.TAG_SECTION in md and "연결된 게시물이 없다" in md and "- hook: 보류(연결된 게시물이 없다)" in md
+    assert "기획 제안(연결 0편): 보류" in slack
+
+
+def test_one_post_per_value_is_not_suggested(base):
+    _linked_post(base, "2026-12-15", "v1", "question")
+    _linked_post(base, "2026-12-16", "v2", "pov")
+    loop = ir.loop_data(MONDAY, _snap(base, MONDAY, {"d12": _metrics(1), "b13": _metrics(1),
+                                                     "v1": _metrics(900), "v2": _metrics(100)}))
+    assert loop["suggest"]["hook"] is None
+
+
+def test_weekly_json_written_on_monday(base):
+    _linked_post(base, "2026-12-15", "v1", "question")
+    snap = _snap(base, MONDAY, {"d12": _metrics(1), "b13": _metrics(1), "v1": _metrics(50)})
+    ir.write_reports(base, MONDAY, snap, None, force_weekly=False)
+    data = json.loads((base / "reports" / "weekly-2026-W51.json").read_text())
+    assert data["week"] == "2026-W51" and data["linked"][0]["plan_id"] == "c-a" and data["linked"][0]["views"] == 50

@@ -15,6 +15,7 @@ import sys
 from collections.abc import Callable
 from datetime import date, datetime, timedelta
 from pathlib import Path
+from statistics import median
 
 import httpx
 
@@ -37,6 +38,10 @@ WEBHOOK_KEY = "SLACK_REPORT_WEBHOOK"
 SNAPSHOTS = "insights"
 REPORTS = "reports"
 STATUS = {"active": "쓰는 중", "waiting": "대기", "retired": "뺌"}
+TAG_DIMS = ("hook", "format", "cta")  # 기획 연결 태그(설계 8장)
+MIN_TAG_POSTS = 2  # 값 하나에 이만큼 있어야 제안 후보
+TAG_SECTION = "## 태그별 성과(기획 연결 게시물)"
+PLAN_SECTION = "## 다음 기획 제안(태그, 숫자 규칙)"
 
 
 def _number(value) -> bool:
@@ -117,7 +122,8 @@ def recent_posts(base: Path, day: date) -> list[dict]:
         pub = _read(folder / "published.json") or {}
         hour = datetime.fromisoformat(pub["at"]).astimezone(KST).hour if pub.get("at") else None
         out.append({"media_id": r["media_id"], "date": r["date"], "kind": r["kind"], "source": r.get("source"),
-                    "hour": hour, "removed": bool(r.get("removed_at")), "folder": folder})
+                    "hour": hour, "removed": bool(r.get("removed_at")), "folder": folder,
+                    "plan_id": r.get("plan_id"), "tags": r.get("tags")})
     return out
 
 
@@ -126,6 +132,7 @@ def take(day: date, posts: list[dict], fetch: Callable[[dict], dict], account: C
     snap = {"date": day.isoformat(), "posts": {}, "account": account()}
     for p in posts:
         entry = {k: p[k] for k in ("date", "kind", "source", "hour", "removed")}
+        entry.update({k: p[k] for k in ("plan_id", "tags") if p.get(k)})
         if not p["removed"]:
             entry.update(fetch(p))
         snap["posts"][p["media_id"]] = entry
@@ -319,10 +326,70 @@ def weekly(day: date, snap: dict) -> tuple[str, str]:
         md.append(f"| {NAMES[kind]} | {'-' if hour is None else f'{hour}시'} | {len(views)} | {_avg(views):.0f} |")
     tips = _suggest(avg_views)
     md += ["", "## 다음 주 제안(숫자 규칙)", "", *[f"- {t}" for t in tips], ""]
+    loop = loop_data(day, snap)
+    md += _tag_lines(loop)
     head = [f"*CutPick 인스타 주간 보고 {name}*", f"{start} ~ {end}, {len(posts)}편"]
     head += [f"• {NAMES[k]} {n}편 평균 조회 {v:.0f}" for k, (n, v) in avg_views.items()]
     head += [f"• 제안: {t}" for t in tips]
+    picked = [f"{d}={v}" for d, v in loop["suggest"].items() if v]
+    head += [f"• 기획 제안(연결 {len(loop['linked'])}편): " + (", ".join(picked) or "보류")]
     return "\n".join(md), "\n".join(head + [f"파일: devlog/out/{REPORTS}/weekly-{name}.md"])[:SLACK_LIMIT]
+
+
+def _fmt1(value: float | None) -> str:
+    return "-" if value is None else f"{value:.1f}"
+
+
+def _linked(p: dict) -> bool:
+    tags = p.get("tags")
+    return bool(p.get("plan_id")) and isinstance(tags, dict) and all(isinstance(tags.get(k), str) for k in TAG_DIMS)
+
+
+def loop_data(day: date, snap: dict) -> dict:
+    """주간 보고의 기획 연결 부분(설계 8.2). 지난 7일에 올려 조회수를 받은 게시물 중 기획 ID·태그가 붙은 것만 묶는다."""
+    start, end = (day - timedelta(days=WEEK)).isoformat(), (day - timedelta(days=1)).isoformat()
+    week = [(mid, p) for mid, p in sorted(snap["posts"].items())
+            if start <= p["date"] <= end and "metrics" in p and "views" in p["metrics"]]
+    linked = [{"media_id": mid, "date": p["date"], "plan_id": p["plan_id"],
+               "tags": {k: p["tags"][k] for k in TAG_DIMS}, "views": p["metrics"]["views"],
+               "saved": p["metrics"].get("saved"), "shares": p["metrics"].get("shares")}
+              for mid, p in week if _linked(p)]
+    baseline = median(r["views"] for r in linked) if linked else None
+    suggest = {}
+    for dim in TAG_DIMS:
+        groups: dict[str, list] = {}
+        for r in linked:
+            groups.setdefault(r["tags"][dim], []).append(r["views"])
+        best = max(((median(v), len(v), value) for value, v in groups.items() if len(v) >= MIN_TAG_POSTS), default=None)
+        suggest[dim] = best[2] if best and best[0] > baseline else None
+    return {"week": week_name(day), "start": start, "end": end, "posts": len(week), "linked": linked,
+            "baseline_views": baseline, "suggest": suggest}
+
+
+def _tag_lines(loop: dict) -> list[str]:
+    rows, base = loop["linked"], loop["baseline_views"]
+    md = [TAG_SECTION, "", f"이번 주 조회수를 받은 게시물 {loop['posts']}편 중 기획 ID·태그가 붙은 게시물 {len(rows)}편.", "",
+          "| 축 | 값 | 편 | 조회 중앙값 | 평균 저장 | 평균 공유 |", "| --- " * 6 + "|"]
+    for dim in TAG_DIMS:
+        groups: dict[str, list] = {}
+        for r in rows:
+            groups.setdefault(r["tags"][dim], []).append(r)
+        for value, mine in sorted(groups.items(), key=lambda x: -median(r["views"] for r in x[1])):
+            cells = [_fmt1(_avg([r[k] for r in mine if _number(r[k])])) for k in ("saved", "shares")]
+            md.append(f"| {dim} | {value} | {len(mine)} | {median(r['views'] for r in mine):.0f} | " + " | ".join(cells) + " |")
+    if not rows:
+        md.append("| - | 연결된 게시물이 없다 | 0 | - | - | - |")
+    md += ["", PLAN_SECTION, ""]
+    for dim in TAG_DIMS:
+        value = loop["suggest"][dim]
+        if value:
+            v = median(r["views"] for r in rows if r["tags"][dim] == value)
+            md.append(f"- {dim}: **{value}**(조회 중앙값 {v:.0f}, 연결 게시물 전체 중앙값 {base:.0f}). 다음 주 기획 입력으로 쓴다.")
+        elif not rows:
+            md.append(f"- {dim}: 보류(연결된 게시물이 없다)")
+        else:
+            md.append(f"- {dim}: 보류({MIN_TAG_POSTS}편 이상인 값 중 전체 중앙값 {base:.0f}보다 조회 중앙값이 높은 값이 없다)")
+    return md + [""]
 
 
 def _suggest(avg_views: dict[str, tuple[int, float]]) -> list[str]:
@@ -353,6 +420,8 @@ def write_reports(base: Path, day: date, snap: dict, prev: dict | None, force_we
     if force_weekly or day.weekday() == 0:
         md, text = weekly(day, snap)
         (out / f"weekly-{week_name(day)}.md").write_text(md, encoding="utf-8")
+        (out / f"weekly-{week_name(day)}.json").write_text(
+            json.dumps(loop_data(day, snap), ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         texts.append(text)
     return texts
 
