@@ -16,6 +16,7 @@ from apps.editing.app.dtos.job_dtos import (
 from apps.editing.app.dtos.job_results import (
     AnalyzeResult,
     ComposeResult,
+    JobResult,
     PlanResult,
     PreprocessResult,
     RenderResult,
@@ -178,8 +179,10 @@ class CompleteJobService(CompleteJob):
             self._handlers[job.kind](project, job, cmd.result, now)
         except (InvalidValue, InvalidArtifactName) as e:
             raise InvalidJobResult(f"{job.kind} 결과를 반영할 수 없다: {e}") from e
+        # 선택 키(계약 4장). 위 처리기가 종류별 형식으로 이미 검증했다. 옛 작업자는 보내지 않아 None이다
+        cost = parse_job_result(JobResult, {k: v for k, v in cmd.result.items() if k == "llm_cost_usd"}).llm_cost_usd
         self._projects.save(project)
-        job.succeed(cmd.worker_id, now)
+        job.succeed(cmd.worker_id, now, llm_cost_usd=cost)
         self._jobs.save(job)
 
     def _require_artifacts(self, project: Project, names: list[str]) -> None:

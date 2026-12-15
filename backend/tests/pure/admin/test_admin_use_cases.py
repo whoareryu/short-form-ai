@@ -1,15 +1,19 @@
 """admin 유스케이스 테스트. 대역은 output port만."""
 
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from uuid import UUID, uuid4
 
-from apps.admin.app.dtos.admin_dtos import AdminCall
+import pytest
+
+from apps.admin.app.dtos.admin_dtos import AdminCall, LlmCostRow
 from apps.admin.app.ports.output.audit_log import AuditLog
 from apps.admin.app.ports.output.clock import Clock
+from apps.admin.app.ports.output.llm_cost_reader import LlmCostReader
 from apps.admin.app.ports.output.user_reader import UserReader
-from apps.admin.app.use_cases.admin_use_cases import GetAdminMeService, RecordAdminCallService
+from apps.admin.app.use_cases.admin_use_cases import GetAdminMeService, GetLlmCostsService, RecordAdminCallService
 from apps.admin.domain.entities.audit_entry import MAX_PATH, AuditEntry
 from apps.admin.domain.value_objects.audit_action import AuditAction
+from apps.admin.domain.value_objects.report_range import SERVICE_TZ, ReportRange
 
 NOW = datetime(2026, 12, 16, tzinfo=UTC)
 
@@ -57,3 +61,33 @@ def test_admin_me_has_nickname():
     user = uuid4()
     assert GetAdminMeService(FakeUserReader({user: "관리자"})).execute(user).nickname == "관리자"
     assert GetAdminMeService(FakeUserReader({})).execute(user).nickname is None
+
+
+class FakeLlmCostReader(LlmCostReader):
+    def __init__(self, rows: list[LlmCostRow]) -> None:
+        self.rows = rows
+        self.since: datetime | None = None
+
+    def daily_by_kind(self, since: datetime) -> list[LlmCostRow]:
+        self.since = since
+        return self.rows
+
+
+@pytest.mark.parametrize("period, start", [
+    (ReportRange.TODAY, datetime(2026, 12, 16, tzinfo=SERVICE_TZ)),
+    (ReportRange.DAYS_7, datetime(2026, 12, 10, tzinfo=SERVICE_TZ)),
+    (ReportRange.DAYS_30, datetime(2026, 11, 17, tzinfo=SERVICE_TZ)),
+])
+def test_report_range_starts_at_korean_midnight(period, start):
+    # NOW(UTC 12-16 00:00)는 한국 12-16 09:00이다. UTC 12-15 15:00 이전이면 한국 날짜는 하루 앞이다
+    assert period.since(NOW) == start
+    assert ReportRange.TODAY.since(datetime(2026, 12, 15, 14, 59, tzinfo=UTC)) == datetime(2026, 12, 15, tzinfo=SERVICE_TZ)
+
+
+def test_llm_costs_sum_rows_in_range():
+    rows = [LlmCostRow(day=date(2026, 12, 15), kind="plan", cost_usd=0.1, jobs=2, unreported_jobs=1),
+            LlmCostRow(day=date(2026, 12, 16), kind="compose", cost_usd=0.2, jobs=1, unreported_jobs=0)]
+    reader = FakeLlmCostReader(rows)
+    report = GetLlmCostsService(reader, FixedClock()).execute("7d")
+    assert reader.since == ReportRange.DAYS_7.since(NOW) == report.since
+    assert (report.range, report.total_usd, report.rows) == ("7d", 0.3, rows)

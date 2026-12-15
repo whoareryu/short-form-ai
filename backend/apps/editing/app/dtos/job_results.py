@@ -14,6 +14,8 @@ from apps.editing.domain.value_objects.statuses import SubtitleStyle
 
 Id = Annotated[Text, Field(min_length=1, max_length=100)]
 M = TypeVar("M", bound=BaseModel)
+# 작업 하나의 claude 비용(USD). 선택 키라 옛 작업자는 보내지 않는다(None). 상한은 열 Numeric(10,4) 안의 넉넉한 값
+LlmCostUsd = Annotated[float, Field(ge=0, le=1000, strict=True)]
 
 
 def _artifact_name(name: str) -> str:
@@ -21,6 +23,13 @@ def _artifact_name(name: str) -> str:
         return validate_artifact_name(name)
     except InvalidArtifactName as e:
         raise ValueError(str(e)) from e  # pydantic은 ValueError만 검증 오류로 모은다
+
+
+class JobResult(BaseModel):
+    """complete의 result 최상위. 모든 작업 종류가 선택 키 llm_cost_usd를 받는다(계약 4장)."""
+
+    model_config = _STRICT
+    llm_cost_usd: LlmCostUsd | None = None
 
 
 class PersonResult(BaseModel):
@@ -31,8 +40,7 @@ class PersonResult(BaseModel):
     _check_name = field_validator("thumbnail_name")(_artifact_name)
 
 
-class PreprocessResult(BaseModel):
-    model_config = _STRICT
+class PreprocessResult(JobResult):
     media_kind: Literal["speech", "silent"]
     persons: list[PersonResult]
 
@@ -45,8 +53,7 @@ class SegmentResult(BaseModel):
     text: Annotated[Text, Field(max_length=2000)]
 
 
-class AnalyzeResult(BaseModel):
-    model_config = _STRICT
+class AnalyzeResult(JobResult):
     transcript: list[SegmentResult] = []
 
 
@@ -66,8 +73,7 @@ class ShortResult(BaseModel):
         return self
 
 
-class PlanResult(BaseModel):
-    model_config = _STRICT
+class PlanResult(JobResult):
     shorts: list[ShortResult]
 
 
@@ -80,13 +86,11 @@ class OutputResult(BaseModel):
     _check_name = field_validator("output_name")(_artifact_name)
 
 
-class RenderResult(BaseModel):
-    model_config = _STRICT
+class RenderResult(JobResult):
     outputs: list[OutputResult]
 
 
-class ComposeResult(BaseModel):
-    model_config = _STRICT
+class ComposeResult(JobResult):
     storyboard: Storyboard
 
 

@@ -127,6 +127,17 @@ def test_succeed_releases_lease():
         job.succeed("w1", later(2))
 
 
+def test_succeed_keeps_llm_cost_and_none_for_old_worker():
+    job = running()
+    job.succeed("w1", later(1), llm_cost_usd=0.25)
+    assert job.llm_cost_usd == 0.25
+    old = running()
+    old.succeed("w1", later(1))
+    assert old.llm_cost_usd is None
+    with pytest.raises(InvalidValue):
+        running().succeed("w1", later(1), llm_cost_usd=-0.01)
+
+
 def test_fail_retryable_requeues_with_backoff():
     job = running(max_attempts=3)
     assert job.fail("w1", "oops", True, later(1), backoff_seconds=30) is True

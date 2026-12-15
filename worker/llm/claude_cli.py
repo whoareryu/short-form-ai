@@ -7,12 +7,16 @@
 --bare는 키 인증을 강제하므로 빼는 대신 --safe-mode·--setting-sources ""·--disable-slash-commands로 훅·플러그인·설정을 막는다.
 CUTPICK_LLM_AUTH=api_key는 ANTHROPIC_API_KEY만 쓰고 --bare로 돈다(유료 키가 필요할 때).
 작업자 단계(llm.tasks._ask)는 다른 사용자의 요청이라 auth="api_key"로 고정해 부른다. 로그인 기본값은 devlog(내 계정 콘텐츠)만 쓴다.
+
+비용: 봉투의 total_cost_usd를 프로세스 안 합계에 더한다. 작업자 루프가 작업마다 take_llm_cost()로 비우고 complete 결과의
+llm_cost_usd로 보낸다(계약 4장). 실패 응답이라도 봉투에 값이 있으면 더한다(그 호출도 청구된다).
 """
 
 import json
 import os
 import subprocess
 import tempfile
+import threading
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -28,6 +32,26 @@ LOGIN_BLOCKED_ENV = ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BAS
                      "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_USE_FOUNDRY")
 
 Runner = Callable[..., subprocess.CompletedProcess]
+
+
+_cost_lock = threading.Lock()
+_cost_usd = 0.0  # 마지막 take_llm_cost() 뒤로 claude -p 봉투가 알린 비용 합
+
+
+def take_llm_cost() -> float:
+    """쌓인 claude 비용(USD)을 돌려주고 0으로 비운다. 로컬 Ollama 호출은 더하지 않는다(0)."""
+    global _cost_usd
+    with _cost_lock:
+        spent, _cost_usd = _cost_usd, 0.0
+    return spent
+
+
+def _add_cost(envelope: Any) -> None:
+    global _cost_usd
+    cost = envelope.get("total_cost_usd") if isinstance(envelope, dict) else None
+    if isinstance(cost, (int, float)) and not isinstance(cost, bool) and 0 <= cost < float("inf"):
+        with _cost_lock:
+            _cost_usd += cost
 
 
 class LlmError(RuntimeError):
@@ -103,6 +127,7 @@ def run_claude(prompt: str | Content, system_prompt: str, *, run: Runner = subpr
             envelope = json.loads(proc.stdout)
     except json.JSONDecodeError:
         raise LlmError(f"claude -p 출력이 JSON이 아니다(종료 코드 {proc.returncode}): {proc.stderr[-500:]}") from None
+    _add_cost(envelope)
     if (proc.returncode != 0 or not isinstance(envelope, dict)
             or envelope.get("is_error") or envelope.get("subtype") != "success"):
         detail = envelope.get("result") if isinstance(envelope, dict) else envelope
