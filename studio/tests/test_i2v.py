@@ -87,6 +87,7 @@ def test_parse_rejects_bad_args(photo, tmp_path):
     a = i2v.parse([str(photo)])
     assert (a.preset, a.seconds, a.steps, a.offload) == ("480p", 3.0, i2v.STEPS, False)
     assert i2v.parse([str(photo), "--offload"]).offload is True
+    assert i2v.parse([str(photo), "--fp8"]).fp8 is True
 
 
 def test_crop_fills_target():
@@ -135,7 +136,8 @@ def test_main_writes_metrics_json(photo, tmp_path, lock_file):
     assert rec["torch_peak_allocated_gib"] == 2.0
     assert rec["lock_wait_seconds"] == 0.0
     assert rec["smi_baseline_mib"] == 1100 and rec["smi_peak_mib"] >= 9000
-    assert (rec["preset"], rec["fps"], rec["frames"], rec["steps"], rec["offload"]) == ("480p", 24, 73, i2v.STEPS, False)
+    assert (rec["preset"], rec["fps"], rec["frames"], rec["steps"]) == ("480p", 24, 73, i2v.STEPS)
+    assert (rec["offload"], rec["fp8"]) == (False, False)
     assert rec["video"].endswith("-480p-3s.mp4") and rec["revision"] == i2v.REVISION
     for k in ("load_seconds", "text_encode_seconds", "total_seconds", "peak_rss_gib", "seconds", "width", "height"):
         assert k in rec

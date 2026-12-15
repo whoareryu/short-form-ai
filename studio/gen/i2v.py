@@ -133,7 +133,8 @@ def report(args, width: int, height: int, frames: int, times: dict, peak_reserve
         "metric_version": 1,
         "model": MODEL, "revision": REVISION,
         "preset": args.preset, "seconds": args.seconds, "fps": FPS, "width": width, "height": height,
-        "frames": frames, "steps": args.steps, "offload": args.offload, "guidance": GUIDANCE, "seed": args.seed,
+        "frames": frames, "steps": args.steps, "offload": args.offload, "fp8": args.fp8,
+        "guidance": GUIDANCE, "seed": args.seed,
         "image": str(args.image), "prompt": args.prompt, "video": str(video) if ok else None,
         "lock_wait_seconds": times.get("lock_wait"),
         "text_encode_seconds": times.get("text_encode"),
@@ -181,9 +182,12 @@ def generate(args, width: int, height: int, frames: int, video: Path, times: dic
     t0 = time.monotonic()
     tr = WanTransformer3DModel.from_pretrained(MODEL, revision=REVISION, subfolder="transformer",
                                                torch_dtype=torch.bfloat16)
-    if args.offload:  # 블록 하나씩 GPU에 올렸다 내린다. 가중치(약 10GB) 자리를 활성값에 내준다
+    if args.fp8:  # 가중치를 fp8로 들고 있다가 층마다 bf16으로 올려 계산한다(가중치 VRAM 약 절반)
+        tr.enable_layerwise_casting(storage_dtype=torch.float8_e4m3fn, compute_dtype=torch.bfloat16)
+    if args.offload:  # 블록 하나씩 GPU에 올렸다 내린다. 가중치(약 10GB) 자리를 활성값에 내준다.
+        # use_stream=True는 고정 메모리 사본을 따로 만들어 시스템 메모리 23GB를 다 써 WSL이 재시작됐다(검증 기록)
         tr.enable_group_offload(onload_device=torch.device("cuda"), offload_device=torch.device("cpu"),
-                                offload_type="block_level", num_blocks_per_group=1, use_stream=True)
+                                offload_type="block_level", num_blocks_per_group=1, use_stream=False)
     else:
         tr.to("cuda")
     pipe.transformer = tr
@@ -212,6 +216,7 @@ def parse(argv: list[str]) -> argparse.Namespace:
                                        "blurred background, cinematic product shot")
     p.add_argument("--out", type=Path, default=OUT)
     p.add_argument("--lock-wait", type=float, default=GPU_WAIT)
+    p.add_argument("--fp8", action="store_true", help="영상 모델 가중치를 fp8로 저장해 VRAM을 줄인다(계산은 bf16)")
     p.add_argument("--offload", action="store_true", help="영상 모델을 블록 단위로 CPU에 두고 돌린다(VRAM이 모자랄 때)")
     a = p.parse_args(argv)
     if a.seconds <= 0 or a.steps <= 0:
