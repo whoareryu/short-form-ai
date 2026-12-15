@@ -2,7 +2,7 @@
 
 허브: [루트 CLAUDE.md](../../CLAUDE.md)
 
-상태: 승인 대기(2026-12-15). 구현은 사람이 이 계획을 승인한 뒤 시작한다. 기간 2026-12-16 ~ 2027-01-05(3주).
+상태: 승인됨 (2026-12-15, Q1·Q2·Q4~Q8 추천안, Q3은 @cutpick.devlog에 함께). 기간 2026-12-16 ~ 2027-01-05(3주).
 
 ## 0. 목표와 원칙
 
@@ -16,7 +16,7 @@
 지켜야 할 원칙(위반은 검사로 막고, 막을 수 없는 것은 사람 확인 항목에 둔다)
 1. 변형 영상의 인물은 **AI 가상 캐릭터나 서면 동의받은 사람만**. 실존 인물 얼굴 바꾸기 금지. 검사: `unknown_faces` = 0.
 2. 레퍼런스 영상은 **권리가 있는 것만**(자체 제작, CC, 허락). 구성·리듬(샷 길이, 비트, 카메라 움직임)만 참고하고 화면을 복제하지 않는다. 검사: `rights_manifest` = 1.0.
-3. 플랫폼 스크래핑 금지. **공식 API만**(YouTube Data API, 네이버 데이터랩, Instagram Graph API). 남의 영상은 내려받지 않는다.
+3. 플랫폼 스크래핑 금지. **공식 API만**(YouTube Data API, NAVER API HUB 쇼핑인사이트, Instagram Graph API). 남의 영상은 내려받지 않는다.
 4. 어필리에이트·광고 표시(공정위 「추천·보증 등에 관한 표시·광고 심사지침」)를 **자동 삽입**: 영상 내내 "광고" 표시, 캡션 첫 줄에 경제적 이해관계 문구. 정확한 문구는 지침 원문을 사람이 확인해 고정한다(확인 필요).
 5. 생성 콘텐츠에 **AI 표시**(영상 내내 배지 + 캡션). 지금 devlog 가상 상품 릴스의 `BADGE`·`DISCLOSURE` 규칙을 그대로 넓힌다.
 6. 실존 브랜드 사칭 금지. 가상 브랜드는 지금처럼 지어낸 이름, 실존 브랜드는 서면 허락과 그 브랜드가 준 자산만.
@@ -26,9 +26,9 @@
 
 | # | 역량 | 지금 자산(코드 기준) | 빈칸 |
 | --- | --- | --- | --- |
-| 1 | 커머스 데이터·숏폼 트렌드로 바이럴 포인트(훅·포맷·구성) 발굴 | 우리 계정 성과만 있다: `devlog/insights_report.py`(조회·도달·좋아요·저장·공유·시청 시간 스냅숏, 주간 형식별 비교), `devlog/hashtags.py`(묶음 교체). 외부 트렌드 수집은 없다 | YouTube Data API 수집, 네이버 데이터랩 쇼핑인사이트 수집, 바이럴 요소 분류 체계(2장), LLM 태깅과 정답 세트 |
+| 1 | 커머스 데이터·숏폼 트렌드로 바이럴 포인트(훅·포맷·구성) 발굴 | 우리 계정 성과만 있다: `devlog/insights_report.py`(조회·도달·좋아요·저장·공유·시청 시간 스냅숏, 주간 형식별 비교), `devlog/hashtags.py`(묶음 교체). 외부 트렌드 수집은 없다 | YouTube Data API 수집, NAVER API HUB 쇼핑인사이트 수집, 바이럴 요소 분류 체계(2장), LLM 태깅과 정답 세트 |
 | 2 | 콘셉트·스크립트·스토리보드 기획을 데이터로 축적 | `worker/llm/compose.py`의 `Storyboard`(훅·장면·끝 카드·음악, pydantic strict), `devlog/promoreel.py`의 `Concept`(브랜드·상품·프롬프트·샷). 만든 뒤 버려지고 쌓이지 않는다 | 기획 스키마(concept/script/storyboard, 3장)와 저장소, 근거(트렌드 ID) 연결, 성과 연결 |
-| 3 | 스토리텔링 AI 채널의 캐릭터 세계관 시리즈 | 없다. devlog 규칙은 생성 사진에 사람·손을 금지한다 | 캐릭터 바이블·시리즈 스키마, 얼굴 일관성 검사(`worker/faces`의 YuNet·SFace 재사용), 게시 계정 결정(Q3) |
+| 3 | 스토리텔링 AI 채널의 캐릭터 세계관 시리즈 | 없다. devlog 규칙은 생성 사진에 사람·손을 금지한다 | 캐릭터 바이블·시리즈 스키마, 얼굴 일관성 검사(`worker/faces`의 YuNet·SFace 재사용), devlog 규칙 개정(Q3: @cutpick.devlog에 함께 올리므로 AI 가상 캐릭터만 예외) |
 | 4 | AI 영상 제작·레퍼런스 기반 변형 대량 생산·표준화 | FLUX.1-schnell NF4 사진(`devlog/imagegen/gen.py`, RTX 5060 Ti 16GB), Wan2.2-TI2V-5B 받아 둠(`~/.cache/huggingface`, 측정 전, 측정 스크립트 `/tmp/claude-1000/s/765868460726/scratchpad/wan/i2v.py`), 사진 → 홍보 영상 렌더(`worker/render/promo.py`, TTS `worker/tts/`, 음악 `worker/render/music.py`), 장면 나누기(`worker/plan/silent.py` 화소 차이), 검사 `harness/checks/promo_check.py`, GPU 잠금 | 샷 분해·교체 행렬·제품 합성, 영상 클립 장면, 제품 일치도·얼굴 일관성 검사, 버전 관리 프롬프트 라이브러리, 품질 체크리스트 |
 | 5 | 어필리에이트·인하우스 계정 운영과 성과 분석 → 다음 기획 | 인하우스 = @cutpick.devlog 자동 게시(`devlog/publish.py`, 대기열 `devlog/reelqueue.py`, 12:00·19:00), 매일 09:00 인사이트 보고·월요일 주간 보고(슬랙) | 어필리에이트 계정(Q2), 판매·전환 측정(Q1), 기획 태그 ↔ 성과 연결, 다음 기획 제안 규칙 |
 
@@ -161,13 +161,13 @@
 ### 1주차(12-16 ~ 12-22): 데이터·분류·기획 스키마, 로컬 생성 측정
 | 묶음 | 만들 것 | 통과 지표(이름 = 기준) | 검증 방법 |
 | --- | --- | --- | --- |
-| 1A 트렌드 수집 | `studio/trends.py`: YouTube `videos.list`(mostPopular, KR)·`search.list`(최근 30일, 짧은 영상) → 상세 `videos.list`. 네이버 데이터랩 쇼핑인사이트(분야·키워드 추이, 주 단위 12개월). `studio/data/*.jsonl`(git 밖) | `trend_items` ≥ 500(중복 없는 영상, 범주 ≥ 5), `quota_units_per_day` ≤ 8000(기본 할당 10000 안), `shopping_series` ≥ 10 | `harness/checks/trend_check.py`가 jsonl 개수·중복·필드를 센다. 할당 사용량은 호출 기록으로 센다 |
+| 1A 트렌드 수집 | `studio/trends.py`: YouTube `videos.list`(mostPopular, KR)·`search.list`(최근 30일, 짧은 영상) → 상세 `videos.list`. NAVER API HUB 쇼핑인사이트(분야별 트렌드 `POST https://naverapihub.apigw.ntruss.com/shopping/v1/categories`, 헤더 `X-NCP-APIGW-API-KEY-ID`·`X-NCP-APIGW-API-KEY`, 주 단위 12개월. 출처 https://api.ncloud-docs.com/docs/naver-api-hub-shopping-insight-categories). `studio/data/*.jsonl`(git 밖) | `trend_items` ≥ 500(중복 없는 영상, 범주 ≥ 5), `quota_units_per_day` ≤ 8000(기본 할당 10000 안), `shopping_series` ≥ 10 | `harness/checks/trend_check.py`가 jsonl 개수·중복·필드를 센다. 할당 사용량은 호출 기록으로 센다 |
 | 1B 분류·태깅 | 2장 분류 체계 `studio/library/taxonomy.json`, 태깅 `claude -p`(프롬프트 `tag-trend@v1`) | `tag_schema_valid` = 1.0, `tag_agreement_hook` ≥ 0.70, `tag_agreement_format` ≥ 0.80(사람 정답 60편 대비 일치율, Cohen κ도 기록) | `harness/checks/tag_check.py <정답.jsonl> <태깅.jsonl>` |
 | 1C 기획 스키마·생성 | 3장 pydantic 모델 `studio/schema.py`, 기획 생성 `studio/plan.py`(트렌드 상위 태그 + 쇼핑 키워드 → concept·script·storyboard) | `plan_schema_pass_first` ≥ 0.90, `plan_schema_pass` = 1.0(한 번 다시 묻기 뒤), `plan_grounded` = 1.0(근거 ID ≥ 3, 분류 체계 값만). 표본 20건 | `harness/checks/plan_check.py <폴더>` |
 | 1D 권리·표시 규칙 | `studio/rights.json`(자산별 출처·라이선스·동의), 표시 문구 상수 | `rights_manifest` = 1.0 | `harness/checks/rights_check.py`(기록 없는 자산이 있으면 실패, 위반 사례 테스트) |
 | 1E 로컬 생성 측정 | Wan i2v 측정 스크립트를 `studio/gen/`로 옮겨 GPU 잠금 추가, 5초 720p·3초 480p 측정 | 측정값 기록: `i2v_seconds_per_clip`, `i2v_peak_vram_gib` ≤ 15.0. 채택 기준(안): 3초 클립 ≤ 300초면 로컬 i2v 채택, 아니면 `still_motion` 위주 | 한가한 시간에 실제 실행, 결과는 검증 기록 |
 
-사람이 할 일: YouTube Data API 키, 네이버 개발자센터 애플리케이션(데이터랩) Client ID·Secret을 `studio/.env`(git 무시)에, 정답 라벨 60편(이 시간이 트렌드 리서치 수작업 기준값), 수작업 기획서 1건 작성 시간 재기, Wan 측정 실행 승인.
+사람이 할 일: YouTube Data API 키, NAVER API HUB 인증 정보(네이버 클라우드 플랫폼 콘솔 → All Services → Application Services → NAVER API HUB → Application 등록 → API 관리 → 인증 정보)를 `studio/.env`(git 무시)의 `NAVER_API_HUB_KEY_ID`·`NAVER_API_HUB_KEY`에(YouTube는 `YOUTUBE_API_KEY`). NAVER API HUB 요금·무료 호출 한도는 확인하지 못했다(확인 필요, 키 발급 때 콘솔에서 확인), 정답 라벨 60편(이 시간이 트렌드 리서치 수작업 기준값), 수작업 기획서 1건 작성 시간 재기, Wan 측정 실행 승인.
 
 ### 2주차(12-23 ~ 12-29): 변형 생산·캐릭터·품질 검사
 | 묶음 | 만들 것 | 통과 지표(이름 = 기준) | 검증 방법 |
@@ -175,7 +175,7 @@
 | 2A 샷 분해·행렬 | `studio/shots.py`(컷은 `worker/plan/silent.py` 화소 차이 재사용, 슬롯 라벨은 `claude -p` 이미지), `studio/matrix.py` | `shot_split_f1` ≥ 0.85(레퍼런스 3편 사람 표시 컷, ±0.2초), `matrix_unique` = 1.0 | `harness/checks/shot_check.py` |
 | 2B 생성·조립 | `studio/gen/`(배경 FLUX, 제품 합성, i2v), `studio/variants.py`(밤 배치, GPU 잠금), worker `render.promo` 클립 장면 선택 인자(별도 worker PR) | `variant_throughput` ≥ 20편/6시간(잠금 대기 시간은 따로 기록), `disclosure_present` = 1.0(AI 배지·광고 표시가 전 구간 + 캡션 첫 줄) | 실제 밤 배치 1회, `harness/checks/disclosure_check.py`(메타·캡션·배지 영역 화소 비교) |
 | 2C 품질 지표 | `harness/checks/variant_check.py`: 제품 일치도, 얼굴 일관성, 모르는 얼굴 | `product_fidelity`: 샷의 제품 영역과 기준 제품 사진의 DINOv2 코사인 ≥ τ인 샷 비율 ≥ 0.90. τ는 보정 세트(같은 제품 다른 사진 vs 같은 범주 다른 제품)의 동일 오류율 지점으로 2주차 첫날 정해 `THRESHOLDS`에 고정. CLIP-I는 보조 기록만 / `face_consistency`: 캐릭터 기준 얼굴과 SFace 코사인 ≥ 0.363(`worker/faces/tracks.py` 같은 사람 기준) 프레임 비율 ≥ 0.90 / `unknown_faces` = 0 | 위반 사례(다른 제품, 다른 얼굴)로 실패 확인 |
-| 2D 캐릭터·시리즈 | 캐릭터 2명 바이블, 시리즈 1개 5화 기획 | `series_continuity` = 1.0, 시리즈 5화가 2C 지표 통과 | `plan_check.py`에 시리즈 검사 추가 |
+| 2D 캐릭터·시리즈 | 캐릭터 2명 바이블, 시리즈 1개 5화 기획. devlog 규칙 문서 개정(`docs/devlog-CLAUDE.md`, `devlog/CLAUDE.md` 규칙 절): 생성 이미지의 "사람 없음" 규칙에 AI로 만든 가상 캐릭터만 예외, 실존 인물 닮음 금지, 영상 내내 "AI 캐릭터" 표시, 캡션 첫 줄 안내. 개정은 이 단계 구현 PR에서 하고 이 로드맵 PR에서는 하지 않는다 | `series_continuity` = 1.0, 시리즈 5화가 2C 지표 통과 | `plan_check.py`에 시리즈 검사 추가 |
 | 공통 | 완성 영상 품질 | promo_check 재사용: `line_match`, `hook_voiced`, `max_gap`, `sync_offset`, `total_seconds`(기준값·5편 통과율 규칙은 `docs/design/promo-curiosity.md` 3장 그대로) | `worker/.venv/bin/python -m harness.checks.promo_check` |
 
 지표 근거: DINO 자기지도 특징은 같은 범주 안 개체 차이를 CLIP보다 잘 가른다(DreamBooth 논문이 개체 충실도에 DINO, 보조로 CLIP-I를 쓴 방식). 절대 기준값은 모델·자르기에 따라 달라 보정 세트로 정한다.
@@ -189,7 +189,7 @@
 | 3B 성과 연결 | 게시물 ↔ 기획 ID ↔ 태그 연결, `insights_report` 주간 보고에 태그별 성과와 다음 기획 제안(숫자 규칙, LLM 안 씀) 추가 | `insights_coverage` ≥ 0.95, `loop_report` = 참(주간 보고에 태그별 표와 제안이 자동으로 나옴), `suggestion_hit`은 기록(n ≥ 6이면 ≥ 0.5, 미만이면 판정 보류로 적는다) | `harness/checks/loop_check.py`, 실제 월요일 보고 |
 | 3C 포트폴리오 | 사례 문서(`docs/review-verification/commerce-ax.md`), 지표 대시보드(정적 HTML, `studio/dashboard.py`), AX 과제 목록과 절감 시간(6장) | `ax_tasks_measured` = 6장 과제 수(모두 수작업·자동 분 기록), `portfolio_artifacts` = 3 | 파일 존재·필드 검사 |
 
-사람이 할 일: 판매·전환 측정 결정(Q1)과 필요한 가입, 어필리에이트 계정 결정(Q2), 캐릭터 시리즈 계정 결정(Q3), 포트폴리오 공개 범위 확인.
+사람이 할 일: 판매·전환 측정 결정(Q1)과 필요한 가입, 어필리에이트 계정 결정(Q2), 포트폴리오 공개 범위 확인.
 
 ## 6. AX 과제 목록(측정 항목)
 
@@ -210,25 +210,25 @@
 - **검사 도구**: `trend_check`, `tag_check`, `plan_check`, `rights_check`, `shot_check`, `variant_check`, `disclosure_check`, `loop_check` + 기존 `promo_check`. 이름·기준값은 이 문서 5장.
 
 ## 8. 계정 운영과 성과 루프
-- 인하우스 = 지금 @cutpick.devlog. 개발 일지(19:00)·전후 비교와 가상 상품(12:00)은 그대로 두고, 변형 영상은 12:00 대기열에 섞는다. 하루 게시 수는 늘리지 않는다(스팸 판정 위험).
+- 인하우스 = 지금 @cutpick.devlog. 개발 일지(19:00)·전후 비교와 가상 상품(12:00)은 그대로 두고, 변형 영상과 AI 캐릭터 시리즈(Q3 결정)는 12:00 대기열에 섞는다. 하루 게시 수는 늘리지 않는다(스팸 판정 위험).
 - 어필리에이트 = 열린 질문(Q2). 정해지기 전까지 코드는 표시 삽입(`ad`, `affiliate` 플래그)까지만 만든다.
 - 루프: 게시 → 09:00 스냅숏 → 월요일 주간 보고에 태그(훅·포맷·CTA)별 조회 중앙값·저장·공유 → 상위 태그 조합을 다음 주 기획 입력으로(`plan.py`가 읽는다) → 다음 주 `suggestion_hit`. 표본이 작아(3주 약 20편) 통계적 결론은 내지 않고 판정 보류를 그대로 적는다.
 
 ## 9. 진행 중인 일과의 순서·의존
 | 진행 중인 일 | 관계 | 순서 |
 | --- | --- | --- |
-| 홍보 영상 개편(`docs/plans/promo-curiosity.md`, 1-1단계 진행 중) | 변형 렌더가 `worker/render/promo.py`·`worker/tts/fit.py`·음악을 그대로 쓰고, 같은 파일을 개편이 크게 바꾼다 | 1주차는 겹치지 않는다. 2B의 worker 클립 장면 인자는 개편 5단계(하드 컷·박자) 머지 뒤. 그 전에는 `still_motion`만으로 2주차 지표를 잰다 |
-| LLM 혼합 라우팅(`feat/worker-llm-mixed`, 진행 중) | 태깅·기획·슬롯 라벨이 `claude -p`(`worker/llm/claude_cli.py`)를 쓴다 | 내부 도구라 지금 기본(내 로그인)으로 시작하고, 라우팅이 머지되면 그 기본값을 따른다. `worker/llm/`은 이 로드맵에서 고치지 않는다 |
-| split 보정(`feat/split-repair`, 진행 중) | 긴 영상 숏폼 분할 쪽. 샷 분해는 `worker/plan/silent.py`를 import만 한다 | 독립. `worker/plan/`은 고치지 않는다 |
+| 홍보 영상 개편(`docs/plans/promo-curiosity.md`, 1-1단계 PR #33) | 변형 렌더가 `worker/render/promo.py`·`worker/tts/fit.py`·음악을 그대로 쓰고, 같은 파일을 개편이 크게 바꾼다 | 1주차는 겹치지 않는다. 2B의 worker 클립 장면 인자는 개편 5단계(하드 컷·박자) 머지 뒤. 그 전에는 `still_motion`만으로 2주차 지표를 잰다 |
+| LLM 혼합 라우팅(PR #31, 설계 승인 대기) | 태깅·기획·슬롯 라벨이 `claude -p`(`worker/llm/claude_cli.py`)를 쓴다 | 내부 도구라 지금 기본(내 로그인)으로 시작하고, 라우팅이 머지되면 그 기본값을 따른다. `worker/llm/`은 이 로드맵에서 고치지 않는다 |
+| split 보정 실험(진행 중) | 긴 영상 숏폼 분할 쪽. 샷 분해는 `worker/plan/silent.py`를 import만 한다 | 독립. `worker/plan/`은 고치지 않는다 |
 | 운영 준비 P0~P2(`docs/plans/ops-readiness-2026-12.md`) | GPU·작업자 공유, 알림, 개인정보 | 운영 P0가 먼저. 생성 배치는 GPU 잠금 + 한가한 시간이라 운영 작업을 밀지 않는다. 백엔드·화면은 3주 동안 바꾸지 않아 겹치지 않는다 |
-| 인사이트 보고(PR #30, 설계 승인 대기) | 3B가 주간 보고를 넓힌다 | #30 승인·머지 뒤 3B |
+| 인사이트 보고(PR #30, 머지됨 ca113c1) | 3B가 주간 보고를 넓힌다 | 의존 없음. 3B는 `devlog/insights_report.py` 위에서 바로 시작한다 |
 
 ## 10. 위험과 대응
 | 위험 | 대응 |
 | --- | --- |
 | 메타데이터만으로는 훅·구성을 정확히 모른다 | 외부 트렌드는 훅·포맷·CTA만, 구성 비트는 권리 있는 레퍼런스에서만. `tag_agreement`가 기준 아래면 그 태그 칸은 쓰지 않는다 |
 | YouTube 할당·약관(API 데이터 보관 기한) | 하루 8000 단위 상한, 원자료 git 밖, 보관 기한 규칙은 YouTube API 개발자 정책을 사람이 확인(Q6) |
-| 데이터랩은 상대값(0~100)이라 판매량이 아니다 | 관심 추세로만 쓰고 판매 지표로 쓰지 않는다(Q1) |
+| 쇼핑인사이트는 상대값(0~100)이라 판매량이 아니다 | 관심 추세로만 쓰고 판매 지표로 쓰지 않는다(Q1) |
 | GPU 경합으로 운영 작업 지연 | 잠금, 한가한 시간, 프로세스 끝나면 VRAM 반환(지금 `gen.py` 방식) |
 | 생성물 결함(손, 글자, 제품 변형) | 제품 합성, 손·글자 샷 금지, 지표 미통과 편은 대기열에 못 들어감 |
 | 법·플랫폼(광고 표시, AI 표시, 초상권) | 원칙 1~6을 검사로, 문구는 사람이 원문 확인 |
@@ -239,7 +239,7 @@
 | --- | --- | --- |
 | Q1 | 판매·전환을 무엇으로 재나 | 3주 안에는 인하우스 프록시: 인스타 저장·공유·프로필 방문 + UTM 붙인 링크로 cutpick.co.kr 방문·가입 수. 판매는 쿠팡 파트너스(가입·승인은 사람) 승인이 나면 그 보고서로 더한다 |
 | Q2 | 어필리에이트 계정 | 실제 제휴 브랜드가 생기기 전에는 만들지 않는다. 만들면 새 계정 1개, 직접 산 제품을 직접 촬영한 사진만, 표시 자동 삽입 |
-| Q3 | 캐릭터 시리즈를 어디에 올리나 | 새 AI 캐릭터 계정. @cutpick.devlog의 "사람 없음" 규칙(`devlog/CLAUDE.md`)은 그대로 둔다 |
+| Q3 | 캐릭터 시리즈를 어디에 올리나 | 결정(2026-12-15, 추천과 다름): @cutpick.devlog에 함께 올린다. 그래서 devlog "사람 없음" 규칙을 AI 가상 캐릭터에 한해 예외로 두는 개정이 필요하다(2D 묶음에서) |
 | Q4 | 코드 위치 | 새 폴더 `studio/`(devlog처럼 worker 재사용). 서비스 기능으로 열 때만 백엔드 BC |
 | Q5 | 유료 API 예산 | 3주 동안 기본 0원. 4장 전환 조건이 걸리면 비교 시험 1회 상한을 사람이 정한다 |
 | Q6 | 외부 데이터 보관 | 원자료는 git 밖, 정책상 기한(확인 필요) 지나면 지우거나 다시 받는다. 태그·집계만 오래 둔다 |
