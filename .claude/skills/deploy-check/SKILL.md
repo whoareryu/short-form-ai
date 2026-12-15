@@ -36,7 +36,7 @@ Watchtower는 새 이미지만 바꾸고 예전 환경 값을 그대로 쓴다. 
 ```bash
 cd ~/srv/short-form/backend && docker compose -f docker-compose.prod.yml up -d
 ```
-작업자·devlog·백업 단위 파일이나 작업자 의존성이 바뀌었으면 운영 PC에서 `scripts/deploy.sh`(main, 깨끗한 작업 트리에서)를 사람이 돌린다. CI·이미지가 아직이면 아무것도 바꾸지 않고 멈추므로 `--wait`를 붙인다.
+작업자·devlog·studio 코드는 `cutpick-autodeploy.timer`가 5분마다 `scripts/autodeploy.sh` → `scripts/deploy.sh --wait 20`으로 반영한다. 확인: `journalctl -u cutpick-autodeploy -n 30`, 운영 폴더 `git -C ~/srv/short-form log -1`. 실패한 커밋은 `~/.local/state/cutpick-autodeploy-failed`에 남고 다시 시도하지 않으니, 고친 커밋이 머지되면 다시 배포된다. 단위 파일이 바뀌었으면 `deploy.sh`가 알리고 복사·`daemon-reload`는 사람이 한다. 타이머가 꺼져 있으면 예전처럼 사람이 `scripts/deploy.sh --wait`를 돌린다.
 떠 있는 이미지의 커밋: `docker inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' cutpick-backend-1`. 되돌리기는 `docs/design/deploy-rollback.md`.
 - 운영 컨테이너를 멈추거나 다시 띄우는 명령은 직접 실행하지 않고 사람에게 안내한다.
 - `.env` 파일은 읽지 않는다. 값 확인이 필요하면 사람이 직접 보는 명령을 안내한다.
