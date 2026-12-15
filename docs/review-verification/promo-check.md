@@ -52,3 +52,6 @@
 ## 5. 자동 검사
 - `harness/tests/test_promo_check.py` 13개: 가짜 받아쓰기·가짜 VAD로 판정 로직, 실제 FFmpeg로 만든 짧은 영상의 길이와 120BPM 클릭 곡의 템포·박자 격자, 명령 종료 코드와 `--threshold`를 본다. `scripts/check.sh`가 돌린다.
 - 박자 테스트는 처음에 60BPM(반 템포)을 골라 실패했다. 이웃 지연 합과 사전 분포를 넣은 뒤 통과했다.
+
+## 6. 이후 단계
+홍보 영상 개선 단계(`docs/plans/promo-curiosity.md`)마다 이 도구로 잰 결과는 `docs/review-verification/promo-curiosity.md`에 적는다.

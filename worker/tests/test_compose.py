@@ -190,18 +190,18 @@ def test_compose_fits_lengths_with_voice(photos):
         s["caption"] = "가" * 18
     run = FakeRun(sb)
     result = compose_storyboard("홍보", photos, run=run, voice_seconds=lambda t: len(t) / 4.5)
-    assert all(s["seconds"] == 4.6 for s in result["scenes"])  # 4.0 + 0.6
+    assert all(s["seconds"] == 4.2 for s in result["scenes"])  # 4.0 + 0.2
 
 
 def test_compose_reasks_when_fit_exceeds_30s(photos):
     long = storyboard(seconds=3.0)  # 맞추기 전엔 1.5 + 15 + 2.5 = 19초
     for s in long["scenes"]:
-        s["caption"] = "가" * 25  # 맞추면 장면당 6.2초라 합이 30초를 넘는다
-    ok = storyboard(seconds=3.0)  # 문구 12자라 장면당 3.3초
+        s["caption"] = "가" * 25  # 맞추면 장면당 5.8초라 합이 30초를 넘는다
+    ok = storyboard(seconds=2.5)  # 문구 12자라 장면당 2.9초로 늘어난다
     run = FakeRun(long, ok)
     result = compose_storyboard("홍보", photos, run=run, voice_seconds=lambda t: len(t) / 4.5)
     assert len(run.calls) == 2
-    assert all(s["seconds"] == 3.3 for s in result["scenes"])
+    assert all(s["seconds"] == 2.9 for s in result["scenes"])
 
 
 def test_compose_without_voice_keeps_seconds(photos):

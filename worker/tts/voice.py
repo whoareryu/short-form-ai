@@ -21,6 +21,12 @@ STEPS = 8
 SPEED = 1.05
 CACHE_SIZE = 64
 SILENCE_SECONDS = 0.1  # 읽을 글자가 없는 문장(이모지뿐 등)이 내는 무음 길이. 0초 wav는 ffmpeg가 멈춘다
+# 합성 wav 앞뒤 무음 잘라내기(docs/design/promo-curiosity.md 4.0). 10ms 창 RMS가 문장 최대 대비 TRIM_DB 아래면 무음
+TRIM_DB = -40
+TRIM_LEAD_MS = 30  # 소리 시작 앞에 남기는 여유(약하게 시작하는 무성 자음)
+TRIM_TAIL_MS = 50  # 소리 끝 뒤에 남기는 여유(받침·숨 꼬리)
+TRIM_WINDOW_MS = 10
+TRIM_ONSET_WINDOWS = 5  # 앞쪽은 이만큼 연속 창이 임계 이상인 곳을 말 시작으로 본다(임계 언저리 합성기 잡음 건너뛰기)
 
 _loaded: dict[Path, "Voice"] = {}
 
@@ -30,21 +36,44 @@ def strip_unsupported(text: str) -> str:
     return " ".join("".join(c for c in text if ord(c) <= 0xFFFF).split())
 
 
+def trim_silence(wav: np.ndarray, sample_rate: int) -> np.ndarray | None:
+    """앞뒤 무음만 잘라낸다(문장 안 쉼은 둔다). 전부 무음이면 None."""
+    win = max(1, round(sample_rate * TRIM_WINDOW_MS / 1000))
+    padded = np.pad(wav, (0, -len(wav) % win))
+    rms = np.sqrt(np.mean(np.square(padded.reshape(-1, win), dtype="float64"), axis=1))
+    peak = rms.max() if len(rms) else 0.0
+    if peak <= 0:
+        return None
+    mask = rms >= peak * 10 ** (TRIM_DB / 20)
+    loud = np.flatnonzero(mask)
+    onset = np.flatnonzero(np.convolve(mask, np.ones(TRIM_ONSET_WINDOWS), "valid") == TRIM_ONSET_WINDOWS)
+    first = onset[0] if len(onset) else loud[0]  # 이어진 소리가 짧으면 첫 큰 창
+    start = max(0, first * win - round(sample_rate * TRIM_LEAD_MS / 1000))
+    end = min(len(wav), (loud[-1] + 1) * win + round(sample_rate * TRIM_TAIL_MS / 1000))
+    return wav[start:end]
+
+
 class Voice:
     def __init__(self, engine, style):
         self._engine = engine
         self._style = style
         self._cache: OrderedDict[str, np.ndarray] = OrderedDict()
 
+    def _silence(self) -> np.ndarray:
+        return np.zeros(round(self._engine.sample_rate * SILENCE_SECONDS), dtype="float32")
+
     def _wav(self, text: str) -> np.ndarray:
+        """앞뒤 무음을 잘라낸 소리. seconds와 synth가 같은 값을 쓴다."""
         text = strip_unsupported(text)
         if not text:
-            return np.zeros(round(self._engine.sample_rate * SILENCE_SECONDS), dtype="float32")
+            return self._silence()
         if text in self._cache:
             self._cache.move_to_end(text)
         else:
+            sr = self._engine.sample_rate
             wav, dur = self._engine(text, LANG, self._style, STEPS, SPEED)
-            self._cache[text] = wav[0, : int(self._engine.sample_rate * float(dur[0]))]
+            trimmed = trim_silence(wav[0, : int(sr * float(dur[0]))], sr)
+            self._cache[text] = self._silence() if trimmed is None else trimmed
             if len(self._cache) > CACHE_SIZE:
                 self._cache.popitem(last=False)
         return self._cache[text]

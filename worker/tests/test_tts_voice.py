@@ -41,6 +41,72 @@ class _FakeEngine:
         return np.zeros((1, 5000), dtype="float32"), [1.0]
 
 
+class _PaddedEngine:
+    """앞 0.5초·뒤 0.8초 무음(아주 작은 잡음) 사이에 1초 소리를 낸다. dur은 wav 전체 길이."""
+
+    sample_rate = 1000
+
+    def __init__(self, body=0.5):
+        self.body = body
+        self.calls = []
+
+    def __call__(self, text, lang, style, steps, speed):
+        import numpy as np
+
+        self.calls.append(text)
+        wav = np.concatenate([np.full(500, 1e-4), np.full(1000, self.body), np.full(800, 1e-4), np.zeros(200)])
+        return wav.astype("float32")[None, :], [2.3]  # 끝 0.2초는 dur 밖이라 버려진다
+
+
+def test_wav_trims_leading_and_trailing_silence_with_margins(tmp_path):
+    engine = _PaddedEngine()
+    v = voice.Voice(engine, None)
+    expect = 1.0 + (voice.TRIM_LEAD_MS + voice.TRIM_TAIL_MS) / 1000
+    assert v.seconds("안녕하세요") == pytest.approx(expect)
+    cached = v._cache["안녕하세요"]
+    assert len(cached) / engine.sample_rate == pytest.approx(expect)
+    assert cached[: voice.TRIM_LEAD_MS].max() < 1e-3 and cached[voice.TRIM_LEAD_MS] == pytest.approx(0.5)
+    out = v.synth("안녕하세요", tmp_path / "t.wav")
+    with wave.open(str(out)) as w:
+        assert w.getnframes() / w.getframerate() == pytest.approx(v.seconds("안녕하세요"))
+    assert engine.calls == ["안녕하세요"]
+
+
+def test_trim_keeps_pause_inside_sentence():
+    import numpy as np
+
+    wav = np.concatenate([np.zeros(300), np.full(400, 0.5), np.zeros(300), np.full(400, 0.5), np.zeros(300)])
+    out = voice.trim_silence(wav.astype("float32"), 1000)
+    assert len(out) == 400 + 300 + 400 + voice.TRIM_LEAD_MS + voice.TRIM_TAIL_MS
+
+
+def test_trim_skips_short_noise_before_onset():
+    import numpy as np
+
+    # 말 앞 0.2초에 임계 바로 위 잡음 20ms(창 2개)가 있으면 그 뒤 이어진 소리부터 시작으로 본다
+    noise = np.zeros(200)
+    noise[50:70] = 0.5 * 10 ** (-39 / 20)
+    wav = np.concatenate([noise, np.full(500, 0.5), np.zeros(200)]).astype("float32")
+    out = voice.trim_silence(wav, 1000)
+    assert len(out) == 500 + voice.TRIM_LEAD_MS + voice.TRIM_TAIL_MS
+
+
+def test_trim_short_sound_uses_first_loud_window():
+    import numpy as np
+
+    wav = np.concatenate([np.zeros(300), np.full(30, 0.5), np.zeros(300)]).astype("float32")
+    assert len(voice.trim_silence(wav, 1000)) == 30 + voice.TRIM_LEAD_MS + voice.TRIM_TAIL_MS
+
+
+def test_all_silent_engine_output_is_short_silence(tmp_path):
+    v = voice.Voice(_FakeEngine(), None)
+    assert v.seconds("무음") == voice.SILENCE_SECONDS
+    assert len(v._cache["무음"]) == round(_FakeEngine.sample_rate * voice.SILENCE_SECONDS)
+    out = v.synth("무음", tmp_path / "z.wav")
+    with wave.open(str(out)) as w:
+        assert w.getnframes() / w.getframerate() == pytest.approx(voice.SILENCE_SECONDS)
+
+
 def test_strip_unsupported_removes_chars_outside_bmp():
     assert voice.strip_unsupported("🀄 마작") == "마작"
     assert voice.strip_unsupported("🆕 신메뉴 출시") == "신메뉴 출시"
@@ -85,7 +151,7 @@ def test_real_voice_reads_text_with_emoji(tmp_path):
         pytest.skip("음성 모델 파일이 없다(worker/scripts/fetch_tts.sh)")
     v = voice.load_voice()
     for text in ("🆕 신메뉴 출시", "🀄 마작 클럽 오픈"):
-        assert v.seconds(text) >= 1
+        assert v.seconds(text) >= 0.5  # 앞뒤 무음을 잘라 "신메뉴 출시"가 약 0.85초
         out = v.synth(text, tmp_path / "e.wav")
         with wave.open(str(out)) as w:
             assert w.getnframes() / w.getframerate() == pytest.approx(v.seconds(text), abs=0.05)

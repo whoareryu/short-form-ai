@@ -19,7 +19,7 @@ def sb(seconds=3, caption="가" * 18, end=None):
 
 
 def test_fit_extends_short_scene():
-    assert fit_storyboard(sb(3), fake)["scenes"][0]["seconds"] == 4.6  # 4.0 + 0.6
+    assert fit_storyboard(sb(3), fake)["scenes"][0]["seconds"] == 4.2  # 4.0 + 0.2
     assert fit_storyboard(sb(6), fake)["scenes"][0]["seconds"] == 6
 
 
