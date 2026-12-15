@@ -229,3 +229,16 @@ def test_split_can_be_switched_to_local(monkeypatch):
     monkeypatch.setattr(local, "run_local", lambda p, s: run_local(p, s, post=post))
     assert len(split_shorts(SEGMENTS, run=_never_run)) == 2
     assert len(post.calls) == 1
+
+
+def test_split_repair_applies_to_local_answers(monkeypatch):
+    """보정은 백엔드와 상관없이 응답에 걸린다: 로컬 응답의 15초 미만·문자열 강조도 다시 묻지 않고 고친다."""
+    monkeypatch.setenv("CUTPICK_LLM_ROUTE", "split=local")
+    answers = [{"shorts": [{"title": "t", "hook_title": "훅", "segment_ids": ["s0"], "emphasis": {"s0": "문장"}},
+                           {"title": "t", "hook_title": "훅", "segment_ids": ["s4", "s5"]}]}]
+    calls = []
+    monkeypatch.setattr(local, "run_local", lambda prompt, system: calls.append(1) or answers.pop(0))
+    shorts = split_shorts(SEGMENTS, run=lambda *a, **k: pytest.fail("claude를 부르면 안 된다"))
+    assert [s.segment_ids for s in shorts] == [["s0", "s1"], ["s4", "s5"]]
+    assert shorts[0].emphasis == {"s0": ["문장"]}
+    assert len(calls) == 1

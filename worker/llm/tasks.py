@@ -26,6 +26,7 @@ MIN_SHORTS = 2
 MAX_SHORTS = 5
 MIN_SHORT_SECONDS = 15
 MAX_SHORT_SECONDS = 60
+MAX_TRIM_SECONDS = 2 * MAX_SHORT_SECONDS  # 이보다 긴 구간은 끝을 잘라 맞추지 않고 버린다(보정 5장)
 MAX_HOOK_TITLE = 40  # EDL hook_title 최대 길이
 MAX_SCENE_SHORTS = 2  # 무음 영상 숏폼 수 상한
 MAX_SCENE_SHORT_SECONDS = 40  # 무음 영상 숏폼 하나의 컷 길이 합 상한
@@ -380,11 +381,19 @@ def _validate(model: type[M], raw: Any) -> M:
 
 
 def _check_split(raw: Any, segments: list[Segment], one: bool) -> list[ShortPlan]:
-    shorts = _validate(_SplitOutput, raw).shorts
+    """응답을 결정적으로 보정한 뒤(`docs/design/worker-llm.md` 5장) 아래 규칙을 그대로 검사한다."""
+    shorts = _validate(_SplitOutput, _normalize_emphasis(raw)).shorts
+    index = {s.segment_id: i for i, s in enumerate(segments)}
+    notes: list[str] = []
+    if not one:
+        shorts = _repair_spans(shorts, segments, index, notes)
+    for n, short in enumerate(shorts, 1):
+        _repair_emphasis(n, short, segments, index, notes)
+    if notes:
+        log.info("숏폼 나누기 응답 보정: %s", "; ".join(notes))
     low, high = (1, 1) if one else (MIN_SHORTS, MAX_SHORTS)
     if not low <= len(shorts) <= high:
         raise LlmOutputError(f"숏폼이 {len(shorts)}개다({low}~{high}개여야 한다)")
-    index = {s.segment_id: i for i, s in enumerate(segments)}
     used: set[str] = set()
     for n, short in enumerate(shorts, 1):
         unknown = [i for i in short.segment_ids if i not in index]
@@ -413,3 +422,132 @@ def _check_split(raw: Any, segments: list[Segment], one: bool) -> list[ShortPlan
                 raise LlmOutputError(f"{n}번째 숏폼의 강조 단어가 문장에 없다: {missing}")
         used.update(short.segment_ids)
     return shorts
+
+
+def _normalize_emphasis(raw: Any) -> Any:
+    """형식 보정: 문자열 강조 값은 목록으로 감싸고, 낱말은 앞뒤 공백을 떼고 2글자 미만·중복을 빼고 10개까지 둔다.
+
+    목록·문자열이 아닌 값과 그 밖의 형식은 손대지 않아 검증에서 걸린다."""
+    if not isinstance(raw, dict) or not isinstance(raw.get("shorts"), list):
+        return raw
+    for short in raw["shorts"]:
+        emphasis = short.get("emphasis") if isinstance(short, dict) else None
+        if not isinstance(emphasis, dict):
+            continue
+        for sid, words in emphasis.items():
+            if isinstance(words, str):
+                words = [words]
+            if isinstance(words, list) and all(isinstance(w, str) for w in words):
+                kept = list(dict.fromkeys(w.strip() for w in words if len(w.strip()) >= 2))
+                emphasis[sid] = kept[:MAX_EMPHASIS_WORDS]
+    return raw
+
+
+def _repair_spans(shorts: list[ShortPlan], segments: list[Segment], index: dict[str, int],
+                  notes: list[str]) -> list[ShortPlan]:
+    """구간 보정. 문장은 자막 경계 단위로만 더하고 빼며, 고칠 수 없는 숏폼은 버린다.
+
+    1) 없는 segment_id가 있으면 버린다. 2) 순서·중복을 정리하고, 중간이 빈 구간은 채워서 60초 이하일 때만
+    처음~끝 사이 문장으로 채운다. 3) 앞 숏폼과 겹치면 버린다. 4) 15초보다 짧으면 뒤, 안 되면 앞 문장을 하나씩
+    더한다(다른 숏폼 자리와 60초 넘김은 피한다). 60초보다 길면 MAX_TRIM_SECONDS 이하일 때만 끝 문장을 뺀다
+    (자막 전체 같은 답을 앞 60초로 잘라 받지 않는다). 그래도 15~60초가 아니면 버린다.
+    남은 숏폼이 MIN_SHORTS개보다 적으면 LlmOutputError다(다시 묻는다)."""
+    def seconds(lo: int, hi: int) -> float:
+        return segments[hi].end - segments[lo].start
+
+    spans: list[tuple[int, ShortPlan, int, int]] = []
+    dropped: list[str] = []
+    for n, short in enumerate(shorts, 1):
+        unknown = [i for i in short.segment_ids if i not in index]
+        if unknown:
+            dropped.append(f"{n}번째 숏폼에 없는 segment_id가 있다: {unknown}")
+            continue
+        positions = [index[i] for i in short.segment_ids]
+        lo, hi = min(positions), max(positions)
+        if sorted(set(positions)) != list(range(lo, hi + 1)):
+            if seconds(lo, hi) > MAX_SHORT_SECONDS:
+                dropped.append(f"{n}번째 숏폼이 이어지지 않고 채우면 {seconds(lo, hi):.1f}초다")
+                continue
+            notes.append(f"{n}번째 숏폼을 {segments[lo].segment_id}~{segments[hi].segment_id}로 이음")
+        if seconds(lo, hi) > MAX_TRIM_SECONDS:
+            dropped.append(f"{n}번째 숏폼이 {seconds(lo, hi):.1f}초다({MAX_TRIM_SECONDS}초 넘게 길면 자르지 않는다)")
+            continue
+        if any(lo <= b and a <= hi for _, _, a, b in spans):
+            dropped.append(f"{n}번째 숏폼이 다른 숏폼과 문장이 겹친다")
+            continue
+        spans.append((n, short, lo, hi))
+
+    kept: list[ShortPlan] = []
+    for k, (n, short, lo, hi) in enumerate(spans):
+        taken = {p for j, (_, _, a, b) in enumerate(spans) if j != k for p in range(a, b + 1)}
+        before = seconds(lo, hi)
+        while seconds(lo, hi) > MAX_SHORT_SECONDS and hi > lo:
+            hi -= 1
+        while seconds(lo, hi) < MIN_SHORT_SECONDS:
+            grow = [(a, b) for a, b in ((lo, hi + 1), (lo - 1, hi))
+                    if 0 <= a and b < len(segments) and a not in taken and b not in taken
+                    and seconds(a, b) <= MAX_SHORT_SECONDS]
+            if not grow:
+                break
+            lo, hi = grow[0]
+        if not MIN_SHORT_SECONDS <= seconds(lo, hi) <= MAX_SHORT_SECONDS:
+            dropped.append(f"{n}번째 숏폼이 {before:.1f}초이고 15~60초로 맞출 수 없다")
+            continue
+        if seconds(lo, hi) != before:
+            notes.append(f"{n}번째 숏폼 길이 {before:.1f}초 -> {seconds(lo, hi):.1f}초")
+        spans[k] = (n, short, lo, hi)
+        short.segment_ids = [s.segment_id for s in segments[lo:hi + 1]]
+        kept.append(short)
+    if dropped:
+        notes.append("버림: " + ", ".join(dropped))
+        if len(kept) < MIN_SHORTS:
+            raise LlmOutputError(f"보정 뒤 숏폼이 {len(kept)}개다({MIN_SHORTS}~{MAX_SHORTS}개여야 한다): "
+                                 + "; ".join(dropped))
+    return kept
+
+
+def _repair_emphasis(n: int, short: ShortPlan, segments: list[Segment], index: dict[str, int],
+                     notes: list[str]) -> None:
+    """강조 단어 보정. 구간 밖 문장의 강조는 빼고, 문장에 그대로 없는 단어는 띄어쓰기를 무시하고 찾아 문장 속
+    실제 표기로 바꾼다. 그래도 없으면 그 단어만 뺀다(강조는 꾸밈이라 빠져도 숏폼은 성립한다)."""
+    fixed: dict[str, list[str]] = {}
+    for sid, words in short.emphasis.items():
+        if sid not in short.segment_ids or sid not in index:
+            notes.append(f"{n}번째 숏폼 구간 밖 강조 {sid} 뺌")
+            continue
+        text = segments[index[sid]].text
+        kept: list[str] = []
+        for word in words:
+            found = word if has_word(text, word) else _find_spaced(text, word)
+            if found is None:
+                notes.append(f"{n}번째 숏폼 강조 단어 {word!r} 뺌")
+            elif found not in kept:
+                if found != word:
+                    notes.append(f"{n}번째 숏폼 강조 단어 {word!r} -> {found!r}")
+                kept.append(found)
+        if kept:
+            fixed[sid] = kept
+    short.emphasis = fixed
+
+
+def _find_spaced(text: str, word: str) -> str | None:
+    """띄어쓰기를 무시하고 word를 text에서 찾아 text의 표기로 돌려준다("F2 키" -> "F2키").
+
+    낱말 첫머리에서 시작해 이어진 낱말들과 마지막 낱말의 앞부분으로 맞아야 한다(has_word가 받는 꼴). 없으면 None."""
+    target = "".join(word.split())
+    tokens = text.split()
+    for i in range(len(tokens)):
+        rest, parts = target, []
+        for token in tokens[i:]:
+            if rest.startswith(token):
+                parts.append(token)
+                rest = rest[len(token):]
+                if rest:
+                    continue
+            elif token.startswith(rest):
+                parts.append(rest)
+                rest = ""
+            break
+        if not rest and len(target) >= 2:
+            return " ".join(parts)
+    return None
