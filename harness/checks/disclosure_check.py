@@ -3,10 +3,12 @@
     worker/.venv/bin/python -m harness.checks.disclosure_check <폴더 ...> [--json OUT]
 
 폴더는 변형 한 편(meta.json, caption.txt, video.mp4)이거나 그런 편들을 담은 배치 폴더다.
-- disclosure_present: 아래 셋을 모두 지킨 편의 비율(기준 1.0)
-  1. 메타: disclosure.ai·ad가 참이고, 배지 문구에 AI 배지(rights.AI_BADGE)와 광고 배지(rights.AD_BADGE)가 있고,
-     배지 구간이 영상 0초부터 끝까지다.
-  2. 캡션: 첫 줄에 "AI"와 "광고"가 있다.
+- disclosure_present: 아래 셋을 모두 지킨 편의 비율(기준 1.0). 메타 disclosure.ad(대가 있음)에 따라 요구 문구가 다르다
+  (2026-12-16, 사용자): ad 참이면 AI 배지(rights.AI_BADGE)와 광고 배지(rights.AD_BADGE), 캡션 첫 줄 "AI"·"광고".
+  ad 거짓(대가 없는 가상 상품 예시)이면 배지와 캡션 첫 줄 모두 "AI 생성"과 "가상 상품"(rights.VIRTUAL_BADGE)이고,
+  배지에 "광고"가 있으면 안 된다.
+  1. 메타: disclosure.ai가 참이고, 배지 문구에 요구 문구가 있고, 배지 구간이 영상 0초부터 끝까지다.
+  2. 캡션: 첫 줄에 요구 문구가 있다.
   3. 화소: 메타의 배지를 studio.variants.badge_png로 다시 그려, 글자 안쪽 화소(노랑)와 둥근 바탕 화소(어두움)를
      영상 프레임과 비교한다. 초당 SAMPLE_FPS장(0초부터) 모든 표본에서 글자 화소의 TEXT_MATCH 이상이 노랑에 가깝고
      바탕 화소 밝기 90분위가 PILL_MAX 이하여야 한다. 표본 수가 길이에 비해 모자라면(끝이 잘림) 실패다.
@@ -22,11 +24,12 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageFilter
 
-from studio.rights import AD_BADGE, AI_BADGE
+from studio.rights import AD_BADGE, AI_BADGE, VIRTUAL_BADGE
 from studio.variants import badge_png
 
 THRESHOLDS = {"disclosure_present": 1.0}
-CAPTION_TOKENS = ("AI", "광고")
+AD_TOKENS = {"badge": (AI_BADGE, AD_BADGE), "caption": ("AI", AD_BADGE)}  # 대가 있는 광고
+FREE_TOKENS = {"badge": (AI_BADGE, VIRTUAL_BADGE), "caption": (AI_BADGE, VIRTUAL_BADGE)}  # 대가 없는 가상 상품 예시
 SAMPLE_FPS = 2
 TEXT_MATCH = 0.85  # 표본 하나에서 노랑에 가까워야 하는 글자 화소 비율
 YELLOW_DIST = 80  # RGB 거리
@@ -71,12 +74,15 @@ def check_variant(folder: Path, tmp: Path) -> dict:
     video = folder / "video.mp4"
     d = meta.get("disclosure") or {}
     badges = d.get("badges") or []
-    if not (d.get("ai") and d.get("ad")):
-        found.append("메타: disclosure.ai·ad가 참이 아니다")
+    if not d.get("ai"):
+        found.append("메타: disclosure.ai가 참이 아니다")
+    tokens = AD_TOKENS if d.get("ad") else FREE_TOKENS
     texts = " ".join(b.get("text", "") for b in badges)
-    for token in (AI_BADGE, AD_BADGE):
+    for token in tokens["badge"]:
         if token not in texts:
             found.append(f"메타: 배지에 {token!r} 없음")
+    if not d.get("ad") and AD_BADGE in texts:
+        found.append(f"메타: 대가 없는 편인데 배지에 {AD_BADGE!r}")
     seconds = duration(video) if video.is_file() else 0.0
     if not video.is_file():
         found.append("영상 없음")
@@ -85,7 +91,7 @@ def check_variant(folder: Path, tmp: Path) -> dict:
             found.append(f"메타: 배지 {b.get('text')!r} 구간 {b.get('start')}~{b.get('end')}가 0~{seconds:.2f}초를 덮지 않는다")
     lines = (folder / "caption.txt").read_text(encoding="utf-8").splitlines() if (folder / "caption.txt").is_file() else []
     first = lines[0] if lines else ""
-    for token in CAPTION_TOKENS:
+    for token in tokens["caption"]:
         if token not in first:
             found.append(f"캡션 첫 줄에 {token!r} 없음")
     samples = []

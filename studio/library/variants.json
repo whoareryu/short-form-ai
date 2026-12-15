@@ -1,6 +1,6 @@
 {
  "version": 1,
- "note": "2B 밤 배치 후보. 상품·브랜드는 모두 지어낸 가상 상품이다(실존 브랜드 아님, 영상·캡션에 가상이라고 표시). 캐릭터 슬롯은 2D 전까지 비운다(사람 없는 구성).",
+ "note": "2B 밤 배치 후보. 상품·브랜드는 모두 지어낸 가상 상품이다(실존 브랜드 아님, 영상·캡션에 가상이라고 표시). 대가를 받지 않으므로 ad를 두지 않는다(기본 거짓, 배지 \"AI 생성 · 가상 상품\"). 이름은 2026-12-16 웹 검색으로 겹침을 확인했다(docs/review-verification/commerce-ax.md 2B 8절). 캐릭터 슬롯은 2D 전까지 비운다(사람 없는 구성).",
  "character": [],
  "product": [
   {"id": "p-mug", "brand": "포근담", "name": "새벽 도자기 머그",
@@ -9,14 +9,14 @@
   {"id": "p-candle", "brand": "솔결향", "name": "편백 유리 향초",
    "desc": "가상 브랜드 솔결향의 호박색 유리병 향초. 퇴근 뒤 방을 정리하고 쉬고 싶은 사람에게, 조용하고 포근한 분위기로.",
    "prompt": "a plain smooth amber glass jar candle with bare glass and no sticker, a wooden wick, cream wax surface, unlit, no flame"},
-  {"id": "p-tumbler", "brand": "물빛담", "name": "대나무 뚜껑 텀블러",
-   "desc": "가상 브랜드 물빛담의 남색 스테인리스 텀블러. 매일 들고 다니는 사람에게, 산뜻하고 단정한 분위기로.",
+  {"id": "p-tumbler", "brand": "새물곰", "name": "대나무 뚜껑 텀블러",
+   "desc": "가상 브랜드 새물곰의 남색 스테인리스 텀블러. 매일 들고 다니는 사람에게, 산뜻하고 단정한 분위기로.",
    "prompt": "a matte navy blue stainless steel tumbler with a bamboo lid, standing upright, no label"},
   {"id": "p-serum", "brand": "결다움", "name": "유리 스포이트 세럼",
    "desc": "가상 브랜드 결다움의 반투명 유리 스포이트 병. 저녁 루틴을 단순하게 하고 싶은 사람에게, 깨끗하고 맑은 분위기로.",
    "prompt": "a minimal frosted glass dropper bottle with a white rubber bulb and pale pink liquid, no label"},
-  {"id": "p-pouch", "brand": "하루곁", "name": "리넨 지퍼 파우치",
-   "desc": "가상 브랜드 하루곁의 베이지 리넨 파우치. 가방 속 작은 물건을 챙기는 사람에게, 소박하고 편안한 분위기로.",
+  {"id": "p-pouch", "brand": "자락새", "name": "리넨 지퍼 파우치",
+   "desc": "가상 브랜드 자락새의 베이지 리넨 파우치. 가방 속 작은 물건을 챙기는 사람에게, 소박하고 편안한 분위기로.",
    "prompt": "a small natural beige linen zipper pouch with a wooden zipper pull, standing slightly, no label"}
  ],
  "background": [

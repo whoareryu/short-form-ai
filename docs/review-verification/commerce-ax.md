@@ -253,7 +253,7 @@
 > 실행일: 2026-12-16 01:00~02:44 KST · 계획 승인: 사용자 2026-12-15(1E 판정대로 `still_motion` 위주, i2v·worker 클립 장면 인자는 이번 범위 밖) · 코드: `studio/variants.py`, `studio/gen/scene.py`, `studio/library/variants.json`, 검사 `harness/checks/disclosure_check.py`
 
 ### 1. 무엇을 돌렸나
-- 후보: 가상 상품 5(포근담 머그, 솔결향 향초, 물빛담 텀블러, 결다움 세럼, 하루곁 파우치. 모두 지어낸 브랜드이고 영상·캡션에 가상이라고 적었다. 실존 브랜드와 겹치는지 검색으로 확인하지는 않았다) × 배경 6, 캐릭터 슬롯은 비움(2D 전, 사람 없는 구성). `studio.matrix`로 N = 30(5×6 전부, seed 0).
+- 후보: 가상 상품 5(포근담 머그, 솔결향 향초, 물빛담 텀블러, 결다움 세럼, 하루곁 파우치. 모두 지어낸 브랜드이고 영상·캡션에 가상이라고 적었다. 실존 브랜드와 겹치는지 검색으로 확인하지는 않았다. 2026-12-16 검색 뒤 물빛담·하루곁을 바꿨다, 8절) × 배경 6, 캐릭터 슬롯은 비움(2D 전, 사람 없는 구성). `studio.matrix`로 N = 30(5×6 전부, seed 0).
 - 기준 사진: `studio.variants prepare`가 FLUX.1-schnell(devlog와 같은 `devlog/imagegen/gen.py`, nf4)로 흰 배경 제품 5장을 만들고 2C의 BiRefNet(ONNX, CPU)으로 잘랐다. 첫 시도(01:00)는 향초에 "CANNELE" 글자 라벨이 생겨(글자·로고 금지) 프롬프트를 "스티커 없는 맨 유리"로 바꿔 다시 만들었다(01:02, 빈 라벨만 남음). 다섯 장을 sha256과 함께 `studio/rights.json`에 `ai_generated`·사람 없음·실존 브랜드 아님으로 적었고 `rights_check`가 통과했다. 첫 시도 사진은 `studio/data/variants/products-v1/`에 남겼다.
 - 한 편: 배경 프롬프트 + 시점 3가지(눈높이, 조금 위, 표면 근접)로 FLUX 배경 3장(seed = 행 id 해시) → 잘라 낸 제품을 정해진 자리 3곳에 그림자와 함께 붙인 장면 3장 + 흰 배경 기준 사진 1장 → `claude -p`(내 로그인, sonnet) `compose_storyboard`로 장면 구성표 → Supertonic 음성 맞춤(`fit_storyboard`) → `worker/render/promo.py` 렌더(확대·이동, 자막, AI 음성, 음악) + 표시 배지.
 - 실행 환경: 운영 WSL PC(RTX 5060 Ti 16GB, 시스템 메모리 23.5GiB). `prepare`·`run`·`variant_check` 모두 `systemd-run --user --scope -p MemoryMax=17G -p MemorySwapMax=0` 안에서 `env -i`로 돌렸다. CPU 오프로드는 쓰지 않았다. 30초마다 남긴 시스템 가용 메모리 최소는 15.8GB, nvidia-smi 사용량 최대는 15,851MiB(화면 몫 포함)였다. 결과는 git 밖 `studio/data/variants/`에 있고 게시·인스타·슬랙은 부르지 않았다.
@@ -277,6 +277,8 @@
 - 잠금은 편마다 한 번, 약 97초씩 잡고 놓았다. 구성표 호출(약 40초) 동안에도 잠금을 쥐고 있는 것은 단순함을 고른 대가다. 운영 작업자는 최대 한 편(약 2분)을 기다릴 수 있다.
 
 ### 4. `disclosure_present`(`harness/checks/disclosure_check.py`)
+> 이 절은 1·2회차 당시 규칙이다. 2026-12-16 사용자 결정으로 대가 없는 가상 상품은 "광고"를 빼도록 바뀌었다(8절).
+
 - 표시: 영상 0초~끝 왼쪽 위 배지 "광고 · AI 생성 · 가상 상품"(`rights.AD_BADGE`·`AI_BADGE` + 가상 상품), 오른쪽 위 "AI 음성"(기존 렌더), 캡션 첫 줄 "※ AI로 만든 가상 브랜드 예시 광고입니다. 실제로 팔지 않아요."(devlog 가상 상품 릴스 문구). **문구는 미확정이다.** 공정위 「추천·보증 등에 관한 표시·광고 심사지침」 원문을 사람이 읽고 정하기 전까지 임시이고(`rights.NEEDS_REVIEW`), 메타에도 `needs_review`로 남겼다. 실제 대가를 받는 광고가 아니라 가상 상품 예시인데 "광고" 배지를 다는 것이 맞는지도 사람이 정한다.
 - 검사: 메타(`ai`·`ad` 참, 배지 문구, 배지 구간 0초~끝), 캡션 첫 줄("AI"·"광고"), 화소(같은 함수로 다시 그린 배지에서 글자 안쪽 노랑 화소와 둥근 어두운 바탕 화소를 뽑아 초당 2장 전 구간 프레임과 비교. 글자 화소의 85% 이상이 노랑에 가깝고 바탕 밝기 90분위 ≤ 110).
 - 결과: 2회차 30편 **1.0**(표본 811장, 글자 일치 최솟값 1.0, 바탕 밝기 90분위 최댓값 83). 1회차 30편도 1.0(표본 845장, 같은 최솟값·최댓값).
@@ -306,3 +308,53 @@
 - `worker/.venv/bin/python -m harness.checks.disclosure_check studio/data/variants/20261216-0152`: `disclosure_present` 1.0(30편), 1회차 폴더 `20261216-0104`도 1.0(30편)
 - `worker/.venv/bin/python -m harness.checks.variant_check <편>/variant.json`: 5편 통과
 - `worker/.venv/bin/python -m pytest -q studio/tests harness/tests`, `scripts/check.sh`: 결과는 PR에 적는다
+
+### 8. 사용자 결정 반영(2026-12-16 아침 결정, 04:10~ 실행)
+
+> 결정: 사용자 2026-12-16 · 코드: `studio/variants.py`, `studio/rights.py`, `harness/checks/disclosure_check.py`, `harness/checks/rights_check.py`, `studio/library/variants.json`
+
+#### 8-1. 표시 문구
+- 결정(2026-12-16, 사용자): 대가 없는 가상 상품 예시에는 "광고"를 붙이지 않는다. 배지는 "AI 생성 · 가상 상품"만 쓰고, 실제 광고주 영상(대가 있음)일 때만 "광고"를 더한다. 상품의 `ad`(대가 있음)로 정하고 기본값은 거짓, `virtual`(지어낸 상품)은 기본값 참이다. 후보 5개에는 `ad`를 두지 않았다.
+- 결정(2026-12-16, 사용자): 공정위 「추천·보증 등에 관한 표시·광고 심사지침」 원문 확인은 실제 광고주 영상을 만들 때 한다. 그때까지 `rights.AD_CAPTION` 등 광고 문구는 임시(`rights.NEEDS_REVIEW`)이고, 대가 없는 편의 메타 `needs_review`는 비운다.
+- 새 문구: 배지 `AI 생성 · 가상 상품`(영상 내내, 자리·크기는 그대로), 캡션 첫 줄 `※ AI 생성 영상 · 가상 상품 예시예요. 지어낸 브랜드이고 실제로 팔지 않아요.`, 태그 `#가상상품 #AI생성 #CutPick`. `ad` 참이면 배지 `광고 · AI 생성 · 가상 상품`(가상 상품이 아니면 `광고 · AI 생성`), 캡션 첫 줄 `rights.AD_CAPTION` + "AI로 만든 장면이 들어 있습니다.", 태그 앞에 `#광고`. 대가 없는 실제 상품은 아직 정하지 않아 `studio.variants.disclosure`가 멈춘다. devlog 쪽 캡션 문구(`devlog/promoreel.py` `DISCLOSURE`)는 바꾸지 않았고 변형은 더 이상 그것을 쓰지 않는다.
+- 검사(`disclosure_check`): `ad` 참이면 지금처럼 배지에 "AI 생성"·"광고", 캡션 첫 줄에 "AI"·"광고". `ad` 거짓이면 배지와 캡션 첫 줄 모두 "AI 생성"과 "가상 상품"이 있어야 하고, 배지에 "광고"가 있으면 실패한다(대가 없는데 광고로 잘못 표시). 화소 비교·전 구간 조건과 기준 `disclosure_present` = 1.0은 그대로다.
+- 위반 사례 테스트(`harness/tests/test_disclosure_check.py`, 실제 FFmpeg 3초 영상)는 모두 실패한다: 배지 빠짐, 1.5초 뒤 배지 사라짐(대가 없음·있음 각각), 노란 화면, 표시가 캡션 둘째 줄로 밀림, `ai` 거짓, 배지에 "가상 상품" 없음, 배지에 "AI 생성" 없음, 캡션 첫 줄에 "가상 상품" 없음, 캡션 첫 줄에 "AI 생성" 없음, 대가 없는데 배지에 "광고", `ad` 참인데 배지에 "광고" 없음, `ad` 참인데 캡션 첫 줄에 "광고" 없음, 메타 배지 구간이 짧음. 대가 없음·있음 정상 편과 흰 화면 위 배지는 통과.
+- 새 배지로 렌더(04:16:58~04:20:34): `systemd-run --user --scope -p MemoryMax=17G -p MemorySwapMax=0 env -i ... worker/.venv/bin/python -m studio.variants run --n 3 --seed 0`. GPU 잠금(`/tmp/cutpick-gpu.lock`)은 편마다 잡았고 대기 0초. 3편 모두 완성(편당 72.2~77.7초, `claude -p` 3회, 봉투 `total_cost_usd` 합 $0.1089). 결과 `studio/data/variants/20261216-0416/`(p-mug__bg-studio, p-pouch__bg-desk, p-serum__bg-camp).
+- `disclosure_check studio/data/variants/20261216-0416`: **1.0**(3편, 표본 139장, 글자 일치 최솟값 1.0, 바탕 밝기 90분위 최댓값 83.0). 세 편 모두 메타 `ad` 거짓, 배지 `AI 생성 · 가상 상품`, 캡션 첫 줄 새 문구. 파우치 편 6초 프레임을 눈으로 봤고 왼쪽 위 배지가 보였다.
+- 바뀐 검사로 옛 2회차 `20261216-0152`(`ad` 참, "광고" 배지)도 다시 돌렸다: 1.0(30편, 표본 811장). 30편은 다시 렌더하지 않았다.
+- 새 3편은 길이가 20.5~24.5초로 2회차(11.3~15.4초)보다 길다. 구성표·음성 맞춤 결과이고 원인은 따로 보지 않았다.
+
+#### 8-2. 가상 브랜드 이름 확인(웹 검색)
+WebSearch(표준 모드)에 브랜드 이름만 넣었다(이름 하나, 그리고 "이름 + 브랜드"). 사용자 정보는 넣지 않았다.
+
+| 이름(상품) | 검색어 | 찾은 것 | 판정 |
+| --- | --- | --- | --- |
+| 포근담(머그) | `포근담`, `포근담 브랜드` | 같은 이름 없음. "포근하다" 사전 뜻, 옷감 "담", 영어권 Snuggle·Cuddly 등 무관한 것뿐 | 유지 |
+| 솔결향(향초) | `솔결향`, `솔결향 브랜드` | 같은 이름 없음. 잣버섯 품종 "솔향", 강릉솔향수목원, 붉은 소나무 제품 회사 솔나라, 향 제품 Solitude Rituals | 유지(솔향은 일반어이고 범주가 다름) |
+| 물빛담(텀블러) | `물빛담`, `물빛담 브랜드`, `빛담 카페` | 같은 이름은 없지만 경기 시흥 물왕동의 카페 겸 음식점 **"빛담"**(커피·직접 로스팅)이 나왔다. 이름이 통째로 들어 있고 음료·카페 쪽이라 텀블러와 가깝다 | **바꿈 → 새물곰** |
+| 결다움(세럼) | `결다움`, `결다움 브랜드` | 같은 이름 없음. "결" 사전 뜻·칼럼, 브랜드 일반 글 | 유지 |
+| 하루곁(파우치) | `하루곁`, `하루곁 브랜드` | 같은 이름 없음. 스킨케어 **하루하루(haruharu wonder)**, 라이프스타일 스킨케어 **하루휴가(HARU HUGA)**, 일기 앱 하루북 | **바꿈 → 자락새**("하루" 앞머리 라이프스타일 브랜드와 헷갈릴 수 있다) |
+| 새물곰(텀블러, 새 이름) | `새물곰`, `새물곰 브랜드` | 같은 이름 없음. 곰 일반 글, 신물나라(SHINGMULNARA, 올리브영 스킨케어), 꿈비 | 채택 |
+| 여밈새(파우치 후보) | `여밈새` | 서울 가방 브랜드 **여밈(YEOMIM, 2016)** | 버림(파우치와 같은 범주) |
+| 자락새(파우치, 새 이름) | `자락새`, `자락새 브랜드` | 같은 이름 없음. 새 이름·지명 등 무관한 것, ZARA | 채택 |
+
+- `studio/library/variants.json`의 브랜드와 설명, `studio/rights.json`의 기준 사진 두 건 `source` 글을 새 이름으로 고쳤다(옛 이름을 괄호로 남김). 기준 사진에는 글자·로고가 없어 파일과 sha256은 그대로다. 이미 만든 30편의 구성표·캡션에는 옛 이름이 남아 있다(다시 만들지 않음).
+- 한계: 웹 검색 몇 번으로 본 참고일 뿐 상표 등록 조회(KIPRIS 등)가 아니다. 등록만 되고 웹에 드러나지 않은 상표, 네이버 쇼핑·스마트스토어 안의 작은 판매자는 놓쳤을 수 있다. 실제로 내보내거나 오래 쓸 이름이면 상표 조회를 따로 한다.
+
+#### 8-3. 권리 기록(편별 `meta.json`의 `rights` 칸)
+- 결정(2026-12-16, 사용자): 변형마다 만든 사진의 권리는 지금처럼 편별 `meta.json`의 `rights` 칸에 두고, `rights_check`가 변형 폴더도 검사한다.
+- 검사: `rights_check`에 편 폴더(`meta.json` 있음)나 배치 폴더를 주면 편마다 본다. 기록마다 기존 규칙(`studio.rights.problems`: 출처 `source`, 라이선스, 실존 브랜드·사람 동의, sha256 일치)에 더해 파일 있음, `sha256`·`contains_person`·`real_brand` 칸 있음, 캐릭터 없는 편에 사람 없음을 본다. 만든 사진(`ai_generated`)은 생성 모델(`model`)과 프롬프트 참조(`prompt_ref`, 편 폴더 안 `bg/spec.json#번호`가 실제 프롬프트를 가리킴)가 있어야 하고, 기준 상품 사진은 `studio/rights.json`에 같은 path·sha256 기록이 있어야 한다. 편 폴더의 그림(png·jpg·webp)은 모두 어떤 기록과 sha256이 같아야 한다(복사본 `product.png` 포함). 기록 id와 날짜는 기록 path와 `meta.created_at`으로 채운다. 지표·기준은 `rights_manifest` = 1.0 그대로.
+- `studio.variants`는 이제 배경에 `source`(모델·seed), `model`, `prompt_ref`를, 합성 장면에 `source`(배경 + 기준 사진 합성), `model`, `prompt_ref`를, 기준 사진에 `source`를 적는다.
+- 위반 사례 테스트(`harness/tests/test_rights_check.py`)는 모두 실패한다: 기록 뒤 파일이 바뀜(sha 불일치), `rights` 칸 없음·빈 칸, 파일 누락, 기록 없는 그림, `source` 없음, `model` 없음, `prompt_ref` 없음, 프롬프트 번호가 없음, 프롬프트 파일 없음, `sha256` 칸 없음, `contains_person` 칸 없음, 캐릭터 없는 편에 사람, 동의 없는 실존 브랜드, 기준 사진이 `rights.json`과 sha256이 다름. 편 폴더·배치 폴더 정상 사례는 통과.
+- 실제 배치 `studio/data/variants/20261216-0152/`(2회차 30편): **실패, `rights_manifest` 0.0**(자산 185개 = 편마다 배경 3 + 장면 3, 그리고 기준 사진 5). 까닭은 모두 출처 칸이 없어서다: 185개 전부 `source` 없음, 만든 사진 180개 `model`·`prompt_ref` 없음. 이 배치는 출처 칸을 적기 전 코드로 만들었다. sha256 불일치, 파일 없음, 기록 없는 그림, 사람 있음은 하나도 없었다. 옛 meta를 뒤늦게 고쳐 쓰지는 않았다.
+- 새 배치 `studio/data/variants/20261216-0416/`(3편): **통과, `rights_manifest` 1.0**(자산 21개).
+
+#### 8-4. 흰색·반투명 상품 기준
+- 결정(2026-12-16, 사용자): 실제 상품 사진이 생길 때까지 보류한다. 그동안은 지금 엄격한 기준(DINOv2 τ 0.6656, 색 문턱 0.7369, 무리 구분 없음, `product_fidelity` ≥ 0.90)을 그대로 쓴다. 코드는 바꾸지 않았다.
+- 다시 잴 조건: 실제 상품을 직접 찍은 사진(흰·반투명 용기 포함)과 그 상품의 합성·i2v 샷으로 보정 세트를 다시 만들 수 있을 때, 또는 흰·반투명 상품 편이 `product_fidelity` 0.90에 막힐 때. 그때 무리별 문턱이 필요한지 6·7절 방식(동일 오류율 지점)으로 다시 정한다. 로드맵 2C 줄에도 적었다.
+
+#### 8-5. 실행한 검사
+- `worker/.venv/bin/python -m harness.checks.disclosure_check studio/data/variants/20261216-0416`: 1.0(3편), `... 20261216-0152`: 1.0(30편)
+- `worker/.venv/bin/python -m harness.checks.rights_check studio/data/variants/20261216-0416`: 1.0(21개), `... 20261216-0152`: 0.0(185개, 위 까닭)
+- `worker/.venv/bin/python -m pytest -q studio/tests/test_variants.py harness/tests/test_disclosure_check.py harness/tests/test_rights_check.py studio/tests/test_rights.py`: 65개 통과
+- `scripts/check.sh`: 문서 그래프, 백엔드 671, 작업자 507(건너뜀 9), devlog 223, studio 144, 하네스 134 통과. 마지막 프론트 타입 검사는 이 PC에 `frontend/node_modules`가 없어(`next: not found`) 돌지 못했다. 이번 변경은 프론트를 건드리지 않았고 새 패키지는 설치하지 않았다(CI에 맡긴다)
