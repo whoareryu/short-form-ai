@@ -15,8 +15,8 @@ from PIL import Image, ImageFilter, ImageOps
 from llm.compose import HOOK_SECONDS
 from plan.subtitles import chunk_sentence
 from render.compose import FG_BOTTOM, FG_TOP, THREADS, _finish, _num, video_encoder
-from render.overlays import (CAPTION_TOP_CENTER, SUB_CENTER, H, W, ai_voice_badge_png, end_card_png, hook_title_png,
-                             subtitle_png)
+from render.overlays import (CAPTION_TOP_CENTER, HOOK_BAND, SUB_CENTER, SUB_TOP, H, W, ai_voice_badge_png, end_card_png,
+                             hook_title_png, subtitle_png)
 from tts.fit import END_CARD_DEFAULT, VOICE_DELAY, end_card_line
 
 FPS = 30
@@ -51,6 +51,66 @@ def scene_frame(photo: Path, dest: Path) -> Path:
     return dest
 
 
+FACE_SCALES = (1.0, 0.25)  # 원래 크기와 1/4: 화면을 거의 채운 큰 얼굴은 줄여야 잡힌다(가상 영화 스틸 2026-12-15)
+FACE_PAD = 0.25  # 위가 잘린 얼굴도 잡히도록 위에 덧대는 빈 칸(높이 비율)
+FACE_MIN = H // 20  # 이보다 작은 얼굴(먼 배경 사람)은 피하지 않는다(화면 높이의 5%, 96px)
+FACE_MARGIN = 0.15  # 점 범위 위아래로 더 피하는 폭(얼굴 상자 높이 비율)
+EYE_WEIGHT = 10  # 눈을 가리는 것은 얼굴 다른 곳을 가리는 것보다 이만큼 나쁘다
+BAND_STEP = 20
+
+Face = tuple[tuple[float, float], tuple[float, float]]  # (눈·코·입 범위, 눈 범위), 화면 y 기준 ± 여유
+
+
+def face_spans(frame: Path) -> list[Face]:
+    """장면 화면에서 얼굴마다 가리면 안 되는 세로 범위. cv2나 YuNet 모델이 없으면 빈 목록."""
+    from faces.models import MIN_SCORE, MODEL_DIR, YUNET
+
+    try:
+        import cv2
+    except ImportError:
+        return []
+    if not (MODEL_DIR / YUNET).is_file():
+        return []
+    detector = cv2.FaceDetectorYN.create(str(MODEL_DIR / YUNET), "", (320, 320), MIN_SCORE)
+    bgr = cv2.imread(str(frame))
+    faces = []
+    for scale in FACE_SCALES:
+        img = bgr if scale == 1 else cv2.resize(bgr, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
+        pad = int(img.shape[0] * FACE_PAD)
+        img = cv2.copyMakeBorder(img, pad, 0, 0, 0, cv2.BORDER_CONSTANT)
+        detector.setInputSize((img.shape[1], img.shape[0]))
+        _, found = detector.detect(img)
+        for f in [] if found is None else found:  # x, y, w, h, 오른눈·왼눈·코·입 양끝 (x, y), 점수
+            if f[3] / scale < FACE_MIN:
+                continue
+            m = FACE_MARGIN * f[3]
+            to_frame = lambda a, b: ((float(a) - m - pad) / scale, (float(b) + m - pad) / scale)  # noqa: E731
+            faces.append((to_frame(min(f[5:14:2]), max(f[5:14:2])), to_frame(min(f[5], f[7]), max(f[5], f[7]))))
+    return faces
+
+
+def hook_band_top(faces: list[Face], motion: str) -> int:
+    """훅 띠 윗변. 위쪽 기본 자리(HOOK_BAND)부터 자막 영역(SUB_TOP) 바로 위까지 중에서 얼굴을 가장 덜 가리는 곳
+    (눈은 EYE_WEIGHT배로 센다), 같으면 위쪽. 첫 장면 움직임(확대 1.12배, 이동)으로 얼굴이 옮겨 가는 자리도 피한다."""
+    zooms = (1.0,) if motion == "static" else (1.0, 1 + ZOOM)
+    shift = 0 if motion == "static" else PAN * W / 2 * (1 + ZOOM)
+
+    def moved(a: float, b: float) -> tuple[float, float]:
+        ends = [H / 2 + (y - H / 2) * z for y in (a, b) for z in zooms]
+        return min(ends) - shift, max(ends) + shift
+
+    spans = [(moved(*face), moved(*eyes)) for face, eyes in faces]
+    height = HOOK_BAND[1] - HOOK_BAND[0]
+
+    def cost(top: int) -> float:
+        def cover(a: float, b: float) -> float:
+            return max(0.0, min(b, top + height) - max(a, top))
+
+        return sum(cover(*face) + EYE_WEIGHT * cover(*eyes) for face, eyes in spans)
+
+    return min(range(HOOK_BAND[0], SUB_TOP - height + 1, BAND_STEP), key=lambda top: (cost(top), top))
+
+
 def _end_card_seconds(storyboard: dict) -> float:
     return float(storyboard["end_card"].get("seconds", END_CARD_DEFAULT))
 
@@ -79,11 +139,15 @@ def narration_plan(storyboard: dict) -> list[tuple[str, float, float, float]]:
     return plan
 
 
-def promo_overlays(storyboard: dict, work: Path,
-                   voice_seconds: Callable[[str], float] | None = None) -> list[tuple[Path, float, float]]:
+def promo_overlays(storyboard: dict, work: Path, voice_seconds: Callable[[str], float] | None = None,
+                   first_frame: Path | None = None) -> list[tuple[Path, float, float]]:
     """훅 띠(0~1.5초), 장면 문구(첫 장면은 0초부터 아래 자리, 빈 문구는 뺀다), 끝 카드 PNG와 시간 구간.
-    voice_seconds(문장 → 음성 길이)를 주면 문구를 음성 구간에 맞춘 조각으로 나눠 띄우고 "AI 음성" 표시를 내내 띄운다."""
-    overlays = [(hook_title_png(storyboard["hook_title"], work / "hook.png"), 0.0, HOOK_SECONDS)]
+    voice_seconds(문장 → 음성 길이)를 주면 문구를 음성 구간에 맞춘 조각으로 나눠 띄우고 "AI 음성" 표시를 내내 띄운다.
+    first_frame(첫 장면 화면)을 주면 훅 띠를 그 화면의 얼굴을 피하는 높이로 옮긴다(hook_band_top)."""
+    top = HOOK_BAND[0]
+    if first_frame is not None:
+        top = hook_band_top(face_spans(first_frame), storyboard["scenes"][0]["motion"])
+    overlays = [(hook_title_png(storyboard["hook_title"], work / "hook.png", top), 0.0, HOOK_SECONDS)]
     scenes = [(i, s) for i, s in enumerate(storyboard["scenes"]) if s["caption"].strip()]
     for (i, scene), (text, start, voice_start, end) in zip(scenes, narration_plan(storyboard)):
         center = CAPTION_TOP_CENTER if scene["caption_at"] == "top" and i > 0 else SUB_CENTER

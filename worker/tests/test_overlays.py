@@ -93,6 +93,12 @@ def test_hook_title_long_text_fits_two_lines(tmp_path):
     assert HOOK_BAND[0] <= top and bottom <= HOOK_BAND[1]
 
 
+
+def test_hook_title_band_moves_to_top(tmp_path):
+    top = 900
+    left, band_top, right, bottom = alpha_bbox(hook_title_png("얼굴을 피한 훅", tmp_path / "h.png", top))
+    assert (band_top, bottom) == (top, top + HOOK_BAND[1] - HOOK_BAND[0])
+
 def test_hook_title_long_word_does_not_overflow_width(tmp_path):
     # 띠는 화면 폭 전체이므로 글자(흰색) 픽셀이 여백 안에 있는지 본다
     box = white_bbox(Image.open(hook_title_png("가" * 40, tmp_path / "h.png")))

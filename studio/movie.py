@@ -151,7 +151,7 @@ def render(storyboard: dict, photos: list[Path], out: Path) -> float:
     with tempfile.TemporaryDirectory(prefix="cutpick-movie-") as tmp:
         work = Path(tmp)
         frames = [scene_frame(p, work / f"frame-{n}.png") for n, p in enumerate(photos, 1)]
-        overlays = promo_overlays(storyboard, work)
+        overlays = promo_overlays(storyboard, work, first_frame=frames[storyboard["scenes"][0]["photo"] - 1])
         music = track_for(storyboard["music"])
         if music is None:
             log.warning("배경음악(%s) 파일이 없어 무음으로 만든다", storyboard["music"])

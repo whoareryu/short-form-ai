@@ -179,7 +179,8 @@ def render(c: Concept, photos: list[Path], work: Path, out: Path, run=subprocess
     if voice:  # 바꾼 끝 카드 문장 길이에 다시 맞춘다(늘리기만 한다)
         storyboard = fit_storyboard(storyboard, voice.seconds)
     frames = [scene_frame(p, work / f"frame-{n}.png") for n, p in enumerate(photos, 1)]
-    overlays = promo_overlays(storyboard, work, voice.seconds if voice else None)
+    overlays = promo_overlays(storyboard, work, voice.seconds if voice else None,
+                              frames[storyboard["scenes"][0]["photo"] - 1])
     total = total_seconds(storyboard)
     end = storyboard["end_card"]["seconds"]
     overlays += [(_pill(BADGE, AI_BADGE_TOP, work / "badge.png", left=40), 0.0, total),
