@@ -14,7 +14,7 @@ from starlette.exceptions import HTTPException
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from core.matrix.grid_keymaker_secret_manager import Settings
-from core.matrix.grid_zion_session_manager import Unauthenticated
+from core.matrix.grid_zion_session_manager import AccessRestricted, Unauthenticated
 
 INTERNAL_PREFIX = "/api/v1/internal/"
 logger = logging.getLogger(__name__)
@@ -35,6 +35,10 @@ async def _validation_error(request: Request, exc: Exception) -> JSONResponse:
 
 async def _unauthenticated(request: Request, exc: Exception) -> JSONResponse:
     return error_response(status.HTTP_401_UNAUTHORIZED, "Unauthenticated", str(exc))
+
+
+async def _access_restricted(request: Request, exc: Exception) -> JSONResponse:
+    return error_response(status.HTTP_403_FORBIDDEN, "access_restricted", str(exc))
 
 
 async def _http_error(request: Request, exc: Exception) -> JSONResponse:
@@ -111,6 +115,7 @@ def install_http(app: FastAPI, settings: Settings) -> None:
     app.add_exception_handler(RequestValidationError, _validation_error)
     app.add_exception_handler(HTTPException, _http_error)
     app.add_exception_handler(Unauthenticated, _unauthenticated)
+    app.add_exception_handler(AccessRestricted, _access_restricted)
     app.add_middleware(CatchAllMiddleware)
     app.add_middleware(
         BodyLimitMiddleware,

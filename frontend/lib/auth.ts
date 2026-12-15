@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { Me, Provider, SetNicknameRequest } from "@/contracts/auth";
-import { api, ApiError, ME_PATH } from "@/lib/api";
+import { ACCESS_RESTRICTED, api, ApiError, ME_PATH } from "@/lib/api";
 
 export type { Provider };
 
@@ -15,14 +15,15 @@ export const LOGIN_ERRORS: Record<string, string> = {
   cancelled: "로그인을 취소했어요. 다시 시도해 주세요.",
   expired: "로그인 시간이 지났어요. 처음부터 다시 시도해 주세요.",
   failed: "로그인하지 못했어요. 잠시 뒤 다시 시도해 주세요.",
+  access_restricted: "지금은 개발 중이라 초대된 사용자만 이용할 수 있어요.",
 };
 
-/** 지금 로그인한 사용자. 로그인하지 않았으면(401) null. */
+/** 지금 로그인한 사용자. 로그인하지 않았거나(401) 초대되지 않은 계정이면(403 access_restricted) null. */
 export async function getMe(): Promise<Me | null> {
   try {
     return await api<Me>(ME_PATH);
   } catch (e) {
-    if (e instanceof ApiError && e.status === 401) return null;
+    if (e instanceof ApiError && (e.status === 401 || e.error === ACCESS_RESTRICTED)) return null;
     throw e;
   }
 }

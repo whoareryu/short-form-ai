@@ -11,7 +11,7 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import Depends, Request, Response
-from sqlalchemy import DateTime, String, Uuid, delete, select
+from sqlalchemy import DateTime, String, Uuid, column, delete, select, table
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
 from core.matrix.grid_keymaker_secret_manager import get_settings
@@ -22,6 +22,14 @@ SESSION_COOKIE = "cutpick_session"
 
 class Unauthenticated(Exception):
     """로그인 세션이 없거나 만료됐다(401)."""
+
+
+class AccessRestricted(Exception):
+    """허용 목록(ALLOWED_EMAILS)에 없는 사용자다(403). 개발 중 접근 제한."""
+
+
+# 허용 목록 검사에 이메일만 읽는다. identity BC를 import하지 않으려고 테이블 이름으로 가리킨다
+_users = table("identity_users", column("id", Uuid), column("email", String))
 
 
 class AuthSessionOrm(Base):
@@ -82,11 +90,16 @@ def clear_session_cookie(response: Response) -> None:
 
 
 def current_user_id(request: Request, db: SessionDep) -> UUID:
-    """쿠키나 Bearer 헤더의 세션으로 로그인한 사용자 ID를 찾는다. 없으면 401."""
+    """쿠키나 Bearer 헤더의 세션으로 로그인한 사용자 ID를 찾는다. 없으면 401, 허용 목록에 없으면 403."""
     token = session_token(request)
     user_id = user_id_for(db, token, datetime.now(UTC)) if token else None
     if user_id is None:
         raise Unauthenticated("로그인이 필요하다")
+    allowed = get_settings().allowed_email_set
+    if allowed:
+        email = db.scalar(select(_users.c.email).where(_users.c.id == user_id))
+        if (email or "").strip().lower() not in allowed:
+            raise AccessRestricted("지금은 개발 중이라 초대된 사용자만 이용할 수 있어요")
     return user_id
 
 

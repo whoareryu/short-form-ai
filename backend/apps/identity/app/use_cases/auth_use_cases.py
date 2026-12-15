@@ -20,6 +20,7 @@ from apps.identity.app.ports.output.session_store import SessionStore
 from apps.identity.app.ports.output.user_repository import UserRepository
 from apps.identity.domain.entities.user import User
 from apps.identity.domain.errors import (
+    AccessRestricted,
     NicknameTaken,
     ProviderNotConfigured,
     UnknownProvider,
@@ -41,8 +42,11 @@ def _provider[T](providers: Mapping[Provider, T], name: str) -> tuple[Provider, 
 
 
 def _login(kind: Provider, profile: ProviderProfile, users: UserRepository, sessions: SessionStore,
-           now: datetime) -> tuple[User, SessionDto]:
-    """제공자 계정으로 사용자를 찾거나 만들고 세션을 발급한다. 웹 콜백과 앱 토큰 로그인이 같이 쓴다."""
+           now: datetime, allowed: frozenset[str]) -> tuple[User, SessionDto]:
+    """제공자 계정으로 사용자를 찾거나 만들고 세션을 발급한다. 웹 콜백과 앱 토큰 로그인이 같이 쓴다.
+    허용 목록(소문자 이메일)이 있으면 사용자를 찾거나 만들기 전에 검사한다."""
+    if allowed and (profile.email or "").strip().lower() not in allowed:
+        raise AccessRestricted("지금은 개발 중이라 초대된 사용자만 이용할 수 있어요")
     user = users.get_by_subject(kind, profile.subject)
     if user is None:
         user = User.create(user_id=uuid4(), provider=kind, provider_subject=profile.subject,
@@ -74,30 +78,33 @@ class StartLoginService(StartLogin):
 
 
 class CompleteLoginService(CompleteLogin):
-    def __init__(self, providers: Providers, users: UserRepository, sessions: SessionStore, clock: Clock) -> None:
+    def __init__(self, providers: Providers, users: UserRepository, sessions: SessionStore, clock: Clock,
+                 allowed_emails: frozenset[str]) -> None:
         self._providers = providers
         self._users = users
         self._sessions = sessions
         self._clock = clock
+        self._allowed = allowed_emails
 
     def execute(self, provider: str, code: str) -> str:
         kind, oauth = _provider(self._providers, provider)
         profile = oauth.fetch_profile(code)
-        return _login(kind, profile, self._users, self._sessions, self._clock.now())[1].token
+        return _login(kind, profile, self._users, self._sessions, self._clock.now(), self._allowed)[1].token
 
 
 class TokenLoginService(TokenLogin):
     def __init__(self, verifiers: TokenVerifiers, users: UserRepository, sessions: SessionStore,
-                 clock: Clock) -> None:
+                 clock: Clock, allowed_emails: frozenset[str]) -> None:
         self._verifiers = verifiers
         self._users = users
         self._sessions = sessions
         self._clock = clock
+        self._allowed = allowed_emails
 
     def execute(self, provider: str, token: str) -> TokenLoginDto:
         kind, verifier = _provider(self._verifiers, provider)
         profile = verifier.verify(token)
-        user, session = _login(kind, profile, self._users, self._sessions, self._clock.now())
+        user, session = _login(kind, profile, self._users, self._sessions, self._clock.now(), self._allowed)
         return TokenLoginDto(session_token=session.token, expires_at=session.expires_at, user=_to_dto(user))
 
 

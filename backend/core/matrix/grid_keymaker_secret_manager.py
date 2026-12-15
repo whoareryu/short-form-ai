@@ -48,6 +48,8 @@ class Settings(BaseSettings):
     kakao_app_id: str = ""  # 카카오 콘솔의 숫자 앱 ID
     session_cookie_domain: str = ""  # 비우면 API 호스트 전용 쿠키(운영·로컬 모두 비운다)
     session_days: int = Field(30, gt=0)
+    # 개발 중 접근 제한. 쉼표로 여러 개, 대소문자·앞뒤 공백 무시. 비우면 제한 없음
+    allowed_emails: str = ""
 
     @field_validator("frontend_base_url")
     @classmethod
@@ -69,6 +71,11 @@ class Settings(BaseSettings):
     @property
     def google_app_client_id_list(self) -> list[str]:
         return [c.strip() for c in self.google_app_client_ids.split(",") if c.strip()]
+
+    @property
+    def allowed_email_set(self) -> frozenset[str]:
+        """허용 이메일(소문자). 비어 있으면 누구나 로그인할 수 있다."""
+        return frozenset(e.strip().lower() for e in self.allowed_emails.split(",") if e.strip())
 
     @property
     def cors_origins(self) -> list[str]:

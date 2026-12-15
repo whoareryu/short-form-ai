@@ -6,8 +6,12 @@ import pytest
 from fastapi.testclient import TestClient
 
 from apps.identity.app.dtos.auth_dtos import ProviderProfile
+from sqlalchemy import select
+
+from apps.identity.adapter.outbound.orms.user_orm import UserOrm
 from apps.identity.dependencies.identity_dependencies import get_frontend_url, get_providers, get_token_verifiers
 from apps.identity.domain.value_objects.provider import Provider
+from core.matrix.grid_keymaker_secret_manager import get_settings
 from core.matrix.grid_oracle_database_manager import get_session
 from core.matrix.grid_zion_session_manager import SESSION_COOKIE
 from main import app
@@ -238,3 +242,59 @@ def test_token_login_unconfigured_provider_is_503(client, verifiers):
 ])
 def test_token_login_validation(client, verifiers, path, body):
     assert client.post(f"{AUTH}/{path}", json=body).status_code == 422
+
+
+# 개발 중 접근 제한(ALLOWED_EMAILS). 설정 객체 값을 테스트 동안만 바꾼다
+@pytest.fixture
+def allow(monkeypatch):
+    return lambda value: monkeypatch.setattr(get_settings(), "allowed_emails", value)
+
+
+def _users(db_session) -> list[str]:
+    return list(db_session.scalars(select(UserOrm.provider_subject)))
+
+
+def test_allowlisted_email_logs_in_ignoring_case_and_spaces(client, allow):
+    allow(" Other@example.com ,  SAME@Example.COM ")
+    res = finish(client, "google", "g", start(client, "google", "/projects/a"))
+    assert res.headers["location"] == f"{FRONT}/projects/a"
+    assert client.get(f"{AUTH}/me").json()["email"] == SAME
+
+
+def test_web_login_outside_allowlist_redirects_without_session_or_user(client, allow, db_session):
+    allow("other@example.com")
+    res = finish(client, "kakao", "k", start(client, "kakao", "/projects/a"))
+    assert res.status_code == 302
+    assert res.headers["location"].startswith(f"{FRONT}/login?error=access_restricted")
+    assert SESSION_COOKIE not in client.cookies
+    assert "777" not in _users(db_session)
+
+
+def test_token_login_outside_allowlist_is_403_without_user(client, verifiers, allow, db_session):
+    allow("other@example.com")
+    res = client.post(f"{AUTH}/google/token", json={"token": "gid"})
+    assert res.status_code == 403 and res.json()["error"] == "access_restricted"
+    assert "g-sub" not in _users(db_session)
+
+
+def test_account_without_email_is_rejected_when_allowlist_is_set(client, verifiers, allow, db_session):
+    allow(SAME)
+    res = client.post(f"{AUTH}/kakao/token", json={"token": "kat"})  # 카카오가 이메일을 주지 않았다
+    assert res.status_code == 403 and res.json()["error"] == "access_restricted"
+    assert "777" not in _users(db_session)
+
+
+def test_existing_session_outside_allowlist_is_403_but_can_log_out(client, allow):
+    login_as(client, "google", "g")  # 제한이 없을 때 로그인했다
+    allow("other@example.com")
+    me = client.get(f"{AUTH}/me")
+    assert me.status_code == 403 and me.json()["error"] == "access_restricted"
+    assert client.put(f"{AUTH}/me/nickname", json={"nickname": "컷픽왕"}).status_code == 403
+    assert client.post(f"{AUTH}/logout").status_code == 204
+    assert client.get(f"{AUTH}/me").status_code == 401
+
+
+def test_existing_session_in_allowlist_still_works(client, allow):
+    login_as(client, "google", "g")
+    allow(SAME.upper())
+    assert client.get(f"{AUTH}/me").status_code == 200
