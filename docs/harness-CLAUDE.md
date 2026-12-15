@@ -8,7 +8,7 @@
 - `checks/`: 자동 검증. 사람이 읽지 않아도 통과와 실패가 갈려야 한다.
   - `promo_check.py`: 사진 홍보 영상이 홍보 역할을 하는지 판정(받아쓰기·VAD는 CPU만). 저장소 루트에서 `worker/.venv/bin/python -m harness.checks.promo_check <reel.mp4> <storyboard.json|meta.json> [--json OUT] [--brand CutPick] [--model DIR] [--music-dir DIR] [--threshold 이름=값]`. 지표 이름(`line_match`, `hook_voiced`, `max_gap`, `sync_offset`, `cta_brand`, `total_seconds`, `cut_beat_offset`)은 설계 문서의 통과 조건이라 바꾸지 않는다. 기준값은 파일 안 `THRESHOLDS` 한곳에 둔다. 기준선은 `docs/review-verification/promo-check.md`
   - `movie_check.py`: 영화 홍보 쇼츠 결과 폴더 판정(`movie_variants`, `movie_hooks_distinct`, `movie_first_distinct`, `movie_facts`, `total_seconds`, `rights_manifest`). 기준값은 파일 안 `THRESHOLDS`. 설계 `docs/design/movie-promo.md` 5장
-  - `variant_check.py`: 커머스 변형 한 편의 목록(JSON) 판정(`product_fidelity`, `face_consistency`, `unknown_faces`, 보조 기록 `clip_i`). `worker/.venv`로 돌고 DINOv2·SigLIP은 `devlog/imagegen/.venv`를 불러 CPU로 잰다. τ(`product_tau`)는 `tools/variant_calib.py` 보정 세트의 동일 오류율 지점. 기록 `docs/review-verification/commerce-ax.md` 2C
+  - `variant_check.py`: 커머스 변형 한 편의 목록(JSON) 판정(`product_fidelity`, `face_consistency`, `unknown_faces`, 보조 기록 `clip_i`). 샷은 DINOv2 ≥ τ(`product_tau`)이면서 제품 마스크(BiRefNet) 안 Lab 색 거리 ≤ `color_tau`여야 통과. `worker/.venv`로 돌고 DINOv2·SigLIP은 `devlog/imagegen/.venv`를 불러 CPU로 잰다(한 편 약 90초, BiRefNet 최대 6.8GB). 두 문턱은 `tools/variant_calib.py` 보정 세트의 동일 오류율 지점. 기록 `docs/review-verification/commerce-ax.md` 2C
 - `tests/`: 하네스 테스트(`worker/.venv`로 돈다, `scripts/check.sh`가 돌린다). 받아쓰기는 가짜로 넣고 길이·박자는 실제 FFmpeg로 본다.
 - `tools/`: 에이전트가 호출하는 도구.
 

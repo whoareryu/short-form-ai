@@ -8,11 +8,12 @@
 - "같은 제품 다른 사진": 잘라 낸 제품을 배경마다 크기·위치·기울기·밝기·색온도를 바꿔 붙이고 JPEG로 다시 저장한다
   (2B가 제품 사진을 잘라 배경에 합성하는 방식과 같다). 같은 원본 화소라 실제로 다시 찍은 사진보다 쉬운 쌍이다.
 - 같은 무리(범주) 안 다른 제품의 합성 샷은 다른 제품 쌍. 기준 사진 자르기·샷 자르기는 variant_check.square_crop과 같다.
-- --holdout 무리는 τ를 정하는 데 쓰지 않고 정해진 τ의 놓침·잘못 받음 비율만 잰다.
+- 색 문턱: 제품 상자 안 BiRefNet 마스크의 색 거리(variant_check.color_distance)로, 맞춤 무리에서 DINOv2가 τ 이상으로
+  받은 다른 제품 쌍과 같은 제품 쌍의 동일 오류율 지점. 결합 판정(DINOv2 ≥ τ 그리고 색 ≤ 문턱)의 오류율도 남긴다.
+- --holdout 무리는 τ·색 문턱을 정하는 데 쓰지 않고 정해진 τ의 놓침·잘못 받음 비율만 잰다.
 """
 
 import argparse
-import hashlib
 import json
 import random
 import sys
@@ -21,33 +22,10 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageEnhance
 
-from harness.checks.variant_check import eer, run_embed, square_crop
-from studio import ROOT
+from harness.checks.variant_check import (box_crop, color_distance, color_hist, eer, load_birefnet, run_embed,
+                                          square_crop)
 
-BIREFNET = ROOT / "studio" / "data" / "models" / "BiRefNet-general-bb_swin_v1_tiny-epoch_232.onnx"
-BIREFNET_SHA256 = "5600024376f572a557870a5eb0afb1e5961636bef4e1e22132025467d0f03333"  # github.com/ZhengPeng7/BiRefNet 릴리스 v1
-BIREFNET_SIDE = 1024
-MEAN, STD = np.array([0.485, 0.456, 0.406], np.float32), np.array([0.229, 0.224, 0.225], np.float32)
 SEED = 20261215
-
-
-def load_birefnet():
-    import onnxruntime as ort
-
-    if hashlib.sha256(BIREFNET.read_bytes()).hexdigest() != BIREFNET_SHA256:
-        raise SystemExit(f"BiRefNet 해시 다름: {BIREFNET}")
-    opts = ort.SessionOptions()  # 아레나를 끄면 CPU 최대 메모리가 12.3GB에서 6.8GB로 준다(2026-12-15 측정)
-    opts.enable_cpu_mem_arena = opts.enable_mem_pattern = False
-    session = ort.InferenceSession(str(BIREFNET), opts, providers=["CPUExecutionProvider"])
-
-    def matte(rgb: Image.Image) -> Image.Image:
-        x = np.asarray(rgb.resize((BIREFNET_SIDE, BIREFNET_SIDE), Image.Resampling.BILINEAR), np.float32) / 255
-        x = ((x - MEAN) / STD).transpose(2, 0, 1)[None].astype(np.float32)
-        logit = session.run(None, {session.get_inputs()[0].name: x})[-1][0, 0]
-        alpha = (255 / (1 + np.exp(-logit))).astype(np.uint8)
-        return Image.fromarray(alpha).resize(rgb.size, Image.Resampling.BILINEAR)
-
-    return matte
 
 
 def cutout(path: Path, matte) -> tuple[Image.Image, list[float]]:
@@ -110,6 +88,13 @@ def main(argv: list[str]) -> int:
                 shot = Image.open(name)
                 items.append((group, i, "shot", str(name), sbox))
                 crops.append(square_crop(shot, sbox))
+    hists = []  # 제품 상자 안 BiRefNet 마스크의 색 히스토그램. 마스크는 out/mask/<번호>.png에 두고 있으면 다시 쓴다
+    (args.out / "mask").mkdir(exist_ok=True)
+    for n, (_, _, _, path, box) in enumerate(items):
+        crop, cached = box_crop(Image.open(path), box), args.out / "mask" / f"{n}.png"
+        if not cached.exists():
+            matte(crop).save(cached)
+        hists.append(color_hist(crop, Image.open(cached)))
     del matte  # BiRefNet 세션을 내린 뒤 임베딩 프로세스를 띄운다
     emb = run_embed(crops)
     pairs = {m: {} for m in emb}  # 모델 -> 무리 -> ([같은 제품], [다른 제품])
@@ -132,8 +117,29 @@ def main(argv: list[str]) -> int:
         result["models"][m] = {"tau": round(tau, 4), "eer": round(rate, 4), "fit": rates(pos, neg, tau),
                                "groups": {g: {"eer_own": round(eer(*groups[g])[1], 4), "tau_own": round(eer(*groups[g])[0], 4),
                                               **rates(*groups[g], tau)} for g in groups}}
+    # 색 문턱: 맞춤 무리에서 DINOv2가 τ 이상으로 받은 다른 제품 쌍(모양이 닮은 쌍)과 같은 제품 쌍의 동일 오류율 지점
+    tau = result["models"]["dino"]["tau"]
+    color = []  # (무리, 같은 제품인가, DINOv2, 색 거리, "기준->샷")
+    for a, (ga, ia, ka, _, _) in enumerate(items):
+        for b, (gb, ib, kb, _, _) in enumerate(items):
+            if ka == "ref" and kb == "shot" and ga == gb:
+                color.append((ga, ia == ib, float(emb["dino"][a] @ emb["dino"][b]), color_distance(hists[a], hists[b]), f"{ia}->{ib}"))
+    fit = [c for c in color if c[0] != args.holdout]
+    t, rate = eer([-c[3] for c in fit if c[1]], [-c[3] for c in fit if not c[1] and c[2] >= tau])
+    color_tau = -t
+
+    def joint(rows: list) -> dict:
+        ok = [c for c in rows if c[2] >= tau and c[3] <= color_tau]
+        same, other = [c for c in rows if c[1]], [c for c in rows if not c[1]]
+        return {"false_reject": round(sum(c not in ok for c in same) / len(same), 4),
+                "false_accept": round(sum(c in ok for c in other) / len(other), 4),
+                "rejected_same": sorted(f"{c[0]}-{c[4]}" for c in same if c not in ok),
+                "accepted_other": sorted(f"{c[0]}-{c[4]}" for c in other if c in ok)}
+
+    result["color"] = {"tau": round(color_tau, 4), "eer": round(rate, 4), "neg": sum(1 for c in fit if not c[1] and c[2] >= tau),
+                       "joint_fit": joint(fit), "joint_groups": {g: joint([c for c in color if c[0] == g]) for g in {c[0] for c in color}}}
     (args.out / "calib.json").write_text(json.dumps(result, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-    print(json.dumps(result["models"], ensure_ascii=False, indent=1))
+    print(json.dumps({"models": result["models"], "color": result["color"]}, ensure_ascii=False, indent=1))
     return 0
 
 

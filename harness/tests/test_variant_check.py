@@ -7,13 +7,14 @@ import pytest
 from PIL import Image
 
 from harness.checks import variant_check
-from harness.checks.variant_check import CROP, check, eer, square_crop
+from harness.checks.variant_check import CROP, check, color_distance, color_hist, eer, lab, square_crop
 
 from faces.models import Det  # studio가 worker 경로를 넣은 뒤에
 
 SIZE = 200
 A, B = np.array([1.0, 0.0], np.float32), np.array([0.0, 1.0], np.float32)  # 기준 제품·캐릭터 / 다른 제품·사람
 TAU = 0.5
+COLOR_TAU = 0.3
 
 
 def image_embed(shots):
@@ -49,9 +50,10 @@ def embed(rgb, det):
 
 @pytest.fixture
 def variant(tmp_path):
-    def make(shots=10, characters=True, spans=None):
-        for name in ["product.png", *[f"shot-{i}.png" for i in range(shots)]]:
-            Image.new("RGB", (300, 400), "white").save(tmp_path / name)
+    def make(shots=10, characters=True, spans=None, shot_color="white"):
+        Image.new("RGB", (300, 400), "white").save(tmp_path / "product.png")
+        for i in range(shots):
+            Image.new("RGB", (300, 400), shot_color).save(tmp_path / f"shot-{i}.png")
         Image.fromarray(frame(1)).save(tmp_path / "face.png")
         doc = {"product": {"image": "product.png", "box": [0.2, 0.2, 0.5, 0.6]},
                "shots": [{"image": f"shot-{i}.png", "box": [0.1, 0.5, 0.3, 0.4]} for i in range(shots)],
@@ -64,9 +66,14 @@ def variant(tmp_path):
     return make
 
 
-def run(path, shots, frames):
-    return check(path, {"product_tau": TAU}, image_embed=image_embed(shots), faces=(detect, embed),
-                 frames=lambda video: [(n / 5, f) for n, f in enumerate(frames)])
+def full_matte(crop):
+    """가짜 배경 제거: 상자 전체가 제품."""
+    return Image.new("L", crop.size, 255)
+
+
+def run(path, shots, frames, thresholds=None):
+    return check(path, {"product_tau": TAU, "color_tau": COLOR_TAU} | (thresholds or {}), image_embed=image_embed(shots),
+                 faces=(detect, embed), frames=lambda video: [(n / 5, f) for n, f in enumerate(frames)], matte=full_matte)
 
 
 def test_passing_variant(variant):
@@ -75,7 +82,7 @@ def test_passing_variant(variant):
     assert r["metrics"]["product_fidelity"]["value"] == 0.9
     assert r["metrics"]["face_consistency"]["value"] == 0.9  # 얼굴이 안 보인 캐릭터 구간 프레임도 분모에 든다
     assert r["metrics"]["unknown_faces"]["value"] == 0
-    assert r["shots"][-1] == {"image": "shot-9.png", "dino": 0.0, "clip_i": 0.0, "passed": False}
+    assert r["shots"][-1] == {"image": "shot-9.png", "dino": 0.0, "color": 0.0, "clip_i": 0.0, "passed": False}
 
 
 def test_other_product_fails(variant):
@@ -88,8 +95,29 @@ def test_other_product_fails(variant):
 def test_threshold_is_cosine_tau(variant):
     near = np.array([0.6, 0.8], np.float32)  # A와 코사인 0.6
     assert run(variant(), [near] * 10, [frame(1)])["passed"]
-    assert check(variant(), {"product_tau": 0.61}, image_embed=image_embed([near] * 10), faces=(detect, embed),
-                 frames=lambda v: [(0.0, frame(1))])["failed"] == ["product_fidelity"]
+    assert run(variant(), [near] * 10, [frame(1)], {"product_tau": 0.61})["failed"] == ["product_fidelity"]
+
+
+def test_same_shape_other_color_fails(variant):
+    """DINOv2는 같다고 봐도(A) 제품 영역 색이 다르면(흰색 기준, 밤색 샷) 실패한다."""
+    r = run(variant(shot_color=(110, 30, 40)), [A] * 10, [frame(1)])
+    assert r["failed"] == ["product_fidelity"]
+    assert all(s["dino"] == 1.0 and s["color"] == 1.0 and not s["passed"] for s in r["shots"])
+    assert r["problems"]["product"][0] == "shot-0.png: DINOv2 1.0, 색 거리 1.0"
+
+
+def test_color_ignores_pixels_outside_the_mask(variant, tmp_path):
+    """제품 마스크 밖(배경)의 색은 거리에 들지 않는다."""
+    path = variant(shot_color=(110, 30, 40))
+    def matte(crop):  # 흰 화소만 제품
+        return Image.fromarray(((np.asarray(crop).min(axis=2) > 200) * 255).astype(np.uint8))
+    for i in range(10):
+        im = Image.open(tmp_path / f"shot-{i}.png")
+        im.paste("white", (0, 0, 150, 400))
+        im.save(tmp_path / f"shot-{i}.png")
+    r = check(path, {"product_tau": TAU, "color_tau": COLOR_TAU}, image_embed=image_embed([A] * 10), faces=(detect, embed),
+              frames=lambda v: [(0.0, frame(1))], matte=matte)
+    assert r["passed"] and r["shots"][0]["color"] == pytest.approx(0.0, abs=1e-3)
 
 
 def test_no_product_shots_fails(variant):
@@ -153,3 +181,18 @@ def test_cli_exit_code(variant, monkeypatch, tmp_path):
     monkeypatch.setattr(variant_check, "check", lambda path, t: {"passed": False})
     assert variant_check.main([str(variant()), "--json", str(tmp_path / "r.json")]) == 1
     assert json.loads((tmp_path / "r.json").read_text()) == {"passed": False}
+
+
+def test_lab_reference_colors():
+    got = lab(np.array([[255, 255, 255], [0, 0, 0], [255, 0, 0]], np.float64))
+    assert got[0] == pytest.approx([100, 0, 0], abs=0.5) and got[1] == pytest.approx([0, 0, 0], abs=0.5)
+    assert got[2] == pytest.approx([53.2, 80.1, 67.2], abs=0.5)  # sRGB 빨강의 Lab(D65)
+
+
+def test_color_distance_range():
+    white, red = Image.new("RGB", (10, 10), "white"), Image.new("RGB", (10, 10), "red")
+    full = Image.new("L", (10, 10), 255)
+    assert color_distance(color_hist(white, full), color_hist(white, full)) == pytest.approx(0.0, abs=1e-6)
+    assert color_distance(color_hist(white, full), color_hist(red, full)) == 1.0
+    vivid = Image.new("RGB", (10, 10), (0, 255, 0))  # a* 약 -86: 범위 밖도 끝 칸에 든다
+    assert color_hist(vivid, full).sum() == pytest.approx(1.0)

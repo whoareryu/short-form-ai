@@ -9,8 +9,9 @@
      "characters": ["face.png"],                                      # 캐릭터 기준 얼굴(없으면 사람이 나오면 안 된다)
      "character_spans": [[0.0, 4.5]]}                                 # 캐릭터가 나와야 하는 구간(초). 빼면 영상 전체
 
-- product_fidelity: 샷 제품 영역과 기준 제품 영역의 DINOv2 CLS 코사인이 product_tau 이상인 샷 비율(기준 0.90).
-  product_tau는 보정 세트의 동일 오류율 지점(docs/review-verification/commerce-ax.md 2C)
+- product_fidelity: 샷이 "DINOv2 CLS 코사인 ≥ product_tau 이면서 색 거리 ≤ color_tau"인 비율(기준 0.90). 색 거리는
+  제품 상자 안 BiRefNet 마스크 화소의 Lab 히스토그램 바타차리야 거리. 두 문턱 모두 보정 세트의 동일 오류율 지점
+  (docs/review-verification/commerce-ax.md 2C)
 - face_consistency: 캐릭터 구간 표본 프레임(초당 5장) 가운데 또렷한 얼굴 하나가 캐릭터 기준 얼굴과 SFace 코사인
   0.363(worker/faces/tracks.py 같은 사람 기준) 이상인 프레임 비율(기준 0.90). 캐릭터가 없으면 재지 않는다
 - unknown_faces: 어느 캐릭터와도 0.363 미만인 또렷한 얼굴이 나온 표본 프레임 수(기준 0). 작거나 가장자리에 걸린
@@ -18,11 +19,13 @@
 - clip_i(기록만): 같은 영역의 SigLIP 이미지 코사인. CLIP 가중치는 모델 카드가 배포 용도를 범위 밖으로 적어 쓰지 않는다
 
 DINOv2·SigLIP은 torch가 있는 devlog/imagegen/.venv에서 CPU로 돈다(이 파일을 --embed로 다시 부른다). 얼굴은
-worker/.venv의 YuNet·SFace(faces.models, cv2 CPU)로 본다. GPU 잠금 밖에서 돌도록 GPU를 숨긴다(CUDA_VISIBLE_DEVICES).
-보정 세트에서 DINOv2는 모양이 같고 색만 다른 제품을 가르지 못했다(같은 기록 2C). 색 바뀜은 이 검사로 잡히지 않는다.
+worker/.venv의 YuNet·SFace(faces.models, cv2 CPU)로, 배경 제거는 BiRefNet ONNX(CPU, 그림당 약 15초, 최대 6.8GB)로
+본다. GPU 잠금 밖에서 돌도록 GPU를 숨긴다(CUDA_VISIBLE_DEVICES). DINOv2만으로는 모양이 같고 색만 다른 제품을 가르지
+못해(같은 기록 2C) 색 비교를 더했다(사용자 결정 2026-12-15).
 """
 
 import argparse
+import hashlib
 import json
 import os
 import subprocess
@@ -40,14 +43,26 @@ from faces.tracks import SAMPLE_FPS, SPLIT_SIM, is_clear
 
 THRESHOLDS = {"product_fidelity": 0.90, "face_consistency": 0.90, "unknown_faces": 0,
               "product_tau": 0.6656,  # 2C 보정 세트 동일 오류율 지점(docs/review-verification/commerce-ax.md 2C)
+              "color_tau": 0.7369,  # 같은 보정 세트, DINOv2가 받은 다른 제품 쌍과 같은 제품 쌍의 동일 오류율 지점
               "face_sim": SPLIT_SIM}
+# 색 비교: 제품 마스크 안 Lab 히스토그램(L 3칸 × a 6칸 × b 6칸). 후보 13개 가운데 맞춤 세트 동일 오류율이 가장 낮은 둘
+# (3×6×6, 4×8×8 바타차리야, 0.0886)이 같아서 밝기·색온도에 덜 민감한 거친 칸을 골랐다
+COLOR_BINS = (3, 6, 6)
+COLOR_RANGE = [(0.0, 100.0), (-60.0, 60.0), (-60.0, 60.0)]
 AT_MOST = {"unknown_faces"}  # 값이 기준 이하여야 통과
 METRICS = ("product_fidelity", "face_consistency", "unknown_faces")
 CROP = 224
 MODELS = {"dino": ("facebook/dinov2-base", "f9e44c814b77203eaa57a6bdbbd535f21ede1415"),
           "clip_i": ("google/siglip-base-patch16-224", "7fd15f0689c79d79e38b1c2e2e2370a7bf2761ed")}
+BIREFNET = ROOT / "studio" / "data" / "models" / "BiRefNet-general-bb_swin_v1_tiny-epoch_232.onnx"
+BIREFNET_SHA256 = "5600024376f572a557870a5eb0afb1e5961636bef4e1e22132025467d0f03333"  # github.com/ZhengPeng7/BiRefNet 릴리스 v1
+BIREFNET_SIDE = 1024
+BIREFNET_MEAN, BIREFNET_STD = np.array([0.485, 0.456, 0.406], np.float32), np.array([0.229, 0.224, 0.225], np.float32)
+SRGB_TO_XYZ = np.array([[0.4124, 0.3576, 0.1805], [0.2126, 0.7152, 0.0722], [0.0193, 0.1192, 0.9505]])
+D65 = np.array([0.95047, 1.0, 1.08883])
 EMBED_PYTHON = ROOT / "devlog" / "imagegen" / ".venv" / "bin" / "python"
 
+Matte = Callable[[Image.Image], Image.Image]  # RGB 그림 -> 제품 알파(L)
 ImageEmbed = Callable[[list[Image.Image]], dict[str, np.ndarray]]  # 정사각 자른 그림들 -> {"dino": (N, D), "clip_i": ...}
 Frames = Callable[[Path], Iterable[tuple[float, np.ndarray]]]  # 영상 -> (초, RGB 프레임)
 
@@ -89,6 +104,26 @@ def embed_images(images: list[Image.Image]) -> dict[str, np.ndarray]:
     return out
 
 
+def load_birefnet():
+    """BiRefNet(ONNX, CPU) 배경 제거. matte(RGB 그림) -> 알파(L, 같은 크기)."""
+    import onnxruntime as ort
+
+    if hashlib.sha256(BIREFNET.read_bytes()).hexdigest() != BIREFNET_SHA256:
+        raise SystemExit(f"BiRefNet 해시 다름: {BIREFNET}")
+    opts = ort.SessionOptions()  # 아레나를 끄면 CPU 최대 메모리가 12.3GB에서 6.8GB로 준다(2026-12-15 측정)
+    opts.enable_cpu_mem_arena = opts.enable_mem_pattern = False
+    session = ort.InferenceSession(str(BIREFNET), opts, providers=["CPUExecutionProvider"])
+
+    def matte(rgb: Image.Image) -> Image.Image:
+        x = np.asarray(rgb.resize((BIREFNET_SIDE, BIREFNET_SIDE), Image.Resampling.BILINEAR), np.float32) / 255
+        x = ((x - BIREFNET_MEAN) / BIREFNET_STD).transpose(2, 0, 1)[None].astype(np.float32)
+        logit = session.run(None, {session.get_inputs()[0].name: x})[-1][0, 0]
+        alpha = (255 / (1 + np.exp(-logit))).astype(np.uint8)
+        return Image.fromarray(alpha).resize(rgb.size, Image.Resampling.BILINEAR)
+
+    return matte
+
+
 def run_embed(images: list[Image.Image]) -> dict[str, np.ndarray]:
     """embed_images를 devlog/imagegen/.venv에서 돌린다(worker/.venv에는 torch가 없다)."""
     with tempfile.TemporaryDirectory() as tmp:
@@ -111,16 +146,49 @@ def video_frames(video: Path) -> Iterator[tuple[float, np.ndarray]]:
         yield n / SAMPLE_FPS, frame
 
 
-def product_scores(manifest: dict, base: Path, image_embed: ImageEmbed, tau: float) -> tuple[list[dict], float]:
+def box_crop(image: Image.Image, box: list[float] | None) -> Image.Image:
+    w, h = image.size
+    x, y, bw, bh = box or (0.0, 0.0, 1.0, 1.0)
+    return image.convert("RGB").crop((round(x * w), round(y * h), round((x + bw) * w), round((y + bh) * h)))
+
+
+def lab(rgb: np.ndarray) -> np.ndarray:
+    """sRGB(0~255, (N, 3)) -> CIE Lab(D65)."""
+    c = rgb / 255.0
+    c = np.where(c > 0.04045, ((c + 0.055) / 1.055) ** 2.4, c / 12.92)
+    xyz = c @ SRGB_TO_XYZ.T / D65
+    f = np.where(xyz > 0.008856, np.cbrt(xyz), 7.787 * xyz + 16 / 116)
+    return np.stack([116 * f[:, 1] - 16, 500 * (f[:, 0] - f[:, 1]), 200 * (f[:, 1] - f[:, 2])], 1)
+
+
+def color_hist(crop: Image.Image, alpha: Image.Image) -> np.ndarray:
+    """제품 마스크(알파 0.5 이상) 안 화소의 Lab 히스토그램(COLOR_BINS, 합 1)."""
+    rgb = np.asarray(crop.convert("RGB"), np.float64).reshape(-1, 3)
+    inside = np.asarray(alpha, np.uint8).reshape(-1) >= 128
+    lo, hi = [r[0] for r in COLOR_RANGE], [r[1] - 1e-6 for r in COLOR_RANGE]  # 범위 밖(아주 짙은 색)은 끝 칸에 넣는다
+    h, _ = np.histogramdd(np.clip(lab(rgb[inside]), lo, hi), bins=COLOR_BINS, range=COLOR_RANGE)
+    return h.ravel() / max(h.sum(), 1.0)
+
+
+def color_distance(a: np.ndarray, b: np.ndarray) -> float:
+    """바타차리야 거리 √(1 - Σ√(a·b)): 0이면 같은 분포, 1이면 겹침 없음."""
+    return float(np.sqrt(max(0.0, 1.0 - np.sqrt(a * b).sum())))
+
+
+def product_scores(manifest: dict, base: Path, image_embed: ImageEmbed, matte: Matte | None, t: dict) -> tuple[list[dict], float]:
     ref = manifest["product"]
-    crops = [square_crop(Image.open(base / ref["image"]), ref.get("box"))]
-    crops += [square_crop(Image.open(base / s["image"]), s["box"]) for s in manifest["shots"]]
-    emb = image_embed(crops)
+    images = [(Image.open(base / ref["image"]), ref.get("box"))] + [(Image.open(base / s["image"]), s["box"]) for s in manifest["shots"]]
+    emb = image_embed([square_crop(im, box) for im, box in images])
+    crops = [box_crop(im, box) for im, box in images]
+    matte = matte or load_birefnet()  # 임베딩 프로세스가 끝난 뒤에 올린다(CPU 메모리 6.8GB)
+    hists = [color_hist(c, matte(c)) for c in crops]
     shots = []
     for n, s in enumerate(manifest["shots"], 1):
         dino = float(emb["dino"][0] @ emb["dino"][n])
-        shots.append({"image": s["image"], "dino": round(dino, 4), "clip_i": round(float(emb["clip_i"][0] @ emb["clip_i"][n]), 4),
-                      "passed": dino >= tau})
+        color = color_distance(hists[0], hists[n])
+        shots.append({"image": s["image"], "dino": round(dino, 4), "color": round(color, 4),
+                      "clip_i": round(float(emb["clip_i"][0] @ emb["clip_i"][n]), 4),
+                      "passed": dino >= t["product_tau"] and color <= t["color_tau"]})
     value = sum(s["passed"] for s in shots) / len(shots) if shots else 0.0
     return shots, value
 
@@ -155,16 +223,16 @@ def face_scores(manifest: dict, base: Path, faces, frames: Frames, sim: float) -
 
 
 def check(path: Path, thresholds: dict = THRESHOLDS, image_embed: ImageEmbed = run_embed, faces=None,
-          frames: Frames = video_frames) -> dict:
-    """faces는 (detect, embed). 빼면 faces.models.load_models()로 YuNet·SFace를 올린다."""
+          frames: Frames = video_frames, matte: Matte | None = None) -> dict:
+    """faces는 (detect, embed). 빼면 faces.models.load_models()로 YuNet·SFace를 올린다. matte를 빼면 BiRefNet."""
     t = THRESHOLDS | thresholds
     manifest = json.loads(path.read_text(encoding="utf-8"))
     base = path.parent
     problems = {}
-    shots, fidelity = product_scores(manifest, base, image_embed, t["product_tau"])
+    shots, fidelity = product_scores(manifest, base, image_embed, matte, t)
     if not shots:
         problems["product"] = ["제품 샷 없음"]
-    elif low := [f"{s['image']}: DINOv2 {s['dino']}" for s in shots if not s["passed"]]:
+    elif low := [f"{s['image']}: DINOv2 {s['dino']}, 색 거리 {s['color']}" for s in shots if not s["passed"]]:
         problems["product"] = low
     if faces is None:
         from faces.models import load_models
