@@ -88,6 +88,45 @@
       "contains_person": false,
       "real_brand": false,
       "sha256": "265480b9d82f06891b4991043f4c5c24ecb3b36fd30101579781ae04a23f57ec"
+    },
+    {
+      "id": "ref-cc-wicklow",
+      "kind": "reference_video",
+      "path": "studio/data/refs/ref-cc-wicklow.mp4",
+      "source": "CC BY 원본 worker/samples/ba-wicklow-mountains.mp4(sha256 7d0b683d62b0…, devlog/sources.py SOURCE_CREDITS)의 0~120초를 소리 없이 다시 인코딩한 발췌본. 숲·산·호수 드론과 지상 풍경. 사람 없음(0~120초 확인). 2A 샷 분해 레퍼런스: 컷 시각·샷 길이·카메라·비트·슬롯 유무만 뽑고 화면은 쓰지 않는다",
+      "license": "cc_by",
+      "attribution": "LuciannFilm, Free to use 4k drone footage | Wicklow Mountains, Ireland · youtu.be/PrltbUtix4g · CC BY",
+      "source_url": "https://youtu.be/PrltbUtix4g",
+      "recorded_at": "2026-12-15",
+      "contains_person": false,
+      "real_brand": false,
+      "sha256": "4077062c5a2556df5a193768e5436c5d3ad75bf2ededc2ad21e4e09089f9829d"
+    },
+    {
+      "id": "ref-cc-flowers",
+      "kind": "reference_video",
+      "path": "studio/data/refs/ref-cc-flowers.mp4",
+      "source": "CC BY 원본 worker/samples/ba-flowers-macro.mp4(sha256 4a2955e162a7…, devlog/sources.py SOURCE_CREDITS)의 0~120초를 소리 없이 다시 인코딩한 발췌본. 꽃·잎·벌레 근접 촬영. 사람 없음(0~120초 확인). 2A 샷 분해 레퍼런스: 컷 시각·샷 길이·카메라·비트·슬롯 유무만 뽑고 화면은 쓰지 않는다",
+      "license": "cc_by",
+      "attribution": "Not in Potato Quality(Efrain Lopez), 4K - Macro with flowers · youtu.be/FXhnu4kzgI0 · CC BY",
+      "source_url": "https://youtu.be/FXhnu4kzgI0",
+      "recorded_at": "2026-12-15",
+      "contains_person": false,
+      "real_brand": false,
+      "sha256": "60d39f4a96324f8b07c1b408f6571b53229076eb829ea16b2e0ea3f6f81070a5"
+    },
+    {
+      "id": "ref-cc-camping",
+      "kind": "reference_video",
+      "path": "studio/data/refs/ref-cc-camping.mp4",
+      "source": "CC BY 원본 worker/samples/silent-camping.mp4(sha256 6dacdba38a35…, devlog/sources.py SOURCE_CREDITS)의 0~32초를 소리 없이 다시 인코딩한 발췌본. 산·바위 풍경. 원본은 32.4초부터 사람이 나와 그 앞까지만 잘랐다(0~32초에 사람 없음 확인). 2A 샷 분해 레퍼런스: 컷 시각·샷 길이·카메라·비트·슬롯 유무만 뽑고 화면은 쓰지 않는다",
+      "license": "cc_by",
+      "attribution": "Andrei Lazăr, Silent Camping & Sunrise Hike · youtu.be/W59wcBSNHRU · CC BY",
+      "source_url": "https://youtu.be/W59wcBSNHRU",
+      "recorded_at": "2026-12-15",
+      "contains_person": false,
+      "real_brand": false,
+      "sha256": "c63da22e28863342165f7d266c0fa1dc952679d1b912963eaa1e272664b72526"
     }
   ]
 }

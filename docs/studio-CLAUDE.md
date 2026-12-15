@@ -10,6 +10,9 @@
 - 권리 판정: `worker/.venv/bin/python -m harness.checks.rights_check [자산 파일·폴더 ...] [--json OUT]`(`rights_manifest`)
 - i2v 측정(1E): `devlog/imagegen/.venv/bin/python -m studio.gen.i2v <사진> --preset 480p|720p --seconds N [--out DIR]`. GPU 잠금(`/tmp/cutpick-gpu.lock`, 30분 한도)을 잡고 돈다. 결과 mp4·측정값 JSON은 `studio/data/i2v/`(git 무시). 운영 타이머 시각(12:00·19:00·23:55)을 피해 돌린다
 - 영화 홍보 쇼츠: `worker/.venv/bin/python -m studio.movie <작품 폴더> [--out DIR]`(설계 `docs/design/movie-promo.md`). 폴더는 `poster.*`, `stills/` 3~7장, `movie.json`. 결과 기본 `studio/data/movie-out/<작품>/`(git 무시). 판정 `worker/.venv/bin/python -m harness.checks.movie_check <결과 폴더>`
+- 샷 분해(2A): `worker/.venv/bin/python -m studio.shots <레퍼런스 영상> --ref-id <rights.json id> [--out DIR] [--no-labels]`. 권리 기록(`reference_video`, sha256 일치)이 없으면 멈춘다. 결과 기본 `studio/data/shots/<id>.json`(git 무시). 레퍼런스 발췌본은 `studio/data/refs/`
+- 교체 행렬(2A): `worker/.venv/bin/python -m studio.matrix <후보.json> --n N [--seed 0] [--out 행렬.json]`
+- 판정: `worker/.venv/bin/python -m harness.checks.shot_check studio/library/shots <샷 폴더> <행렬.json>`(`shot_split_f1`, `matrix_unique`, `matrix_even`, `rights_manifest`)
 - 테스트: `worker/.venv/bin/python -m pytest -q studio/tests`(`scripts/check.sh`가 돌린다)
 
 ## 파일
@@ -17,6 +20,9 @@
 - `rights.py`, `rights.json`: 자산별 출처·라이선스·동의 기록 규칙과 표시 문구 상수(AI 표시, 광고·대가 표시)
 - `.env.example`: 키 이름. `studio/.env`로 복사해 채운다
 - `gen/i2v.py`: Wan2.2 TI2V-5B 이미지→영상 한 클립 측정(`i2v_seconds_per_clip`, `i2v_peak_vram_gib`). 텍스트 인코더를 먼저 돌려 내린 뒤 영상 모델을 올린다(시스템 메모리 23GB). torch·diffusers는 생성할 때만 불러와 테스트는 `worker/.venv`에서 돈다
+- `shots.py`: 컷(silent 표본 10fps 하드 컷 + 검은 화면 페이드 + 색 히스토그램 디졸브), 샷 표, `claude -p` 슬롯·카메라·비트 라벨(`shot-label@v1`), 정답 다수결 `vote`. 화면 내용은 남기지 않는다
+- `matrix.py`: 슬롯 후보(캐릭터 ≤ 3, 제품 ≤ 5, 배경 ≤ 6)로 중복 없고 값별 횟수 차이 ≤ 1인 조합 N개
+- `library/shots/<id>.gold.json`: 레퍼런스 정답 컷(페르소나 3명 다수결, 기록 `docs/review-verification/commerce-ax.md` 2A)
 - 분류 체계·태깅(1B), 기획 스키마·생성(1C, `schema.py`·`plan.py`·`library/`)은 따로 들어온다
 
 ## 규칙
