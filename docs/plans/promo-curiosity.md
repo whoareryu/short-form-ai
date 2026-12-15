@@ -2,13 +2,14 @@
 
 허브: [루트 CLAUDE.md](../../CLAUDE.md)
 
-상태: 승인 대기 (2026-12-15). 설계 `docs/design/promo-curiosity.md`가 승인되고 8장 질문이 정해진 뒤 시작한다.
+상태: 승인 대기 (2026-12-15). 설계 `docs/design/promo-curiosity.md`가 승인되고(1-1단계 무음 잘라내기는 승인 뒤 가장 먼저) 8장 질문이 정해진 뒤 시작한다.
 
 **목표:** 사진 홍보 영상과 devlog 가상 상품 릴스가 훅을 읽고, 음성이 끊기지 않고, 빠른 비트에 컷을 맞추고, 끝에서 검색을 유도한다. 완료는 검사 도구 지표로 판정한다.
 
 ## 공통 약속
 - 지표와 기준값(설계 3장 그대로): `line_match` 문장별 CER ≤ 0.15, `hook_voiced` 참(첫 2초), `max_gap` ≤ 0.8초, `sync_offset` ≤ 0.3초, `cta_brand` 참(devlog), `total_seconds` ≤ 20초, `cut_beat_offset` 중앙값 ≤ 0.12초.
-- 검사 도구: `harness/` 아래 홍보 영상 검사 도구(별도 PR). 이 계획을 시작할 때 그 PR이 머지돼 있어야 한다. 실행 명령은 그 PR에서 정해지면 이 문서의 "도구 실행" 자리에 적는다(지금은 `<검사 도구> <영상>`으로 쓴다).
+- 검사 도구: `harness/checks/promo_check.py`(PR #28, 브랜치 `feat/promo-check`). 이 계획을 시작할 때 그 PR이 머지돼 있어야 한다. 실행 명령: `worker/.venv/bin/python -m harness.checks.promo_check <reel.mp4> <storyboard|meta.json> [--threshold 이름=값]`. 기준선은 PR #28의 `docs/review-verification/promo-check.md`.
+- `cut_beat_offset`의 한계: 검사 도구는 지금 곡 파일에서 박자를 추정한다. 140BPM에서는 무작위 컷도 중앙값이 약 0.107이라 기준 0.12 통과가 우연 수준이다. 곡 목록에 BPM·첫 박이 들어간 뒤(5단계) 검사 도구가 그 값으로 판정하게 바꾸기 전까지는 이 지표 통과를 근거로 삼지 않는다(설계 Q9).
 - 통과율: 같은 입력으로 **5편**. 프로그램 지표(`hook_voiced`, `max_gap`, `sync_offset`, `total_seconds`, `cut_beat_offset`, devlog `cta_brand`)는 5편 모두, `line_match`는 5편 중 4편 이상에서 모든 문장 통과(설계 Q6).
 - 고정 입력:
   - 서비스: 사진 세트 하나 + 프롬프트 하나. 사진은 대기열 편 `devlog/out/queue/promo-20261214-f21df404-1/photos/`(생성 사진, 사람·글자 없음)를 복사해 쓰고, 프롬프트는 그 편 `meta`의 `concept.prompt`. 복사 위치는 git 무시 폴더(`worker/out/promo-eval/` 안)로 한다.
@@ -17,13 +18,20 @@
 - 지표 결과(편마다 지표 값, 통과율)는 단계마다 `docs/review-verification/promo-curiosity.md`에 실제로 돌린 것만 적는다.
 - 설치·곡/모델 받기는 사용자 승인 뒤에만. 운영 컨테이너·운영 작업자는 직접 멈추거나 켜지 않는다.
 
-## 1단계: 기준선 재기와 음성 사실 확인 (코드 변경 없음)
+## 1단계: 기준선 (끝남, PR #28)
+- 지금 코드로 만든 두 편(대기열 22.7초 편과 23.6초 편)의 기준선이 PR #28 `docs/review-verification/promo-check.md`에 있다: `line_match` 0.0 통과, `hook_voiced` 실패, `max_gap` 4.19/3.52초, `sync_offset` 0.88/0.86초, `cta_brand` 실패, `total_seconds` 22.7/23.6초, `cut_beat_offset` 0.119/0.117(우연 수준).
+- 원인: Supertonic wav 앞 0.34~0.64초·뒤 0.4~0.8초 무음(설계 1장·4.0).
+
+## 1-1단계: 합성 음성 앞뒤 무음 잘라내기 (작업자, 계약 변경 없음)
+가장 작고 효과가 커서 계약 넓히기보다 앞에 둔다.
 - 할 일
-  - 지금 코드로 서비스 고정 입력 5편, devlog 5편을 만들어 지표를 잰다(기준선).
-  - 실제 모델로 확인: F1 속도 1.05·1.15에서 16자 훅 길이, "CutPick"을 어떻게 읽는지(받아써서 확인), "이 사진 4장으로 광고가 될까?"의 "4장" 읽기.
-  - 쓰려는 곡(지금 4곡)의 BPM·첫 강박을 검사 도구 박자 검출로 잰다.
-- 검증: 기준선 표가 검증 기록에 있다. 지금 코드는 `hook_voiced`·`max_gap`에서 떨어질 것으로 예상한다(떨어지지 않으면 설계 1장 진단을 다시 본다).
-- 결과에 따라 설계 7.3 "CutPick 읽기" 선택지와 4.4 속도를 확정하고 사람에게 알린다.
+  - `worker/tts/voice.py`: `Voice._wav`가 앞뒤 무음을 잘라 캐시에 넣는다(`TRIM_DB`, `TRIM_LEAD_MS`, `TRIM_TAIL_MS`, 설계 4.0). `seconds`와 `synth`가 모두 잘라낸 소리를 쓴다.
+  - `worker/tts/fit.py`: `VOICE_DELAY` 0.2 → 0.1, `SCENE_PAD` 0.6 → 0.2. 이 단계에서는 늘리기만 하는 규칙은 그대로 둔다(줄이기는 3단계).
+- 검증
+  - 단위: 가짜 엔진이 앞뒤 무음을 붙인 wav → `seconds` = 소리 길이 + 여유, `synth` wav 길이와 같다. 전부 무음이면 0.1초. 기존 `test_tts_voice.py`·`test_tts_fit.py`를 새 상수로 고친다.
+  - 실제 모델로 문장 몇 개를 잘라 보고 앞뒤 무음·자음 잘림을 듣고 상수를 확정한다.
+  - 지표(통과 조건): 기준선의 **두 영상 입력**(같은 구성표·사진)으로 다시 만들어 `promo_check`로 잰다. `sync_offset` ≤ 0.3초 통과, `max_gap`은 기준선 4.19/3.52초에서 얼마나 줄었는지 수치를 검증 기록에 남긴다(구성표 `seconds`가 음성보다 긴 장면은 3단계 전까지 남으므로 0.8 통과는 이 단계 조건이 아니다). `line_match`가 나빠지지 않았는지(0.15 이하 유지)도 본다.
+- 같은 단계에서 실제 모델 확인: F1 속도 1.05·1.15에서 16자 훅 길이, "CutPick" 발음(받아써서 확인), "이 사진 4장으로 광고가 될까?"의 "4장" 읽기, 지금 곡 4곡의 BPM·첫 박(검사 도구 `estimate_beats`로). 결과로 설계 4.4 속도와 7.3 "CutPick" 처리를 확정해 사람에게 알린다.
 
 ## 2단계: 계약 넓히기 (백엔드·스키마·작업자 검사 규칙)
 - 할 일: 장면 `seconds` 하한 1.5, 전체 하한 8, 선택 키 `hook_seconds`(1.2~6, 기본 1.5)를 백엔드 `storyboard.py`(`duration()` 포함), `job-results.schema.json`, `editing-worker-contract.md`, 작업자 `compose.py`의 `Storyboard`에 함께 넣는다. `music`의 `calm`은 계약에 남긴다.
@@ -32,7 +40,7 @@
 
 ## 3단계: 훅 읽기와 음성 맞춤 길이 (작업자)
 - 할 일
-  - `tts/fit.py`: 음성에 맞춰 늘리고 줄이기, `PAD` 0.2, `VOICE_DELAY` 0.1, 훅 `hook_seconds` 채우기, 박자 길이를 받으면 박자로 올림(이 단계는 박자 없이 0.1초 올림).
+  - `tts/fit.py`: 음성에 맞춰 늘리고 줄이기(1-1단계의 `PAD` 0.2·`VOICE_DELAY` 0.1 위에서), 훅 `hook_seconds` 채우기, 박자 길이를 받으면 박자로 올림(이 단계는 박자 없이 0.1초 올림).
   - `render/promo.py`: `narration_plan`에 훅 문장, 첫 장면 문구·음성을 훅 뒤로, `_lengths`·`total_seconds`가 `hook_seconds`를 쓴다.
   - `tts/voice.py`: `SPEED` 1.15(설계 Q1 (a)일 때).
 - 검증
