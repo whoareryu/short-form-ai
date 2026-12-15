@@ -14,8 +14,8 @@ INFO = {"title": "노을이 머무는 곳", "logline": "폐업을 앞둔 시골 
 TODAY = date(2026, 12, 15)
 
 
-def board(hook_title: str = "이 사진관, 왜 문을 닫을까?") -> dict:
-    scenes = [{"photo": 2, "motion": "zoom_in", "caption": "마지막 손님이 찾아온다", "caption_at": "bottom", "seconds": 5},
+def board(hook_title: str = "이 사진관, 왜 문을 닫을까?", first: int = 2) -> dict:
+    scenes = [{"photo": first, "motion": "zoom_in", "caption": "마지막 손님이 찾아온다", "caption_at": "bottom", "seconds": 5},
               {"photo": 1, "motion": "static", "caption": "", "caption_at": "bottom", "seconds": 5}]
     return {"hook_title": hook_title, "scenes": scenes,
             "end_card": {"title": INFO["title"], "cta": INFO["watch"], "seconds": 3.0}, "music": "calm"}
@@ -32,11 +32,11 @@ def result(tmp_path, monkeypatch):
     out = tmp_path / "out"
     out.mkdir()
 
-    def piece(n: int, hook: str, seconds: float = 16, sb: dict | None = None):
+    def piece(n: int, hook: str, seconds: float = 16, sb: dict | None = None, first: int | None = None):
         video = out / f"{n}-{hook}.mp4"
         subprocess.run(["ffmpeg", "-loglevel", "error", "-f", "lavfi", "-i", f"color=black:s=64x112:d={seconds}",
                         "-c:v", "libx264", str(video)], check=True)
-        meta = {"movie": INFO, "hook": hook, "storyboard": sb or board(), "photos": [{"path": "poster.png", "sha256": sha}]}
+        meta = {"movie": INFO, "hook": hook, "storyboard": sb or board(first=first or n + 1), "photos": [{"path": "poster.png", "sha256": sha}]}
         video.with_suffix(".meta.json").write_text(json.dumps(meta, ensure_ascii=False), encoding="utf-8")
     return out, piece, tmp_path
 
@@ -52,9 +52,10 @@ def test_three_good_pieces_pass(result):
 def test_violations_fail_each_metric(result):
     out, piece, root = result
     piece(1, "question", seconds=12)  # 너무 짧다
-    piece(2, "question", sb=board("관객 100만이 본 사진관"))  # 훅 겹침, 입력에 없는 숫자
+    piece(2, "question", sb=board("관객 100만이 본 사진관", first=2))  # 훅·첫 사진 겹침, 입력에 없는 숫자
     r = movie_check.check(out, TODAY, root=root)
-    assert set(r["failed"]) == {"movie_variants", "movie_hooks_distinct", "movie_facts", "total_seconds"}
+    assert set(r["failed"]) == {"movie_variants", "movie_hooks_distinct", "movie_first_distinct", "movie_facts",
+                                "total_seconds"}
 
 
 def test_changed_photo_fails_rights(result):

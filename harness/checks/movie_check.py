@@ -4,6 +4,7 @@
 
 - movie_variants: 영상과 meta가 모두 있는 편 수(기준 3)
 - movie_hooks_distinct: 편마다 hook이 다르다(1이면 참)
+- movie_first_distinct: 편마다 첫 장면 사진이 다르다(1이면 참)
 - movie_facts: 영화 규칙(studio.movie.fact_problems)을 지킨 편 비율
 - total_seconds: 실제 영상 길이가 15~30초인 편 비율
 - rights_manifest: 입력 사진 전부가 권리 기록 규칙을 지키고 기록 뒤 바뀌지 않았다(meta의 sha256과도 같다)
@@ -23,7 +24,7 @@ from studio.rights import load_manifest
 
 from harness.checks.rights_check import check as rights_check
 
-THRESHOLDS = {"movie_variants": 3, "movie_hooks_distinct": 1, "movie_facts": 1.0, "total_seconds": 1.0,
+THRESHOLDS = {"movie_variants": 3, "movie_hooks_distinct": 1, "movie_first_distinct": 1, "movie_facts": 1.0, "total_seconds": 1.0,
               "rights_manifest": 1.0}
 MIN_SECONDS, MAX_SECONDS = 15.0, 30.0
 
@@ -45,7 +46,7 @@ def check(folder: Path, today: date, thresholds: dict = THRESHOLDS, root: Path =
         seconds = duration(video) if video.is_file() else 0.0
         if not MIN_SECONDS <= seconds <= MAX_SECONDS:
             found.append(f"길이 {seconds:.1f}초")
-        pieces.append({"name": video.name, "hook": meta["hook"], "facts_ok": not facts,
+        pieces.append({"name": video.name, "hook": meta["hook"], "first": meta["storyboard"]["scenes"][0]["photo"], "facts_ok": not facts,
                        "seconds_ok": MIN_SECONDS <= seconds <= MAX_SECONDS, "exists": video.is_file()})
         if found + facts:
             problems[video.name] = found + facts
@@ -61,6 +62,7 @@ def check(folder: Path, today: date, thresholds: dict = THRESHOLDS, root: Path =
     values = {
         "movie_variants": sum(p["exists"] for p in pieces),
         "movie_hooks_distinct": int(n > 0 and len({p["hook"] for p in pieces}) == n),
+        "movie_first_distinct": int(n > 0 and len({p["first"] for p in pieces}) == n),
         "movie_facts": round(sum(p["facts_ok"] for p in pieces) / n, 4) if n else 0.0,
         "total_seconds": round(sum(p["seconds_ok"] for p in pieces) / n, 4) if n else 0.0,
         "rights_manifest": 1.0 if rights_ok else 0.0,
