@@ -3,6 +3,8 @@ from typing import Annotated
 
 from fastapi import Depends, FastAPI
 
+from apps.admin.adapter.inbound.api.v1 import admin_router
+from apps.admin.adapter.inbound.api.v1.admin_audit_middleware import install_admin_audit
 from apps.editing.adapter.inbound.api.v1 import internal_jobs_router, projects_router
 from apps.editing.adapter.inbound.api.v1.error_handlers import register_error_handlers
 from apps.editing.app.ports.input.worker_use_cases import GetWorkerStatus
@@ -11,6 +13,7 @@ from apps.identity.adapter.inbound.api.v1 import auth_router
 from apps.identity.adapter.inbound.api.v1.error_handlers import register_error_handlers as register_identity_errors
 from core.matrix.grid_keymaker_secret_manager import Settings, get_settings
 from core.matrix.grid_sentinel_http_manager import install_http
+from core.matrix.grid_zion_session_manager import warn_admins_outside_allowlist
 
 
 def create_app(settings: Settings) -> FastAPI:
@@ -21,7 +24,9 @@ def create_app(settings: Settings) -> FastAPI:
         redoc_url="/redoc" if docs else None,
         openapi_url="/openapi.json" if docs else None,
     )
+    install_admin_audit(app)  # install_http보다 먼저: 오류 처리(CatchAll) 안쪽에서 응답 상태를 본다
     install_http(app, settings)
+    warn_admins_outside_allowlist(settings)
 
     @app.get("/health")
     def health(worker: Annotated[GetWorkerStatus, Depends(get_worker_status)]) -> dict[str, str | datetime | None]:
@@ -32,6 +37,7 @@ def create_app(settings: Settings) -> FastAPI:
     app.include_router(projects_router.router)
     app.include_router(internal_jobs_router.router)
     app.include_router(auth_router.router)
+    app.include_router(admin_router.router)
     register_error_handlers(app)
     register_identity_errors(app)
     return app

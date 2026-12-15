@@ -17,6 +17,12 @@ def test_allowed_emails_ignore_case_spaces_and_blanks():
     assert Settings(_env_file=None).allowed_email_set == frozenset()  # 기본은 제한 없음
 
 
+def test_admin_emails_ignore_case_and_default_to_nobody():
+    settings = Settings(admin_emails=" Admin@Example.com ,,")
+    assert settings.admin_email_set == {"admin@example.com"}
+    assert Settings(_env_file=None).admin_email_set == frozenset()  # 비우면 아무도 관리자가 아니다
+
+
 def test_secrets_are_hidden():
     settings = Settings(worker_token="t" * 32, r2_secret_access_key="r2-secret")
     assert isinstance(settings.worker_token, SecretStr)

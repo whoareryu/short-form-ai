@@ -57,7 +57,7 @@ CutPick의 구성 요소, 배포, 작업 흐름, 코드 계층을 한곳에 모�
 
 ## 4. 백엔드 계층
 
-BC(bounded context)마다 `domain → app → adapter` 계층을 두고, `dependencies`가 조립한다. 지금 BC는 `editing`(프로젝트·작업)과 `identity`(사용자·로그인) 둘이다. 로그인 세션은 두 BC가 함께 쓰므로 `core`(`grid_zion_session_manager.py`)에 있고, editing은 `CurrentUserIdDep`로 사용자 ID만 받는다. 설계는 `docs/design/identity-auth.md`.
+BC(bounded context)마다 `domain → app → adapter` 계층을 두고, `dependencies`가 조립한다. 지금 BC는 `editing`(프로젝트·작업), `identity`(사용자·로그인), `admin`(관리자 대시보드, 읽기 전용) 셋이다. 로그인 세션은 두 BC가 함께 쓰므로 `core`(`grid_zion_session_manager.py`)에 있고, editing은 `CurrentUserIdDep`로 사용자 ID만 받는다. 설계는 `docs/design/identity-auth.md`.
 
 | 위치 | import할 수 있는 것 |
 | --- | --- |
@@ -80,6 +80,7 @@ BC(bounded context)마다 `domain → app → adapter` 계층을 두고, `depend
   - 구현마다 달라지는 동작은 타입 분기가 아니라 구현 교체로 푼다.
   - 상속은 port와 ORM Base에만 쓰고, 재사용은 조합으로 한다.
   - BC끼리는 import하지 않고 ID로만 참조한다. 다른 BC의 데이터는 자기 `ports/output`으로 선언하고 HTTP나 이벤트 어댑터로 구현한다.
+    - 예외(결정 2026-12-16): 읽기 전용 관리 BC `admin`만 다른 BC의 테이블을 테이블 이름으로 읽는 SQL 어댑터로 구현한다(다른 BC의 코드는 import하지 않고 쓰지 않는다). 설계는 `docs/design/admin-dashboard.md` 6.1.
 
 ## 5. 화면과 작업자의 경계
 

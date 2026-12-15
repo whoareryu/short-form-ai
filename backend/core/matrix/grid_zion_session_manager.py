@@ -5,6 +5,7 @@ identity BC가 세션을 만들고 모든 BC가 `CurrentUserIdDep`로 사용자 
 """
 
 import hashlib
+import logging
 import secrets
 from datetime import UTC, datetime, timedelta
 from typing import Annotated
@@ -14,10 +15,14 @@ from fastapi import Depends, Request, Response
 from sqlalchemy import DateTime, String, Uuid, column, delete, select, table
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
-from core.matrix.grid_keymaker_secret_manager import get_settings
+from core.matrix.grid_keymaker_secret_manager import Settings, get_settings
 from core.matrix.grid_oracle_database_manager import Base, SessionDep
 
 SESSION_COOKIE = "cutpick_session"
+# 관리자 판정 결과를 request.state에 남기는 이름. 관리자 감사 기록(admin BC)이 읽는다
+ADMIN_ACTOR_ID = "admin_actor_id"
+ADMIN_DENIED = "admin_denied"
+logger = logging.getLogger(__name__)
 
 
 class Unauthenticated(Exception):
@@ -28,7 +33,11 @@ class AccessRestricted(Exception):
     """허용 목록(ALLOWED_EMAILS)에 없는 사용자다(403). 개발 중 접근 제한."""
 
 
-# 허용 목록 검사에 이메일만 읽는다. identity BC를 import하지 않으려고 테이블 이름으로 가리킨다
+class AdminOnly(Exception):
+    """관리자(ADMIN_EMAILS)가 아니다(403)."""
+
+
+# 허용 목록·관리자 검사에 이메일만 읽는다. identity BC를 import하지 않으려고 테이블 이름으로 가리킨다
 _users = table("identity_users", column("id", Uuid), column("email", String))
 
 
@@ -104,3 +113,29 @@ def current_user_id(request: Request, db: SessionDep) -> UUID:
 
 
 CurrentUserIdDep = Annotated[UUID, Depends(current_user_id)]
+
+
+def current_admin_id(request: Request, user_id: CurrentUserIdDep, db: SessionDep) -> UUID:
+    """로그인(401)·허용 목록(403 access_restricted)을 거친 뒤 ADMIN_EMAILS에 없으면 403 admin_only.
+
+    ADMIN_EMAILS가 비어 있으면 아무도 관리자가 아니다. 판정 결과는 감사 기록용으로 request.state에 남긴다.
+    """
+    admins = get_settings().admin_email_set
+    email = db.scalar(select(_users.c.email).where(_users.c.id == user_id)) if admins else None
+    is_admin = (email or "").strip().lower() in admins  # 이메일이 없는 계정은 관리자가 아니다
+    setattr(request.state, ADMIN_ACTOR_ID, user_id)
+    setattr(request.state, ADMIN_DENIED, not is_admin)
+    if not is_admin:
+        raise AdminOnly("관리자만 쓸 수 있어요")
+    return user_id
+
+
+CurrentAdminIdDep = Annotated[UUID, Depends(current_admin_id)]
+
+
+def warn_admins_outside_allowlist(settings: Settings) -> None:
+    """허용 목록이 있는데 관리자가 그 밖이면 그 관리자는 들어오지 못한다(current_user_id가 먼저 403). 멈추지 않고 경고만 남긴다."""
+    allowed = settings.allowed_email_set
+    outside = settings.admin_email_set - allowed if allowed else frozenset()
+    if outside:
+        logger.warning("ADMIN_EMAILS 중 %d개가 ALLOWED_EMAILS 밖이라 관리자 화면에 들어올 수 없다", len(outside))
