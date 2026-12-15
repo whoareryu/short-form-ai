@@ -1,0 +1,28 @@
+"""admin BC 조립."""
+
+from apps.admin.adapter.outbound.clock.system_clock import SystemClock
+from apps.admin.adapter.outbound.readers.sql_user_reader import SqlUserReader
+from apps.admin.adapter.outbound.repositories.sqlalchemy_audit_log import SqlAlchemyAuditLog
+from apps.admin.app.dtos.admin_dtos import AdminCall
+from apps.admin.app.ports.input.admin_use_cases import GetAdminMe
+from apps.admin.app.use_cases.admin_use_cases import GetAdminMeService, RecordAdminCallService
+from core.matrix.grid_oracle_database_manager import SessionDep, get_session_factory
+from core.matrix.grid_zion_session_manager import (  # noqa: F401  inbound가 쓰도록 다시 내보낸다
+    ADMIN_ACTOR_ID,
+    ADMIN_DENIED,
+    CurrentAdminIdDep,
+    current_admin_id,
+)
+
+
+def get_get_admin_me(session: SessionDep) -> GetAdminMe:
+    return GetAdminMeService(SqlUserReader(session))
+
+
+def record_admin_call(call: AdminCall) -> None:
+    """요청 트랜잭션과 따로 commit한다. 거절(403)은 요청 트랜잭션이 롤백되어 같은 세션에 넣으면 사라진다.
+
+    응답을 보내기 전에 부르므로 기록이 실패하면 응답도 500이 된다(기록 없는 관리자 조회가 생기지 않는다).
+    """
+    with get_session_factory().begin() as session:
+        RecordAdminCallService(SqlAlchemyAuditLog(session), SystemClock()).execute(call)

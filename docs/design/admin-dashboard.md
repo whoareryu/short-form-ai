@@ -2,7 +2,7 @@
 
 허브: [루트 CLAUDE.md](../../CLAUDE.md)
 
-상태: **초안, 승인 대기**(2026-12-16). 구현하지 않았다. 사람이 7장을 정한 뒤 계획과 코드로 넘어간다.
+상태: **승인됨**(2026-12-16, 사용자, 추천안 그대로). 7장의 11개 모두 추천안으로 정했다. 감사 로그 2년은 법률 확인이 필요하다. 구현은 6.6 순서로 PR을 나눈다(PR 1 관리자 판정부터).
 
 요청(사용자, 2026-12-16): "지금 허가해 둔 메일 주소로 로그인하면 관리자 대시보드를 볼 수 있게 해 줘. 고객 정보, 인사이트 정보, 홈페이지 방문 로그를 확인하고, 부적절한 접근이 있는지 감지해서 보여 주는 창도 만들어 줘."
 
@@ -30,7 +30,7 @@
 ### 1.2 서버 쪽 검사
 - core에 `current_admin_id`(`CurrentAdminIdDep`)를 둔다. `current_user_id`를 거친 뒤(401·403 `access_restricted` 그대로) `ADMIN_EMAILS`에 없으면 `AdminOnly`를 낸다. 위치는 세션 매니저 옆(`grid_zion_session_manager.py`)이고, 이메일은 지금처럼 테이블 이름(`_users`)으로 읽는다. admin BC의 inbound는 `admin/dependencies`가 다시 내보낸 것을 쓴다(ARCHITECTURE 4절 결정 2026-12-08).
 - `/api/v1/admin/*`의 **모든** 라우트는 라우터 단위 `dependencies=[Depends(current_admin_id)]`로 건다. 라우트마다 거는 방식은 하나를 빼먹을 수 있어 쓰지 않는다. 통과 조건 6.5의 테스트가 "라우터에 등록된 모든 admin 경로"를 돌며 확인한다.
-- 화면은 `/admin`에서 `GET /api/v1/admin/me`를 먼저 부르고 403이면 일반 404 화면을 보인다. 메뉴에 관리자 링크는 관리자에게만 보이지만, 이것은 편의일 뿐 보호가 아니다.
+- 화면은 `/admin`에서 `GET /api/v1/admin/me`를 먼저 부르고 403이면 "관리자만 볼 수 있는 화면" 안내만 보인다(PR 1에서 404 화면 대신 짧은 안내로 정함, 401은 로그인 화면으로). 메뉴에 관리자 링크는 관리자에게만 보이지만, 이것은 편의일 뿐 보호가 아니다.
 
 ### 1.3 403 처리
 - 응답: 403 `{"error": "admin_only", "detail": "..."}`. `access_restricted`(개발 제한)와 이름을 나눠 화면이 로그인 안내로 보내지 않게 한다(`lib/api.ts`는 `access_restricted`만 로그인 안내로 보낸다).
@@ -42,6 +42,7 @@
 - 이메일 원문 보기(`reveal`)는 대상 사용자 ID와 사유(선택 입력 1~100자)를 함께.
 - 관리자 403(`admin_only`)도 같은 표에 `outcome=denied`로 남는다(감지 R5의 원천).
 열: `id`, `at`, `actor_user_id`(uuid, 거절이면 그 사용자), `action`(`view`·`reveal_email`·`denied`), `target`(문자열, 예 `user:<uuid>`), `path`, `status`, `reason`, `ip_hash`. 행을 고치거나 지우는 API는 두지 않는다. 보관 기간은 2.4.
+- 기록 방식(PR 1): admin BC의 미들웨어가 `/api/v1/admin` 응답을 내보내기 **전에** 따로 연 트랜잭션으로 한 줄을 commit한다. 거절은 요청 트랜잭션이 롤백되어 같은 세션에 넣으면 사라지기 때문이다. 기록이 실패하면 응답은 500이 된다(기록 없는 조회가 없다). 판정 전에 끝난 요청(401, `access_restricted`)은 사용자가 없어 남기지 않고, 방문 로그(4장)와 R5가 센다. `ip_hash`는 PR 3부터 채운다.
 
 ## 2. 고객 정보 화면
 
@@ -221,7 +222,7 @@ PR #27은 닫혀 있다(머지 안 됨). 다시 열 때 아래를 넣는다.
 ### 6.5 통과 조건(기계 검사)
 | 이름 | 검사 | 위치 |
 | --- | --- | --- |
-| `admin_forbidden_all` | 앱에 등록된 `/api/v1/admin` 경로를 **모두** 모아(하드코딩 목록 아님) 관리자 아닌 로그인 계정 → 403 `admin_only`, 로그인 안 함 → 401, 관리자 → 2xx. 경로 수가 0이면 실패 | `backend/tests/integration/admin/` |
+| `admin_forbidden_all` | 앱에 등록된 `/api/v1/admin` 경로를 **모두** 모아(하드코딩 목록 아님) 관리자 아닌 로그인 계정 → 403 `admin_only`, 로그인 안 함 → 401, 관리자 → 판정 통과(401·403·5xx 아님. 경로 변수를 임의 값으로 채우므로 404는 나올 수 있다). 경로 수가 0이면 실패 | `backend/tests/integration/admin/` |
 | `admin_empty_closed` | `ADMIN_EMAILS` 빈 값에서 누구도 관리자가 아님 | 같은 곳 |
 | `admin_denied_audited` | 403마다 `admin_audit_logs`에 `denied` 한 줄 | 같은 곳 |
 | `email_masked` | `/users` 응답 어디에도 원문 이메일·`name`이 없음(응답 JSON 문자열 검색), 원문 보기는 감사 로그 한 줄 | 같은 곳 |

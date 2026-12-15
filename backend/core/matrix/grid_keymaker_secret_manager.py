@@ -50,6 +50,8 @@ class Settings(BaseSettings):
     session_days: int = Field(30, gt=0)
     # 개발 중 접근 제한. 쉼표로 여러 개, 대소문자·앞뒤 공백 무시. 비우면 제한 없음
     allowed_emails: str = ""
+    # 관리자(/api/v1/admin). 쉼표로 여러 개, 대소문자·앞뒤 공백 무시. 비우면 아무도 관리자가 아니다(허용 목록과 반대)
+    admin_emails: str = ""
 
     @field_validator("frontend_base_url")
     @classmethod
@@ -76,6 +78,11 @@ class Settings(BaseSettings):
     def allowed_email_set(self) -> frozenset[str]:
         """허용 이메일(소문자). 비어 있으면 누구나 로그인할 수 있다."""
         return frozenset(e.strip().lower() for e in self.allowed_emails.split(",") if e.strip())
+
+    @property
+    def admin_email_set(self) -> frozenset[str]:
+        """관리자 이메일(소문자). 비어 있으면 관리자가 없다."""
+        return frozenset(e.strip().lower() for e in self.admin_emails.split(",") if e.strip())
 
     @property
     def cors_origins(self) -> list[str]:
