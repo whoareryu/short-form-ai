@@ -162,12 +162,12 @@ def test_main_writes_json_and_exit_code(tmp_path: Path):
     meta.write_text(json.dumps({"kind": "promo", "storyboard": STORYBOARD}, ensure_ascii=False), encoding="utf-8")
     out = tmp_path / "out.json"
     code = pc.main([str(video), str(meta), "--json", str(out), "--music-dir", str(tmp_path)],
-                   transcriber=lambda _: good_words())
+                   transcriber=lambda _: good_words(), speech_finder=lambda _: [])  # CI에 faster_whisper 없음
     data = json.loads(out.read_text(encoding="utf-8"))
     assert code == 1  # 곡이 없어 박자를 못 재고, 첫 문장 자막·음성이 1.4초 어긋난다
     assert set(data["failed"]) == {"sync_offset", "cut_beat_offset"}
     assert data["metrics"]["total_seconds"]["value"] == pytest.approx(10.0, abs=0.06)
     code = pc.main([str(video), str(meta), "--json", str(out), "--music-dir", str(tmp_path),
                     "--threshold", "sync_offset=2", "--threshold", "cut_beat_offset=99"],
-                   transcriber=lambda _: good_words())
+                   transcriber=lambda _: good_words(), speech_finder=lambda _: [])  # CI에 faster_whisper 없음
     assert code == 1  # 박자는 재지 못하면 기준과 상관없이 실패
