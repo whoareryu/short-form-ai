@@ -119,3 +119,20 @@
 [data-reveal="wait"] * {
   animation-play-state: paused;
 }
+
+/* 소개 화면 첫 화면: 결과물 카드가 가운데에 겹쳐 있다가 한 번 부채꼴로 펼쳐진다(components/landing/HeroReel.tsx).
+   from만 두어 끝 모습이 각 카드의 원래 회전이 된다. --deal-x는 카드가 가운데까지 가는 거리(카드 폭 기준). */
+@keyframes heroDeal {
+  from { opacity: 0; transform: translate(var(--deal-x), 6%) rotate(0deg) scale(0.94); }
+}
+.hero-deal {
+  animation: heroDeal 0.8s cubic-bezier(0.23, 1, 0.32, 1) both;
+}
+/* 타임라인 재생 헤드: 6초에 한 번 일정한 속도로 훑는다. */
+@keyframes heroHead {
+  from { transform: translateX(0); }
+  to { transform: translateX(100%); }
+}
+.hero-head {
+  animation: heroHead 6s linear infinite;
+}
