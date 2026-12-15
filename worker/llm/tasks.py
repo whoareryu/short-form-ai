@@ -355,16 +355,17 @@ def route(task: str) -> str:
     return chosen[task]
 
 
-def _ask(task: str, system: str, prompt: str | list[dict[str, Any]], parse, run: Runner):
+def _ask(task: str, system: str, prompt: str | list[dict[str, Any]], parse, run: Runner, auth: str = "api_key"):
     """task의 백엔드로 묻는다. 응답이 형식·규칙을 어기면 한 번만 다시 묻는다.
 
-    claude는 API 키로만 부른다. 키가 없으면 구독 로그인으로 넘어가지 않고 LlmError다(약관: 다른 사용자의 요청)."""
-    if route(task) == "local":
+    작업자 단계는 claude를 API 키로만 부른다. 키가 없으면 구독 로그인으로 넘어가지 않고 LlmError다(약관: 다른 사용자의 요청).
+    auth="login"은 devlog(내 계정 콘텐츠)만 넘기고, 경로와 상관없이 구독 로그인 claude로 묻는다."""
+    if auth == "api_key" and route(task) == "local":
         def call():
             return local.run_local(prompt, system)
     else:
         def call():
-            return run_claude(prompt, system, run=run, auth="api_key")
+            return run_claude(prompt, system, run=run, auth=auth)
     try:
         return parse(call())
     except LlmOutputError:

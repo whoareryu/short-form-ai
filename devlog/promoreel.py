@@ -173,7 +173,8 @@ def _pill(text: str, top: int, dest: Path, left: int | None = None, size: int = 
 def render(c: Concept, photos: list[Path], work: Path, out: Path, run=subprocess.run, voice_loader=load_voice) -> dict:
     """서비스 compose → promo_render와 같은 순서로 영상 한 편. 표시와 끝 문구 PNG를 덧씌우기에 더한다."""
     voice = voice_loader()
-    storyboard = compose_storyboard(c.prompt, photos, run=run, voice_seconds=voice.seconds if voice else None)
+    storyboard = compose_storyboard(c.prompt, photos, run=run, voice_seconds=voice.seconds if voice else None,
+                                    auth="login")  # 내 계정 콘텐츠라 구독 로그인(작업자 단계와 다르다)
     storyboard["end_card"]["cta"] = END_CTA
     if voice:  # 바꾼 끝 카드 문장 길이에 다시 맞춘다(늘리기만 한다)
         storyboard = fit_storyboard(storyboard, voice.seconds)

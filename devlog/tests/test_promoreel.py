@@ -175,6 +175,8 @@ def test_make_one_puts_a_marked_reel_in_the_noon_queue(tmp_path):
     base = tmp_path / "out"
     run = FakeRun(concept(), storyboard())
     folder = promoreel.make_one(base, NOW, run, fake_photos, voice_loader=lambda: None)
+    # 구성표도 구독 로그인 claude로 물었다(--bare 없음, 로컬 Ollama로 가지 않음)
+    assert len(run.claude) == 2 and all("--bare" not in cmd for cmd, _ in run.claude)
 
     assert reelqueue.items(base) == [folder]
     meta = reelqueue.read_meta(folder)
