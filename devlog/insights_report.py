@@ -1,0 +1,427 @@
+"""인스타 인사이트 자동 보고: 최근 14일 게시물의 지금 값을 받아 스냅숏으로 두고, 전날 대비 증가분을 파일과 슬랙으로 보고한다.
+
+python -m devlog.insights_report [--date YYYY-MM-DD] [--weekly] [--dry-run] [--offline] [--base DIR]
+- 매일 09:00(systemd cutpick-devlog-report.timer). 월요일에는 지난 7일 주간 보고를 더한다(--weekly는 늘).
+- 스냅숏 devlog/out/insights/<날짜>.json, 보고서 devlog/out/reports/(git 무시).
+- 슬랙은 devlog/.env의 SLACK_REPORT_WEBHOOK(없으면 파일만 만들고 경고). --dry-run은 보내지 않고 출력한다.
+- --offline은 API 대신 3일 뒤 모아 둔 insights.json만 쓰고 스냅숏을 남기지 않는다(보고서 모양 확인용).
+토큰과 웹후크 주소는 출력·메시지에 넣지 않는다. 설계: docs/design/devlog-insights-report.md.
+"""
+
+import argparse
+import json
+import os
+import sys
+from collections.abc import Callable
+from datetime import date, datetime, timedelta
+from pathlib import Path
+
+import httpx
+
+from devlog import ROOT
+from devlog.hashtags import STATE_FILE, _read, _views, load_state
+from devlog.publish import (BASIC_METRICS, ENV_FILE, GRAPH, METRICS, VERSION, Config, PublishError, _get_insights,
+                            check_token, load_config)
+from devlog.reelqueue import POSTED, POSTS
+from devlog.report import GOAL, NAMES
+from devlog.sources import KST
+
+WINDOW = 14
+WEEK = 7
+REPORT_METRICS = "views,reach,likes,comments,saved,shares,ig_reels_avg_watch_time,reels_skip_rate"
+COUNTS = {"views": "조회", "reach": "도달", "likes": "좋아요", "comments": "댓글", "saved": "저장", "shares": "공유"}
+WATCH = "ig_reels_avg_watch_time"  # 밀리초, 평균이라 증가분을 빼지 않는다
+NO_PERMISSION = "권한 없음"
+SLACK_LIMIT = 4000
+WEBHOOK_KEY = "SLACK_REPORT_WEBHOOK"
+SNAPSHOTS = "insights"
+REPORTS = "reports"
+STATUS = {"active": "쓰는 중", "waiting": "대기", "retired": "뺌"}
+
+
+def _number(value) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def _error(res: httpx.Response) -> str:
+    """권한 오류(403, 코드 10, 200~299)는 '권한 없음', 나머지는 상태 코드만 적는다(본문에 주소·토큰이 섞이지 않게)."""
+    try:
+        code = res.json()["error"].get("code")
+    except (ValueError, KeyError, TypeError, AttributeError):
+        code = None
+    if res.status_code == 403 or code == 10 or (isinstance(code, int) and 200 <= code < 300):
+        return NO_PERMISSION
+    return f"못 받음({res.status_code})"
+
+
+def media_metrics(cfg: Config, client: httpx.Client, media_id: str) -> dict:
+    """넓은 지표부터 부르고, 거절되면 기존 지표, 그다음 views,reach로 줄인다. {"metrics": {...}} 또는 {"error": ...}."""
+    res = None
+    for metric in (REPORT_METRICS, METRICS, BASIC_METRICS):
+        try:
+            res = _get_insights(cfg, client, media_id, metric)
+        except httpx.HTTPError as e:
+            return {"error": f"못 받음({type(e).__name__})"}
+        if res.status_code == 200:
+            found = {}
+            for item in res.json().get("data", []):
+                value = (item.get("values") or [{}])[0].get("value")
+                if _number(value):
+                    found[item.get("name")] = value
+            return {"metrics": found}
+    return {"error": _error(res)}
+
+
+def account_metrics(cfg: Config, client: httpx.Client) -> dict:
+    """팔로워 수와 어제 프로필 방문. 못 받은 칸은 None으로 두고 errors에 까닭을 적는다(실패로 끝내지 않는다)."""
+    auth = {"Authorization": f"Bearer {cfg.token}"}
+    base = f"{GRAPH}/{VERSION}/{cfg.ig_user_id}"
+    out = {"followers_count": None, "profile_views": None, "errors": {}}
+    calls = (("followers_count", base, {"fields": "followers_count"}),
+             ("profile_views", f"{base}/insights", {"metric": "profile_views", "period": "day",
+                                                     "metric_type": "total_value"}))
+    for name, url, params in calls:
+        try:
+            res = client.get(url, headers=auth, params=params)
+        except httpx.HTTPError as e:
+            out["errors"][name] = f"못 받음({type(e).__name__})"
+            continue
+        if res.status_code != 200:
+            out["errors"][name] = _error(res)
+            continue
+        body = res.json()
+        if name == "followers_count":
+            value = body.get("followers_count")
+        else:
+            item = (body.get("data") or [{}])[0]
+            value = (item.get("total_value") or {}).get("value")
+            if value is None:
+                value = (item.get("values") or [{}])[-1].get("value")
+        if _number(value):
+            out[name] = value
+        else:
+            out["errors"][name] = "값 없음"
+    return out
+
+
+def recent_posts(base: Path, day: date) -> list[dict]:
+    """posts.json에서 day 포함 최근 14일 개발 일지·전후 비교. 게시 시각(한국 시)은 published.json의 at에서."""
+    path = base / POSTS
+    records = json.loads(path.read_text(encoding="utf-8")) if path.exists() else []
+    start = (day - timedelta(days=WINDOW - 1)).isoformat()
+    out = []
+    for r in records:
+        if r.get("kind") not in NAMES or not r.get("media_id") or not start <= r["date"] <= day.isoformat():
+            continue
+        folder = base / r["date"] if r["kind"] == "devlog" else base / POSTED / r["date"]
+        pub = _read(folder / "published.json") or {}
+        hour = datetime.fromisoformat(pub["at"]).astimezone(KST).hour if pub.get("at") else None
+        out.append({"media_id": r["media_id"], "date": r["date"], "kind": r["kind"], "source": r.get("source"),
+                    "hour": hour, "removed": bool(r.get("removed_at")), "folder": folder})
+    return out
+
+
+def take(day: date, posts: list[dict], fetch: Callable[[dict], dict], account: Callable[[], dict]) -> dict:
+    """그날 스냅숏. 내린 게시물은 부르지 않는다."""
+    snap = {"date": day.isoformat(), "posts": {}, "account": account()}
+    for p in posts:
+        entry = {k: p[k] for k in ("date", "kind", "source", "hour", "removed")}
+        if not p["removed"]:
+            entry.update(fetch(p))
+        snap["posts"][p["media_id"]] = entry
+    return snap
+
+
+def offline_fetch(post: dict) -> dict:
+    ins = _read(post["folder"] / "insights.json")
+    if not ins:
+        return {"error": "저장된 값 없음"}
+    return {"metrics": {k: v for k, v in ins.items() if _number(v)}}
+
+
+def offline_account() -> dict:
+    return {"followers_count": None, "profile_views": None,
+            "errors": {"followers_count": "오프라인", "profile_views": "오프라인"}}
+
+
+def deltas(snap: dict, prev: dict | None) -> dict[str, dict]:
+    """전날 스냅숏 대비 증가분. 전날에 없던 게시물은 0부터 센다. 전날 스냅숏이 없으면 빈 값."""
+    if not prev:
+        return {}
+    out = {}
+    for mid, p in snap["posts"].items():
+        if "metrics" not in p:
+            continue
+        before = prev["posts"].get(mid)
+        if before is None:
+            old = {}
+        elif "metrics" in before:
+            old = before["metrics"]
+        else:
+            continue
+        out[mid] = {k: p["metrics"][k] - old.get(k, 0) for k in COUNTS if k in p["metrics"]}
+    return out
+
+
+def _label(p: dict) -> str:
+    text = f"{p['date'][5:]} {NAMES[p['kind']]}"
+    return f"{text}({p['source']})" if p.get("source") else text
+
+
+def _cell(p: dict, d: dict | None, key: str) -> str:
+    value = p["metrics"].get(key)
+    if value is None:
+        return "-"
+    return f"{value} (+{d[key]})" if d and key in d else str(value)
+
+
+def _watch(p: dict) -> str:
+    ms = p.get("metrics", {}).get(WATCH)
+    return "-" if ms is None else f"{ms / 1000:.1f}초"
+
+
+def _summary(snap: dict, prev: dict | None, day: date) -> list[str]:
+    posts, d = snap["posts"], deltas(snap, prev)
+    live = {mid: p for mid, p in posts.items() if "metrics" in p}
+    if d:
+        mid = max(d, key=lambda m: d[m].get("views", 0))
+        best = (f"가장 많이 늘어난 게시물: {_label(posts[mid])} 조회 +{d[mid].get('views', 0)}"
+                f"(누적 {posts[mid]['metrics'].get('views', 0)})")
+        parts = []
+        for kind, name in NAMES.items():
+            mine = [d[m] for m in d if posts[m]["kind"] == kind]
+            if mine:
+                parts.append(name + " " + " ".join(f"{COUNTS[k]} +{sum(x.get(k, 0) for x in mine)}"
+                                                   for k in COUNTS if k != "reach"))
+        by_kind = "형식별 어제 증가: " + (", ".join(parts) or "없음")
+    else:
+        top = max(live, key=lambda m: live[m]["metrics"].get("views", 0), default=None)
+        best = "전날 스냅숏이 없어 증가분은 다음 보고부터 보인다" + (
+            f". 누적 조회 1위: {_label(posts[top])} {posts[top]['metrics'].get('views', 0)}" if top else "")
+        parts = []
+        for kind, name in NAMES.items():
+            mine = [p["metrics"].get("views", 0) for p in live.values() if p["kind"] == kind]
+            if mine:
+                parts.append(f"{name} {len(mine)}편 조회 {sum(mine)}")
+        by_kind = "형식별 누적: " + (", ".join(parts) or "없음")
+    start = (day - timedelta(days=WEEK - 1)).isoformat()
+    views = [p["metrics"]["views"] for p in live.values() if p["date"] >= start and "views" in p["metrics"]]
+    if views:
+        avg = sum(views) / len(views)
+        goal = (f"목표 {GOAL} 대비: 최근 7일 {len(views)}편 평균 조회 {avg:.0f}(목표의 {avg / GOAL * 100:.0f}%), "
+                f"넘은 편 {sum(v >= GOAL for v in views)}")
+    else:
+        goal = f"목표 {GOAL} 대비: 최근 7일 받은 조회수 없음"
+    return [best, by_kind, goal, _account_line(snap["account"], (prev or {}).get("account"))]
+
+
+def _account_line(acc: dict, prev: dict | None) -> str:
+    errors = acc.get("errors", {})
+    followers = acc.get("followers_count")
+    if followers is None:
+        f_text = f"팔로워 {errors.get('followers_count', '-')}"
+    else:
+        old = (prev or {}).get("followers_count")
+        f_text = f"팔로워 {followers}" + (f"({followers - old:+d})" if old is not None else "")
+    views = acc.get("profile_views")
+    v_text = f"프로필 방문 {views}" if views is not None else f"프로필 방문 {errors.get('profile_views', '-')}"
+    return f"계정: {f_text}, {v_text}"
+
+
+def hashtag_lines(base: Path) -> list[str]:
+    """해시태그 묶음별 3일 뒤 조회수(교체 판단과 같은 값). 측정이 없으면 빈 목록."""
+    views = _views(base)
+    if not views and not (base / STATE_FILE).exists():
+        return []
+    state = load_state(base)
+    status = {s: STATUS[k] for k in STATUS for s in state.get(k, [])}
+    lines = ["## 해시태그 묶음(게시 3일 뒤 조회수)", "", "| 묶음 | 상태 | 측정 수 | 평균 조회 |", "| --- | --- | --- | --- |"]
+    for s in sorted(set(views) | set(state.get("active", []))):
+        v = views.get(s, [])
+        lines.append(f"| {s} | {status.get(s, '-')} | {len(v)} | {sum(v) / len(v):.0f} |" if v
+                     else f"| {s} | {status.get(s, '-')} | 0 | - |")
+    return lines + [""]
+
+
+def _fit(head: list[str], rows: list[str], tail: list[str]) -> str:
+    """슬랙 글자 수 안에 들게 표 줄을 뒤에서부터 덜어 낸다."""
+    for n in range(len(rows), -1, -1):
+        body = rows[:n] + ([f"…외 {len(rows) - n}편"] if n < len(rows) else [])
+        text = "\n".join(head + ["```"] + body + ["```"] + tail)
+        if len(text) <= SLACK_LIMIT:
+            return text
+    return "\n".join(head + tail)[:SLACK_LIMIT]
+
+
+def daily(base: Path, day: date, snap: dict, prev: dict | None) -> tuple[str, str]:
+    """(마크다운, 슬랙 글)."""
+    lines = _summary(snap, prev, day)
+    d = deltas(snap, prev)
+    md = [f"# 인스타 일일 보고 {day}", "", *[f"- {x}" for x in lines], "",
+          "## 게시물(최근 14일, 누적 (+어제 증가))", "",
+          "| 날짜 | 형식 | 원본 | " + " | ".join(COUNTS.values()) + " | 평균 시청 |",
+          "| --- " * (len(COUNTS) + 4) + "|"]
+    compact = []
+    for mid, p in sorted(snap["posts"].items(), key=lambda x: x[1]["date"], reverse=True):
+        head = f"| {p['date']} | {NAMES[p['kind']]} | {p.get('source') or '-'} |"
+        if p["removed"]:
+            md.append(head + " 내림 |" + " |" * len(COUNTS))
+            compact.append(f"{_label(p)} 내림")
+        elif "metrics" not in p:
+            md.append(head + f" {p['error']} |" + " |" * len(COUNTS))
+            compact.append(f"{_label(p)} {p['error']}")
+        else:
+            md.append(head + "".join(f" {_cell(p, d.get(mid), k)} |" for k in COUNTS) + f" {_watch(p)} |")
+            compact.append(f"{_label(p)} " + " ".join(f"{COUNTS[k]} {_cell(p, d.get(mid), k)}"
+                                                    for k in ("views", "likes", "saved", "shares")))
+    md += ["", *hashtag_lines(base)]
+    slack = _fit([f"*CutPick 인스타 일일 보고 {day}*", *[f"• {x}" for x in lines]], compact,
+                 [f"파일: devlog/out/{REPORTS}/daily-{day}.md"])
+    return "\n".join(md).rstrip() + "\n", slack
+
+
+def week_name(day: date) -> str:
+    year, week, _ = (day - timedelta(days=WEEK)).isocalendar()
+    return f"{year}-W{week:02d}"
+
+
+def _avg(values: list) -> float | None:
+    return sum(values) / len(values) if values else None
+
+
+def _fmt(value: float | None, unit: str = "") -> str:
+    return "-" if value is None else f"{value:.0f}{unit}"
+
+
+def weekly(day: date, snap: dict) -> tuple[str, str]:
+    """day 앞 7일(day-7 ~ day-1)에 올린 게시물의 지금 누적값을 형식·시각별로 묶는다. 제안은 숫자 규칙으로만."""
+    name = week_name(day)
+    start, end = (day - timedelta(days=WEEK)).isoformat(), (day - timedelta(days=1)).isoformat()
+    posts = [p for p in snap["posts"].values()
+             if start <= p["date"] <= end and "metrics" in p and "views" in p["metrics"]]
+    md = [f"# 인스타 주간 보고 {name}", "", f"{start} ~ {end}에 올린 게시물의 지금 누적값(내린 것·못 받은 것 제외).", "",
+          "## 형식별 평균", "", "| 형식 | 편 | 평균 조회 | 평균 도달 | 평균 좋아요 | 평균 저장 | 평균 공유 | 평균 시청 |",
+          "| --- " * 8 + "|"]
+    avg_views = {}
+    for kind, kname in NAMES.items():
+        mine = [p["metrics"] for p in posts if p["kind"] == kind]
+        if not mine:
+            continue
+        avg_views[kind] = (len(mine), _avg([m["views"] for m in mine]))
+        cells = [_fmt(_avg([m[k] for m in mine if k in m])) for k in ("views", "reach", "likes", "saved", "shares")]
+        watch = _avg([m[WATCH] / 1000 for m in mine if WATCH in m])
+        md.append(f"| {kname} | {len(mine)} | " + " | ".join(cells) + f" | {'-' if watch is None else f'{watch:.1f}초'} |")
+    md += ["", "## 시각·형식별", "", "| 형식 | 시각 | 편 | 평균 조회 |", "| --- | --- | --- | --- |"]
+    groups: dict[tuple, list] = {}
+    for p in posts:
+        groups.setdefault((p["kind"], p["hour"]), []).append(p["metrics"]["views"])
+    for (kind, hour), views in sorted(groups.items(), key=lambda x: (x[0][0], x[0][1] if x[0][1] is not None else -1)):
+        md.append(f"| {NAMES[kind]} | {'-' if hour is None else f'{hour}시'} | {len(views)} | {_avg(views):.0f} |")
+    tips = _suggest(avg_views)
+    md += ["", "## 다음 주 제안(숫자 규칙)", "", *[f"- {t}" for t in tips], ""]
+    head = [f"*CutPick 인스타 주간 보고 {name}*", f"{start} ~ {end}, {len(posts)}편"]
+    head += [f"• {NAMES[k]} {n}편 평균 조회 {v:.0f}" for k, (n, v) in avg_views.items()]
+    head += [f"• 제안: {t}" for t in tips]
+    return "\n".join(md), "\n".join(head + [f"파일: devlog/out/{REPORTS}/weekly-{name}.md"])[:SLACK_LIMIT]
+
+
+def _suggest(avg_views: dict[str, tuple[int, float]]) -> list[str]:
+    if not avg_views:
+        return ["이번 주에 받은 조회수가 없어 제안하지 않는다."]
+    tips = []
+    if len(avg_views) == 2 and all(n >= 2 for n, _ in avg_views.values()):
+        (hi, (_, hv)), (lo, (_, lv)) = sorted(avg_views.items(), key=lambda x: -x[1][1])
+        if lv > 0 and hv / lv >= 1.5:
+            tips.append(f"{NAMES[hi]}가 {NAMES[lo]}보다 평균 조회 {hv / lv:.1f}배. 다음 주에는 {NAMES[hi]} 비중을 늘려 볼 만하다.")
+        else:
+            tips.append("두 형식의 평균 조회 차이가 1.5배 안이라 지금 비율을 그대로 둔다.")
+    kind, (_, best) = max(avg_views.items(), key=lambda x: x[1][1])
+    if best >= GOAL:
+        tips.append(f"{NAMES[kind]} 평균이 목표 {GOAL}을 넘었다. 같은 형식을 유지한다.")
+    else:
+        tips.append(f"가장 나은 형식({NAMES[kind]}) 평균도 목표 {GOAL}의 {best / GOAL * 100:.0f}%다.")
+    return tips
+
+
+def write_reports(base: Path, day: date, snap: dict, prev: dict | None, force_weekly: bool) -> list[str]:
+    """보고서 파일을 쓰고 슬랙에 보낼 글 목록을 돌려준다. 월요일에는 주간 보고를 더한다."""
+    out = base / REPORTS
+    out.mkdir(parents=True, exist_ok=True)
+    md, text = daily(base, day, snap, prev)
+    (out / f"daily-{day}.md").write_text(md, encoding="utf-8")
+    texts = [text]
+    if force_weekly or day.weekday() == 0:
+        md, text = weekly(day, snap)
+        (out / f"weekly-{week_name(day)}.md").write_text(md, encoding="utf-8")
+        texts.append(text)
+    return texts
+
+
+def deliver(texts: list[str], url: str | None, dry_run: bool, client: httpx.Client | None = None) -> None:
+    """슬랙 Incoming Webhook으로 보낸다. 주소는 오류 글에 넣지 않는다."""
+    if dry_run:
+        for t in texts:
+            print(t, end="\n\n")
+        return
+    if not url:
+        print(f"경고: devlog/.env에 {WEBHOOK_KEY}가 없어 슬랙에 보내지 않았다(보고서 파일만 만들었다)", file=sys.stderr)
+        return
+    own = client is None
+    client = client or httpx.Client(timeout=30)
+    try:
+        for t in texts:
+            try:
+                res = client.post(url, json={"text": t})
+            except httpx.HTTPError as e:
+                raise PublishError(f"슬랙 보내기 실패({type(e).__name__})") from None
+            if res.status_code != 200:
+                raise PublishError(f"슬랙 보내기 실패({res.status_code})")
+    finally:
+        if own:
+            client.close()
+
+
+def _webhook(env_file: Path = ENV_FILE) -> str | None:
+    from runner.config import load_env_file  # 이미 있는 환경 변수가 이긴다
+
+    load_env_file(env_file)
+    return os.environ.get(WEBHOOK_KEY) or None
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="인스타 인사이트 일일·주간 보고")
+    parser.add_argument("--date", type=date.fromisoformat)
+    parser.add_argument("--weekly", action="store_true", help="월요일이 아니어도 주간 보고를 만든다")
+    parser.add_argument("--dry-run", action="store_true", help="슬랙에 보내지 않고 출력한다")
+    parser.add_argument("--offline", action="store_true", help="API 대신 저장된 insights.json만 쓴다(스냅숏 안 남김)")
+    parser.add_argument("--base", type=Path, default=ROOT / "devlog" / "out")
+    args = parser.parse_args(argv)
+    today = datetime.now(KST).date()
+    day, base = args.date or today, args.base
+    path = base / SNAPSHOTS / f"{day}.json"
+    prev = None
+    if args.offline:
+        snap = take(day, recent_posts(base, day), offline_fetch, offline_account)
+    elif day != today:  # 지난 날은 남은 스냅숏으로 다시 쓴다(지금 값을 그날 값으로 남기지 않는다)
+        snap = _read(path)
+        if snap is None:
+            print(f"{day} 스냅숏이 없다: {path}", file=sys.stderr)
+            return 1
+    else:
+        cfg = load_config()
+        with httpx.Client(timeout=60) as client:
+            check_token(cfg, client)  # 실패하면 끝낸다(systemd OnFailure가 알린다)
+            snap = take(day, recent_posts(base, day), lambda p: media_metrics(cfg, client, p["media_id"]),
+                        lambda: account_metrics(cfg, client))
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(snap, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    if not args.offline:
+        prev = _read(base / SNAPSHOTS / f"{day - timedelta(days=1)}.json")
+    texts = write_reports(base, day, snap, prev, args.weekly)
+    print(f"보고서: {base / REPORTS}")
+    deliver(texts, None if args.dry_run else _webhook(), args.dry_run)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

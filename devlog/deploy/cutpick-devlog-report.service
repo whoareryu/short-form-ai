@@ -1,0 +1,18 @@
+# 인스타 인사이트 일일 보고(월요일은 주간 보고도). 타이머 cutpick-devlog-report.timer가 부른다.
+# 설치: /etc/systemd/system/에 .service·.timer를 복사 → sudo systemctl daemon-reload → sudo systemctl enable --now cutpick-devlog-report.timer
+# 로그: journalctl -u cutpick-devlog-report. 손으로 한 번: sudo systemctl start cutpick-devlog-report(실제로 슬랙에 보낸다)
+# 비밀 값(IG_ACCESS_TOKEN, SLACK_REPORT_WEBHOOK)은 devlog/.env. 보고서는 devlog/out/reports/, 스냅숏은 devlog/out/insights/.
+[Unit]
+Description=CutPick 인스타 인사이트 보고
+After=network-online.target
+Wants=network-online.target
+# 실패하면 scripts/deploy/cutpick-notify@.service가 알린다
+OnFailure=cutpick-notify@%n.service
+
+[Service]
+Type=oneshot
+User=whoareryu
+WorkingDirectory=/home/whoareryu/srv/short-form
+Environment=PATH=/usr/local/bin:/usr/bin:/bin
+# 운영 폴더 갱신은 scripts/deploy.sh로만 한다(여기서 git pull 하지 않는다)
+ExecStart=/home/whoareryu/srv/short-form/worker/.venv/bin/python -m devlog.insights_report
