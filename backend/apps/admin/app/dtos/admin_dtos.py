@@ -13,6 +13,8 @@ class AdminCall(BaseModel):
     denied: bool
     path: str
     status: int
+    reveal_target: UUID | None = None  # 이메일 원문 보기면 대상 사용자
+    reason: str | None = None  # 원문 보기 사유(선택)
 
 
 class AdminMe(BaseModel):

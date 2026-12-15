@@ -30,10 +30,13 @@ services:
     environment:
       # .env의 DATABASE_URL(로컬 개발용)을 덮어써 compose 안의 postgres를 쓴다
       DATABASE_URL: postgresql+psycopg://app:${CUTPICK_DB_PASSWORD}@postgres:5432/app
+      # 관리자 인사이트가 devlog 주간 보고(weekly-*.json)를 읽는 곳. 아래 읽기 전용 볼륨과 짝이다
+      DEVLOG_REPORTS_DIR: /data/devlog-reports
     # 시작할 때마다 마이그레이션을 적용한 뒤 서버를 띄운다. 적용할 것이 있으면 먼저 pg_dump로 떠 둔다(실패하면 적용하지 않는다)
     command: ["scripts/start.sh"]
     volumes:
       - /home/whoareryu/Backups/cutpick-db/pre-migrate:/backups/pre-migrate
+      - /home/whoareryu/srv/short-form/devlog/out/reports:/data/devlog-reports:ro  # 읽기만 한다(설계 admin-dashboard 3.2)
     ports:
       - "127.0.0.1:8000:8000"  # 로컬 확인용. 외부 공개는 터널로만
     depends_on:

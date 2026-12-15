@@ -2,7 +2,7 @@
 
 허브: [루트 CLAUDE.md](../../CLAUDE.md)
 
-상태: **승인됨**(2026-12-16, 사용자, 추천안 그대로). 7장의 11개 모두 추천안으로 정했다. 감사 로그 2년은 법률 확인이 필요하다. 구현은 6.6 순서로 PR을 나눈다(PR 1 관리자 판정부터).
+상태: **승인됨**(2026-12-16, 사용자, 추천안 그대로). 7장의 11개 모두 추천안으로 정했다. 감사 로그 2년은 법률 확인이 필요하다. 구현은 6.6 순서로 PR을 나눈다(PR 1 관리자 판정부터). PR 2(고객 정보)에 인사이트 화면(3장 중 이미 있는 데이터)과 주간 보고 볼륨을 앞당겨 넣었다. 구현하며 정한 세부는 각 절의 "구현(PR 2)" 줄에 적었다.
 
 요청(사용자, 2026-12-16): "지금 허가해 둔 메일 주소로 로그인하면 관리자 대시보드를 볼 수 있게 해 줘. 고객 정보, 인사이트 정보, 홈페이지 방문 로그를 확인하고, 부적절한 접근이 있는지 감지해서 보여 주는 창도 만들어 줘."
 
@@ -74,6 +74,7 @@
 - 원문 보기: `POST /api/v1/admin/users/{id}/email`(GET이 아니라 POST — 미리 불러오기·캐시에 안 걸리게, `Cache-Control: no-store`). 부를 때마다 감사 로그 `reveal_email`.
 - 이름은 API 응답에 아예 넣지 않는다. 필요해지면 같은 방식의 원문 보기를 더한다.
 - 목록 내려받기(CSV)는 만들지 않는다.
+- 구현(PR 2): 원문 보기의 감사 기록도 미들웨어가 남기는 한 줄이다. 라우트가 `request.state`에 대상과 사유를 적으면 그 호출은 `view` 대신 `reveal_email`(`target=user:<id>`, `reason`)로 남는다. 없는 사용자(404)도 시도로 남고, 사유가 형식에 맞지 않아(422) 라우트에 닿지 않은 호출은 `view`로 남는다. 본문 `{reason?}`은 생략할 수 있다. 커서를 읽을 수 없으면 422.
 
 ### 2.4 보관 기간(추천, 7장 4번)
 - 고객 데이터 자체의 보관 기간은 이 설계가 정하지 않는다. 지금 탈퇴(계정 삭제) 기능이 없고, PR #27이 `[보유 기간 정책 확정 필요]`로 남겼다. 대시보드는 있는 행을 읽기만 한다.
@@ -99,12 +100,13 @@
 | 화면 방문 | 4장 | **새로** |
 
 - 기간은 오늘·7일·30일 세 가지만. 그래프는 일 단위 막대 하나와 표.
+- 구현(PR 2): 기간과 일별 묶음은 **한국 날짜** 기준이다(기간 첫날 한국 자정부터, 빈 날은 0). 기간은 행을 만든 시각(`created_at`)으로 거른다. 활성 사용자는 기간과 상관없이 최근 7일. 대기·처리 시간은 전체 하나가 아니라 **작업 종류별**로 보이고, 대기는 첫 시도에 받은 작업(`attempts = 1`)만 센다(재시도된 작업의 `claimed_at`은 마지막 시도라 앞선 처리 시간이 섞인다). 처리는 성공 작업만.
 - LLM 비용을 모으는 길(7장 6번): complete `result`에 선택 키 `llm_cost_usd`(숫자, 0 이상)를 더하고 `editing_jobs`에 같은 이름의 열을 둔다. 계약 변경이라 `docs/spec/job-results.schema.json`, 백엔드 pydantic, 작업자를 함께 고친다(ARCHITECTURE 5절). 선택 키라 옛 작업자도 그대로 돈다. 내 Claude 로그인으로 도는 호출(`CUTPICK_LLM_AUTH=login`)은 과금이 없어 봉투 값이 실제 청구와 다를 수 있음을 화면에 적는다. 이 일은 별도 PR(6.6의 PR 5).
 - **구현(PR 5, 2026-12-16)**:
   - 작업자: `run_claude`가 봉투의 `total_cost_usd`를 프로세스 안 합계에 더하고(실패 응답 봉투 포함), 루프가 작업을 받을 때 비우고 complete 때 `llm_cost_usd`(소수 6자리)로 보낸다. 로컬 Ollama와 LLM을 부르지 않는 작업은 0이다. 작업자는 한 번에 작업 하나만 처리해서 합계가 섞이지 않는다.
   - 계약: `job-results.schema.json`의 다섯 결과 모두에 선택 속성 `llm_cost_usd`(`$defs/llm_cost_usd`, 0~1000), 백엔드는 공통 부모 `JobResult`에 같은 필드. 자세한 규칙은 `docs/spec/editing-worker-contract.md` 4장.
   - 백엔드: `editing_jobs.llm_cost_usd`(`Numeric(10,4)`, NULL 허용) 열과 마이그레이션 `a1d2ecaf74fd`(열 추가만, 데이터 이전 없음). complete가 `Job.succeed`에 넘겨 저장한다. 키가 없으면 NULL이다.
-  - 관리자 API: `GET /api/v1/admin/llm-costs?range=today|7d|30d`(기본 7d). 성공한 작업을 (한국 날짜, 작업 종류)로 묶어 `{range, since, total_usd, rows: [{day, kind, cost_usd, jobs, unreported_jobs}]}`를 준다. 날짜는 완료 시각(`updated_at`)의 Asia/Seoul 날짜이고, `unreported_jobs`는 비용을 알리지 않은(옛 작업자) 성공 작업 수다. 화면은 인사이트 화면(PR 4)에서 붙인다.
+  - 관리자 API: `GET /api/v1/admin/llm-costs?range=today|7d|30d`(기본 7d). 성공한 작업을 (한국 날짜, 작업 종류)로 묶어 `{range, since, total_usd, rows: [{day, kind, cost_usd, jobs, unreported_jobs}]}`를 준다. 날짜는 완료 시각(`updated_at`)의 Asia/Seoul 날짜이고, `unreported_jobs`는 비용을 알리지 않은(옛 작업자) 성공 작업 수다. 화면은 PR 2가 만든 인사이트 화면(`/admin/insights`)에 붙일 일로 남아 있다.
   - 빠지는 비용: 실패한 시도(fail·리스 만료)의 호출 비용은 보내지 않아 합계에 없다. devlog의 로그인 호출은 작업자 작업이 아니라 처음부터 들어오지 않는다.
   - 배포 순서: **백엔드 먼저**. 결과 객체가 정의 밖 키를 거부해서, 옛 백엔드는 새 작업자의 complete를 422로 거절하고 작업자는 그 작업을 다시 시도하지 않는 실패로 보고한다(사용자 프로젝트가 실패). `scripts/deploy.sh`는 백엔드 컨테이너를 먼저 올린 뒤 작업자를 다시 띄우므로 같은 커밋의 자동 배포는 이 순서를 지킨다. `BACKEND_TAG`로 백엔드를 옛 이미지에 고정해 둔 동안에는 작업자를 다시 띄우지 않는다.
 
@@ -112,6 +114,7 @@
 - 원천: `devlog/out/reports/weekly-<YYYY-Www>.json`(3B, `week`, `start`, `end`, `posts`, `linked`, `baseline_views`, `suggest`)과 같은 이름의 `.md`. 이 파일은 운영 PC의 `~/srv/short-form/devlog/out/`에 있고 백엔드 컨테이너는 지금 볼 수 없다.
 - **추천: 읽기 전용 볼륨**. `docker-compose.prod.yml`의 backend에 `~/srv/short-form/devlog/out/reports:/data/devlog-reports:ro`를 더하고 설정 `DEVLOG_REPORTS_DIR`로 받는다. admin BC의 outbound 파일 어댑터가 `weekly-*.json` 최근 8개를 읽어 주간 표(받은 게시물, 연결 게시물, 기준선 조회, 축별 제안)를 보인다. 비어 있거나 폴더가 없으면 "보고 없음"을 보인다(로컬·테스트).
 - 대안: devlog 타이머가 보고를 만든 뒤 내부 API로 서버에 올림(DB 저장). 기록이 DB에 모이지만 devlog에 토큰·HTTP 코드가 늘고 실패 경로가 생긴다. 파일이 이미 원본이라 지금은 볼륨이 단순하다(7장 5번).
+- 구현(PR 2): `GET /insights/weekly-reports`는 `{connected, reports}`. 설정이 비었거나 폴더가 없으면 `connected=false`(화면 "연결 안 됨"), 폴더는 있는데 파일이 없으면 빈 목록(화면 "보고 없음"). 읽지 못하는 파일은 경고 로그만 남기고 건너뛴다. 표의 "연결 게시물"은 `linked` 배열의 길이다. 볼륨은 `docker-compose.prod.yml`에 넣었고 운영 반영(재생성)은 사람이 한다.
 - 일일 `daily-*.md`와 인스타 원시 스냅숏(`devlog/out/insights/`)은 보이지 않는다. 주간 JSON만으로 "무엇을 더 만들지"가 보인다.
 - studio 지표(`variant_throughput` 등)는 지금 파일로 남는 정해진 형식이 없다. 형식이 정해지면 같은 볼륨 방식으로 더한다(이번 범위 밖).
 
@@ -225,7 +228,7 @@ PR #27은 닫혀 있다(머지 안 됨). 다시 열 때 아래를 넣는다.
 로그인 필요 없는 새 API는 `POST /api/v1/beacon` 하나(4.2).
 
 ### 6.4 화면 경로
-`/admin`(요약: 오늘 가입·프로젝트·실패, 감지 높음 수) · `/admin/users` · `/admin/users/[id]` · `/admin/insights` · `/admin/visits` · `/admin/security` · `/admin/audit`. 관리자가 아니면 404 화면. 디자인은 기존 화면 토큰을 쓰고 표 위주로 단순하게.
+`/admin`(요약: 오늘 가입·프로젝트·실패, 감지 높음 수. PR 2에서는 각 화면으로 가는 목록만 두고 숫자는 감지 화면과 함께 더한다) · `/admin/users` · `/admin/users/[id]` · `/admin/insights` · `/admin/visits` · `/admin/security` · `/admin/audit`. 관리자가 아니면 404 화면. 디자인은 기존 화면 토큰을 쓰고 표 위주로 단순하게.
 
 ### 6.5 통과 조건(기계 검사)
 | 이름 | 검사 | 위치 |
@@ -242,10 +245,10 @@ PR #27은 닫혀 있다(머지 안 됨). 다시 열 때 아래를 넣는다.
 
 ### 6.6 작업 순서(PR 나누기)
 1. **관리자 판정**: `ADMIN_EMAILS`, `current_admin_id`, `AdminOnly` 403, admin BC 뼈대, `admin_audit_logs`, `GET /admin/me`, 화면 `/admin` 빈 틀. 검사 `admin_forbidden_all`·`admin_empty_closed`·`admin_denied_audited`.
-2. **고객 정보**: `/users`·상세·이메일 원문 보기, 화면. 검사 `email_masked`.
+2. **고객 정보**: `/users`·상세·이메일 원문 보기, 화면. 검사 `email_masked`. 인사이트 `/insights`·`/insights/weekly-reports`와 주간 보고 볼륨도 여기서 했다(이미 있는 데이터만 써서 수집을 기다릴 필요가 없다).
 3. **방문 로그 수집**: core 미들웨어, `access_logs`, `CF-Connecting-IP`, 로그인 이벤트 표시, 비콘, 90일 정리, 처리방침 항목 메모. 검사 `access_log_fields`·`cf_ip`. 이 PR부터 데이터가 쌓이므로 처리방침(#27)과 순서를 맞춘다.
-4. **인사이트·방문·감지 화면**: `/insights`, `/visits`, `/security`, 주간 보고 볼륨. 검사 `rules_synthetic`.
-5. **LLM 비용**(선택): 계약에 `llm_cost_usd`, 작업자·백엔드·스키마 함께. 관리자 API `GET /llm-costs`(3.1 구현 메모). 화면은 PR 4의 인사이트 화면에서.
+4. **방문·감지 화면**: `/visits`, `/security`(인사이트와 주간 보고 볼륨은 PR 2로 옮겼다). 검사 `rules_synthetic`.
+5. **LLM 비용**(선택): 계약에 `llm_cost_usd`, 작업자·백엔드·스키마 함께. 관리자 API `GET /llm-costs`(3.1 구현 메모). 화면 표시는 PR 2가 만든 인사이트 화면(`/admin/insights`)에 더할 일로 남아 있다.
 6. **슬랙 알림**(선택): 높음 등급, 타이머.
 
 PR 1·2는 3 없이도 쓸모가 있다. 3은 수집이 먼저 돌아야 4의 화면에 볼 것이 생긴다.

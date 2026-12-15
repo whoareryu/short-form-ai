@@ -1,26 +1,63 @@
 """관리자 API 라우터. 모든 경로가 라우터 단위로 관리자 판정을 거친다(라우트마다 걸면 하나를 빼먹을 수 있다)."""
 
-from typing import Annotated, Literal
+from typing import Annotated
+from uuid import UUID
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 
 from apps.admin.adapter.inbound.api.schemas.admin_schemas import (
     AdminMeResponse,
     AdminValidationErrorResponse,
+    CustomerDetailResponse,
+    CustomerPageResponse,
+    ErrorBody,
+    InsightRange,
+    InsightsResponse,
     LlmCostsResponse,
+    RevealedEmailResponse,
+    RevealEmailRequest,
+    WeeklyReportsResponse,
 )
-from apps.admin.adapter.inbound.mappers.admin_mappers import to_llm_costs_response, to_me_response
+from apps.admin.adapter.inbound.mappers.admin_mappers import (
+    to_customer_detail_response,
+    to_customer_page_response,
+    to_insights_response,
+    to_llm_costs_response,
+    to_me_response,
+    to_revealed_email_response,
+    to_weekly_reports_response,
+)
+from apps.admin.app.dtos.customer_dtos import RevealEmail
 from apps.admin.app.ports.input.admin_use_cases import GetAdminMe, GetLlmCosts
+from apps.admin.app.ports.input.customer_use_cases import GetCustomer, ListCustomers, RevealCustomerEmail
+from apps.admin.app.ports.input.insight_use_cases import GetServiceInsights, GetWeeklyReports
 from apps.admin.dependencies.admin_dependencies import (
     CurrentAdminIdDep,
     current_admin_id,
     get_get_admin_me,
+    get_get_customer,
     get_get_llm_costs,
+    get_list_customers,
+    get_reveal_customer_email,
+    get_service_insights,
+    get_weekly_reports,
 )
+from apps.admin.domain.errors import CustomerNotFound, InvalidCursor
 
 ADMIN_PREFIX = "/api/v1/admin"
+# 이메일 원문 보기를 감사 미들웨어에 알리는 request.state 이름(대상 사용자, 사유)
+REVEAL_TARGET = "admin_reveal_target"
+REVEAL_REASON = "admin_reveal_reason"
 
-router = APIRouter(prefix=ADMIN_PREFIX, tags=["admin"], dependencies=[Depends(current_admin_id)])
+router = APIRouter(
+    prefix=ADMIN_PREFIX, tags=["admin"], dependencies=[Depends(current_admin_id)],
+    responses={
+        401: {"model": ErrorBody, "description": "로그인 필요"},
+        403: {"model": ErrorBody, "description": "관리자가 아님(admin_only) 또는 허용 목록 밖(access_restricted)"},
+        422: {"model": AdminValidationErrorResponse, "description": "요청 검증 실패(경로 UUID, 커서, 기간, 사유 1~100자)"},
+    },
+)
+_NOT_FOUND: dict = {404: {"model": ErrorBody, "description": "사용자가 없음"}}
 
 
 @router.get("/me", response_model=AdminMeResponse)
@@ -29,9 +66,61 @@ def me(user_id: CurrentAdminIdDep, use_case: Annotated[GetAdminMe, Depends(get_g
     return to_me_response(use_case.execute(user_id))
 
 
-@router.get("/llm-costs", response_model=LlmCostsResponse, responses={
-    422: {"model": AdminValidationErrorResponse, "description": "기간이 today·7d·30d가 아님"}})
-def llm_costs(use_case: Annotated[GetLlmCosts, Depends(get_get_llm_costs)],
-              range: Literal["today", "7d", "30d"] = "7d") -> LlmCostsResponse:
+@router.get("/users", response_model=CustomerPageResponse)
+def list_users(
+    use_case: Annotated[ListCustomers, Depends(get_list_customers)], cursor: str | None = None,
+) -> CustomerPageResponse:
+    """가입자 목록. 최근 활동 내림차순 50명씩. 이메일은 가린 값만."""
+    try:
+        return to_customer_page_response(use_case.execute(cursor))
+    except InvalidCursor as e:
+        raise HTTPException(422, str(e)) from e
+
+
+@router.get("/users/{user_id}", response_model=CustomerDetailResponse, responses=_NOT_FOUND)
+def get_user(user_id: UUID, use_case: Annotated[GetCustomer, Depends(get_get_customer)]) -> CustomerDetailResponse:
+    """한 사용자의 집계와 프로젝트 목록(상태만, 파일 이름·자막·요청문 없음)."""
+    try:
+        return to_customer_detail_response(use_case.execute(user_id))
+    except CustomerNotFound as e:
+        raise HTTPException(404, str(e)) from e
+
+
+@router.post("/users/{user_id}/email", response_model=RevealedEmailResponse, responses=_NOT_FOUND)
+def reveal_email(
+    user_id: UUID, request: Request, response: Response,
+    use_case: Annotated[RevealCustomerEmail, Depends(get_reveal_customer_email)],
+    body: RevealEmailRequest | None = None,
+) -> RevealedEmailResponse:
+    """이메일 원문. 부를 때마다 감사 로그에 reveal_email(대상, 사유)이 남는다. 캐시하지 않는다."""
+    setattr(request.state, REVEAL_TARGET, user_id)  # 사용자가 없어 404여도 원문 보기 시도로 남긴다
+    setattr(request.state, REVEAL_REASON, body.reason if body else None)
+    response.headers["Cache-Control"] = "no-store"
+    try:
+        return to_revealed_email_response(use_case.execute(RevealEmail(user_id=user_id)))
+    except CustomerNotFound as e:
+        raise HTTPException(404, str(e), headers={"Cache-Control": "no-store"}) from e
+
+
+@router.get("/insights", response_model=InsightsResponse)
+def insights(
+    use_case: Annotated[GetServiceInsights, Depends(get_service_insights)],
+    range_key: Annotated[InsightRange, Query(alias="range")] = "7d",
+) -> InsightsResponse:
+    """가입·프로젝트·작업 지표. 기간은 오늘·7일·30일(한국 날짜)."""
+    return to_insights_response(use_case.execute(range_key))
+
+
+@router.get("/insights/weekly-reports", response_model=WeeklyReportsResponse)
+def weekly_reports(use_case: Annotated[GetWeeklyReports, Depends(get_weekly_reports)]) -> WeeklyReportsResponse:
+    """devlog 주간 보고 최근 8주. 보고 폴더가 붙어 있지 않으면 connected=false."""
+    return to_weekly_reports_response(use_case.execute())
+
+
+@router.get("/llm-costs", response_model=LlmCostsResponse)
+def llm_costs(
+    use_case: Annotated[GetLlmCosts, Depends(get_get_llm_costs)],
+    range_key: Annotated[InsightRange, Query(alias="range")] = "7d",
+) -> LlmCostsResponse:
     """LLM 비용 합계(일별·작업 종류별, 한국 날짜). 기간은 today·7d·30d."""
-    return to_llm_costs_response(use_case.execute(range))
+    return to_llm_costs_response(use_case.execute(range_key))

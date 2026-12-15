@@ -8,7 +8,7 @@ from fastapi import FastAPI
 from starlette.concurrency import run_in_threadpool
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from apps.admin.adapter.inbound.api.v1.admin_router import ADMIN_PREFIX
+from apps.admin.adapter.inbound.api.v1.admin_router import ADMIN_PREFIX, REVEAL_REASON, REVEAL_TARGET
 from apps.admin.app.dtos.admin_dtos import AdminCall
 from apps.admin.dependencies.admin_dependencies import ADMIN_ACTOR_ID, ADMIN_DENIED, record_admin_call
 
@@ -28,7 +28,10 @@ class AdminAuditMiddleware:
             nonlocal recorded
             recorded = True
             if (actor := state.get(ADMIN_ACTOR_ID)) is not None:
-                call = AdminCall(actor_user_id=actor, denied=state.get(ADMIN_DENIED, True), path=path, status=status)
+                call = AdminCall(
+                    actor_user_id=actor, denied=state.get(ADMIN_DENIED, True), path=path, status=status,
+                    reveal_target=state.get(REVEAL_TARGET), reason=state.get(REVEAL_REASON),
+                )
                 await run_in_threadpool(record_admin_call, call)
 
         async def audited_send(message: Message) -> None:

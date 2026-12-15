@@ -52,6 +52,8 @@ class Settings(BaseSettings):
     allowed_emails: str = ""
     # 관리자(/api/v1/admin). 쉼표로 여러 개, 대소문자·앞뒤 공백 무시. 비우면 아무도 관리자가 아니다(허용 목록과 반대)
     admin_emails: str = ""
+    # devlog 주간 보고 폴더(weekly-*.json). 운영은 읽기 전용 볼륨 /data/devlog-reports. 비우면 관리자 화면에 "연결 안 됨"
+    devlog_reports_dir: str = ""
 
     @field_validator("frontend_base_url")
     @classmethod
