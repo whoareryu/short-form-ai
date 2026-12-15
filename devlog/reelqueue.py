@@ -12,6 +12,7 @@ MAX_FAILURES = 2
 _FILES = ("reel.mp4", "caption.txt", "meta.json")
 _HOLD = ("published.json", "publishing.json")  # 있으면 자동으로 다시 올리지 않는다(사람 확인)
 _KEYS = ("source", "short_id", "made_at")
+POSTS = "posts.json"  # devlog.post의 게시 기록(post가 이 모듈을 import하므로 이름만 같이 둔다)
 
 
 def add(base: Path, source: str, short_id: str, reel: Path, caption: str, meta: dict,
@@ -58,9 +59,35 @@ def _ready(folder: Path) -> bool:
     return not any((folder / f).exists() for f in _HOLD) and read_meta(folder) is not None
 
 
+def posted_sources(base: Path) -> set[str]:
+    """이미 게시한 원본: posts.json과 beforeafter/*/published.json의 source. 내린 게시(removed_at)도 센다."""
+    path = base / POSTS
+    records = json.loads(path.read_text(encoding="utf-8")) if path.exists() else []
+    found = {r["source"] for r in records if r.get("source")}
+    for marker in (base / POSTED).glob("*/published.json"):
+        rec = json.loads(marker.read_text(encoding="utf-8"))
+        if rec.get("source"):
+            found.add(rec["source"])
+    return found
+
+
+def _ready_items(base: Path) -> list[Path]:
+    return [d for d in _complete(base) if _ready(d)]
+
+
 def items(base: Path) -> list[Path]:
-    """올릴 수 있는 항목(세 파일, 읽히는 meta, 게시 표시 없음)을 만든 시각 순으로 돌려준다."""
-    return sorted((d for d in _complete(base) if _ready(d)), key=lambda d: _meta(d)["made_at"])
+    """올릴 수 있는 항목(세 파일, 읽히는 meta, 게시 표시 없음, 원본을 아직 올리지 않음)을 만든 시각 순으로 돌려준다.
+
+    원본 하나로는 한 편만 올린다(사용자 결정 2026-12-15).
+    """
+    done = posted_sources(base)
+    return sorted((d for d in _ready_items(base) if _meta(d)["source"] not in done), key=lambda d: _meta(d)["made_at"])
+
+
+def repeats(base: Path) -> list[Path]:
+    """올릴 준비는 됐지만 같은 원본을 이미 올려 건너뛰는 항목."""
+    done = posted_sources(base)
+    return sorted(d for d in _ready_items(base) if _meta(d)["source"] in done)
 
 
 def held(base: Path) -> list[Path]:

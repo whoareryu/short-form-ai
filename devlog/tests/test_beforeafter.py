@@ -102,31 +102,27 @@ def test_build_stops_without_face_models(tmp_path):
     assert reelqueue.items(env.base) == []
 
 
-def test_build_makes_two_and_skips_used_and_faces(tmp_path, capsys):
+def test_build_makes_one_and_skips_faces(tmp_path, capsys):
     env = Env(tmp_path)
-    reel = tmp_path / "r.mp4"
-    reel.write_bytes(b"x")
-    reelqueue.add(env.base, "silent-camping", "short-1", reel, "c", {})
-    # 한 편이 이미 있으니 남은 몫은 1
-    made = env.run(face=lambda v: v.stem == "short-2")
-    assert [p.name for p in made] == ["silent-camping-short-3"]
-    assert "short-2" in capsys.readouterr().out
+    made = env.run(face=lambda v: v.stem == "short-1")
+    assert [p.name for p in made] == ["silent-camping-short-2"]
+    assert "short-1" in capsys.readouterr().out
     meta = reelqueue._meta(made[0])
-    assert meta["label"] == "원본 10분 → 숏폼 30초" and meta["hook_title"] == "훅 short-3"
+    assert meta["label"] == "원본 10분 → 숏폼 30초" and meta["hook_title"] == "훅 short-2"
     assert (made[0] / "caption.txt").read_text(encoding="utf-8").startswith("원본 10분 → 숏폼 30초 ✂️\n\n한 줄")
 
 
-def test_build_caps_at_two(tmp_path):
+def test_build_caps_at_one(tmp_path):
+    """원본당 1편(사용자 결정 2026-12-15)."""
     env = Env(tmp_path, shorts=("s1", "s2", "s3", "s4"))
-    assert len(env.run()) == 2
+    assert len(env.run()) == 1
 
 
 def test_build_skips_local_when_quota_full(tmp_path):
     env = Env(tmp_path)
     reel = tmp_path / "r.mp4"
     reel.write_bytes(b"x")
-    for s in ("a", "b"):
-        reelqueue.add(env.base, "silent-camping", s, reel, "c", {})
+    reelqueue.add(env.base, "silent-camping", "a", reel, "c", {})
     assert env.run() == [] and env.local_calls == 0
 
 
