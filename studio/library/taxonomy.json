@@ -1,6 +1,6 @@
 {
-  "taxonomy_version": 1,
-  "note": "바이럴 요소 분류 체계(docs/plans/commerce-ax-roadmap.md 2장). 값은 닫힌 목록이고 태깅·기획은 이 값만 쓴다. 값을 바꾸면 taxonomy_version을 올린다. 외부 트렌드는 메타데이터만으로 hook·format·cta를 태깅하고, beat·pace·voice는 권리 있는 레퍼런스(자체·CC)와 우리 기획에만 쓴다.",
+  "taxonomy_version": 4,
+  "note": "바이럴 요소 분류 체계(docs/plans/commerce-ax-roadmap.md 2장). 값은 닫힌 목록이고 태깅·기획은 이 값만 쓴다. 값을 바꾸면 taxonomy_version을 올린다(v2: 커머스 밖 영상·영화 홍보용 hook 3·format 6·cta 1 추가, v3: hook unclear 추가, v4: format product_showcase 추가). tag_only 값은 태깅에만 쓰고 기획에는 쓰지 않는다. 외부 트렌드는 메타데이터만으로 hook·format·cta를 태깅하고, beat·pace·voice는 권리 있는 레퍼런스(자체·CC)와 우리 기획에만 쓴다.",
   "dimensions": {
     "hook": {
       "description": "첫 2초에 무엇으로 붙잡는가",
@@ -15,7 +15,11 @@
         "sensory_asmr": {"label": "감각·ASMR", "definition": "소리·질감 같은 감각 자극으로 붙잡는다", "example": "포장 뜯는 바스락 소리부터 시작"},
         "unboxing_open": {"label": "개봉 순간", "definition": "상자·포장을 여는 순간으로 시작한다", "example": "택배 상자 테이프를 뜯는 손"},
         "skit_line": {"label": "상황극 대사", "definition": "상황극 인물의 한마디 대사로 시작한다", "example": "\"너 또 커피 세 잔째야?\""},
-        "trend_sound": {"label": "유행 소리", "definition": "유행 중인 음원·밈 소리에 맞춰 시작한다", "example": "유행 음원 첫 박자에 맞춘 컷"}
+        "trend_sound": {"label": "유행 소리", "definition": "유행 중인 음원·밈 소리에 맞춰 시작한다", "example": "유행 음원 첫 박자에 맞춘 컷"},
+        "iconic_scene": {"label": "명장면", "definition": "작품의 가장 강렬한 장면·대사로 바로 시작한다", "example": "예고편의 결정적 대사 한 줄"},
+        "curiosity_gap": {"label": "궁금증 숨기기", "definition": "질문 없이 결말·정보를 감춰 끝까지 보게 한다", "example": "인간한테 까불면 안 되는 이유"},
+        "social_proof": {"label": "사회적 증거", "definition": "품절·판매량·유명인 사용처럼 남들이 이미 골랐다는 근거로 붙잡는다", "example": "하루 매출 1억 찍은 그 텀블러"},
+        "unclear": {"label": "판단 불가", "definition": "메타데이터(제목·설명)에 첫 장면을 알 단서가 없다. 짐작으로 다른 값을 고르지 않는다", "example": "제목이 상품명뿐인 하울, 자동 업로드 음원", "tag_only": true}
       }
     },
     "format": {
@@ -31,7 +35,14 @@
         "asmr": {"label": "ASMR", "definition": "말 없이 소리·질감 위주로 보여 준다", "example": "젤리 자르는 소리만"},
         "haul": {"label": "하울", "definition": "한 번에 산 여러 물건을 늘어놓고 소개한다", "example": "다이소 1만 원 하울"},
         "character_episode": {"label": "캐릭터 에피소드", "definition": "고정 캐릭터가 나오는 시리즈의 한 화", "example": "미나의 아침 구조대 3화"},
-        "ugc_testimonial": {"label": "사용 후기", "definition": "실사용자가 자기 경험을 말하는 후기", "example": "한 달 써 본 솔직 후기"}
+        "ugc_testimonial": {"label": "사용 후기", "definition": "실사용자가 자기 경험을 말하는 후기", "example": "한 달 써 본 솔직 후기"},
+        "product_showcase": {"label": "단일 상품 소개", "definition": "상품 하나의 특징·사용 장면을 광고처럼 보여 준다(사용 후기·단계별 사용법·여러 상품 목록이 아니다)", "example": "꿀잠 부르는 수면 인형 하나 소개"},
+        "trailer_teaser": {"label": "예고편·티저", "definition": "작품·출시를 짧게 미리 보여 주며 기대를 만든다", "example": "영화 런칭 예고편"},
+        "story_recap": {"label": "줄거리 요약", "definition": "영화·드라마 줄거리를 짧게 요약해 들려준다", "example": "3분 만에 보는 영화 결말까지"},
+        "show_clip": {"label": "방송·장면 클립", "definition": "예능·방송·경기·생방송의 한 장면을 잘라 보여 준다", "example": "예능 웃긴 장면 모음"},
+        "news_report": {"label": "뉴스·이슈", "definition": "사건·업계 소식을 보도하거나 해설한다", "example": "방송사 뉴스 리포트"},
+        "info_explainer": {"label": "정보 설명", "definition": "상품이 아닌 지식·사실을 설명한다", "example": "고양이 털색이 정해지는 원리"},
+        "music": {"label": "음원·뮤직비디오", "definition": "음악 자체가 내용이다", "example": "신곡 음원, 뮤직비디오"}
       }
     },
     "beat": {
@@ -74,7 +85,8 @@
         "profile_link": {"label": "프로필 링크", "definition": "프로필의 링크로 보낸다", "example": "프로필 링크에서 확인"},
         "comment": {"label": "댓글", "definition": "댓글로 답하거나 의견을 남기라고 한다", "example": "여러분은 어느 쪽? 댓글로"},
         "follow": {"label": "팔로우", "definition": "팔로우·구독을 부탁한다", "example": "다음 화 보려면 팔로우"},
-        "purchase_link": {"label": "구매 링크", "definition": "구매 링크·상품 태그로 보낸다", "example": "고정 댓글 링크에서 구매"}
+        "purchase_link": {"label": "구매 링크", "definition": "구매 링크·상품 태그로 보낸다", "example": "고정 댓글 링크에서 구매"},
+        "watch": {"label": "시청처 안내", "definition": "극장·OTT·채널에서 보라고 한다", "example": "12월 극장 개봉, 넷플릭스에서 시청"}
       }
     }
   }

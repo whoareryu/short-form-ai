@@ -8,21 +8,22 @@ from pydantic import ValidationError
 
 from studio.schema import PROMPTS, Plan, SeriesBible, load_prompt, taxonomy, taxonomy_values
 
-# 로드맵 2장 초안 값 그대로(값을 바꾸면 taxonomy_version을 올리고 이 표도 고친다)
-ROADMAP_V1 = {
+# 로드맵 2장 값 그대로(값을 바꾸면 taxonomy_version을 올리고 이 표도 고친다)
+ROADMAP_V4 = {
     "hook": ["question", "reversal", "pain_point", "result_first", "number_list", "comparison", "pov", "sensory_asmr",
-             "unboxing_open", "skit_line", "trend_sound"],
+             "unboxing_open", "skit_line", "trend_sound", "iconic_scene", "curiosity_gap", "social_proof", "unclear"],
     "format": ["unboxing", "before_after", "how_to", "review_list", "comparison_test", "skit", "pov", "asmr", "haul",
-               "character_episode", "ugc_testimonial"],
+               "character_episode", "ugc_testimonial", "product_showcase", "trailer_teaser", "story_recap", "show_clip", "news_report",
+               "info_explainer", "music"],
     "beat": ["hook", "context", "problem", "product_reveal", "demo", "proof", "twist", "result", "cta"],
     "pace": ["slow", "medium", "fast"],
     "voice": ["none", "narration_ai", "narration_human", "dialogue", "text_only"],
-    "cta": ["none", "search", "profile_link", "comment", "follow", "purchase_link"],
+    "cta": ["none", "search", "profile_link", "comment", "follow", "purchase_link", "watch"],
 }
 
 PLAN = {
     "concept": {
-        "id": "c-20261217-50000004-01", "taxonomy_version": 1,
+        "id": "c-20261217-50000004-01", "taxonomy_version": 4,
         "brand": {"kind": "virtual", "name": "소소말차"},
         "product": {"name": "말차 라떼 스틱", "category": "차", "asset_ids": ["p-001"]},
         "target": "20~30대 직장인, 아침 커피 대신", "angle": "커피 대신 말차로 바꾸면 아침이 덜 쓴다",
@@ -77,8 +78,8 @@ def plan(**changes) -> dict:
 
 def test_taxonomy_matches_roadmap_and_every_value_is_explained():
     t = taxonomy()
-    assert t["taxonomy_version"] == 1
-    for dim, values in ROADMAP_V1.items():
+    assert t["taxonomy_version"] == 4
+    for dim, values in ROADMAP_V4.items():
         assert taxonomy_values(dim) == values
         for v in t["dimensions"][dim]["values"].values():
             assert v["label"] and v["definition"] and v["example"]
@@ -92,13 +93,14 @@ def test_roadmap_example_plan_is_valid():
 
 @pytest.mark.parametrize("changes", [
     {"concept__hook": "clickbait"},  # 분류 체계 밖
+    {"concept__hook": "unclear"},  # 태깅 전용 값
     {"concept__format": "vlog"},
     {"concept__cta": "subscribe"},
     {"concept__evidence": ["yt:A", "yt:B"]},  # 근거 2개
     {"concept__evidence": ["yt:A", "yt:A", "yt:B"]},  # 서로 다른 근거 2개
     {"concept__evidence": ["yt:A", "yt:B", "https://youtube.com/x"]},  # 근거 ID 형식
     {"concept__disclosure": {"ai": False, "ad": False, "affiliate": False}},  # AI 표시 끔
-    {"concept__taxonomy_version": 2},
+    {"concept__taxonomy_version": 1},  # 옛 분류 체계
     {"concept__brand": {"kind": "real", "name": "어떤회사"}},
     {"concept__extra": "x"},  # 모르는 칸
     {"script__concept_id": "c-other"},
@@ -146,7 +148,7 @@ def test_series_character_must_be_in_bible():
 
 def test_prompt_library_files_load_and_names_match():
     refs = sorted(p.stem for p in PROMPTS.glob("*.json"))
-    assert {"tag-trend@v1", "plan@v1"} <= set(refs)
+    assert {"tag-trend@v1", "tag-trend@v2", "plan@v1"} <= set(refs)
     for ref in refs:
         p = load_prompt(ref)
         assert p.ref == ref

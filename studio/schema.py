@@ -36,9 +36,15 @@ def taxonomy_values(dimension: str) -> list[str]:
     return list(taxonomy()["dimensions"][dimension]["values"])
 
 
-def _in(dimension: str):
+def plan_values(dimension: str) -> list[str]:
+    """기획에 쓸 수 있는 값: 태깅 전용(tag_only, 예: hook unclear)을 뺀다."""
+    values = taxonomy()["dimensions"][dimension]["values"]
+    return [k for k, v in values.items() if not v.get("tag_only")]
+
+
+def _in(dimension: str, *, plan: bool = False):
     def check(value: str) -> str:
-        allowed = taxonomy_values(dimension)
+        allowed = plan_values(dimension) if plan else taxonomy_values(dimension)
         if value not in allowed:
             raise ValueError(f"{dimension}는 분류 체계 값({', '.join(allowed)}) 중 하나여야 한다: {value!r}")
         return value
@@ -52,6 +58,7 @@ def _evidence(value: str) -> str:
 
 
 Hook = Annotated[str, _in("hook")]
+PlanHook = Annotated[str, _in("hook", plan=True)]
 Format = Annotated[str, _in("format")]
 Beat = Annotated[str, _in("beat")]
 Cta = Annotated[str, _in("cta")]
@@ -128,7 +135,7 @@ class Concept(_Strict):
     product: Product
     target: Text
     angle: Text
-    hook: Hook
+    hook: PlanHook
     format: Format
     cta: Cta
     evidence: list[EvidenceId] = Field(min_length=MIN_EVIDENCE)

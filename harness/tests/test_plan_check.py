@@ -12,7 +12,7 @@ POOL = ["yt:a1", "yt:a2", "yt:a3", "naver:50000004:말차"]
 def plan(pid: str, attempts: int = 1, **concept) -> dict:
     return {
         "concept": {
-            "id": pid, "taxonomy_version": 1, "brand": {"kind": "virtual", "name": "소소말차"},
+            "id": pid, "taxonomy_version": 4, "brand": {"kind": "virtual", "name": "소소말차"},
             "product": {"name": "말차 라떼 스틱", "category": "차", "asset_ids": []},
             "target": "직장인", "angle": "아침이 덜 쓰다", "hook": "question", "format": "comparison_test",
             "cta": "search", "evidence": ["yt:a1", "yt:a2", "naver:50000004:말차"],

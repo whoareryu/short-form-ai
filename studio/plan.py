@@ -29,8 +29,8 @@ from llm.claude_cli import LlmError, LlmOutputError, Runner, run_claude  # noqa:
 from pydantic import Field, ValidationError  # noqa: E402
 
 from studio.schema import (  # noqa: E402
-    EVIDENCE_RE, PLANS, Beat, Cta, Format, Hook, Line, Name, Plan, Shot, Text, TrendItem, TrendTags, _Strict,
-    load_prompt, taxonomy_version)
+    EVIDENCE_RE, PLANS, Beat, Cta, Format, Line, Name, Plan, PlanHook, Shot, Text, TrendItem, TrendTags, _Strict,
+    load_prompt, plan_values, taxonomy_version)
 from studio.tag import read_jsonl, taxonomy_text  # noqa: E402
 
 log = logging.getLogger(__name__)
@@ -61,7 +61,7 @@ class _Draft(_Strict):
     product: _DraftProduct
     target: Text
     angle: Text
-    hook: Hook
+    hook: PlanHook
     format: Format
     cta: Cta
     evidence: list[str]
@@ -91,7 +91,10 @@ def top_combos(trends: list[tuple[TrendItem, TrendTags]]) -> list[dict]:
     """(훅, 포맷) 조합을 가장 앞선 영상의 순위(views, 같으면 published_at 최신) 순으로. 트렌드가 MIN_GROUP 미만인 조합은
     뺀다. 파생 지표(views_per_sub 등)는 YouTube 개발자 정책 III.E.4.h 때문에 쓰지 않는다."""
     groups: dict[tuple[str, str], list[TrendItem]] = defaultdict(list)
+    plan_hooks = set(plan_values("hook"))  # hook unclear(태깅 전용)는 기획 조합이 될 수 없다
     for item, tags in trends:
+        if tags.hook not in plan_hooks:
+            continue
         groups[(tags.hook, tags.format)].append(item)
     combos = []
     for (hook, fmt), items in groups.items():
@@ -112,7 +115,7 @@ def brief(combo: dict, kw: dict[str, str]) -> dict:
 
 
 def system_prompt(ref: str = PROMPT_REF) -> str:
-    return Template(load_prompt(ref).text).substitute(taxonomy=taxonomy_text(("hook", "format", "beat", "cta")))
+    return Template(load_prompt(ref).text).substitute(taxonomy=taxonomy_text(("hook", "format", "beat", "cta"), plan=True))
 
 
 def user_prompt(b: dict) -> str:

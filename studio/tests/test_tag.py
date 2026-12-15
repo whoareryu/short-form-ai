@@ -91,7 +91,7 @@ def test_tag_file_writes_rows_skips_failed_batch_and_dedupes(tmp_path):
     written = [json.loads(line) for line in out.read_text().splitlines()]
     assert [r["id"] for r in written] == ["a", "b"]
     assert written[0]["tags"] == {"hook": "question", "format": "comparison_test", "cta": "comment"}
-    assert written[0]["tagger"] == "claude@prompt:tag-trend@v1"
+    assert written[0]["tagger"] == "claude@prompt:tag-trend@v2"
     assert "views_per_sub" not in written[0]  # 파생 지표는 쓰지 않는다(YouTube 개발자 정책 III.E.4.h)
     assert written[0]["fetched_at"] == "2026-12-16T01:00:00+09:00"  # 입력 칸은 그대로
 
