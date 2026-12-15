@@ -122,6 +122,13 @@ def test_split_prompt_asks_for_marketing_highlights():
         assert phrase in system
 
 
+def test_split_prompt_states_emphasis_min_length():
+    # 검증은 강조 단어를 2글자 이상으로 받으므로 프롬프트도 같은 조건을 알려야 한다
+    run = FakeRun(VALID_SPLIT)
+    split_shorts(SEGMENTS, run=run)
+    assert "2글자 이상" in _flag(run.calls[0][0], "--system-prompt")
+
+
 def test_split_prompt_forbids_spoilers_and_summaries():
     run = FakeRun(VALID_SPLIT)
     split_shorts(SEGMENTS, run=run)
