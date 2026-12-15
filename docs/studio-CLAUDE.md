@@ -9,6 +9,7 @@
 - 수집 판정: `worker/.venv/bin/python -m harness.checks.trend_check [--data studio/data] [--json OUT]`(`trend_items`, `quota_units_per_day`, `shopping_series`)
 - 권리 판정: `worker/.venv/bin/python -m harness.checks.rights_check [자산 파일·폴더 ...] [--json OUT]`(`rights_manifest`)
 - i2v 측정(1E): `devlog/imagegen/.venv/bin/python -m studio.gen.i2v <사진> --preset 480p|720p --seconds N [--out DIR]`. GPU 잠금(`/tmp/cutpick-gpu.lock`, 30분 한도)을 잡고 돈다. 결과 mp4·측정값 JSON은 `studio/data/i2v/`(git 무시). 운영 타이머 시각(12:00·19:00·23:55)을 피해 돌린다
+- 영화 홍보 쇼츠: `worker/.venv/bin/python -m studio.movie <작품 폴더> [--out DIR]`(설계 `docs/design/movie-promo.md`). 폴더는 `poster.*`, `stills/` 2~7장, `movie.json`. 결과 기본 `studio/data/movie-out/<작품>/`(git 무시). 판정 `worker/.venv/bin/python -m harness.checks.movie_check <결과 폴더>`
 - 테스트: `worker/.venv/bin/python -m pytest -q studio/tests`(`scripts/check.sh`가 돌린다)
 
 ## 파일
