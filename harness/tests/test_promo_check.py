@@ -85,6 +85,42 @@ def test_speech_spans_correct_whisper_times():
     assert music_only["max_gap"]["value"] == pytest.approx(0.1)  # 겹치는 구간이 없으면 단어 시각으로
 
 
+def tight_words(late: float = 0.0) -> list[pc.Word]:
+    """음성에 맞춘 시간표처럼 문장 사이 무음이 0.25초. late만큼 장면2 문장을 늦게 읽는다."""
+    return (say("퇴근길 쉬어갈래요", 0.05, 1.3) + say("군밤 라떼 어때요", 1.55, 3.3)
+            + say("부드러운 한 잔", 3.55 + late, 5.3) + say("포근한 겨울 맛", 5.55, 7.3)
+            + say("컷픽, 지금 만들어 보세요", 7.55, 9.8))
+
+
+def test_merged_speech_span_uses_word_times():
+    # VAD가 짧은 무음을 건너 장면1·2 문장을 한 구간(1.6~5.3)으로 합쳤다. 그 구간 시작(1.6)을 장면2 시작으로 재면
+    # 1.9초 어긋난 것으로 나온다. 앞 문장과 이어진 구간이면 받아쓴 단어 시각을 쓴다
+    speech = [(0.1, 1.3), (1.6, 5.3), (5.6, 7.3), (7.6, 9.8)]
+    m = pc.evaluate(STORYBOARD, tight_words(), 10.0, BEATS, speech=speech)["metrics"]
+    assert [r["voice_start"] for r in m["sync_offset"]["lines"]] == [0.1, 1.55, 3.55, 5.55, 7.55]
+    assert m["sync_offset"]["value"] == pytest.approx(0.1) and m["sync_offset"]["passed"]
+
+
+def test_separate_speech_spans_still_correct_whisper_times():
+    # 문장마다 따로 잡힌 구간(무음이 SNAP보다 길다)은 지금처럼 음성 구간 시작으로 바로잡는다
+    words = (say("퇴근길 쉬어갈래요", 0.0, 1.0) + say("군밤 라떼 어때요", 1.4, 3.0) + say("부드러운 한 잔", 3.4, 5.0)
+             + say("포근한 겨울 맛", 5.4, 7.0) + say("컷픽, 지금 만들어 보세요", 7.4, 9.8))
+    speech = [(0.1, 1.0), (1.6, 3.0), (3.6, 5.0), (5.6, 7.0), (7.6, 9.8)]
+    m = pc.evaluate(STORYBOARD, words, 10.0, BEATS, speech=speech)["metrics"]
+    assert [r["voice_start"] for r in m["sync_offset"]["lines"]] == [0.1, 1.6, 3.6, 5.6, 7.6]
+
+
+@pytest.mark.parametrize("speech", [
+    [(0.1, 1.3), (1.6, 5.3), (5.6, 7.3), (7.6, 9.8)],  # 장면1·2가 한 구간으로 합쳐짐 → 단어 시각
+    [(0.1, 1.3), (1.6, 3.3), (4.05, 5.3), (5.6, 7.3), (7.6, 9.8)],  # 따로 잡힘 → 음성 구간 시각
+])
+def test_half_second_late_line_still_fails_sync(speech):
+    # 일부러 장면2 문장을 자막(3.5초)보다 0.5초 늦게 읽으면 어느 경우든 sync_offset 0.3을 넘어 실패해야 한다
+    m = pc.evaluate(STORYBOARD, tight_words(late=0.5), 10.0, BEATS, speech=speech)["metrics"]
+    assert m["sync_offset"]["lines"][2]["offset"] >= 0.5 and not m["sync_offset"]["passed"]
+    assert m["sync_offset"]["threshold"] == 0.3
+
+
 def test_missing_line_and_missing_beats_fail():
     words = say("퇴근길 쉬어갈래요", 0.1, 1.0) + say("군밤 라떼 어때요", 1.2, 3.5)
     result = pc.evaluate(STORYBOARD, words, 10.0, {"error": "곡 파일이 없다"})

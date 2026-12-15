@@ -93,9 +93,15 @@ def silero_speech(video: Path) -> list[Span]:
     return [(t["start"] / 16000, t["end"] / 16000) for t in get_speech_timestamps(decode_audio(str(video)), opts)]
 
 
-def refine(start: float, end: float, speech: list[Span] | None) -> Span:
-    """받아쓴 구간과 겹치는 음성 구간이 있으면 그 시작·끝으로 바꾼다. 없거나 음성 구간을 안 쓰면 그대로."""
+def refine(start: float, end: float, speech: list[Span] | None, prev_end: float | None = None) -> Span:
+    """받아쓴 구간과 겹치는 음성 구간이 있으면 그 시작·끝으로 바꾼다. 없거나 음성 구간을 안 쓰면 그대로.
+    앞 문장이 있을 때(prev_end, 앞 문장의 받아쓴 끝 시각) 단어 시작 ±SNAP에 닿는 음성 구간이 여러 개이거나, 그 구간이
+    prev_end보다 먼저 시작해 앞 문장과 이어져 있으면 받아쓴 단어 시각을 쓴다(문장 사이 무음이 SNAP보다 짧거나 VAD가
+    두 문장을 합친 경우)."""
     hits = [r for r in speech or [] if r[1] > start - SNAP and r[0] < end + SNAP]
+    near = [r for r in hits if r[0] < start + SNAP]
+    if prev_end is not None and (len(near) > 1 or (near and near[0][0] < prev_end)):
+        return start, end
     return (min(r[0] for r in hits), max(r[1] for r in hits)) if hits else (start, end)
 
 
@@ -289,10 +295,13 @@ def evaluate(storyboard: dict, words: list[Word], total: float, beats: dict,
         return words[chars[js[0]][1]].start if first_word else words[chars[js[-1]][1]].end
 
     measured = {}
+    prev_end = None  # 앞 문장의 받아쓴 끝 시각
     for (text, *_), line, ref in zip(plan, lines, refs):
         start, end = when(line["hyp"]), when(line["hyp"], False)
         if start is not None:
-            start, end = refine(start, end, speech)
+            word_end = end
+            start, end = refine(start, end, speech, prev_end)
+            prev_end = word_end
         measured[text] = (start, end)
         line.update(text=text, heard="".join(hyp[j] for j in line["hyp"]), cer=line["edits"] / max(len(ref), 1),
                     voice_start=start, voice_end=end)
