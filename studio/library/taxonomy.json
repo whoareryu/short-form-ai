@@ -1,0 +1,81 @@
+{
+  "taxonomy_version": 1,
+  "note": "바이럴 요소 분류 체계(docs/plans/commerce-ax-roadmap.md 2장). 값은 닫힌 목록이고 태깅·기획은 이 값만 쓴다. 값을 바꾸면 taxonomy_version을 올린다. 외부 트렌드는 메타데이터만으로 hook·format·cta를 태깅하고, beat·pace·voice는 권리 있는 레퍼런스(자체·CC)와 우리 기획에만 쓴다.",
+  "dimensions": {
+    "hook": {
+      "description": "첫 2초에 무엇으로 붙잡는가",
+      "values": {
+        "question": {"label": "질문", "definition": "보는 사람에게 묻거나 의심을 던져 답을 궁금하게 만든다", "example": "이거 진짜 말차야?"},
+        "reversal": {"label": "반전", "definition": "예상과 반대되는 사실이나 결과를 먼저 던진다", "example": "비싼 게 더 별로였다"},
+        "pain_point": {"label": "불편 짚기", "definition": "보는 사람이 겪는 불편·고민을 바로 짚는다", "example": "아침마다 이거 때문에 늦어요"},
+        "result_first": {"label": "결과 먼저", "definition": "완성된 결과 화면이나 달라진 모습부터 보여 준다", "example": "첫 화면이 완성된 방, 그다음 과정"},
+        "number_list": {"label": "숫자 목록", "definition": "개수·순위를 약속해 끝까지 보게 한다", "example": "자취생 필수템 3가지"},
+        "comparison": {"label": "비교", "definition": "두 가지 이상을 나란히 놓고 차이를 묻는다", "example": "5천 원 vs 5만 원 텀블러"},
+        "pov": {"label": "시점 상황", "definition": "'POV: ~할 때'처럼 보는 사람을 상황 안에 넣는다", "example": "POV: 월요일 아침 8시 59분"},
+        "sensory_asmr": {"label": "감각·ASMR", "definition": "소리·질감 같은 감각 자극으로 붙잡는다", "example": "포장 뜯는 바스락 소리부터 시작"},
+        "unboxing_open": {"label": "개봉 순간", "definition": "상자·포장을 여는 순간으로 시작한다", "example": "택배 상자 테이프를 뜯는 손"},
+        "skit_line": {"label": "상황극 대사", "definition": "상황극 인물의 한마디 대사로 시작한다", "example": "\"너 또 커피 세 잔째야?\""},
+        "trend_sound": {"label": "유행 소리", "definition": "유행 중인 음원·밈 소리에 맞춰 시작한다", "example": "유행 음원 첫 박자에 맞춘 컷"}
+      }
+    },
+    "format": {
+      "description": "영상 전체가 어떤 형식인가",
+      "values": {
+        "unboxing": {"label": "언박싱", "definition": "상품을 처음 열어 구성과 첫인상을 보여 준다", "example": "새 무선 이어폰 개봉기"},
+        "before_after": {"label": "전후 비교", "definition": "쓰기 전과 쓴 뒤를 나란히 보여 준다", "example": "청소 전후 욕실"},
+        "how_to": {"label": "사용법·팁", "definition": "쓰는 방법이나 요령을 단계로 알려 준다", "example": "말차 라떼 덩어리 없이 타는 법"},
+        "review_list": {"label": "목록 리뷰", "definition": "여러 상품을 순서대로 짧게 평가한다", "example": "올해 산 것 중 잘 산 것 5개"},
+        "comparison_test": {"label": "비교 실험", "definition": "두 상품 이상을 같은 조건으로 시험해 비교한다", "example": "보온병 3개 6시간 온도 비교"},
+        "skit": {"label": "상황극", "definition": "짧은 이야기·상황극 안에 상품이 나온다", "example": "지각 직전 회사원 상황극"},
+        "pov": {"label": "시점 영상", "definition": "1인칭 시점으로 상황을 체험하게 한다", "example": "POV: 처음 자취방에 들어선 날"},
+        "asmr": {"label": "ASMR", "definition": "말 없이 소리·질감 위주로 보여 준다", "example": "젤리 자르는 소리만"},
+        "haul": {"label": "하울", "definition": "한 번에 산 여러 물건을 늘어놓고 소개한다", "example": "다이소 1만 원 하울"},
+        "character_episode": {"label": "캐릭터 에피소드", "definition": "고정 캐릭터가 나오는 시리즈의 한 화", "example": "미나의 아침 구조대 3화"},
+        "ugc_testimonial": {"label": "사용 후기", "definition": "실사용자가 자기 경험을 말하는 후기", "example": "한 달 써 본 솔직 후기"}
+      }
+    },
+    "beat": {
+      "description": "영상을 시간 구간으로 나눈 구성 비트([{beat, start, end}] 순서)",
+      "values": {
+        "hook": {"label": "훅", "definition": "첫 1~2초 붙잡는 구간", "example": "이 초록색, 진짜 말차야?"},
+        "context": {"label": "상황", "definition": "누가 어떤 상황인지 알려 주는 구간", "example": "출근 준비하는 아침 부엌"},
+        "problem": {"label": "문제", "definition": "불편·고민을 보여 주는 구간", "example": "커피가 써서 얼굴 찌푸림"},
+        "product_reveal": {"label": "상품 등장", "definition": "상품이 처음 화면에 나오는 구간", "example": "말차 스틱을 꺼내 든다"},
+        "demo": {"label": "시연", "definition": "상품을 실제로 쓰는 구간", "example": "우유에 타서 젓는다"},
+        "proof": {"label": "증거", "definition": "효과·차이를 보여 주는 근거 구간", "example": "두 잔을 나란히 비교"},
+        "twist": {"label": "반전", "definition": "예상을 뒤집는 구간", "example": "알고 보니 상사도 같은 걸 마신다"},
+        "result": {"label": "결과", "definition": "달라진 결과를 보여 주는 구간", "example": "여유롭게 웃으며 출근"},
+        "cta": {"label": "행동 유도", "definition": "검색·팔로우 등 다음 행동을 부탁하는 구간", "example": "소소말차, 검색해 보세요"}
+      }
+    },
+    "pace": {
+      "description": "컷 전환 빠르기",
+      "values": {
+        "slow": {"label": "느림", "definition": "컷 하나가 대체로 3초 넘게 이어진다", "example": "ASMR, 감성 브이로그"},
+        "medium": {"label": "보통", "definition": "컷 하나가 대체로 1.5~3초", "example": "일반 사용법 영상"},
+        "fast": {"label": "빠름", "definition": "컷 하나가 대체로 1.5초 미만", "example": "하울·목록 리뷰의 빠른 컷"}
+      }
+    },
+    "voice": {
+      "description": "말소리를 무엇으로 전하는가",
+      "values": {
+        "none": {"label": "없음", "definition": "말도 글자 안내도 거의 없다", "example": "음악과 화면만"},
+        "narration_ai": {"label": "AI 내레이션", "definition": "합성 음성이 설명한다", "example": "TTS가 읽는 사용법"},
+        "narration_human": {"label": "사람 내레이션", "definition": "사람이 화면 밖에서 설명한다", "example": "제작자가 읽는 후기"},
+        "dialogue": {"label": "대화", "definition": "화면 속 인물들이 대사를 주고받는다", "example": "상황극 대사"},
+        "text_only": {"label": "글자만", "definition": "말소리 없이 화면 글자로만 전한다", "example": "자막 카드만 넘어가는 영상"}
+      }
+    },
+    "cta": {
+      "description": "끝에 무엇을 하라고 하는가",
+      "values": {
+        "none": {"label": "없음", "definition": "따로 행동을 부탁하지 않는다", "example": "결과 화면으로 끝"},
+        "search": {"label": "검색", "definition": "이름을 검색하라고 한다", "example": "소소말차, 검색해 보세요"},
+        "profile_link": {"label": "프로필 링크", "definition": "프로필의 링크로 보낸다", "example": "프로필 링크에서 확인"},
+        "comment": {"label": "댓글", "definition": "댓글로 답하거나 의견을 남기라고 한다", "example": "여러분은 어느 쪽? 댓글로"},
+        "follow": {"label": "팔로우", "definition": "팔로우·구독을 부탁한다", "example": "다음 화 보려면 팔로우"},
+        "purchase_link": {"label": "구매 링크", "definition": "구매 링크·상품 태그로 보낸다", "example": "고정 댓글 링크에서 구매"}
+      }
+    }
+  }
+}

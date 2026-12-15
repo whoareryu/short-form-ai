@@ -1,0 +1,12 @@
+{
+  "task": "트렌드 리서치: 쇼츠 60편 훅·포맷·CTA 정답 라벨(AX 수작업 기준 시간, 로드맵 6장)",
+  "how": "studio.tag template로 만든 studio/data/gold.csv를 연다. 영상은 url로 브라우저에서 보고(내려받지 않는다) hook·format·cta 칸에 studio/library/taxonomy.json의 영문 값만 적는다. 애매하면 note에 적는다. 작업할 때마다 sessions에 한 줄을 더하고 끝나면 total_minutes를 채운다.",
+  "labeler": "",
+  "taxonomy_version": 1,
+  "gold_file": "studio/data/gold.csv",
+  "sessions": [
+    {"date": "", "start": "", "end": "", "minutes": null, "items_done": null, "note": ""}
+  ],
+  "total_minutes": null,
+  "items_total": 60
+}
