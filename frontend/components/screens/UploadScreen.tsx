@@ -296,13 +296,13 @@ export function UploadScreen() {
           <p className="m-0 text-sm text-fg-subtle">{SERVICE_DESCRIPTION}</p>
         </div>
       </footer>
-      {needLogin && <LoginRequiredDialog onLogin={() => router.push("/login?next=/")} onClose={() => setNeedLogin(false)} />}
+      {needLogin && <LoginRequiredDialog onLogin={() => router.push("/login?next=/video")} onClose={() => setNeedLogin(false)} />}
     </>
   );
 }
 
 const ENTRIES = [
-  { key: "video", href: "/", title: "긴 영상 올리기", desc: "숏폼 골라 편집" },
+  { key: "video", href: "/video", title: "긴 영상 올리기", desc: "숏폼 골라 편집" },
   { key: "photo", href: "/photo", title: "사진으로 홍보 영상", desc: "사진 1~5장 + 프롬프트" },
 ] as const;
 
