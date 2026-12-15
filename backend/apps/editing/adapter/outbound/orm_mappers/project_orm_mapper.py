@@ -1,5 +1,6 @@
 """Project ↔ ORM 변환."""
 
+import logging
 from typing import Any
 
 from apps.editing.adapter.outbound.orms.project_orm import ProjectOrm
@@ -10,6 +11,17 @@ from apps.editing.domain.value_objects.photo import Photo
 from apps.editing.domain.value_objects.short import Short
 from apps.editing.domain.value_objects.statuses import FailureCode, JobKind, MediaKind, ProjectKind, ProjectStatus, SubtitleStyle
 from apps.editing.domain.value_objects.transcript import TranscriptSegment
+
+logger = logging.getLogger(__name__)
+
+
+def _failure_code(value: str) -> FailureCode:
+    """롤백한 예전 이미지가 새 실패 코드를 읽어도 500이 나지 않게 모르는 값은 일반 실패로 읽는다."""
+    try:
+        return FailureCode(value)
+    except ValueError:
+        logger.warning("모르는 실패 코드 %r를 job_failed로 읽는다", value)
+        return FailureCode.JOB_FAILED
 
 
 def _short_to_dict(s: Short) -> dict[str, Any]:
@@ -92,7 +104,7 @@ def to_entity(row: ProjectOrm) -> Project:
         kind=ProjectKind(row.kind),
         prompt=row.prompt,
         photos=tuple(Photo(p["name"], p["content_type"], p["size_bytes"]) for p in row.photos),
-        failure_code=FailureCode(row.failure_code) if row.failure_code else None,
+        failure_code=_failure_code(row.failure_code) if row.failure_code else None,
         failure_reason=row.failure_reason,
         failed_stage=JobKind(row.failed_stage) if row.failed_stage else None,
         retry_count=row.retry_count,
