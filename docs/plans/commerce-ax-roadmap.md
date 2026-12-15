@@ -32,22 +32,24 @@
 | 4 | AI 영상 제작·레퍼런스 기반 변형 대량 생산·표준화 | FLUX.1-schnell NF4 사진(`devlog/imagegen/gen.py`, RTX 5060 Ti 16GB), Wan2.2-TI2V-5B 받아 둠(`~/.cache/huggingface`, 측정 전, 측정 스크립트 `/tmp/claude-1000/s/765868460726/scratchpad/wan/i2v.py`), 사진 → 홍보 영상 렌더(`worker/render/promo.py`, TTS `worker/tts/`, 음악 `worker/render/music.py`), 장면 나누기(`worker/plan/silent.py` 화소 차이), 검사 `harness/checks/promo_check.py`, GPU 잠금 | 샷 분해·교체 행렬·제품 합성, 영상 클립 장면, 제품 일치도·얼굴 일관성 검사, 버전 관리 프롬프트 라이브러리, 품질 체크리스트 |
 | 5 | 어필리에이트·인하우스 계정 운영과 성과 분석 → 다음 기획 | 인하우스 = @cutpick.devlog 자동 게시(`devlog/publish.py`, 대기열 `devlog/reelqueue.py`, 12:00·19:00), 매일 09:00 인사이트 보고·월요일 주간 보고(슬랙) | 어필리에이트 계정(Q2), 판매·전환 측정(Q1), 기획 태그 ↔ 성과 연결, 다음 기획 제안 규칙 |
 
-## 2. 바이럴 요소 분류 체계(초안)
+## 2. 바이럴 요소 분류 체계
 
-값은 닫힌 목록이다. 태깅과 기획은 이 목록 값만 쓴다(검사 `tag_schema_valid`). 1주차 정답 세트를 만들며 값을 고치고 버전(`taxonomy_version`)을 올린다.
+값은 닫힌 목록이다. 태깅과 기획은 이 목록 값만 쓴다(검사 `tag_schema_valid`). 1주차 정답 세트를 만들며 값을 고치고 버전(`taxonomy_version`)을 올린다. v2(2026-12-15, 사용자 승인): 정답 60편 중 약 25편이 커머스 밖 영상(영화 요약·예고편·뉴스·예능·음원)이라 맞는 값이 없었고, 영화 홍보 영상도 만들 계획이라 hook 3개·format 6개·cta 1개를 더했다. v3(같은 날, 사용자 승인): 메타데이터로 첫 장면을 알 수 없는 영상(60편 중 23편)에서 hook을 찍게 되어 hook `unclear`(판단 불가)를 더했다. 태깅 전용(`tag_only`)이라 기획 hook에는 쓰지 않는다. v4(같은 날, 사용자 승인): 상품 하나를 광고처럼 보여 주는 영상에 맞는 format이 없어(라벨 작업자 3명이 세 번 모두 보고) format `product_showcase`(단일 상품 소개)를 더했다. 정의는 `studio/library/taxonomy.json`.
 
 ```json
 {
-  "taxonomy_version": 1,
+  "taxonomy_version": 4,
   "hook": ["question", "reversal", "pain_point", "result_first", "number_list",
-           "comparison", "pov", "sensory_asmr", "unboxing_open", "skit_line", "trend_sound"],
+           "comparison", "pov", "sensory_asmr", "unboxing_open", "skit_line", "trend_sound",
+           "iconic_scene", "curiosity_gap", "social_proof", "unclear"],
   "format": ["unboxing", "before_after", "how_to", "review_list", "comparison_test",
-             "skit", "pov", "asmr", "haul", "character_episode", "ugc_testimonial"],
+             "skit", "pov", "asmr", "haul", "character_episode", "ugc_testimonial", "product_showcase",
+             "trailer_teaser", "story_recap", "show_clip", "news_report", "info_explainer", "music"],
   "beat": ["hook", "context", "problem", "product_reveal", "demo", "proof",
            "twist", "result", "cta"],
   "pace": ["slow", "medium", "fast"],
   "voice": ["none", "narration_ai", "narration_human", "dialogue", "text_only"],
-  "cta": ["none", "search", "profile_link", "comment", "follow", "purchase_link"]
+  "cta": ["none", "search", "profile_link", "comment", "follow", "purchase_link", "watch"]
 }
 ```
 - 훅: 첫 2초에 무엇으로 붙잡는가. 예) `question` "이거 진짜 말차야?", `result_first` 결과 화면부터, `pain_point` "아침마다 이거 때문에…".
@@ -60,7 +62,7 @@
  "title": "...", "duration_s": 34, "views": 120000, "likes": 5300, "comments": 210,
  "channel_subs": 18000, "published_at": "2026-12-10", "category": "26",
  "tags": {"hook": "question", "format": "comparison_test", "cta": "comment"},
- "tagger": "claude@prompt:tag-trend@v1"}
+ "tagger": "claude@prompt:tag-trend@v2"}
 ```
 - `views_per_sub`(구독자 대비 조회수)는 YouTube 개발자 정책 III.E.4.h(API 데이터로 새·파생 지표 만들기 제한)에 걸릴 수 있어 정책상 뺐다. 순위는 API 원래 값 `views`(같으면 `published_at` 최신)로 매긴다.
 
@@ -71,7 +73,7 @@
 ```json
 {
   "concept": {
-    "id": "c-20261217-matcha-01", "taxonomy_version": 1,
+    "id": "c-20261217-matcha-01", "taxonomy_version": 4,
     "brand": {"kind": "virtual", "name": "소소말차"},
     "product": {"name": "말차 라떼 스틱", "category": "차", "asset_ids": ["p-001"]},
     "target": "20~30대 직장인, 아침 커피 대신",
@@ -163,14 +165,14 @@
 | 묶음 | 만들 것 | 통과 지표(이름 = 기준) | 검증 방법 |
 | --- | --- | --- | --- |
 | 1A 트렌드 수집 | `studio/trends.py`: YouTube `videos.list`(mostPopular, KR)·`search.list`(최근 30일, 짧은 영상) → 상세 `videos.list`. NAVER API HUB 쇼핑인사이트(분야별 트렌드 `POST https://naverapihub.apigw.ntruss.com/shopping/v1/categories`, 헤더 `X-NCP-APIGW-API-KEY-ID`·`X-NCP-APIGW-API-KEY`, 주 단위 12개월. 출처 https://api.ncloud-docs.com/docs/naver-api-hub-shopping-insight-categories). `studio/data/*.jsonl`(git 밖) | `trend_items` ≥ 500(중복 없는 영상, 범주 ≥ 5), `quota_units_per_day` ≤ 8000(기본 할당 10000 안), `shopping_series` ≥ 10 | `harness/checks/trend_check.py`가 jsonl 개수·중복·필드를 센다. 할당 사용량은 호출 기록으로 센다 |
-| 1B 분류·태깅 | 2장 분류 체계 `studio/library/taxonomy.json`, 태깅 `claude -p`(프롬프트 `tag-trend@v1`) | `tag_schema_valid` = 1.0, `tag_agreement_hook` ≥ 0.70, `tag_agreement_format` ≥ 0.80(사람 정답 60편 대비 일치율, Cohen κ도 기록) | `harness/checks/tag_check.py <정답.jsonl> <태깅.jsonl>` |
+| 1B 분류·태깅 | 2장 분류 체계 `studio/library/taxonomy.json`, 태깅 `claude -p`(프롬프트 `tag-trend@v2`, v1은 기록용) | `tag_schema_valid` = 1.0, `tag_agreement_hook` ≥ 0.70, `tag_agreement_format` ≥ 0.80(정답 60편 대비 일치율, Cohen κ도 기록. 정답은 페르소나 3명 다수결 `studio/library/labels/gold-v4.csv`, 2026-12-15 통과: hook 0.80·format 0.87, 기록 `docs/review-verification/studio-tag-gold.md`) | `harness/checks/tag_check.py <정답.jsonl> <태깅.jsonl>` |
 | 1C 기획 스키마·생성 | 3장 pydantic 모델 `studio/schema.py`, 기획 생성 `studio/plan.py`(트렌드 상위 태그 + 쇼핑 키워드 → concept·script·storyboard) | `plan_schema_pass_first` ≥ 0.90, `plan_schema_pass` = 1.0(한 번 다시 묻기 뒤), `plan_grounded` = 1.0(근거 ID ≥ 3, 분류 체계 값만). 표본 20건 | `harness/checks/plan_check.py <폴더>` |
 | 1D 권리·표시 규칙 | `studio/rights.json`(자산별 출처·라이선스·동의), 표시 문구 상수 | `rights_manifest` = 1.0 | `harness/checks/rights_check.py`(기록 없는 자산이 있으면 실패, 위반 사례 테스트) |
 | 1E 로컬 생성 측정 | Wan i2v 측정 스크립트를 `studio/gen/`로 옮겨 GPU 잠금 추가, 5초 720p·3초 480p 측정 | 측정값 기록: `i2v_seconds_per_clip`, `i2v_peak_vram_gib` ≤ 15.0. 채택 기준(안): 3초 클립 ≤ 300초면 로컬 i2v 채택, 아니면 `still_motion` 위주 | 한가한 시간에 실제 실행, 결과는 검증 기록 |
 
 NAVER 보류(사용자 결정 2026-12-15): 당분간 YouTube만 모은다(`studio.trends --youtube`). 쇼핑 분야 추세는 보조 신호라 1주차 진행에 지장이 없다. 키를 받으면 `--naver`로 더한다.
 
-사람이 할 일: YouTube Data API 키, NAVER API HUB 인증 정보(네이버 클라우드 플랫폼 콘솔 → All Services → Application Services → NAVER API HUB → Application 등록 → API 관리 → 인증 정보)를 `studio/.env`(git 무시)의 `NAVER_API_HUB_KEY_ID`·`NAVER_API_HUB_KEY`에(YouTube는 `YOUTUBE_API_KEY`). NAVER API HUB 요금·무료 호출 한도는 확인하지 못했다(확인 필요, 키 발급 때 콘솔에서 확인), 정답 라벨 60편(이 시간이 트렌드 리서치 수작업 기준값), 수작업 기획서 1건 작성 시간 재기, Wan 측정 실행 승인.
+사람이 할 일: YouTube Data API 키, NAVER API HUB 인증 정보(네이버 클라우드 플랫폼 콘솔 → All Services → Application Services → NAVER API HUB → Application 등록 → API 관리 → 인증 정보)를 `studio/.env`(git 무시)의 `NAVER_API_HUB_KEY_ID`·`NAVER_API_HUB_KEY`에(YouTube는 `YOUTUBE_API_KEY`). NAVER API HUB 요금·무료 호출 한도는 확인하지 못했다(확인 필요, 키 발급 때 콘솔에서 확인), 정답 라벨 60편(사용자 결정 2026-12-15로 서브에이전트 페르소나 3명이 붙였다. 그래서 수작업 기준 시간은 재지 못했다), 수작업 기획서 1건 작성 시간 재기, Wan 측정 실행 승인.
 
 ### 2주차(12-23 ~ 12-29): 변형 생산·캐릭터·품질 검사
 | 묶음 | 만들 것 | 통과 지표(이름 = 기준) | 검증 방법 |
@@ -246,7 +248,7 @@ NAVER 보류(사용자 결정 2026-12-15): 당분간 YouTube만 모은다(`studi
 | Q4 | 코드 위치 | 새 폴더 `studio/`(devlog처럼 worker 재사용). 서비스 기능으로 열 때만 백엔드 BC |
 | Q5 | 유료 API 예산 | 3주 동안 기본 0원. 4장 전환 조건이 걸리면 비교 시험 1회 상한을 사람이 정한다 |
 | Q6 | 외부 데이터 보관 | 원자료는 git 밖, 정책상 기한(확인 필요) 지나면 지우거나 다시 받는다. 태그·집계만 오래 둔다 |
-| Q7 | 정답 라벨 | 사람이 60편(트렌드 리서치 수작업 시간 측정을 겸함) |
+| Q7 | 정답 라벨 | 서브에이전트 페르소나 3명 다수결, 셋 다 다르면 심판 페르소나(사용자 결정 2026-12-15, 처음 계획은 사람 60편). 한계는 `docs/review-verification/studio-tag-gold.md` 4장 |
 | Q8 | 한가한 시간 | 01:00~07:00(23:55 devlog 만들기와 09:00 보고 사이) |
 
 ## 12. 이 계획이 끝났다고 보는 조건

@@ -33,7 +33,7 @@ def login(monkeypatch):
 def trend(vid, hook, fmt, views, title="말차 라떼 비교"):
     return {"source": "youtube", "id": vid, "title": f"{title} {vid}", "duration_s": 30, "views": views,
             "channel_subs": 10000, "category": "26", "tags": {"hook": hook, "format": fmt, "cta": "comment"},
-            "tagger": "claude@prompt:tag-trend@v1"}
+            "tagger": "claude@prompt:tag-trend@v2"}
 
 
 TRENDS = [trend("yt1", "question", "comparison_test", 90000), trend("yt2", "question", "comparison_test", 50000),
@@ -91,6 +91,13 @@ def test_rank_by_views_then_newest_and_combos_by_best_item():
     assert [(c["hook"], c["format"]) for c in combos] == [("pov", "pov"), ("question", "skit")]
     assert [i.id for i in combos[1]["items"]] == ["new", "old", "low"]
 
+
+
+def test_unclear_hook_is_tag_only_and_never_a_plan_combo():
+    rows = [trend(f"u{n}", "unclear", "haul", 9000 + n) for n in range(3)]
+    assert sp.tagged_trends(rows)  # 태깅 값으로는 받는다
+    assert sp.top_combos(sp.tagged_trends(rows)) == []  # 기획 조합은 되지 않는다
+    assert "- unclear:" not in sp.system_prompt()
 
 def test_generate_fills_rules_in_code_and_calls_safely():
     run = FakeRun(draft())

@@ -32,7 +32,7 @@ from studio.schema import TrendItem, TrendTags, _Strict, load_prompt, taxonomy  
 
 log = logging.getLogger(__name__)
 
-PROMPT_REF = "tag-trend@v1"
+PROMPT_REF = "tag-trend@v2"
 TAGGER = f"claude@prompt:{PROMPT_REF}"
 DIMENSIONS = ("hook", "format", "cta")  # 메타데이터로 태깅하는 칸(구성 비트는 권리 있는 레퍼런스에서만)
 BATCH = 20
@@ -49,12 +49,14 @@ class _TagOutput(_Strict):
     items: list[_Tagged]
 
 
-def taxonomy_text(dimensions: tuple[str, ...]) -> str:
+def taxonomy_text(dimensions: tuple[str, ...], *, plan: bool = False) -> str:
+    """프롬프트에 넣는 분류 체계 글. plan=True면 태깅 전용 값(tag_only)을 뺀다."""
     out = []
     for dim in dimensions:
         d = taxonomy()["dimensions"][dim]
         out.append(f"[{dim}] {d['description']}")
-        out += [f"- {k}: {v['definition']}. 예) {v['example']}" for k, v in d["values"].items()]
+        out += [f"- {k}: {v['definition']}. 예) {v['example']}" for k, v in d["values"].items()
+                if not (plan and v.get("tag_only"))]
     return "\n".join(out)
 
 
