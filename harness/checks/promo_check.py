@@ -98,14 +98,16 @@ def silero_speech(video: Path) -> list[Span]:
 
 def refine(start: float, end: float, speech: list[Span] | None, prev_end: float | None = None) -> Span:
     """받아쓴 구간과 겹치는 음성 구간이 있으면 그 시작·끝으로 바꾼다. 없거나 음성 구간을 안 쓰면 그대로.
-    앞 문장이 있을 때(prev_end, 앞 문장의 받아쓴 끝 시각) 단어 시작 ±SNAP에 닿는 음성 구간이 여러 개이거나, 그 구간이
-    prev_end보다 먼저 시작해 앞 문장과 이어져 있으면 받아쓴 단어 시각을 쓴다(문장 사이 무음이 SNAP보다 짧거나 VAD가
-    두 문장을 합친 경우)."""
+    앞 문장이 있을 때(prev_end, 앞 문장의 받아쓴 끝 시각): prev_end 전에 시작해 이 문장 단어 시작 + SNAP 너머까지
+    이어진 구간(VAD가 두 문장을 합침)이 있으면 받아쓴 단어 시각을, 아니면 prev_end 뒤에 시작하는 첫 구간을 쓴다
+    (앞 문장 구간이 SNAP 안에 닿아도 그 구간은 앞 문장 것이다)."""
     hits = [r for r in speech or [] if r[1] > start - SNAP and r[0] < end + SNAP]
-    near = [r for r in hits if r[0] < start + SNAP]
-    if prev_end is not None and (len(near) > 1 or (near and near[0][0] < prev_end)):
+    if prev_end is None:
+        return (min(r[0] for r in hits), max(r[1] for r in hits)) if hits else (start, end)
+    if any(r[0] < prev_end and r[1] > start + SNAP for r in hits):
         return start, end
-    return (min(r[0] for r in hits), max(r[1] for r in hits)) if hits else (start, end)
+    own = [r for r in hits if r[0] >= prev_end]
+    return (min(r[0] for r in own), max(r[1] for r in own)) if own else (start, end)
 
 
 def norm(text: str) -> str:

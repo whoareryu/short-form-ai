@@ -97,7 +97,8 @@ def test_merged_speech_span_uses_word_times():
     # 1.9초 어긋난 것으로 나온다. 앞 문장과 이어진 구간이면 받아쓴 단어 시각을 쓴다
     speech = [(0.1, 1.3), (1.6, 5.3), (5.6, 7.3), (7.6, 9.8)]
     m = pc.evaluate(STORYBOARD, tight_words(), 10.0, BEATS, speech=speech)["metrics"]
-    assert [r["voice_start"] for r in m["sync_offset"]["lines"]] == [0.1, 1.55, 3.55, 5.55, 7.55]
+    # 합쳐진 구간에 든 장면2만 단어 시각(3.55), 나머지는 앞 문장 끝 뒤에 시작하는 구간 시작
+    assert [r["voice_start"] for r in m["sync_offset"]["lines"]] == [0.1, 1.6, 3.55, 5.6, 7.6]
     assert m["sync_offset"]["value"] == pytest.approx(0.1) and m["sync_offset"]["passed"]
 
 
@@ -118,6 +119,28 @@ def test_half_second_late_line_still_fails_sync(speech):
     # 일부러 장면2 문장을 자막(3.5초)보다 0.5초 늦게 읽으면 어느 경우든 sync_offset 0.3을 넘어 실패해야 한다
     m = pc.evaluate(STORYBOARD, tight_words(late=0.5), 10.0, BEATS, speech=speech)["metrics"]
     assert m["sync_offset"]["lines"][2]["offset"] >= 0.5 and not m["sync_offset"]["passed"]
+    assert m["sync_offset"]["threshold"] == 0.3
+
+
+def glued_words() -> list[pc.Word]:
+    """C4처럼 whisper가 장면3 첫 단어를 앞 단어 끝(5.0)에 붙여 적은 경우. 실제 소리는 음성 구간에 있다."""
+    return (say("퇴근길 쉬어갈래요", 0.05, 1.3) + say("군밤 라떼 어때요", 1.55, 3.3) + say("부드러운 한 잔", 3.55, 5.0)
+            + say("포근한 겨울 맛", 5.0, 7.3) + say("컷픽, 지금 만들어 보세요", 7.55, 9.8))
+
+
+def test_glued_word_uses_own_speech_span():
+    # 앞 문장 구간(3.6~5.25)이 단어 시작(5.0) ±SNAP 안에 닿아도 앞 문장 것이다. 앞 문장 끝 뒤에 시작하는 구간(5.6)을 쓴다
+    speech = [(0.1, 1.3), (1.6, 3.3), (3.6, 5.25), (5.6, 7.3), (7.6, 9.8)]
+    m = pc.evaluate(STORYBOARD, glued_words(), 10.0, BEATS, speech=speech)["metrics"]
+    assert m["sync_offset"]["lines"][3]["voice_start"] == 5.6
+    assert m["sync_offset"]["value"] == pytest.approx(0.1) and m["sync_offset"]["passed"]
+
+
+def test_glued_word_half_second_late_still_fails():
+    # 같은 경우에 장면3 소리가 자막(5.5)보다 0.5초 늦게(6.0) 시작하면 실패해야 한다
+    speech = [(0.1, 1.3), (1.6, 3.3), (3.6, 5.25), (6.0, 7.3), (7.6, 9.8)]
+    m = pc.evaluate(STORYBOARD, glued_words(), 10.0, BEATS, speech=speech)["metrics"]
+    assert m["sync_offset"]["lines"][3]["offset"] == pytest.approx(0.5) and not m["sync_offset"]["passed"]
     assert m["sync_offset"]["threshold"] == 0.3
 
 
