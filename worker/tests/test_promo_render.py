@@ -164,11 +164,11 @@ def test_narration_plan_times():
     board["end_card"]["seconds"] = 4.0
     plan = narration_plan(board)
     assert len(plan) == 3
-    assert plan[0] == ("장면 1", 0.0, pytest.approx(0.2), 4.5)
+    assert plan[0] == ("장면 1", 0.0, pytest.approx(0.1), 4.5)
     text, caption_start, voice_start, slot_end = plan[1]
     assert (text, caption_start, slot_end) == ("장면 3", 1.5 + 3.0 + 3.0, 12.5)
-    assert voice_start == pytest.approx(caption_start + 0.2)
-    assert plan[2] == ("카페 소소, 지금 확인해 보세요", 12.5, pytest.approx(12.7), 16.5)
+    assert voice_start == pytest.approx(caption_start + 0.1)
+    assert plan[2] == ("카페 소소, 지금 확인해 보세요", 12.5, pytest.approx(12.6), 16.5)
 
 
 @pytest.mark.parametrize("voice", [None, FakeVoice()])
@@ -183,11 +183,11 @@ def test_first_scene_caption_at_bottom_from_zero(tmp_path, voice):
 def test_voice_caption_chunks_fill_slot(tmp_path):
     board = storyboard(["static"] * 3)
     board["scenes"][1]["caption"] = "오늘 새로 나온 말차 라떼를 소개합니다 진하고 부드러운 맛을 매장에서 직접 느껴 보세요"
-    board = fit_storyboard(board, FakeVoice().seconds)  # 48자 → 10.67초 + 0.6 → 11.3초
+    board = fit_storyboard(board, FakeVoice().seconds)  # 48자 → 10.67초 + 0.2 → 10.9초
     overlays = promo_overlays(board, tmp_path, FakeVoice().seconds)
     chunks = [(start, end) for png, start, end in overlays if png.name.startswith("caption-1")]
     assert len(chunks) > 1
-    assert chunks[0][0] == pytest.approx(5.5) and chunks[-1][1] == pytest.approx(5.5 + 11.3)
+    assert chunks[0][0] == pytest.approx(5.5) and chunks[-1][1] == pytest.approx(5.5 + 10.9)
     assert all(start < end for start, end in chunks)
     assert all(a[1] == pytest.approx(b[0]) for a, b in zip(chunks, chunks[1:]))
 
@@ -230,10 +230,10 @@ def render(tmp_path, board, voice_loader):
 
 def test_render_with_fake_voice(tmp_path):
     board = storyboard(["zoom_in", "pan_left", "static"], seconds=3.0)
-    board["scenes"][0]["caption"] = "말차 라떼가 새로 나왔어요 한 번 드셔 보세요"  # 25자 → 5.56초 + 0.6 → 6.2초
+    board["scenes"][0]["caption"] = "말차 라떼가 새로 나왔어요 한 번 드셔 보세요"  # 25자 → 5.56초 + 0.2 → 5.8초
     result, info = render(tmp_path, board, FakeVoice)
-    # 훅 1.5 + 6.2 + 3 + 3 + 끝 카드("카페 소소, 지금 확인해 보세요" 17자 → 3.78 + 0.5 → 4.3)
-    expected = 18.0
+    # 훅 1.5 + 5.8 + 3 + 3 + 끝 카드("카페 소소, 지금 확인해 보세요" 17자 → 3.78 + 0.5 → 4.3)
+    expected = 17.6
     assert result["outputs"][0]["duration"] == expected
     assert (info.width, info.height) == (1080, 1920)
     assert info.has_audio
