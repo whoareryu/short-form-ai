@@ -219,7 +219,7 @@
 | 진행 중인 일 | 관계 | 순서 |
 | --- | --- | --- |
 | 홍보 영상 개편(`docs/plans/promo-curiosity.md`, 1-1단계 PR #33) | 변형 렌더가 `worker/render/promo.py`·`worker/tts/fit.py`·음악을 그대로 쓰고, 같은 파일을 개편이 크게 바꾼다 | 1주차는 겹치지 않는다. 2B의 worker 클립 장면 인자는 개편 5단계(하드 컷·박자) 머지 뒤. 그 전에는 `still_motion`만으로 2주차 지표를 잰다 |
-| LLM 혼합 라우팅(PR #31, 설계 승인 대기) | 태깅·기획·슬롯 라벨이 `claude -p`(`worker/llm/claude_cli.py`)를 쓴다 | 내부 도구라 지금 기본(내 로그인)으로 시작하고, 라우팅이 머지되면 그 기본값을 따른다. `worker/llm/`은 이 로드맵에서 고치지 않는다 |
+| LLM 혼합 라우팅(PR #31, 승인·머지됨 2026-12-15) | 태깅·기획·슬롯 라벨이 `claude -p`(`worker/llm/claude_cli.py`)를 쓴다 | 내부 도구라 지금 기본(내 로그인)으로 시작하고, 라우팅이 머지되면 그 기본값을 따른다. `worker/llm/`은 이 로드맵에서 고치지 않는다 |
 | split 보정 실험(진행 중) | 긴 영상 숏폼 분할 쪽. 샷 분해는 `worker/plan/silent.py`를 import만 한다 | 독립. `worker/plan/`은 고치지 않는다 |
 | 운영 준비 P0~P2(`docs/plans/ops-readiness-2026-12.md`) | GPU·작업자 공유, 알림, 개인정보 | 운영 P0가 먼저. 생성 배치는 GPU 잠금 + 한가한 시간이라 운영 작업을 밀지 않는다. 백엔드·화면은 3주 동안 바꾸지 않아 겹치지 않는다 |
 | 인사이트 보고(PR #30, 머지됨 ca113c1) | 3B가 주간 보고를 넓힌다 | 의존 없음. 3B는 `devlog/insights_report.py` 위에서 바로 시작한다 |
