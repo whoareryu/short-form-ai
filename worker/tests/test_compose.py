@@ -191,6 +191,12 @@ def test_compose_fits_lengths_with_voice(photos):
     run = FakeRun(sb)
     result = compose_storyboard("홍보", photos, run=run, voice_seconds=lambda t: len(t) / 4.5)
     assert all(s["seconds"] == 4.2 for s in result["scenes"])  # 4.0 + 0.2
+    assert "hook_seconds" not in result  # 지금 계약에 없는 키(계획 2단계 전까지)
+    sb = storyboard(seconds=4.5)
+    for s in sb["scenes"]:
+        s["caption"] = "가" * 18
+    result = compose_storyboard("홍보", photos, run=FakeRun(sb), voice_seconds=lambda t: len(t) / 4.5)
+    assert all(s["seconds"] == 4.5 for s in result["scenes"])  # 줄이지 않는다(장면 하한 2초·전체 15초 계약)
 
 
 def test_compose_reasks_when_fit_exceeds_30s(photos):

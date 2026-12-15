@@ -117,8 +117,9 @@ def test_caption_positions(tmp_path):
     board["scenes"][2]["caption"] = ""
     overlays = promo_overlays(board, tmp_path)
     times = {png.name: (start, end) for png, start, end in overlays}
-    assert times == {"hook.png": (0.0, 1.5), "caption-0.png": (0.0, 5.5), "caption-1.png": (5.5, 9.5),
+    assert times == {"hook.png": (0.0, 1.5), "caption-0.png": (1.5, 5.5), "caption-1.png": (5.5, 9.5),
                      "end.png": (13.5, 16.0)}
+    assert text_center_y(tmp_path / "caption-0.png") == pytest.approx(CAPTION_TOP_CENTER, abs=80)  # 훅 뒤라 top
     assert text_center_y(tmp_path / "caption-1.png") > 1300  # bottom은 지금 자막 위치
     board["scenes"][1]["caption_at"] = "top"
     promo_overlays(board, tmp_path)
@@ -203,31 +204,38 @@ def test_narration_plan_times():
     board["scenes"][2]["seconds"] = 5.0
     board["end_card"]["seconds"] = 4.0
     plan = narration_plan(board)
-    assert len(plan) == 3
-    assert plan[0] == ("장면 1", 0.0, pytest.approx(0.05), 4.5)
-    text, caption_start, voice_start, slot_end = plan[1]
+    assert len(plan) == 4
+    assert plan[0] == ("말차 라떼, 오늘부터 시작", 0.0, pytest.approx(0.05), 1.5)  # 훅 문구를 먼저 읽는다
+    assert plan[1] == ("장면 1", 1.5, pytest.approx(1.55), 4.5)
+    text, caption_start, voice_start, slot_end = plan[2]
     assert (text, caption_start, slot_end) == ("장면 3", 1.5 + 3.0 + 3.0, 12.5)
     assert voice_start == pytest.approx(caption_start + 0.05)
-    assert plan[2] == ("카페 소소, 지금 확인해 보세요", 12.5, pytest.approx(12.55), 16.5)
+    assert plan[3] == ("카페 소소, 지금 확인해 보세요", 12.5, pytest.approx(12.55), 16.5)
+    board["hook_seconds"] = 2.4
+    assert narration_plan(board)[0][3] == 2.4 and narration_plan(board)[1][1:] == (2.4, pytest.approx(2.45), 5.4)
 
 
 @pytest.mark.parametrize("voice", [None, FakeVoice()])
-def test_first_scene_caption_at_bottom_from_zero(tmp_path, voice):
+def test_first_scene_caption_after_hook(tmp_path, voice):
     board = storyboard(["static"] * 3, caption_at="top")
+    board["hook_seconds"] = 2.4
     overlays = promo_overlays(board, tmp_path, voice.seconds if voice else None)
+    assert [(s, e) for png, s, e in overlays if png.name == "hook.png"] == [(0.0, 2.4)]
     first = [(png, start, end) for png, start, end in overlays if png.name.startswith("caption-0")]
-    assert first[0][1] == 0.0
-    assert all(text_center_y(png) == pytest.approx(SUB_CENTER, abs=80) for png, _, _ in first)
+    assert first[0][1] == 2.4
+    assert all(text_center_y(png) == pytest.approx(CAPTION_TOP_CENTER, abs=80) for png, _, _ in first)
 
 
 def test_voice_caption_chunks_fill_slot(tmp_path):
     board = storyboard(["static"] * 3)
     board["scenes"][1]["caption"] = "오늘 새로 나온 말차 라떼를 소개합니다 진하고 부드러운 맛을 매장에서 직접 느껴 보세요"
     board = fit_storyboard(board, FakeVoice().seconds)  # 48자 → 10.67초 + 0.2 → 10.9초
+    # 훅 "말차 라떼, 오늘부터 시작" 14자 → 3.11 + 0.2 → 3.4초, 장면 1 "장면 1" 4자 → 0.89 + 0.2 → 하한 1.5초
+    assert (board["hook_seconds"], board["scenes"][0]["seconds"]) == (3.4, 1.5)
     overlays = promo_overlays(board, tmp_path, FakeVoice().seconds)
     chunks = [(start, end) for png, start, end in overlays if png.name.startswith("caption-1")]
     assert len(chunks) > 1
-    assert chunks[0][0] == pytest.approx(5.5) and chunks[-1][1] == pytest.approx(5.5 + 10.9)
+    assert chunks[0][0] == pytest.approx(4.9) and chunks[-1][1] == pytest.approx(4.9 + 10.9)
     assert all(start < end for start, end in chunks)
     assert all(a[1] == pytest.approx(b[0]) for a, b in zip(chunks, chunks[1:]))
 
@@ -272,12 +280,33 @@ def test_render_with_fake_voice(tmp_path):
     board = storyboard(["zoom_in", "pan_left", "static"], seconds=3.0)
     board["scenes"][0]["caption"] = "말차 라떼가 새로 나왔어요 한 번 드셔 보세요"  # 25자 → 5.56초 + 0.2 → 5.8초
     result, info = render(tmp_path, board, FakeVoice)
-    # 훅 1.5 + 5.8 + 3 + 3 + 끝 카드("카페 소소, 지금 확인해 보세요" 17자 → 3.78 + 0.5 → 4.3)
-    expected = 17.6
+    # 훅(14자 → 3.11 + 0.2 → 3.4) + 5.8 + "장면 2"·"장면 3"(하한 1.5씩, Claude의 3초는 줄인다)
+    # + 끝 카드("카페 소소, 지금 확인해 보세요" 17자 → 3.78 + 0.5 → 4.3)
+    expected = 16.5
     assert result["outputs"][0]["duration"] == expected
     assert (info.width, info.height) == (1080, 1920)
     assert info.has_audio
     assert info.duration == pytest.approx(expected, abs=0.2)
+
+
+def test_render_leaves_voice_track_only_when_asked(tmp_path):
+    board = storyboard(["zoom_in", "pan_left", "static"], seconds=3.0)
+    inputs, out = tmp_path / "in", tmp_path / "out"
+    inputs.mkdir()
+    for n, color in enumerate(COLORS, 1):
+        photo(inputs / f"{n}.jpg", color=color)
+    job = Job(job_id="j1", project_id="p1", kind="promo_render", attempt=1,
+              payload={"storyboard": board, "photos": [f"inputs/{n}.jpg" for n in (1, 2, 3)]})
+    urls = lambda put, get: {"put": {n: (out / n).as_uri() for n in put},  # noqa: E731
+                             "get": {n: (inputs / n.removeprefix("inputs/")).as_uri() for n in get}}
+    track = tmp_path / "voice.wav"
+    result = handle_promo_render(job, Context(job=job, artifact_urls=urls), voice_loader=FakeVoice, voice_track=track)
+    assert set(result) == {"outputs"} and set(result["outputs"][0]) == {"short_id", "output_name", "duration"}
+    with wave.open(str(track)) as w:  # 영상과 같은 길이, 음악 없이 음성만
+        assert w.getnframes() / w.getframerate() == pytest.approx(result["outputs"][0]["duration"], abs=0.05)
+    cmd = build_promo_command(board, [tmp_path / "f.png"] * 3, [], None, tmp_path / "o.mp4",
+                              [(tmp_path / "v0.wav", 0.05)])
+    assert "[vtrack]" not in " ".join(cmd)  # 주지 않으면 지금 명령 그대로
 
 
 def test_render_old_storyboard_long_after_fit(tmp_path):

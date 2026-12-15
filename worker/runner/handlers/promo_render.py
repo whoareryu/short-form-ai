@@ -25,7 +25,8 @@ MAX_RENDER_SECONDS = 60  # 백엔드가 받는 duration 상한
 log = logging.getLogger(__name__)
 
 
-def handle_promo_render(job: Job, ctx: Context, *, voice_loader=load_voice) -> dict:
+def handle_promo_render(job: Job, ctx: Context, *, voice_loader=load_voice, voice_track: Path | None = None) -> dict:
+    """voice_track을 주면 섞기 전 AI 음성만 모은 wav를 거기에 남긴다(로컬 측정용, 결과·계약과 무관)."""
     storyboard = job.payload["storyboard"]
     voice = voice_loader()
     if voice is None:
@@ -51,8 +52,8 @@ def handle_promo_render(job: Job, ctx: Context, *, voice_loader=load_voice) -> d
             log.warning("배경음악(%s) 파일이 없어 무음으로 만든다", storyboard["music"])
         out = work / "promo.mp4"
         try:
-            subprocess.run(build_promo_command(storyboard, frames, overlays, music, out, narration), check=True,
-                           capture_output=True)
+            subprocess.run(build_promo_command(storyboard, frames, overlays, music, out, narration, voice_track),
+                           check=True, capture_output=True)
         except subprocess.CalledProcessError as e:  # 실패 사유에 ffmpeg가 남긴 까닭이 남도록
             raise _ffmpeg_error(e.returncode, e.stderr) from e
         put_artifact(ctx, OUTPUT, out, "video/mp4")

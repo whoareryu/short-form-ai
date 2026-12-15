@@ -176,7 +176,7 @@ def render(c: Concept, photos: list[Path], work: Path, out: Path, run=subprocess
     storyboard = compose_storyboard(c.prompt, photos, run=run, voice_seconds=voice.seconds if voice else None,
                                     auth="login")  # 내 계정 콘텐츠라 구독 로그인(작업자 단계와 다르다)
     storyboard["end_card"]["cta"] = END_CTA
-    if voice:  # 바꾼 끝 카드 문장 길이에 다시 맞춘다(늘리기만 한다)
+    if voice:  # 바꾼 끝 카드 문장까지 음성에 다시 맞춘다(훅 길이·장면 줄이기 포함)
         storyboard = fit_storyboard(storyboard, voice.seconds)
     frames = [scene_frame(p, work / f"frame-{n}.png") for n, p in enumerate(photos, 1)]
     overlays = promo_overlays(storyboard, work, voice.seconds if voice else None,

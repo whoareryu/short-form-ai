@@ -4,7 +4,10 @@
 하나라도 실패(재지 못한 것 포함)하면 종료 코드 1이다. 저장소 루트에서 작업자 venv로 실행한다.
 
     worker/.venv/bin/python -m harness.checks.promo_check <reel.mp4> <storyboard.json|meta.json> \
-        [--json OUT] [--brand CutPick] [--model DIR] [--music-dir DIR] [--threshold 이름=값 ...]
+        [--voice VOICE.wav] [--json OUT] [--brand CutPick] [--model DIR] [--music-dir DIR] [--threshold 이름=값 ...]
+
+--voice는 렌더가 섞기 전 AI 음성만 남긴 트랙(promo_render voice_track)이다. 주면 받아쓰기·음성 구간을 배경음악 없이
+그 트랙에서 재고, 없으면 영상의 섞인 소리에서 잰다. 결과 "audio"에 어느 쪽인지("voice"|"mix") 적는다.
 
 자막 시각과 장면 전환은 worker의 render.promo(narration_plan, promo_overlays, _lengths) 규칙을 import해 다시 계산한다.
 worker 코드는 고치지 않는다.
@@ -93,10 +96,18 @@ def silero_speech(video: Path) -> list[Span]:
     return [(t["start"] / 16000, t["end"] / 16000) for t in get_speech_timestamps(decode_audio(str(video)), opts)]
 
 
-def refine(start: float, end: float, speech: list[Span] | None) -> Span:
-    """받아쓴 구간과 겹치는 음성 구간이 있으면 그 시작·끝으로 바꾼다. 없거나 음성 구간을 안 쓰면 그대로."""
+def refine(start: float, end: float, speech: list[Span] | None, prev_end: float | None = None) -> Span:
+    """받아쓴 구간과 겹치는 음성 구간이 있으면 그 시작·끝으로 바꾼다. 없거나 음성 구간을 안 쓰면 그대로.
+    앞 문장이 있을 때(prev_end, 앞 문장의 받아쓴 끝 시각): prev_end 전에 시작해 이 문장 단어 시작 + SNAP 너머까지
+    이어진 구간(VAD가 두 문장을 합침)이 있으면 받아쓴 단어 시각을, 아니면 prev_end 뒤에 시작하는 첫 구간을 쓴다
+    (앞 문장 구간이 SNAP 안에 닿아도 그 구간은 앞 문장 것이다)."""
     hits = [r for r in speech or [] if r[1] > start - SNAP and r[0] < end + SNAP]
-    return (min(r[0] for r in hits), max(r[1] for r in hits)) if hits else (start, end)
+    if prev_end is None:
+        return (min(r[0] for r in hits), max(r[1] for r in hits)) if hits else (start, end)
+    if any(r[0] < prev_end and r[1] > start + SNAP for r in hits):
+        return start, end
+    own = [r for r in hits if r[0] >= prev_end]
+    return (min(r[0] for r in own), max(r[1] for r in own)) if own else (start, end)
 
 
 def norm(text: str) -> str:
@@ -167,18 +178,20 @@ def _r(x: float | None) -> float | None:
 
 
 def shown_times(storyboard: dict, voice_seconds: Callable[[str], float]) -> tuple[list[float], list[list[tuple]]]:
-    """promo_overlays로 문장별 자막이 뜨는 초와 조각(글, 뜨는 초) 목록을 다시 계산한다. 끝 카드 문장은 끝 카드가 뜨는 때."""
+    """promo_overlays로 문장별 자막이 뜨는 초와 조각(글, 뜨는 초) 목록을 다시 계산한다. 훅 문구는 훅 띠가 뜨는 때,
+    끝 카드 문장은 끝 카드가 뜨는 때."""
     with tempfile.TemporaryDirectory() as tmp:
         overlays = promo_overlays(storyboard, Path(tmp), voice_seconds)
     by_name = {png.stem: (start, end) for png, start, end in overlays}
     scenes = [i for i, s in enumerate(storyboard["scenes"]) if s["caption"].strip()]
-    shown, cues = [], []
-    for i, (text, _, voice_start, _) in zip(scenes, narration_plan(storyboard)):
+    plan = narration_plan(storyboard)
+    shown, cues = [by_name["hook"][0]], [[(plan[0][0], by_name["hook"][0])]]  # narration_plan 첫 항목은 훅 문구
+    for i, (text, _, voice_start, _) in zip(scenes, plan[1:]):
         pieces = chunk_sentence(text, voice_start, voice_start + voice_seconds(text), None)
         times = [by_name[f"caption-{i}-{k}"][0] for k in range(len(pieces))]
         cues.append([(p.text, t) for p, t in zip(pieces, times)])
         shown.append(times[0])
-    end_text = narration_plan(storyboard)[-1][0]
+    end_text = plan[-1][0]
     shown.append(by_name["end"][0])
     cues.append([(end_text, by_name["end"][0])])
     return shown, cues
@@ -287,10 +300,13 @@ def evaluate(storyboard: dict, words: list[Word], total: float, beats: dict,
         return words[chars[js[0]][1]].start if first_word else words[chars[js[-1]][1]].end
 
     measured = {}
+    prev_end = None  # 앞 문장의 받아쓴 끝 시각
     for (text, *_), line, ref in zip(plan, lines, refs):
         start, end = when(line["hyp"]), when(line["hyp"], False)
         if start is not None:
-            start, end = refine(start, end, speech)
+            word_end = end
+            start, end = refine(start, end, speech, prev_end)
+            prev_end = word_end
         measured[text] = (start, end)
         line.update(text=text, heard="".join(hyp[j] for j in line["hyp"]), cer=line["edits"] / max(len(ref), 1),
                     voice_start=start, voice_end=end)
@@ -364,12 +380,16 @@ def load_storyboard(path: Path) -> dict:
 
 
 def check(video: Path, storyboard: dict, transcriber: Transcriber, music_dir: Path,
-          thresholds: dict = THRESHOLDS, brand: str = DEFAULT_BRAND, speech_finder: SpeechFinder | None = None) -> dict:
+          thresholds: dict = THRESHOLDS, brand: str = DEFAULT_BRAND, speech_finder: SpeechFinder | None = None,
+          voice: Path | None = None) -> dict:
+    """voice(음성만 트랙)가 있으면 받아쓰기·음성 구간을 그것에서, 없으면 영상의 섞인 소리에서 잰다.
+    길이·박자는 언제나 영상과 곡으로 잰다."""
     total = probe_seconds(video)
     beats = song_beats(storyboard, music_dir, total)
-    speech = speech_finder(video) if speech_finder else None
-    result = evaluate(storyboard, transcriber(video), total, beats, thresholds, brand, speech)
-    return {"video": str(video)} | result
+    audio = voice or video
+    speech = speech_finder(audio) if speech_finder else None
+    result = evaluate(storyboard, transcriber(audio), total, beats, thresholds, brand, speech)
+    return {"video": str(video), "audio": "voice" if voice else "mix"} | result
 
 
 def _threshold(text: str) -> tuple[str, float]:
@@ -384,6 +404,7 @@ def main(argv: list[str] | None = None, transcriber: Transcriber | None = None,
     parser = argparse.ArgumentParser(description="홍보 영상이 홍보 역할을 하는지 판정한다(실패가 있으면 종료 코드 1)")
     parser.add_argument("video", type=Path)
     parser.add_argument("storyboard", type=Path, help="장면 구성표 JSON 또는 storyboard를 담은 meta.json")
+    parser.add_argument("--voice", type=Path, help="섞기 전 AI 음성만 남긴 wav(없으면 영상 소리로 잰다)")
     parser.add_argument("--json", type=Path, help="결과 JSON을 쓸 곳(없으면 표준 출력)")
     parser.add_argument("--brand", default=DEFAULT_BRAND)
     parser.add_argument("--model", type=Path, default=DEFAULT_MODEL, help="faster-whisper 모델 폴더")
@@ -392,10 +413,11 @@ def main(argv: list[str] | None = None, transcriber: Transcriber | None = None,
     args = parser.parse_args(argv)
     music_dir = args.music_dir or (MUSIC_DIR if any(MUSIC_DIR.glob("*.mp3")) else MAIN_WORKER / "assets" / "music")
     result = check(args.video, load_storyboard(args.storyboard), transcriber or whisper_transcriber(args.model),
-                   music_dir, THRESHOLDS | dict(args.threshold), args.brand, speech_finder)
+                   music_dir, THRESHOLDS | dict(args.threshold), args.brand, speech_finder, args.voice)
     text = json.dumps(result, ensure_ascii=False, indent=2)
     if args.json:
         args.json.write_text(text + "\n", encoding="utf-8")
+        print(f"소리: {'음성만 트랙' if result['audio'] == 'voice' else '섞인 소리'}")
         for name, m in result["metrics"].items():
             print(f"{'통과' if m['passed'] else '실패'}  {name} = {m['value']}")
     else:

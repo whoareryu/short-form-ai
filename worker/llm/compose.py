@@ -136,7 +136,9 @@ def _check(raw: Any, photo_count: int, voice_seconds: Callable[[str], float] | N
     _check_total(sb)
     if voice_seconds is None:
         return sb.model_dump()
-    fitted = _validate(Storyboard, fit_storyboard(sb.model_dump(), voice_seconds))
+    # 지금 계약(장면 2초 이상, 전체 15초 이상, hook_seconds 없음)에 맞게 늘리기만 한다. 줄이기·훅 길이는 렌더가 다시
+    # 맞출 때 한다(docs/plans/promo-curiosity.md 2단계 전까지)
+    fitted = _validate(Storyboard, fit_storyboard(sb.model_dump(), voice_seconds, extend_only=True))
     _check_total(fitted)
     return fitted.model_dump()
 
