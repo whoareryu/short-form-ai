@@ -2,7 +2,7 @@
 
 허브: [루트 CLAUDE.md](../../CLAUDE.md)
 
-상태: 승인 대기 (2026-12-15, 검사 도구 기준선 반영). 바탕은 `docs/design/promo-video.md`(사진 홍보 영상), `docs/design/promo-narration.md`(AI 음성), `docs/design/devlog-promo-reels.md`(가상 상품 릴스)이고, 이 문서는 셋의 연출·음성·음악 규칙을 바꾼다. 구현 단계와 검증은 `docs/plans/promo-curiosity.md`.
+상태: 승인됨 (2026-12-15, 사용자가 열린 질문 Q1~Q9를 추천안대로 승인). 바탕은 `docs/design/promo-video.md`(사진 홍보 영상), `docs/design/promo-narration.md`(AI 음성), `docs/design/devlog-promo-reels.md`(가상 상품 릴스)이고, 이 문서는 셋의 연출·음성·음악 규칙을 바꾼다. 구현 단계와 검증은 `docs/plans/promo-curiosity.md`.
 
 ## 1. 왜
 사용자 문제 제기(2026-12-15): AI 음성 홍보 영상이 홍보 역할을 못 한다. 자막과 음성이 다를 때가 있고, 배경음악 때문에 공익광고처럼 보여 관심을 못 끈다. SNS 홍보의 목적은 한 명이라도 더 보게 하고, 재미와 궁금증을 줘서 직접 검색하게 만드는 것이다.
