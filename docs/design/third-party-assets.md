@@ -58,6 +58,26 @@ Fluent Emoji(Microsoft) 3D PNG 8개를 커밋 `1ffb34c752ecf5d402f04cfb4b392c77f
 
 YouTube에서 "Creative Commons Attribution license (reuse allowed)"로 올라온 영상만 쓰고, 캡션과 끝 카드에 출처를 붙인다. 사람이 나오는 영상은 쓰지 않는다(원본 얼굴 검사와 4초 간격 눈 확인, 손도 사람으로 본다). 목록과 출처 문구의 원본은 `devlog/sources.py`의 `SOURCE_CREDITS`다.
 
+## 5-1. 소개 화면 결과물 원본 영상 (결정 2026-12-16, 사용자)
+
+범위는 소개 화면(`/`)의 결과물 갤러리에 올리는 숏폼만이다. 개발 일지(devlog)는 5절 규칙(사람 나오는 영상 금지)을 그대로 지키고 `devlog/sources.py`도 바꾸지 않는다.
+
+- 출처: YouTube(`yt-dlp`)는 쓰지 않는다. 공식 다운로드를 주는 무료 영상 사이트에서 공식 API나 사이트가 주는 다운로드로만 받는다(스크래핑 없음). 사이트마다 라이선스 원문(상업적 사용, 크레딧, 사람 등장 영상 제한, 서비스 홍보 쓰임 제한)을 직접 읽고 아래 표에 적는다.
+- 장르: 브이로그·여행·스포츠, 요리·음식을 중심으로 한다. 말하는 사람(인터뷰·팟캐스트형)은 숏폼으로 매력 있어 보이는 것만 쓴다. 강연처럼 숏폼으로 관심을 끌기 어려운 영상과 게임 플레이는 뺀다.
+- 사람 등장: 사이트 라이선스가 허용하는 범위 안에서 영상에 나오는 사람을 허용한다. 5절의 "사람이 나오는 영상은 쓰지 않는다"를 소개 화면에 한해 이렇게 바꾼다.
+  - 모르는 행인이 크게 나오는 장면은 결과물에서 뺀다.
+  - 편마다 원본 제목·작가·주소·라이선스 크레딧을 단다. 원작자가 우리 서비스를 추천하는 것처럼 보이게 쓰지 않는다.
+  - 요청이 오면 바로 내린다.
+- 유료 광고·협찬 표시가 있는 영상, 실존 유명인, 방송사 클립은 쓰지 않는다. 사칭이나 얼굴 바꾸기는 하지 않는다.
+- 원작자가 아닌 사람(가족 포함)의 얼굴이 크게 나오는 편은 쓰지 않는다(2026-12-16, 사용자). 서핑 원본의 "엄마가 서핑을 싫어했던 이유" 편을 이 까닭으로 뺐다.
+- 고른 영상과 확인 근거는 `docs/review-verification/landing-showcase.md`에 적는다.
+
+| 사이트 | 받는 길 | 라이선스 원문에서 확인한 것(2026-12-16) | 이번 쓰임 |
+| --- | --- | --- | --- |
+| Wikimedia Commons | 공식 MediaWiki API(키 없음), `upload.wikimedia.org` 원본·변환본 | 파일마다 라이선스가 다르다. CC BY 3.0 법률 문구: 상업적 쓰임 제한 없음, 2차 저작물 허용(바꿨다는 표시), 작가·제목·주소 표시, 원작자의 후원·추천을 암시하지 않기(4(b)), 원작자 명예를 해치는 변형 금지(4(c)). Commons 지침 "Photographs of identifiable people": 저작권 라이선스와 별개로 찍힌 사람의 권리가 있고 "Commercial use … usually requires consent" | CC BY·CC0만. Commons 파일 설명의 라이선스 틀에 더해, YouTube에서 옮긴 파일은 원본을 YouTube Data API `videos.list` `status.license`(`creativeCommon`)로 다시 확인한다(Commons 검토 틀 `LicenseReview`가 아직 비어 있는 파일이 많다). 사람은 영상을 올린 작가 본인이나 일하는 모습(요리사·노점) 위주로 고르고, 얼굴이 크게 오래 나오는 장면은 피한다 |
+| Pexels | 공식 API(키 필요) | "Attribution is not required", 수정 허용, 광고·마케팅 예시 있음. 금지: "Identifiable people may not appear in a bad light or in a way that is offensive", "Don't imply endorsement of your product by people or brands on the imagery" | 키가 없어 이번에는 안 씀 |
+| Pixabay | 공식 API(키 필요) | 크레딧 불필요, 수정 허용. 금지: 그대로 재배포, 상표가 보이는 내용의 상업적 쓰임, 알아볼 수 있는 사람이 나오는 내용을 부도덕·불법하게 쓰기, 오해를 부르는 쓰임. "only the full Content License is legally binding" | 키가 없어 이번에는 안 씀 |
+
 ## 6. 주요 파이썬 패키지
 
 | 패키지 | 라이선스 | 고정 위치 |

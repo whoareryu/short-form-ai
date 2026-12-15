@@ -206,7 +206,7 @@ export function LandingScreen() {
           <div className="flex flex-col gap-2 text-[13px] leading-[1.6] text-fg-subtle">
             <h2 className="m-0 text-[13px] font-semibold text-fg-muted">영상 출처</h2>
             <p className="m-0 max-w-[60em]">
-              숏폼 예시는 아래 CC BY 영상으로 CutPick이 만든 결과물을 잘라 쓴 것이에요(사람이 나오지 않는 장면만). 원작자와 영상에 감사드려요.
+              숏폼 예시는 아래 CC BY 영상으로 CutPick이 만든 결과물을 잘라 쓴 것이에요(모르는 행인이 크게 나오는 장면은 뺐어요). 원작자와 영상에 감사드려요. 원작자가 CutPick을 추천한 것은 아니에요. 내려 달라고 하시면 바로 내릴게요.
             </p>
             <ul className="m-0 flex list-none flex-col gap-1 p-0">
               {Object.values(CREDITS).map((c) => (
@@ -214,7 +214,7 @@ export function LandingScreen() {
                   <a href={c.url} target="_blank" rel="noopener noreferrer" className="text-fg-muted underline underline-offset-[3px]">
                     {c.title}
                   </a>{" "}
-                  / {c.author} / CC BY
+                  / {c.author} / {c.license}
                 </li>
               ))}
             </ul>
