@@ -12,7 +12,6 @@ claude -p는 worker/llm의 run_claude를 그대로 쓴다(기본은 내 로그�
 import argparse
 import json
 import logging
-import statistics
 import subprocess
 import sys
 from collections import defaultdict
@@ -89,7 +88,8 @@ def tagged_trends(rows: list[dict]) -> list[tuple[TrendItem, TrendTags]]:
 
 
 def top_combos(trends: list[tuple[TrendItem, TrendTags]]) -> list[dict]:
-    """(훅, 포맷) 조합을 구독자 대비 조회수 중앙값 순으로. 트렌드가 MIN_GROUP 미만인 조합은 뺀다."""
+    """(훅, 포맷) 조합을 가장 앞선 영상의 순위(views, 같으면 published_at 최신) 순으로. 트렌드가 MIN_GROUP 미만인 조합은
+    뺀다. 파생 지표(views_per_sub 등)는 YouTube 개발자 정책 III.E.4.h 때문에 쓰지 않는다."""
     groups: dict[tuple[str, str], list[TrendItem]] = defaultdict(list)
     for item, tags in trends:
         groups[(tags.hook, tags.format)].append(item)
@@ -97,15 +97,15 @@ def top_combos(trends: list[tuple[TrendItem, TrendTags]]) -> list[dict]:
     for (hook, fmt), items in groups.items():
         if len(items) < MIN_GROUP:
             continue
-        items = sorted(items, key=lambda i: i.views_per_sub() or 0.0, reverse=True)
-        score = statistics.median(i.views_per_sub() or 0.0 for i in items)
-        combos.append({"hook": hook, "format": fmt, "score": score, "items": items[:MAX_TRENDS]})
-    return sorted(combos, key=lambda c: (-c["score"], c["hook"], c["format"]))
+        items = sorted(items, key=TrendItem.rank_key, reverse=True)
+        combos.append({"hook": hook, "format": fmt, "items": items[:MAX_TRENDS]})
+    combos.sort(key=lambda c: (c["hook"], c["format"]))  # 순위가 같을 때 순서를 고정한다
+    return sorted(combos, key=lambda c: c["items"][0].rank_key(), reverse=True)
 
 
 def brief(combo: dict, kw: dict[str, str]) -> dict:
     trends = [{"id": i.evidence_id, "title": i.title, "description": i.description[:300], "duration_s": i.duration_s,
-               "views": i.views, "views_per_sub": i.views_per_sub()} for i in combo["items"]]
+               "views": i.views, "published_at": i.published_at} for i in combo["items"]]
     return {"combo": {"hook": combo["hook"], "format": combo["format"]},
             "keyword": {"id": kw["id"], "name": kw["name"]},
             "trends": trends, "evidence_pool": [t["id"] for t in trends] + [kw["id"]]}

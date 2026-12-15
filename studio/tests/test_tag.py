@@ -82,7 +82,7 @@ def test_fails_after_second_bad_answer():
 
 
 def test_tag_file_writes_rows_skips_failed_batch_and_dedupes(tmp_path):
-    src = tmp_path / "trends.jsonl"
+    src = tmp_path / "youtube_trends.jsonl"
     rows = [row("a"), row("b"), row("a"), row("c", channel_subs=0)]
     src.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows))
     run = FakeRun({"items": [tags("a"), tags("b")]}, "x", "y")  # 둘째 묶음(c)은 두 번 다 틀린다
@@ -92,12 +92,12 @@ def test_tag_file_writes_rows_skips_failed_batch_and_dedupes(tmp_path):
     assert [r["id"] for r in written] == ["a", "b"]
     assert written[0]["tags"] == {"hook": "question", "format": "comparison_test", "cta": "comment"}
     assert written[0]["tagger"] == "claude@prompt:tag-trend@v1"
-    assert written[0]["views_per_sub"] == 6.7  # 120000 / 18000
+    assert "views_per_sub" not in written[0]  # 파생 지표는 쓰지 않는다(YouTube 개발자 정책 III.E.4.h)
     assert written[0]["fetched_at"] == "2026-12-16T01:00:00+09:00"  # 입력 칸은 그대로
 
 
 def test_label_template_spreads_categories(tmp_path):
-    src = tmp_path / "trends.jsonl"
+    src = tmp_path / "youtube_trends.jsonl"
     rows = [row(f"v{k}", category=str(k % 3)) for k in range(30)]
     src.write_text("".join(json.dumps(r) + "\n" for r in rows))
     out = tmp_path / "gold.csv"

@@ -101,7 +101,7 @@ def test_missing_meta_is_not_grounded(tmp_path):
 
 def test_trends_file_must_contain_youtube_evidence(tmp_path):
     out = folder(tmp_path)
-    trends = tmp_path / "trends.jsonl"
+    trends = tmp_path / "youtube_trends.jsonl"
     trends.write_text("".join(json.dumps({"source": "youtube", "id": i}) + "\n" for i in ("a1", "a2")))
     assert pc.evaluate(out, pc.trend_ids([trends]))["passed"]
     trends.write_text(json.dumps({"source": "youtube", "id": "a1"}) + "\n")

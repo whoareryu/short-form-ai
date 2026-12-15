@@ -4,8 +4,8 @@
 PR #31이 머지되면 그 기본값을 따른다). 메타데이터는 지시가 아니라 데이터 블록으로 넣고, 응답은 pydantic과 분류 체계로
 검증해 틀리면 한 번만 다시 묻는다. 저장소 루트에서 작업자 venv로 실행한다.
 
-    worker/.venv/bin/python -m studio.tag run <trends.jsonl> <tagged.jsonl> [--batch 20]
-    worker/.venv/bin/python -m studio.tag template <trends.jsonl> <gold.csv> [--n 60] [--seed 0]
+    worker/.venv/bin/python -m studio.tag run studio/data/youtube_trends.jsonl <tagged.jsonl> [--batch 20]
+    worker/.venv/bin/python -m studio.tag template studio/data/youtube_trends.jsonl <gold.csv> [--n 60] [--seed 0]
 """
 
 import argparse
@@ -109,7 +109,7 @@ def unique_items(rows: list[dict]) -> list[tuple[dict, TrendItem]]:
 
 
 def tag_file(src: Path, out: Path, *, run: Runner = subprocess.run, batch: int = BATCH) -> list[str]:
-    """트렌드 jsonl을 태깅해 out에 쓴다(입력 필드 + tags·tagger·views_per_sub). 실패한 영상 id 목록을 돌려준다."""
+    """트렌드 jsonl을 태깅해 out에 쓴다(입력 필드 + tags·tagger). 실패한 영상 id 목록을 돌려준다."""
     pairs = unique_items(read_jsonl(src))
     rows, failed = [], []
     for k in range(0, len(pairs), batch):
@@ -121,8 +121,7 @@ def tag_file(src: Path, out: Path, *, run: Runner = subprocess.run, batch: int =
             failed += [item.id for _, item in chunk]
             continue
         for row, item in chunk:
-            rows.append(row | {"tags": tags[item.id].model_dump(), "tagger": TAGGER,
-                               "views_per_sub": row.get("views_per_sub", item.views_per_sub())})
+            rows.append(row | {"tags": tags[item.id].model_dump(), "tagger": TAGGER})
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), encoding="utf-8")
     return failed

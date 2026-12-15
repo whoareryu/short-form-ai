@@ -73,12 +73,23 @@ def brief():
     return sp.brief(combo, sp.keyword(KW))
 
 
-def test_top_combos_need_three_trends_and_sort_by_views_per_sub():
+def test_top_combos_need_three_trends_and_sort_by_views():
     combos = sp.top_combos(sp.tagged_trends(TRENDS))
     assert [(c["hook"], c["format"]) for c in combos] == [("question", "comparison_test")]
     assert [i.id for i in combos[0]["items"]] == ["yt1", "yt3", "yt2"]
     b = sp.brief(combos[0], sp.keyword(KW))
     assert b["evidence_pool"] == ["yt:yt1", "yt:yt3", "yt:yt2", KW]
+    assert "views_per_sub" not in sp.user_prompt(b)  # 파생 지표는 쓰지 않는다(YouTube 개발자 정책 III.E.4.h)
+
+
+def test_rank_by_views_then_newest_and_combos_by_best_item():
+    rows = [trend("old", "question", "skit", 5000) | {"published_at": "2026-12-01"},
+            trend("new", "question", "skit", 5000) | {"published_at": "2026-12-10"},
+            trend("low", "question", "skit", 100),
+            trend("b1", "pov", "pov", 9000), trend("b2", "pov", "pov", 10), trend("b3", "pov", "pov", 10)]
+    combos = sp.top_combos(sp.tagged_trends(rows))
+    assert [(c["hook"], c["format"]) for c in combos] == [("pov", "pov"), ("question", "skit")]
+    assert [i.id for i in combos[1]["items"]] == ["new", "old", "low"]
 
 
 def test_generate_fills_rules_in_code_and_calls_safely():

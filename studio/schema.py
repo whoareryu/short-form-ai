@@ -88,10 +88,10 @@ class TrendItem(BaseModel):
     def evidence_id(self) -> str:
         return f"yt:{self.id}" if self.source == "youtube" else f"{self.source}:{self.id}"
 
-    def views_per_sub(self) -> float | None:
-        if self.views is None or not self.channel_subs:
-            return None
-        return round(self.views / self.channel_subs, 1)
+    def rank_key(self) -> tuple[int, str]:
+        """순위: API 원래 값 views, 같으면 published_at 최신. views_per_sub 같은 파생 지표는 YouTube 개발자 정책
+        III.E.4.h(API 데이터로 새 지표 만들기 제한) 때문에 쓰지 않는다."""
+        return (self.views or 0, self.published_at or "")
 
 
 class TrendTags(_Strict):

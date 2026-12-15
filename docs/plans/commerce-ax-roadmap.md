@@ -60,8 +60,9 @@
  "title": "...", "duration_s": 34, "views": 120000, "likes": 5300, "comments": 210,
  "channel_subs": 18000, "published_at": "2026-12-10", "category": "26",
  "tags": {"hook": "question", "format": "comparison_test", "cta": "comment"},
- "tagger": "claude@prompt:tag-trend@v1", "views_per_sub": 6.7}
+ "tagger": "claude@prompt:tag-trend@v1"}
 ```
+- `views_per_sub`(구독자 대비 조회수)는 YouTube 개발자 정책 III.E.4.h(API 데이터로 새·파생 지표 만들기 제한)에 걸릴 수 있어 정책상 뺐다. 순위는 API 원래 값 `views`(같으면 `published_at` 최신)로 매긴다.
 
 ## 3. 기획 데이터 스키마(초안)
 
