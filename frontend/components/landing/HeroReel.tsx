@@ -1,17 +1,18 @@
 import { ClipCard } from "@/components/landing/ClipCard";
-import { CLIPS } from "@/components/landing/media";
+import { HERO } from "@/components/landing/media";
 
 /**
  * 첫 화면 오른쪽: 실제 결과물 다섯 장을 부채꼴로 펼친다. 처음 열 때 가운데에 겹쳐 있다가 한 번 펼쳐지고(globals.css의 heroDeal),
  * 아래 타임라인은 긴 원본에서 구간을 골라 숏폼을 만든다는 뜻의 그림이다(카드들의 실제 원본은 여럿이다). 재생 헤드만 계속 훑는다.
+ * children(인트로 영상)은 카드 자리(5:4) 위에 겹친다.
  */
 const FAN = [
-  { clip: CLIPS.lake, left: 0, top: 20, rot: -7 },
-  { clip: CLIPS.dusk, left: 17.25, top: 10, rot: -3.5 },
-  { clip: CLIPS.latte, left: 34.5, top: 3, rot: 0 },
-  { clip: CLIPS.aerial, left: 51.75, top: 10, rot: 3.5 },
-  { clip: CLIPS.lantana, left: 69, top: 20, rot: 7 },
-];
+  { left: 0, top: 20, rot: -7 },
+  { left: 17.25, top: 10, rot: -3.5 },
+  { left: 34.5, top: 3, rot: 0 },
+  { left: 51.75, top: 10, rot: 3.5 },
+  { left: 69, top: 20, rot: 7 },
+].map((f, i) => ({ ...f, clip: HERO[i] }));
 // 카드 폭 31%(컨테이너 폭 기준), 9:16이라 높이는 폭의 55.1%다. 컨테이너를 5:4로 두면 높이의 68.9%라 아래 20% 안에 들어간다.
 const PICKS = [
   [0.04, 0.13],
@@ -21,7 +22,7 @@ const PICKS = [
   [0.83, 0.93],
 ] as const;
 
-export function HeroReel() {
+export function HeroReel({ children }: { children?: React.ReactNode }) {
   return (
     <div className="flex w-full flex-col gap-4 select-none">
       <div className="relative aspect-[5/4] w-full">
@@ -43,6 +44,7 @@ export function HeroReel() {
             <ClipCard clip={c.clip} eager={Math.abs(i - 2) <= 1} compact />
           </div>
         ))}
+        {children}
       </div>
 
       <div aria-hidden="true" className="flex flex-col gap-1.5">

@@ -1,5 +1,7 @@
 /**
- * 소개 화면에 쓰는 실제 결과물. 파일은 public/landing/<name>.{mp4,webm,jpg}(360x640, 무음, 4~9초)에 있다.
+ * 소개 화면에 쓰는 실제 결과물. 갤러리·첫 화면 카드를 바꿀 때는 이 파일만 고친다:
+ * 파일을 public/landing/에 넣고 CLIPS에 한 줄, 원본이 새로 생기면 SourceId·CREDITS에 한 줄, 보일 순서는 GALLERY·HERO에 적는다.
+ * 파일은 public/landing/<name>.{mp4,webm,jpg}(360x640, 무음, 4~9초)에 있다.
  * 숏폼은 devlog/sources.py의 SOURCE_CREDITS에 있는 사람 없는 CC BY 원본으로 만든 것만, 홍보 영상은 FLUX로 만든 가상 상품 사진으로 만든 것만 쓴다.
  * 새 클립을 넣을 때는 프레임을 뽑아 사람·로고가 없는지 보고 CREDITS에 원본을 적는다.
  */
@@ -38,3 +40,9 @@ export const BADGES: Record<Clip["kind"], string[]> = {
   short: ["숏폼"],
   promo: ["홍보 영상", "AI 음성"],
 };
+
+/** 갤러리 순서(소개 화면 "CutPick이 실제로 만든 영상"). 끝에 "영상 올리기" 칸이 붙는다. */
+export const GALLERY: Clip[] = [CLIPS.aerial, CLIPS.latte, CLIPS.dusk, CLIPS.light, CLIPS.lake, CLIPS.latteScenes, CLIPS.lantana];
+
+/** 첫 화면 부채꼴 다섯 장(왼쪽부터, 가운데 셋째가 맨 앞). */
+export const HERO: Clip[] = [CLIPS.lake, CLIPS.dusk, CLIPS.latte, CLIPS.aerial, CLIPS.lantana];
