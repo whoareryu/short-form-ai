@@ -6,7 +6,7 @@
 
 ## 1. 호출 방식
 
-LLM은 Claude Code 헤드리스 모드(`claude -p`)로 부른다. 호출 한 번이 프로세스 하나다(`worker/llm/claude_cli.py`).
+`claude -p`로 보내는 작업은 Claude Code 헤드리스 모드로 부른다. 호출 한 번이 프로세스 하나다(`worker/llm/claude_cli.py`). 로컬 모델로 보내는 작업은 `docs/design/worker-local-llm.md`.
 
 ```
 claude -p --bare --output-format json --model <CUTPICK_LLM_MODEL> --max-turns 1 --tools "" \
@@ -28,8 +28,9 @@ claude -p --bare --output-format json --model <CUTPICK_LLM_MODEL> --max-turns 1 
 - 프롬프트는 stdin으로 넣는다. 명령줄에는 자막이 들어가지 않는다.
 - 이미지를 보내는 작업(`pick_scenes`)은 `--input-format stream-json --output-format stream-json --verbose`로 바꿔, 텍스트·이미지(base64 JPEG) content block을 담은 사용자 메시지 한 줄을 stdin에 넣고 출력 줄 중 마지막 `type: result` 줄을 봉투로 쓴다(stream-json 입력은 stream-json 출력만, 그 출력은 `--verbose`만 받는다). 도구·MCP·턴 수 설정은 같다. 2026-12-11 내 로그인으로 실제 호출해 `tools: []`, `mcp_servers: []`에서 이미지를 읽는 것을 확인했다.
 - 빈 임시 폴더를 작업 폴더로 쓰고 끝나면 지운다. 시간 제한은 180초다.
-- 인증 기본은 내 Claude 로그인이다(`CUTPICK_LLM_AUTH` 비움 또는 `login`, API 비용 없음). 자식 프로세스 환경에서 `ANTHROPIC_API_KEY`·`ANTHROPIC_AUTH_TOKEN`을 지워 키가 있어도 과금되지 않고, `--bare`(키 인증 강제) 대신 `--safe-mode`·`--setting-sources ""`·`--disable-slash-commands`로 CLAUDE.md·훅·플러그인·설정을 읽지 않게 한다. 도구·MCP·세션 저장 끄기는 그대로다.
-- `CUTPICK_LLM_AUTH=api_key`면 위 표의 `--bare` 경로로 `ANTHROPIC_API_KEY`만 쓰고, 키가 비면 실행하지 않는다. 다른 값은 오류다.
+- 작업마다 로컬 Ollama 또는 `claude -p`로 보낸다(`CUTPICK_LLM_ROUTE`, 기본은 split·scenes만 `claude -p`). 고르는 곳, 로컬 호출, GPU 잠금은 `docs/design/worker-local-llm.md`.
+- 작업자 단계의 `claude -p`는 다른 사용자의 요청이라 위 표의 `--bare` 경로로 `ANTHROPIC_API_KEY`만 쓴다(`run_claude(..., auth="api_key")`). 키가 비면 실행하지 않고 `LlmError`다. 구독 로그인으로 넘어가지 않는다.
+- `run_claude`를 바로 부르는 devlog는 `CUTPICK_LLM_AUTH`를 따른다. 기본은 내 Claude 로그인이다(비움 또는 `login`, API 비용 없음). 자식 프로세스 환경에서 `ANTHROPIC_API_KEY`·`ANTHROPIC_AUTH_TOKEN`을 지워 키가 있어도 과금되지 않고, `--bare`(키 인증 강제) 대신 `--safe-mode`·`--setting-sources ""`·`--disable-slash-commands`로 CLAUDE.md·훅·플러그인·설정을 읽지 않게 한다. 도구·MCP·세션 저장 끄기는 그대로다. `api_key`면 `--bare` 경로, 다른 값은 오류다.
 - `--json-schema`(구조화 출력)는 쓰지 않는다. Claude Code가 이를 `StructuredOutput` 도구 호출로 구현해서 "도구 없음"과 맞지 않는다. 대신 프롬프트로 JSON만 요구하고 아래 2장처럼 직접 검증한다.
 
 ## 2. 입력과 출력
@@ -58,6 +59,6 @@ claude -p --bare --output-format json --model <CUTPICK_LLM_MODEL> --max-turns 1 
 
 ## 4. 비용 통제
 
-- 호출 한 번의 상한은 `CUTPICK_LLM_MAX_BUDGET_USD`(기본 0.25달러)다. 말 영상 하나에 호출은 말 판정·분할·분위기 판정 세 번, 재시도를 합쳐 최대 여섯 번이라 영상당 최대 비용은 상한의 6배다. 무음 영상은 말 판정(거쳤을 때)과 장면 고르기, 재시도를 합쳐 최대 네 번이다.
-- 모델은 `CUTPICK_LLM_MODEL`(기본 `sonnet`)로 고른다.
+- 호출 한 번의 상한은 `CUTPICK_LLM_MAX_BUDGET_USD`(기본 0.25달러)다. 기본 라우팅에서 유료 호출은 말 영상의 분할(재시도 포함 최대 두 번)과 무음 영상의 장면 고르기(최대 두 번)뿐이라 영상당 최대 비용은 상한의 2배다. 모두 `claude`로 되돌리면(`CUTPICK_LLM_ROUTE=claude`) 말 영상은 말 판정·분할·분위기 세 번, 재시도를 합쳐 최대 여섯 번(상한의 6배)이다.
+- 모델은 `CUTPICK_LLM_MODEL`(기본 `sonnet`)로 고른다. 로컬로 보내는 작업은 API 비용이 없다.
 - 자동 테스트는 가짜 실행기만 쓴다. 실제 호출 테스트(`worker/tests/test_llm_live.py`)는 `CUTPICK_LLM_LIVE=1`일 때만 돈다.

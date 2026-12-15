@@ -1,0 +1,23 @@
+# 로컬 LLM 실행기(Ollama). 작업자 단계 중 말 판정·분위기·홍보 장면 구성표·스티커가 쓴다(docs/design/worker-local-llm.md).
+# 사람이 설치한다. /etc/systemd/system/에 복사한 뒤:
+#   sudo systemctl daemon-reload && sudo systemctl enable --now cutpick-ollama
+#   확인: curl -s http://127.0.0.1:11434/api/tags  (qwen3.5:9b가 보여야 한다)
+#   로그: journalctl -u cutpick-ollama -f
+# 실행 파일은 sudo 없이 ~/.local/ollama에 풀었다. 모델은 사용자 홈 ~/.ollama에 둔다(ollama pull로 받음).
+# 이 PC 안(127.0.0.1)에서만 연다. 밖에 열지 않는다.
+[Unit]
+Description=CutPick local LLM (Ollama)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=whoareryu
+Environment=HOME=/home/whoareryu
+Environment=OLLAMA_HOST=127.0.0.1:11434
+Environment=OLLAMA_MODELS=/home/whoareryu/.ollama/models
+ExecStart=/home/whoareryu/.local/ollama/bin/ollama serve
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

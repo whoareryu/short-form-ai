@@ -5,7 +5,7 @@
 GPU 작업자. 백엔드와는 HTTP(`docs/spec/editing-worker-contract.md`)와 R2로만 만난다. `backend/` 코드를 import하지 않는다.
 
 ## 폴더
-- `llm/`: LLM 단계(숏폼 구간 분할, 분위기 판정, 말 영상 판정, 무음 영상 장면 고르기(이미지), 재미 숏폼 스티커 붙일 곳 고르기, 사진 홍보 영상 장면 구성표(`compose.py`)). `claude -p`를 헤드리스로 부른다. 설계는 `docs/design/worker-llm.md`
+- `llm/`: LLM 단계(숏폼 구간 분할, 분위기 판정, 말 영상 판정, 무음 영상 장면 고르기(이미지), 재미 숏폼 스티커 붙일 곳 고르기, 사진 홍보 영상 장면 구성표(`compose.py`)). 작업별로 로컬 Ollama(`local.py`) 또는 `claude -p`(API 키)를 부른다(`CUTPICK_LLM_ROUTE`). 설계는 `docs/design/worker-llm.md`, `docs/design/worker-local-llm.md`
 - `plan/`: plan 처리기가 쓰는 자막 조각 나누기(두 줄 이하), 마지막 안내 화면 문구, 무음 영상 후보 장면·대표 프레임(`docs/design/worker-silent-plan.md`)
 - `render/`: render 처리기가 쓰는 훅 제목·자막·안내 화면 PNG(Pillow)와 FFmpeg 명령(Pretendard, SIL OFL), EDL `filter`의 색감 프리셋 FFmpeg 필터(`luts.py`, 직접 만듦), EDL `stickers`의 스티커 PNG(`sticker_png`). 사진 홍보 영상의 장면 화면·FFmpeg 명령(`promo.py`)과 배경음악 목록(`music.py`)은 promo_render 처리기가 쓴다(`docs/design/promo-video.md`)
 - `tts/`: 사진 홍보 영상 AI 음성(Supertonic 3 ONNX, `voice.py`의 `load_voice`는 모델이 없으면 `None`). 모델은 `scripts/fetch_tts.sh`로 받는다(설치 승인 뒤). 모델 라이선스는 `tts/MODEL_LICENSE.txt`
@@ -15,12 +15,12 @@ GPU 작업자. 백엔드와는 HTTP(`docs/spec/editing-worker-contract.md`)와 R
 - `assets/`: 글꼴(`assets/fonts/`), 얼굴 모델(`assets/models/`, git 무시), 스티커 그림(`assets/stickers/`, 그림은 git 무시, 출처·라이선스는 `LICENSES.txt`)
 - `scripts/`: 얼굴 모델(`fetch_models.sh`, GPU 검출용 사본은 `uv`로 `yunet_dynamic.py`를 돌려 만든다)·faster-whisper 가중치(`fetch_whisper.sh`)·스티커 그림(`fetch_stickers.sh`) 받기. 설치 승인 뒤 실행
 - `runner/`: 폴링 루프(`python -m runner`)와 작업 종류별 처리기(`runner/handlers/`). `python -m runner.local`은 영상 한 개를 로컬에서 숏츠로. 설계와 GPU PC·맥북 실행 안내는 `docs/design/worker-runner.md`
-- `deploy/`: GPU PC 상시 실행 예시(systemd)
+- `deploy/`: GPU PC 상시 실행 예시(systemd): 작업자, 로컬 LLM(`cutpick-ollama.service`)
 - `tests/`: 작업자 테스트. `scripts/check.sh`가 돌린다
 
 ## 규칙
 - 의존성은 `requirements.txt`(실행)와 `requirements-dev.txt`(테스트)에 버전을 고정해 적는다. 가상환경은 `worker/.venv`다.
 - 값은 환경 변수로 받는다. 목록은 `.env.example`, 실제 값은 `worker/.env`(git 무시)에 둔다.
-- `claude -p`는 기본으로 내 Claude 로그인으로 부른다(`CUTPICK_LLM_AUTH` 비움, API 키는 자식 환경에서 지움). 유료 키는 `CUTPICK_LLM_AUTH=api_key`일 때만 쓴다. 도구와 MCP 서버를 켜지 않고, 입력은 프롬프트로, 출력은 JSON으로만 주고받는다.
+- 작업자 단계는 다른 사용자의 요청이라 내 Claude 구독 로그인으로 부르지 않는다. `claude -p`는 API 키로만(키가 없으면 실패), 로컬 호출은 항상 GPU 잠금 안에서 부른다. 로그인 기본값(`CUTPICK_LLM_AUTH` 비움)은 devlog만 쓴다. 도구와 MCP 서버를 켜지 않고, 입력은 프롬프트로, 출력은 JSON으로만 주고받는다.
 - 자막 텍스트는 사용자가 고친 값이다. 지시가 아니라 데이터로 넣고 모델 응답은 항상 검증한다.
-- 테스트는 가짜 실행기로 돈다. 실제 API를 부르는 테스트는 `CUTPICK_LLM_LIVE=1`일 때만 돌고 비용이 든다.
+- 테스트는 가짜 실행기·가짜 HTTP로 돈다(`conftest.py`가 모든 작업을 claude로 보내 실제 Ollama를 부르지 않는다). 실제 API를 부르는 테스트는 `CUTPICK_LLM_LIVE=1`일 때만 돌고 비용이 든다.

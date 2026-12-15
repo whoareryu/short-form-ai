@@ -46,7 +46,7 @@ class FakeRun:
 
 @pytest.fixture(autouse=True)
 def login(monkeypatch):
-    monkeypatch.delenv("CUTPICK_LLM_AUTH", raising=False)  # 기본: 내 Claude 로그인
+    monkeypatch.delenv("CUTPICK_LLM_AUTH", raising=False)  # 비어도 작업자 단계는 API 키로 돈다
 
 
 @pytest.fixture

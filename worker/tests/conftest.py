@@ -1,5 +1,6 @@
 """작업자 테스트 공용 픽스처. 합성 영상은 ffmpeg lavfi로 짧고 작게 만든다."""
 
+import os
 import subprocess
 from pathlib import Path
 
@@ -12,6 +13,16 @@ def gpu_lock_path(tmp_path, monkeypatch):
     path = tmp_path / "gpu.lock"
     monkeypatch.setenv("CUTPICK_GPU_LOCK", str(path))
     return path
+
+
+@pytest.fixture(autouse=True)
+def llm_route(monkeypatch):
+    """가짜 claude 실행기 테스트가 실제 로컬 Ollama를 부르지 않게 모든 작업을 claude로 보낸다.
+
+    작업자 단계의 claude는 API 키로만 돌아 가짜 키를 둔다. 라우팅·로컬 호출·키 없음은 test_llm_local.py가 본다."""
+    monkeypatch.setenv("CUTPICK_LLM_ROUTE", "claude")
+    if os.environ.get("CUTPICK_LLM_LIVE") != "1":  # 실제 호출 검사(test_llm_live.py)는 worker/.env의 키를 쓴다
+        monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-test")
 
 
 @pytest.fixture

@@ -1,7 +1,7 @@
 # 운영 작업자(WSL Ubuntu 24.04, 사용자 whoareryu, 운영 폴더 ~/srv/short-form). /etc/systemd/system/에 복사한 뒤:
 #   sudo systemctl daemon-reload && sudo systemctl enable --now cutpick-worker
 #   로그: journalctl -u cutpick-worker -f
-# 값은 worker/.env(운영은 CUTPICK_LLM_AUTH=api_key와 ANTHROPIC_API_KEY).
+# 값은 worker/.env(운영은 ANTHROPIC_API_KEY). 로컬 LLM 작업은 cutpick-ollama.service(127.0.0.1:11434)를 부른다.
 # 종료할 때 SIGTERM을 받으면 처리 중인 작업을 끝내고 멈추므로 TimeoutStopSec를 넉넉히 둔다.
 [Unit]
 Description=CutPick GPU worker
