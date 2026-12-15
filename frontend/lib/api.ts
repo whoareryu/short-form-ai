@@ -3,6 +3,8 @@ import type { ErrorBody } from "@/contracts/editing";
 const API_BASE = process.env.NEXT_PUBLIC_API_BASE ?? "http://localhost:8000";
 
 export const ME_PATH = "/api/v1/auth/me";
+/** 개발 중 허용 목록에 없는 계정(403). 로그인 화면이 같은 이름의 `?error=`로 안내한다. */
+export const ACCESS_RESTRICTED = "access_restricted";
 
 /** 백엔드 오류. error는 오류 이름(예: ProjectNotFound, InvalidStateTransition), status는 HTTP 상태. */
 export class ApiError extends Error {
@@ -32,6 +34,10 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
     if (response.status === 401 && path !== ME_PATH && typeof window !== "undefined") {
       const here = window.location.pathname + window.location.search;
       if (window.location.pathname !== "/login") window.location.assign(`/login?next=${encodeURIComponent(here)}`);
+    }
+    // 초대되지 않은 계정의 세션이다: 어느 화면이든 로그인 화면에서 안내한다(다른 계정으로 다시 로그인할 수 있다).
+    if (response.status === 403 && body.error === ACCESS_RESTRICTED && typeof window !== "undefined") {
+      if (window.location.pathname !== "/login") window.location.assign(`/login?error=${ACCESS_RESTRICTED}`);
     }
     throw new ApiError(response.status, body.error ?? "HTTPError", body.detail ?? text);
   }

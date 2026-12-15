@@ -103,3 +103,18 @@
 - `GOOGLE_APP_CLIENT_IDS`: 쉼표로 나눈 구글 OAuth 클라이언트 ID 목록(앱 SDK가 받은 ID 토큰의 `aud`). 웹 `GOOGLE_CLIENT_ID`를 자동으로 넣지 않는다. 앱이 서버 클라이언트 ID로 ID 토큰을 받으면 그 값을 이 목록에 적는다.
 - `KAKAO_APP_ID`: 카카오 콘솔의 숫자 앱 ID.
 - 비어 있으면 그 제공자의 토큰 로그인은 503 `ProviderNotConfigured`. 웹 로그인 설정(`*_CLIENT_ID`·`*_CLIENT_SECRET`)과 서로 영향이 없다.
+
+## 10. 개발 중 접근 제한(허용 이메일 목록)
+
+> 상태: 승인됨(2026-12-15, 로그인부터 막기). 개발 단계라 초대한 계정만 쓰게 한다.
+
+- 설정: `ALLOWED_EMAILS`(`Settings.allowed_emails`). 쉼표로 여러 개, 대소문자·앞뒤 공백 무시(`Settings.allowed_email_set`). 비우면 제한 없음(로컬 개발·테스트 기본. `backend/tests/conftest.py`가 빈 값으로 시작한다). 실제 이메일은 운영 `backend/.env`에만 쓴다.
+- 비교하는 이메일은 제공자가 확인한 이메일뿐이다(구글 `email_verified`, 카카오 `is_email_valid`·`is_email_verified`). 이메일이 없는 계정은 목록이 있으면 거절한다.
+
+막는 곳:
+1. 로그인: 유스케이스 `_login`(웹 콜백 `GET /{provider}/callback`과 앱 `POST /{provider}/token`이 같이 쓴다)이 사용자를 찾거나 만들기 전에 검사해 `AccessRestricted`를 낸다. 사용자 행·세션을 만들지 않는다. 웹 콜백은 `{화면}/login?error=access_restricted&next=...`로, 앱 토큰 로그인은 403 `{"error": "access_restricted"}`.
+2. 로그인한 사용자: core `current_user_id`(`CurrentUserIdDep`)가 세션 사용자의 이메일을 `identity_users`에서 읽어(identity를 import하지 않고 테이블 이름으로) 목록에 없으면 403 `access_restricted`. `/auth/me`, 닉네임, 모든 `/projects` API가 여기에 걸린다. 로그아웃, `/api/v1/internal/`(작업자 토큰), `/health`는 이 의존성을 쓰지 않아 영향이 없다.
+
+- 오류 이름은 다른 오류와 달리 클래스 이름이 아니라 `access_restricted`다. 웹 리다이렉트 코드와 맞춰 화면이 한 이름으로 처리한다.
+- 화면: 로그인 화면이 `?error=access_restricted`에 "지금은 개발 중이라 초대된 사용자만 이용할 수 있어요."를 보인다. `lib/api.ts`는 어느 요청이든 403 `access_restricted`를 받으면 그 안내로 보내고, `getMe`는 null(로그인 안 함)로 다룬다. 다른 계정으로 다시 로그인할 수 있다.
+- 운영 반영: 운영 `backend/.env`에 값을 넣은 뒤 `docker compose -f docker-compose.prod.yml up -d`로 다시 띄운다(Watchtower는 예전 환경 값을 그대로 쓴다). 제한을 풀 때는 값을 비우고 같은 명령.

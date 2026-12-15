@@ -11,6 +11,12 @@ def test_cors_origins_come_from_frontend_base_url():
     assert settings.cors_origins == ["https://app.example.com", "http://localhost:3000"]
 
 
+def test_allowed_emails_ignore_case_spaces_and_blanks():
+    settings = Settings(allowed_emails=" A@Example.com , b@example.com,,")
+    assert settings.allowed_email_set == {"a@example.com", "b@example.com"}
+    assert Settings(_env_file=None).allowed_email_set == frozenset()  # 기본은 제한 없음
+
+
 def test_secrets_are_hidden():
     settings = Settings(worker_token="t" * 32, r2_secret_access_key="r2-secret")
     assert isinstance(settings.worker_token, SecretStr)

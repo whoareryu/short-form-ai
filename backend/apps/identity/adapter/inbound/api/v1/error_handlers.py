@@ -4,6 +4,7 @@ from fastapi import FastAPI, Request, status
 from fastapi.responses import JSONResponse
 
 from apps.identity.domain.errors import (
+    AccessRestricted,
     IdentityError,
     InvalidNickname,
     InvalidProviderToken,
@@ -20,12 +21,15 @@ _STATUS = {
     InvalidNickname: status.HTTP_422_UNPROCESSABLE_CONTENT,
     NicknameTaken: status.HTTP_409_CONFLICT,
     UserNotFound: status.HTTP_401_UNAUTHORIZED,  # 세션은 있는데 사용자가 없다
+    AccessRestricted: status.HTTP_403_FORBIDDEN,  # 개발 중 허용 목록에 없는 계정
 }
+# 오류 이름은 클래스 이름이다. 허용 목록 거절만 세션 검사(core)와 같은 코드를 쓴다
+_NAME = {AccessRestricted: "access_restricted"}
 
 
 async def _handle_identity_error(request: Request, exc: Exception) -> JSONResponse:
     code = _STATUS.get(type(exc), status.HTTP_400_BAD_REQUEST)
-    return JSONResponse(status_code=code, content={"error": type(exc).__name__, "detail": str(exc)})
+    return JSONResponse(status_code=code, content={"error": _NAME.get(type(exc), type(exc).__name__), "detail": str(exc)})
 
 
 def register_error_handlers(app: FastAPI) -> None:

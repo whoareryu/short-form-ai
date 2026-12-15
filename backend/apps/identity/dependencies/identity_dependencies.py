@@ -100,12 +100,14 @@ def get_start_login(providers: ProvidersDep) -> StartLogin:
 
 def get_complete_login(session: SessionDep, providers: ProvidersDep,
                        clock: Annotated[Clock, Depends(get_clock)]) -> CompleteLogin:
-    return CompleteLoginService(providers, SqlAlchemyUserRepository(session), CoreSessionStore(session), clock)
+    return CompleteLoginService(providers, SqlAlchemyUserRepository(session), CoreSessionStore(session), clock,
+                                get_settings().allowed_email_set)
 
 
 def get_token_login(session: SessionDep, verifiers: Annotated[TokenVerifiers, Depends(get_token_verifiers)],
                     clock: Annotated[Clock, Depends(get_clock)]) -> TokenLogin:
-    return TokenLoginService(verifiers, SqlAlchemyUserRepository(session), CoreSessionStore(session), clock)
+    return TokenLoginService(verifiers, SqlAlchemyUserRepository(session), CoreSessionStore(session), clock,
+                             get_settings().allowed_email_set)
 
 
 def get_get_me(session: SessionDep) -> GetMe:

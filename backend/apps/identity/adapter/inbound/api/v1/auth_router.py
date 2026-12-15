@@ -39,7 +39,7 @@ from apps.identity.dependencies.identity_dependencies import (
     session_token,
     set_session_cookie,
 )
-from apps.identity.domain.errors import IdentityError
+from apps.identity.domain.errors import AccessRestricted, IdentityError
 
 router = APIRouter(prefix="/api/v1/auth", tags=["auth"])
 
@@ -111,6 +111,8 @@ def callback(
         return _login_error(frontend, "failed", next_path)
     try:
         token = use_case.execute(provider, code)
+    except AccessRestricted:  # 개발 중 허용 목록에 없는 계정. 세션을 만들지 않는다
+        return _login_error(frontend, "access_restricted", next_path)
     except IdentityError:
         return _login_error(frontend, "failed", next_path)
     res = RedirectResponse(frontend + next_path, status.HTTP_302_FOUND)
@@ -121,6 +123,7 @@ def callback(
 
 @router.post("/{provider}/token", responses={
     401: {"model": ErrorBody, "description": "무효·만료이거나 우리 앱이 받은 토큰이 아님"},
+    403: {"model": ErrorBody, "description": "개발 중 허용 목록에 없는 계정(error: access_restricted)"},
     422: {"description": "요청 검증 실패(provider는 google·kakao, token 1~4096자)"},
     502: {"model": ErrorBody, "description": "제공자와 통신 실패"},
     503: {"model": ErrorBody, "description": "서버에 그 제공자의 앱 로그인 설정이 없음"},
@@ -134,7 +137,10 @@ def token_login(
     return to_token_login_response(use_case.execute(provider, req.token))
 
 
-@router.get("/me", responses={401: {"model": ErrorBody, "description": "로그인 필요"}})
+@router.get("/me", responses={
+    401: {"model": ErrorBody, "description": "로그인 필요"},
+    403: {"model": ErrorBody, "description": "개발 중 허용 목록에 없는 계정(error: access_restricted)"},
+})
 def me(user_id: CurrentUserIdDep, use_case: Annotated[GetMe, Depends(get_get_me)]) -> MeResponse:
     return to_me_response(use_case.execute(user_id))
 

@@ -21,6 +21,10 @@ class InvalidProviderToken(IdentityError):
     """앱이 보낸 제공자 토큰이 무효·만료이거나 우리 앱 것이 아니다."""
 
 
+class AccessRestricted(IdentityError):
+    """허용 목록에 없거나 이메일이 없는 계정이다(개발 중 접근 제한)."""
+
+
 class UserNotFound(IdentityError):
     pass
 

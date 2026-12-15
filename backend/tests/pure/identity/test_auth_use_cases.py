@@ -14,6 +14,7 @@ from apps.identity.app.use_cases.auth_use_cases import (
     TokenLoginService,
 )
 from apps.identity.domain.errors import (
+    AccessRestricted,
     InvalidProviderToken,
     OAuthFailed,
     ProviderNotConfigured,
@@ -45,17 +46,20 @@ class Env:
         self.users = InMemoryUserRepository()
         self.sessions = FakeSessionStore()
         self.clock = FixedClock(T0)
+        self.allowed: frozenset[str] = frozenset()
         self.verifiers = {
             Provider.GOOGLE: FakeAppTokenVerifier({"gid": ProviderProfile(subject="g-sub", email=SAME_EMAIL, name="앱")}),
             Provider.KAKAO: FakeAppTokenVerifier({"kat": ProviderProfile(subject="12345", email=None, name="카카오")}),
         }
 
     def login(self, provider: str, code: str) -> str:
-        return CompleteLoginService(self.providers, self.users, self.sessions, self.clock).execute(provider, code)
+        return CompleteLoginService(self.providers, self.users, self.sessions, self.clock,
+                                    self.allowed).execute(provider, code)
 
 
     def token_login(self, provider: str, token: str):
-        return TokenLoginService(self.verifiers, self.users, self.sessions, self.clock).execute(provider, token)
+        return TokenLoginService(self.verifiers, self.users, self.sessions, self.clock,
+                                 self.allowed).execute(provider, token)
 
 
 @pytest.fixture
@@ -219,3 +223,30 @@ def test_token_login_rejects_unconfigured_or_unknown_provider(env):
         env.token_login("kakao", "kat")
     with pytest.raises(UnknownProvider):
         env.token_login("naver", "x")
+
+
+def test_allowlisted_email_logs_in(env):
+    env.allowed = frozenset({SAME_EMAIL})
+    assert env.login("google", "g1") in env.sessions.sessions
+
+
+def test_email_not_in_allowlist_is_rejected_before_user_or_session(env):
+    env.allowed = frozenset({"other@example.com"})
+    with pytest.raises(AccessRestricted):
+        env.login("google", "g1")
+    with pytest.raises(AccessRestricted):
+        env.token_login("google", "gid")
+    assert env.users.items == {} and env.sessions.sessions == {}
+
+
+def test_account_without_email_is_rejected_when_allowlist_is_set(env):
+    env.allowed = frozenset({SAME_EMAIL})
+    with pytest.raises(AccessRestricted):
+        env.token_login("kakao", "kat")  # 카카오가 이메일을 주지 않았다
+    assert env.users.items == {}
+
+
+def test_allowlist_ignores_case_and_spaces(env):
+    env.google.profiles["g1"] = ProviderProfile(subject="g-sub", email="  Same@Example.COM ", name="구글")
+    env.allowed = frozenset({SAME_EMAIL})
+    assert env.login("google", "g1") in env.sessions.sessions

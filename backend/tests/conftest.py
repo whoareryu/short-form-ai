@@ -15,6 +15,7 @@ _url = os.environ.get(
 if not (make_url(_url).database or "").endswith("_test"):
     raise RuntimeError("테스트 DB 이름은 '_test'로 끝나야 합니다 (TEST_DATABASE_URL 확인)")
 os.environ["DATABASE_URL"] = _url
+os.environ["ALLOWED_EMAILS"] = ""  # .env에 허용 목록이 있어도 테스트는 제한 없이 시작한다(제한은 각 테스트가 켠다)
 
 
 @pytest.fixture(scope="session")
