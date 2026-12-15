@@ -105,13 +105,14 @@ def _draw_block(draw: ImageDraw.ImageDraw, lines: list[str], font: ImageFont.Fre
     return origins
 
 
-def hook_title_png(text: str, dest: Path) -> Path:
-    """위쪽 반투명 띠에 흰 글씨 최대 2줄. 넘치면 글자 크기를 줄인다."""
+def hook_title_png(text: str, dest: Path, top: int = HOOK_BAND[0]) -> Path:
+    """반투명 띠(기본 위쪽 HOOK_BAND, top을 주면 그 높이부터 같은 두께)에 흰 글씨 최대 2줄. 넘치면 글자 크기를 줄인다."""
     img = _canvas()
     draw = ImageDraw.Draw(img)
-    draw.rectangle((0, HOOK_BAND[0], W - 1, HOOK_BAND[1] - 1), fill=(0, 0, 0, 160))
+    bottom = top + HOOK_BAND[1] - HOOK_BAND[0]
+    draw.rectangle((0, top, W - 1, bottom - 1), fill=(0, 0, 0, 160))
     font, lines = _fit(_clean(text), W - 2 * 60, 2, 88, 48)
-    _draw_block(draw, lines, font, sum(HOOK_BAND) / 2)
+    _draw_block(draw, lines, font, (top + bottom) / 2)
     img.save(dest)
     return dest
 

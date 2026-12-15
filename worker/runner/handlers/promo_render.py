@@ -42,7 +42,8 @@ def handle_promo_render(job: Job, ctx: Context, *, voice_loader=load_voice) -> d
         work = Path(tmp)
         frames = [scene_frame(get_artifact(ctx, name, work / f"photo-{n}{Path(name).suffix}"), work / f"frame-{n}.png")
                   for n, name in enumerate(job.payload["photos"], 1)]
-        overlays = promo_overlays(storyboard, work, voice.seconds if voice else None)
+        first = frames[storyboard["scenes"][0]["photo"] - 1]
+        overlays = promo_overlays(storyboard, work, voice.seconds if voice else None, first)
         narration = [(voice.synth(text, work / f"voice-{k}.wav"), voice_start)
                      for k, (text, _, voice_start, _) in enumerate(narration_plan(storyboard))] if voice else []
         music = track_for(storyboard["music"])

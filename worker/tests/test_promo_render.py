@@ -10,8 +10,10 @@ import pytest
 from PIL import Image
 
 from media.probe import probe
-from render.overlays import CAPTION_TOP_CENTER, HOOK_BAND, SUB_CENTER
-from render.promo import MOTIONS, build_promo_command, narration_plan, promo_overlays, scene_frame
+from render.overlays import CAPTION_TOP_CENTER, HOOK_BAND, SUB_CENTER, SUB_TOP
+import render.promo as promo
+from render.promo import (MOTIONS, build_promo_command, hook_band_top, narration_plan, promo_overlays,
+                          scene_frame)
 from runner.handlers import HANDLERS
 from runner.handlers.promo_render import handle_promo_render
 from runner.jobs import Context, Job
@@ -128,6 +130,44 @@ def test_caption_positions(tmp_path):
             box = img.getchannel("A").getbbox()
         assert HOOK_BAND[0] <= box[1] and box[3] <= HOOK_BAND[1]  # 사진 자리(훅 띠 아래)를 가리지 않는다
 
+
+
+BAND = HOOK_BAND[1] - HOOK_BAND[0]
+
+
+def covers(top, span):
+    return min(span[1], top + BAND) > max(span[0], top)
+
+
+@pytest.mark.parametrize("motion", MOTIONS)
+def test_hook_band_stays_up_without_faces_in_the_way(motion):
+    assert hook_band_top([], motion) == HOOK_BAND[0]
+    low = ((1000.0, 1150.0), (1000.0, 1040.0))  # 띠 한참 아래 얼굴
+    assert hook_band_top([low], motion) == HOOK_BAND[0]
+
+
+@pytest.mark.parametrize("motion", MOTIONS)
+def test_hook_band_avoids_eyes_of_close_up(motion):
+    """화면을 채운 얼굴(가상 영화 스틸 run3 question 편): 어디에 둬도 얼굴은 덮지만 눈은 덮지 않는다."""
+    close_up, eyes = (100.0, 970.0), (100.0, 540.0)
+    small = ((960.0, 1150.0), (960.0, 1050.0))  # 손에 든 사진 속 얼굴
+    top = hook_band_top([(close_up, eyes), small], motion)
+    assert top != HOOK_BAND[0] and top + BAND <= SUB_TOP
+    assert not covers(top, eyes) and not covers(top, small[0])
+
+
+def test_promo_overlays_moves_hook_off_first_scene_face(tmp_path, monkeypatch):
+    board = storyboard(["static"] * 3)
+    seen = []
+    monkeypatch.setattr(promo, "face_spans", lambda frame: seen.append(frame) or [((200.0, 400.0), (200.0, 260.0))])
+    first = photo(tmp_path / "first.png")
+    promo_overlays(board, tmp_path, first_frame=first)
+    with Image.open(tmp_path / "hook.png") as img:
+        box = img.getchannel("A").getbbox()
+    assert seen == [first] and box[1] >= 400  # 얼굴(200~400) 아래로
+    promo_overlays(board, tmp_path)  # 첫 장면 화면을 주지 않으면 기본 자리
+    with Image.open(tmp_path / "hook.png") as img:
+        assert img.getchannel("A").getbbox()[1] == HOOK_BAND[0]
 
 def test_end_card_blurs_scene_behind(tmp_path):
     board = storyboard(["static"] * 2)
