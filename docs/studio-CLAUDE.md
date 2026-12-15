@@ -8,12 +8,14 @@
 - 트렌드 수집: `worker/.venv/bin/python -m studio.trends [--youtube] [--naver] [--dry-run] [--category 코드=이름 ...]`(둘 다 빼면 둘 다). 결과 `studio/data/youtube_trends.jsonl`·`naver_shopping.jsonl`, YouTube 호출 기록 `studio/data/quota.jsonl`(모두 git 무시)
 - 수집 판정: `worker/.venv/bin/python -m harness.checks.trend_check [--data studio/data] [--json OUT]`(`trend_items`, `quota_units_per_day`, `shopping_series`)
 - 권리 판정: `worker/.venv/bin/python -m harness.checks.rights_check [자산 파일·폴더 ...] [--json OUT]`(`rights_manifest`)
+- i2v 측정(1E): `devlog/imagegen/.venv/bin/python -m studio.gen.i2v <사진> --preset 480p|720p --seconds N [--out DIR]`. GPU 잠금(`/tmp/cutpick-gpu.lock`, 30분 한도)을 잡고 돈다. 결과 mp4·측정값 JSON은 `studio/data/i2v/`(git 무시). 운영 타이머 시각(12:00·19:00·23:55)을 피해 돌린다
 - 테스트: `worker/.venv/bin/python -m pytest -q studio/tests`(`scripts/check.sh`가 돌린다)
 
 ## 파일
 - `trends.py`: YouTube Data API v3(인기 차트 KR, 최근 30일 짧은 영상 검색, 상세, 채널 구독자)와 NAVER API HUB 쇼핑인사이트 분야별 주 단위 12개월 추세. id로 중복 없이 합친다
 - `rights.py`, `rights.json`: 자산별 출처·라이선스·동의 기록 규칙과 표시 문구 상수(AI 표시, 광고·대가 표시)
 - `.env.example`: 키 이름. `studio/.env`로 복사해 채운다
+- `gen/i2v.py`: Wan2.2 TI2V-5B 이미지→영상 한 클립 측정(`i2v_seconds_per_clip`, `i2v_peak_vram_gib`). 텍스트 인코더를 먼저 돌려 내린 뒤 영상 모델을 올린다(시스템 메모리 23GB). torch·diffusers는 생성할 때만 불러와 테스트는 `worker/.venv`에서 돈다
 - 분류 체계·태깅(1B), 기획 스키마·생성(1C, `schema.py`·`plan.py`·`library/`)은 따로 들어온다
 
 ## 규칙
