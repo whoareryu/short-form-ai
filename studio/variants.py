@@ -1,0 +1,297 @@
+"""변형 영상 밤 배치(로드맵 2B, 지표 `variant_throughput`): 교체 행렬(2A)의 행마다 FLUX 배경에 가상 상품 사진을
+붙인 장면 사진을 만들고, 사진 홍보 영상 렌더(worker/render/promo.py, still_motion)로 한 편씩 만든다.
+
+    worker/.venv/bin/python -m studio.variants prepare [--library studio/library/variants.json] [--out DIR]
+    worker/.venv/bin/python -m studio.variants run --n 30 [--seed 0] [--start-at 01:00] [--until 07:00] [--out DIR]
+
+- prepare: 가상 상품 기준 사진(흰 배경)을 FLUX로 만들고 BiRefNet(2C)으로 잘라 둔다(<out>/products/). 기준 사진은
+  studio/rights.json에 적은 뒤에 run을 돌린다(적지 않았으면 run이 멈춘다).
+- run: 후보(캐릭터는 2D 전까지 없음)로 studio.matrix 행 N개를 뽑아 한 편씩 만든다. 편마다 GPU 잠금
+  (devlog.promoreel.gpu_lock, /tmp/cutpick-gpu.lock)을 잡고 끝나면 놓는다(운영 작업자가 편 사이에 끼어든다).
+  --until 시각까지 끝내지 못할 편은 시작하지 않는다(가장 오래 걸린 편 기준). 장면 구성표는 claude -p(구독 로그인,
+  devlog 가상 상품 릴스와 같은 compose_storyboard)가 쓰고 호출 수·비용을 남긴다.
+- 결과: <out>/<배치>/<행 id>/video.mp4, meta.json(구성표·표시·권리·시간), caption.txt, variant.json(2C variant_check
+  목록), batch.json(편별 시간, 잠금 대기, variant_throughput). 결과 폴더는 git 밖이고 게시하지 않는다.
+- 표시(harness/checks/disclosure_check.py, `disclosure_present`): 영상 내내 왼쪽 위 배지(광고 · AI 생성 · 가상 상품),
+  캡션 첫 줄에 devlog 가상 상품 문구. 광고 문구는 공정위 지침 원문을 사람이 확인하기 전까지 임시(rights.NEEDS_REVIEW).
+"""
+
+import argparse
+import contextlib
+import hashlib
+import json
+import logging
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+from datetime import date, datetime, timedelta
+from pathlib import Path
+
+from PIL import Image
+
+from devlog import music as devlog_music
+from devlog.promoreel import DISCLOSURE, END_CTA, _pill
+from studio import ROOT
+from studio.gen import scene
+from studio.matrix import sample
+from studio.rights import AD_BADGE, AI_BADGE, NEEDS_REVIEW, load_manifest
+
+from llm.compose import compose_storyboard  # noqa: E402
+from render.music import _TRACKS, track_for  # noqa: E402
+from render.overlays import AI_BADGE_TOP  # noqa: E402
+from render.promo import build_promo_command, narration_plan, promo_overlays, scene_frame, total_seconds  # noqa: E402
+from tts.fit import fit_storyboard  # noqa: E402
+from tts.voice import load_voice  # noqa: E402
+
+log = logging.getLogger(__name__)
+
+LIBRARY = ROOT / "studio" / "library" / "variants.json"
+OUT = ROOT / "studio" / "data" / "variants"  # git 무시
+PRODUCT_SEED = 20261216
+BADGE_TEXT = f"{AD_BADGE} · {AI_BADGE} · 가상 상품"
+BADGE = {"text": BADGE_TEXT, "top": AI_BADGE_TOP, "left": 40, "size": 34}  # "AI 음성"(오른쪽)과 같은 높이 왼쪽
+CAPTION_FIRST = DISCLOSURE  # devlog 가상 상품 문구(AI·광고·가상). 미확정: 공정위 문구를 사람이 정하면 바꾼다
+TAGS = "#가상상품 #AI광고 #CutPick"
+DEFAULT_ESTIMATE = 15 * 60.0  # 첫 편 전에는 한 편을 15분으로 어림한다
+
+
+def badge_png(dest: Path, spec: dict = BADGE) -> Path:
+    """영상 내내 띄우는 표시 배지 PNG(1080×1920). disclosure_check가 같은 함수로 다시 그려 화소를 비교한다."""
+    return _pill(spec["text"], spec["top"], dest, left=spec["left"], size=spec["size"])
+
+
+def load_library(path: Path = LIBRARY) -> dict:
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def _sha256(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def _rel(path: Path) -> str:
+    path = Path(os.path.abspath(path))  # 링크(studio/data)를 따라가지 않는다
+    return str(path.relative_to(ROOT)) if path.is_relative_to(ROOT) else str(path)
+
+
+def prepare(library: dict, out: Path, run=subprocess.run, lock=scene.gpu_lock, matte_loader=scene.load_matte) -> dict:
+    """가상 상품 기준 사진과 잘라 낸 제품. <out>/products/products.json을 돌려준다."""
+    folder = out / "products"
+    products = library["product"]
+    photos, wait, gen = scene.flux([p["prompt"] + scene.PRODUCT_STYLE for p in products], PRODUCT_SEED, folder, run, lock)
+    matte = matte_loader()
+    result = {}
+    for p, photo in zip(products, photos):
+        ref = photo.rename(folder / f"{p['id']}.png")
+        cut, box = scene.cut(ref, matte)
+        cut.save(folder / f"{p['id']}-cut.png")
+        result[p["id"]] = {"photo": _rel(ref), "cut": _rel(folder / f"{p['id']}-cut.png"), "box": [round(v, 4) for v in box],
+                           "sha256": _sha256(ref)}
+    del matte
+    record = {"products": result, "lock_wait_seconds": round(wait, 1), "flux_seconds": round(gen, 1)}
+    (folder / "products.json").write_text(json.dumps(record, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    return record
+
+
+def unrecorded(products: dict, manifest: list[dict] | None = None) -> list[str]:
+    """rights.json에 sha256까지 같게 적히지 않은 기준 사진."""
+    records = {r.get("path"): r for r in (load_manifest() if manifest is None else manifest)}
+    return [p["photo"] for p in products.values() if records.get(p["photo"], {}).get("sha256") != p["sha256"]]
+
+
+def row_id(row: dict) -> str:
+    return "__".join(row[k] for k in ("character", "product", "background") if k in row)
+
+
+def row_seed(rid: str) -> int:
+    return int(hashlib.sha256(rid.encode()).hexdigest()[:8], 16)
+
+
+class Claude:
+    """claude -p 실행기를 감싸 호출 수와 봉투의 total_cost_usd(구독 로그인이면 참고값)를 센다."""
+
+    def __init__(self, run=subprocess.run):
+        self.run, self.calls, self.cost = run, 0, 0.0
+
+    def __call__(self, *args, **kwargs):
+        proc = self.run(*args, **kwargs)
+        self.calls += 1
+        for line in reversed((proc.stdout or "").splitlines()):
+            try:
+                env = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if isinstance(env, dict) and env.get("type") == "result":
+                self.cost += float(env.get("total_cost_usd") or 0)
+                break
+        return proc
+
+
+def describe(product: dict, background: dict) -> str:
+    return f"{product['desc']} 배경은 {background['ko']}. 실제로 팔지 않는 가상 상품이다."
+
+
+def caption(product: dict, background: dict, mood: str) -> str:
+    song = next(t for t in devlog_music.TRACKS if t.file == _TRACKS[mood][0])
+    return "\n".join([CAPTION_FIRST, "", f"{product['brand']} '{product['name']}' · {background['ko']}",
+                      "가상 브랜드·가상 상품으로 만든 변형 영상 예시예요.", "", TAGS, "", f"🎵 {song.credit()}"]) + "\n"
+
+
+def make_variant(row: dict, library: dict, products: dict, folder: Path, *, lock=scene.gpu_lock, **kw) -> dict:
+    """한 편. 시간 기록(dict)을 돌려준다. 실패하면 예외. FLUX, 음성(Supertonic이 CUDA를 쓴다), 렌더(NVENC)가 모두
+    GPU를 쓰므로 편 하나 내내 잠금을 잡고 끝나면 놓는다(편 사이에 운영 작업자가 끼어든다)."""
+    asked = time.monotonic()
+    with lock():
+        waited = time.monotonic() - asked
+        timing = _make(row, library, products, folder, **kw)
+    timing["lock_wait_seconds"] = round(waited, 1)
+    return timing
+
+
+def _make(row: dict, library: dict, products: dict, folder: Path, *, run=subprocess.run, llm=None,
+          voice_loader=load_voice) -> dict:
+    t0 = time.monotonic()
+    product = next(p for p in library["product"] if p["id"] == row["product"])
+    background = next(b for b in library["background"] if b["id"] == row["background"])
+    rid = row_id(row)
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.mkdir(parents=True)
+    prompts = [f"{background['prompt']}, {view}{scene.BACKGROUND_STYLE}" for view in scene.VIEWS]
+    bgs, _, gen = scene.flux(prompts, row_seed(rid), folder / "bg", run, contextlib.nullcontext)
+    ref = products[row["product"]]
+    with Image.open(ROOT / ref["cut"]) as cut:
+        cut.load()
+        shots = []
+        for k, bg in enumerate(bgs):
+            with Image.open(bg) as b:
+                img, box = scene.place(cut, b, k)
+            path = folder / f"scene-{k + 1}.png"
+            img.save(path)
+            shots.append({"image": path.name, "box": box})
+    photos = [folder / s["image"] for s in shots] + [ROOT / ref["photo"]]  # 마지막은 흰 배경 기준 사진
+    t_compose = time.monotonic()
+    voice = voice_loader()
+    storyboard = compose_storyboard(describe(product, background), photos, run=llm or run,
+                                    voice_seconds=voice.seconds if voice else None, auth="login")
+    storyboard["end_card"]["cta"] = END_CTA
+    if voice:
+        storyboard = fit_storyboard(storyboard, voice.seconds)
+    compose_s = time.monotonic() - t_compose
+    total = total_seconds(storyboard)
+    video = folder / "video.mp4"
+    with tempfile.TemporaryDirectory(prefix="cutpick-variant-") as tmp:
+        work = Path(tmp)
+        frames = [scene_frame(p, work / f"frame-{n}.png") for n, p in enumerate(photos, 1)]
+        overlays = promo_overlays(storyboard, work, voice.seconds if voice else None,
+                                  frames[storyboard["scenes"][0]["photo"] - 1])
+        overlays.append((badge_png(work / "badge.png"), 0.0, total))
+        narration = [(voice.synth(text, work / f"voice-{k}.wav"), start)
+                     for k, (text, _, start, _) in enumerate(narration_plan(storyboard))] if voice else []
+        cmd = build_promo_command(storyboard, frames, overlays, track_for(storyboard["music"]), video, narration)
+        got = time.monotonic()
+        run(cmd, check=True, capture_output=True)
+        rendered = time.monotonic()
+    timing = {"flux_seconds": round(gen, 1), "compose_seconds": round(compose_s, 1), "render_seconds": round(rendered - got, 1),
+              "total_seconds": round(time.monotonic() - t0, 1)}
+    generated = [*bgs, *(folder / s["image"] for s in shots)]
+    meta = {"id": rid, "row": row, "product": product, "background": background, "storyboard": storyboard,
+            "duration": round(total, 2), "voice": bool(voice),
+            "disclosure": {"ai": True, "ad": True, "virtual": True, "badges": [{**BADGE, "start": 0.0, "end": round(total, 2)}],
+                           "caption_first_line": CAPTION_FIRST, "needs_review": list(NEEDS_REVIEW) + ["CAPTION_FIRST"]},
+            "rights": [{"path": _rel(p), "sha256": _sha256(p), "license": "ai_generated", "kind": "background" if p.parent.name == "bg"
+                        else "generated", "contains_person": False, "real_brand": False} for p in generated]
+                      + [{"path": ref["photo"], "sha256": ref["sha256"], "license": "ai_generated", "kind": "product_photo",
+                          "contains_person": False, "real_brand": False}],
+            "timing": timing, "created_at": datetime.now().astimezone().isoformat(timespec="seconds")}
+    (folder / "meta.json").write_text(json.dumps(meta, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    (folder / "caption.txt").write_text(caption(product, background, storyboard["music"]), encoding="utf-8")
+    shutil.copy(ROOT / ref["photo"], folder / "product.png")
+    manifest = {"product": {"image": "product.png", "box": ref["box"]}, "shots": shots, "video": "video.mp4",
+                "characters": []}  # 2C variant_check 목록. 캐릭터 없음 = 사람이 나오면 안 된다
+    (folder / "variant.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    return timing
+
+
+def throughput(done: int, wall: float, lock_wait: float) -> float:
+    """6시간에 만드는 편 수로 환산(잠금 대기는 뺀다)."""
+    busy = wall - lock_wait
+    return round(done * 6 * 3600 / busy, 2) if done and busy > 0 else 0.0
+
+
+def batch(rows: list[dict], library: dict, products: dict, dest: Path, until: datetime, *, now=None,
+          maker=make_variant, **kw) -> dict:
+    now = now or (lambda: datetime.now().astimezone())
+    llm = Claude(kw.pop("run", subprocess.run))
+    dest.mkdir(parents=True, exist_ok=True)
+    started, t0 = now(), time.monotonic()
+    pieces = []
+    for row in rows:
+        rid = row_id(row)
+        longest = max((p["total_seconds"] for p in pieces if p["ok"]), default=DEFAULT_ESTIMATE)
+        if now() + timedelta(seconds=longest) > until:
+            log.info("%s: %s까지 끝내지 못할 것 같아 멈춘다(어림 %.0f초)", rid, until.strftime("%H:%M"), longest)
+            break
+        try:
+            timing = maker(row, library, products, dest / rid, run=llm.run, llm=llm, **kw)
+        except Exception as e:  # 한 편이 실패해도(GPU 잠금 시간 초과 포함) 다음 편으로 간다
+            log.error("%s 실패: %s", rid, e)
+            pieces.append({"id": rid, "ok": False, "error": str(e)[:500]})
+            continue
+        pieces.append({"id": rid, "ok": True, **timing})
+        log.info("%s 완성 %s", rid, timing)
+    wall = time.monotonic() - t0
+    done = sum(p["ok"] for p in pieces)
+    wait = sum(p.get("lock_wait_seconds", 0.0) for p in pieces)
+    summary = {"started_at": started.isoformat(timespec="seconds"), "ended_at": now().isoformat(timespec="seconds"),
+               "until": until.isoformat(timespec="seconds"), "planned": len(rows), "done": done,
+               "failed": sum(not p["ok"] for p in pieces), "wall_seconds": round(wall, 1), "lock_wait_seconds": round(wait, 1),
+               "variant_throughput": throughput(done, wall, wait), "claude_calls": llm.calls,
+               "claude_cost_usd": round(llm.cost, 4), "pieces": pieces}
+    (dest / "batch.json").write_text(json.dumps(summary, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    return summary
+
+
+def _at(hhmm: str, after: datetime) -> datetime:
+    """after 뒤 처음 오는 hh:mm."""
+    h, m = map(int, hhmm.split(":"))
+    t = after.replace(hour=h, minute=m, second=0, microsecond=0)
+    return t if t > after else t + timedelta(days=1)
+
+
+def main(argv: list[str] | None = None) -> int:
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
+    parser = argparse.ArgumentParser(description="변형 영상 밤 배치")
+    parser.add_argument("cmd", choices=["prepare", "run"])
+    parser.add_argument("--library", type=Path, default=LIBRARY)
+    parser.add_argument("--out", type=Path, default=OUT)
+    parser.add_argument("--n", type=int, default=30)
+    parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument("--start-at", default="")
+    parser.add_argument("--until", default="07:00")
+    args = parser.parse_args(argv)
+    library = load_library(args.library)
+    if args.cmd == "prepare":
+        print(json.dumps(prepare(library, args.out), ensure_ascii=False, indent=1))
+        return 0
+    products = json.loads((args.out / "products" / "products.json").read_text(encoding="utf-8"))["products"]
+    missing = unrecorded(products)
+    if missing:
+        print(f"rights.json에 없는 기준 사진(아무것도 만들지 않았다): {missing}", file=sys.stderr)
+        return 1
+    candidates = {k: [x["id"] for x in library[k]] for k in ("character", "product", "background")}
+    rows = sample(candidates, args.n, args.seed)
+    if args.start_at:
+        start = _at(args.start_at, datetime.now().astimezone())
+        log.info("%s까지 기다린다", start.isoformat(timespec="minutes"))
+        while datetime.now().astimezone() < start:
+            time.sleep(20)
+    now = datetime.now().astimezone()
+    summary = batch(rows, library, products, args.out / f"{now:%Y%m%d-%H%M}", _at(args.until, now))
+    print(json.dumps({k: v for k, v in summary.items() if k != "pieces"}, ensure_ascii=False, indent=1))
+    return 0 if summary["done"] else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

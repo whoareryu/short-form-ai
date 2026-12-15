@@ -12,6 +12,8 @@
 - 영화 홍보 쇼츠: `worker/.venv/bin/python -m studio.movie <작품 폴더> [--out DIR]`(설계 `docs/design/movie-promo.md`). 폴더는 `poster.*`, `stills/` 3~7장, `movie.json`. 결과 기본 `studio/data/movie-out/<작품>/`(git 무시). 판정 `worker/.venv/bin/python -m harness.checks.movie_check <결과 폴더>`
 - 샷 분해(2A): `worker/.venv/bin/python -m studio.shots <레퍼런스 영상> --ref-id <rights.json id> [--out DIR] [--no-labels]`. 권리 기록(`reference_video`, sha256 일치)이 없으면 멈춘다. 결과 기본 `studio/data/shots/<id>.json`(git 무시). 레퍼런스 발췌본은 `studio/data/refs/`
 - 교체 행렬(2A): `worker/.venv/bin/python -m studio.matrix <후보.json> --n N [--seed 0] [--out 행렬.json]`
+- 변형 밤 배치(2B): `worker/.venv/bin/python -m studio.variants prepare`(가상 상품 기준 사진 FLUX + BiRefNet 자르기, `studio/data/variants/products/`) → 기준 사진을 `rights.json`에 적은 뒤 `... studio.variants run --n 30 [--start-at 01:00] [--until 07:00]`. 한가한 시간(01:00~07:00)에만, `systemd-run --user --scope -p MemoryMax=17G -p MemorySwapMax=0` 안에서 돌린다. 결과 `studio/data/variants/<시각>/<행 id>/`(영상·meta·캡션·2C 목록 `variant.json`)와 `batch.json`(편별 시간·잠금 대기·`variant_throughput`). 게시하지 않는다
+- 표시 판정(2B): `worker/.venv/bin/python -m harness.checks.disclosure_check <배치 폴더|편 폴더 ...>`(`disclosure_present`)
 - 판정: `worker/.venv/bin/python -m harness.checks.shot_check studio/library/shots <샷 폴더> <행렬.json>`(`shot_split_f1`, `matrix_unique`, `matrix_even`, `rights_manifest`)
 - 테스트: `worker/.venv/bin/python -m pytest -q studio/tests`(`scripts/check.sh`가 돌린다)
 
@@ -22,6 +24,7 @@
 - `gen/i2v.py`: Wan2.2 TI2V-5B 이미지→영상 한 클립 측정(`i2v_seconds_per_clip`, `i2v_peak_vram_gib`). 텍스트 인코더를 먼저 돌려 내린 뒤 영상 모델을 올린다(시스템 메모리 23GB). torch·diffusers는 생성할 때만 불러와 테스트는 `worker/.venv`에서 돈다
 - `shots.py`: 컷(silent 표본 10fps 하드 컷 + 검은 화면 페이드 + 색 히스토그램 디졸브), 샷 표, `claude -p` 슬롯·카메라·비트 라벨(`shot-label@v1`), 정답 다수결 `vote`. 화면 내용은 남기지 않는다
 - `matrix.py`: 슬롯 후보(캐릭터 ≤ 3, 제품 ≤ 5, 배경 ≤ 6)로 중복 없고 값별 횟수 차이 ≤ 1인 조합 N개
+- `variants.py`, `gen/scene.py`, `library/variants.json`: 2B 밤 배치. 행마다 FLUX 배경 3장(`devlog/imagegen/gen.py`)에 잘라 낸 가상 상품(2C BiRefNet)을 붙이고 흰 배경 기준 사진을 더해 `still_motion` 홍보 렌더. GPU 잠금은 편마다 잡고 놓는다(FLUX·음성 CUDA·NVENC 렌더가 모두 GPU를 쓴다). 장면 구성표는 `claude -p`(내 로그인) `compose_storyboard`. 표시는 배지 `광고 · AI 생성 · 가상 상품`(영상 내내)과 캡션 첫 줄 devlog 가상 상품 문구(공정위 문구 확정 전 임시). 캐릭터 슬롯은 2D 전까지 비운다
 - `library/shots/<id>.gold.json`: 레퍼런스 정답 컷(페르소나 3명 다수결, 기록 `docs/review-verification/commerce-ax.md` 2A)
 - 분류 체계·태깅(1B), 기획 스키마·생성(1C, `schema.py`·`plan.py`·`library/`)은 따로 들어온다
 

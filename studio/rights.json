@@ -127,6 +127,61 @@
       "contains_person": false,
       "real_brand": false,
       "sha256": "c63da22e28863342165f7d266c0fa1dc952679d1b912963eaa1e272664b72526"
+    },
+    {
+      "id": "gen-flux-variant-p-mug",
+      "kind": "product_photo",
+      "path": "studio/data/variants/products/p-mug.png",
+      "source": "FLUX.1-schnell로 만든 가상 상품 기준 사진(2B 변형 밤 배치 2026-12-16, 가상 브랜드 포근담 '새벽 도자기 머그', 흰 배경, 사람·글자·로고 없음)",
+      "license": "ai_generated",
+      "recorded_at": "2026-12-16",
+      "contains_person": false,
+      "real_brand": false,
+      "sha256": "f4d6e885ece957497ddfbfc3721d4242466f476aea28e5688077e417472acf96"
+    },
+    {
+      "id": "gen-flux-variant-p-candle",
+      "kind": "product_photo",
+      "path": "studio/data/variants/products/p-candle.png",
+      "source": "FLUX.1-schnell로 만든 가상 상품 기준 사진(2B 변형 밤 배치 2026-12-16, 가상 브랜드 솔결향 '편백 유리 향초', 흰 배경, 사람·글자·로고 없음)",
+      "license": "ai_generated",
+      "recorded_at": "2026-12-16",
+      "contains_person": false,
+      "real_brand": false,
+      "sha256": "92129f0276276223b6800e1c1603d71930f7d65855a920a341cdf29d1e0bff59"
+    },
+    {
+      "id": "gen-flux-variant-p-tumbler",
+      "kind": "product_photo",
+      "path": "studio/data/variants/products/p-tumbler.png",
+      "source": "FLUX.1-schnell로 만든 가상 상품 기준 사진(2B 변형 밤 배치 2026-12-16, 가상 브랜드 물빛담 '대나무 뚜껑 텀블러', 흰 배경, 사람·글자·로고 없음)",
+      "license": "ai_generated",
+      "recorded_at": "2026-12-16",
+      "contains_person": false,
+      "real_brand": false,
+      "sha256": "6480c01f839394d4be358b6dd9924f5da75ff4ebbfbf10024814c61275d203a9"
+    },
+    {
+      "id": "gen-flux-variant-p-serum",
+      "kind": "product_photo",
+      "path": "studio/data/variants/products/p-serum.png",
+      "source": "FLUX.1-schnell로 만든 가상 상품 기준 사진(2B 변형 밤 배치 2026-12-16, 가상 브랜드 결다움 '유리 스포이트 세럼', 흰 배경, 사람·글자·로고 없음)",
+      "license": "ai_generated",
+      "recorded_at": "2026-12-16",
+      "contains_person": false,
+      "real_brand": false,
+      "sha256": "1bcedee9e05e8ea95faa0f621ac7893c023aa9dd08bfd369ba9a63727a85b681"
+    },
+    {
+      "id": "gen-flux-variant-p-pouch",
+      "kind": "product_photo",
+      "path": "studio/data/variants/products/p-pouch.png",
+      "source": "FLUX.1-schnell로 만든 가상 상품 기준 사진(2B 변형 밤 배치 2026-12-16, 가상 브랜드 하루곁 '리넨 지퍼 파우치', 흰 배경, 사람·글자·로고 없음)",
+      "license": "ai_generated",
+      "recorded_at": "2026-12-16",
+      "contains_person": false,
+      "real_brand": false,
+      "sha256": "d10af0b91a8098f3ef13852acadde5cbc995cb6db519e4f3dcc4f28f33d629ea"
     }
   ]
 }
