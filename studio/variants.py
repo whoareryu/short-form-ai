@@ -12,8 +12,11 @@
   devlog 가상 상품 릴스와 같은 compose_storyboard)가 쓰고 호출 수·비용을 남긴다.
 - 결과: <out>/<배치>/<행 id>/video.mp4, meta.json(구성표·표시·권리·시간), caption.txt, variant.json(2C variant_check
   목록), batch.json(편별 시간, 잠금 대기, variant_throughput). 결과 폴더는 git 밖이고 게시하지 않는다.
-- 표시(harness/checks/disclosure_check.py, `disclosure_present`): 영상 내내 왼쪽 위 배지(광고 · AI 생성 · 가상 상품),
-  캡션 첫 줄에 devlog 가상 상품 문구. 광고 문구는 공정위 지침 원문을 사람이 확인하기 전까지 임시(rights.NEEDS_REVIEW).
+- 표시(harness/checks/disclosure_check.py, `disclosure_present`): 영상 내내 왼쪽 위 배지와 캡션 첫 줄. 대가 없는 가상
+  상품 예시(상품의 `ad` 기본 거짓)는 "AI 생성 · 가상 상품"만, 실제 광고주 영상(`ad` 참)만 "광고"를 더한다(2026-12-16,
+  사용자). 광고 문구는 실제 광고주 영상을 만들 때 공정위 지침 원문을 사람이 확인한다(rights.NEEDS_REVIEW).
+- 권리: 편마다 만든 사진은 meta.json의 rights 칸에 sha256·생성 모델·프롬프트 참조(bg/spec.json#번호)와 함께 적는다
+  (harness/checks/rights_check.py가 편 폴더도 본다).
 """
 
 import argparse
@@ -33,11 +36,11 @@ from pathlib import Path
 from PIL import Image
 
 from devlog import music as devlog_music
-from devlog.promoreel import DISCLOSURE, END_CTA, _pill
+from devlog.promoreel import END_CTA, _pill
 from studio import ROOT
 from studio.gen import scene
 from studio.matrix import sample
-from studio.rights import AD_BADGE, AI_BADGE, NEEDS_REVIEW, load_manifest
+from studio.rights import AD_BADGE, AD_CAPTION, AI_BADGE, NEEDS_REVIEW, VIRTUAL_BADGE, load_manifest
 
 from llm.compose import compose_storyboard  # noqa: E402
 from render.music import _TRACKS, track_for  # noqa: E402
@@ -51,11 +54,24 @@ log = logging.getLogger(__name__)
 LIBRARY = ROOT / "studio" / "library" / "variants.json"
 OUT = ROOT / "studio" / "data" / "variants"  # git 무시
 PRODUCT_SEED = 20261216
-BADGE_TEXT = f"{AD_BADGE} · {AI_BADGE} · 가상 상품"
-BADGE = {"text": BADGE_TEXT, "top": AI_BADGE_TOP, "left": 40, "size": 34}  # "AI 음성"(오른쪽)과 같은 높이 왼쪽
-CAPTION_FIRST = DISCLOSURE  # devlog 가상 상품 문구(AI·광고·가상). 미확정: 공정위 문구를 사람이 정하면 바꾼다
-TAGS = "#가상상품 #AI광고 #CutPick"
+BADGE_PLACE = {"top": AI_BADGE_TOP, "left": 40, "size": 34}  # "AI 음성"(오른쪽)과 같은 높이 왼쪽
+VIRTUAL_CAPTION = f"※ {AI_BADGE} 영상 · {VIRTUAL_BADGE} 예시예요. 지어낸 브랜드이고 실제로 팔지 않아요."
+AD_CAPTION_FIRST = f"{AD_CAPTION} AI로 만든 장면이 들어 있습니다."  # 실제 광고주 영상. 공정위 원문 확인 전 임시
+TAGS = "#가상상품 #AI생성 #CutPick"
+IMAGE_MODEL = "FLUX.1-schnell(devlog/imagegen/gen.py)"
 DEFAULT_ESTIMATE = 15 * 60.0  # 첫 편 전에는 한 편을 15분으로 어림한다
+
+
+def disclosure(product: dict) -> tuple[bool, bool, str, str]:
+    """(ad, virtual, 배지 문구, 캡션 첫 줄). 상품의 ad(대가 있음)는 기본 거짓, virtual(지어낸 상품)은 기본 참."""
+    ad, virtual = bool(product.get("ad", False)), bool(product.get("virtual", True))
+    if not (ad or virtual):
+        raise ValueError(f"{product.get('id')}: 대가 없는 실제 상품의 표시는 아직 정하지 않았다")
+    text = " · ".join([AD_BADGE] * ad + [AI_BADGE] + [VIRTUAL_BADGE] * virtual)
+    return ad, virtual, text, AD_CAPTION_FIRST if ad else VIRTUAL_CAPTION
+
+
+BADGE = {"text": disclosure({})[2], **BADGE_PLACE}  # 대가 없는 가상 상품(기본)
 
 
 def badge_png(dest: Path, spec: dict = BADGE) -> Path:
@@ -135,8 +151,10 @@ def describe(product: dict, background: dict) -> str:
 
 def caption(product: dict, background: dict, mood: str) -> str:
     song = next(t for t in devlog_music.TRACKS if t.file == _TRACKS[mood][0])
-    return "\n".join([CAPTION_FIRST, "", f"{product['brand']} '{product['name']}' · {background['ko']}",
-                      "가상 브랜드·가상 상품으로 만든 변형 영상 예시예요.", "", TAGS, "", f"🎵 {song.credit()}"]) + "\n"
+    ad, _, _, first = disclosure(product)
+    return "\n".join([first, "", f"{product['brand']} '{product['name']}' · {background['ko']}",
+                      "가상 브랜드·가상 상품으로 만든 변형 영상 예시예요.", "", "#광고 " * ad + TAGS, "",
+                      f"🎵 {song.credit()}"]) + "\n"
 
 
 def make_variant(row: dict, library: dict, products: dict, folder: Path, *, lock=scene.gpu_lock, **kw) -> dict:
@@ -156,10 +174,13 @@ def _make(row: dict, library: dict, products: dict, folder: Path, *, run=subproc
     product = next(p for p in library["product"] if p["id"] == row["product"])
     background = next(b for b in library["background"] if b["id"] == row["background"])
     rid = row_id(row)
+    ad, virtual, badge_text, first = disclosure(product)
+    badge = {"text": badge_text, **BADGE_PLACE}
+    seed = row_seed(rid)
     shutil.rmtree(folder, ignore_errors=True)
     folder.mkdir(parents=True)
     prompts = [f"{background['prompt']}, {view}{scene.BACKGROUND_STYLE}" for view in scene.VIEWS]
-    bgs, _, gen = scene.flux(prompts, row_seed(rid), folder / "bg", run, contextlib.nullcontext)
+    bgs, _, gen = scene.flux(prompts, seed, folder / "bg", run, contextlib.nullcontext)
     ref = products[row["product"]]
     with Image.open(ROOT / ref["cut"]) as cut:
         cut.load()
@@ -186,7 +207,7 @@ def _make(row: dict, library: dict, products: dict, folder: Path, *, run=subproc
         frames = [scene_frame(p, work / f"frame-{n}.png") for n, p in enumerate(photos, 1)]
         overlays = promo_overlays(storyboard, work, voice.seconds if voice else None,
                                   frames[storyboard["scenes"][0]["photo"] - 1])
-        overlays.append((badge_png(work / "badge.png"), 0.0, total))
+        overlays.append((badge_png(work / "badge.png", badge), 0.0, total))
         narration = [(voice.synth(text, work / f"voice-{k}.wav"), start)
                      for k, (text, _, start, _) in enumerate(narration_plan(storyboard))] if voice else []
         cmd = build_promo_command(storyboard, frames, overlays, track_for(storyboard["music"]), video, narration)
@@ -195,15 +216,19 @@ def _make(row: dict, library: dict, products: dict, folder: Path, *, run=subproc
         rendered = time.monotonic()
     timing = {"flux_seconds": round(gen, 1), "compose_seconds": round(compose_s, 1), "render_seconds": round(rendered - got, 1),
               "total_seconds": round(time.monotonic() - t0, 1)}
-    generated = [*bgs, *(folder / s["image"] for s in shots)]
+    made = [{"path": _rel(p), "kind": "background", "source": f"{IMAGE_MODEL} 배경, seed {seed + k + 1}",
+             "prompt_ref": f"bg/spec.json#{k}"} for k, p in enumerate(bgs)]
+    made += [{"path": _rel(folder / s["image"]), "kind": "generated",
+              "source": f"bg/shot-{k + 1}.png에 기준 사진({ref['photo']})을 잘라 붙인 합성(studio/gen/scene.place)",
+              "prompt_ref": f"bg/spec.json#{k}"} for k, s in enumerate(shots)]
     meta = {"id": rid, "row": row, "product": product, "background": background, "storyboard": storyboard,
             "duration": round(total, 2), "voice": bool(voice),
-            "disclosure": {"ai": True, "ad": True, "virtual": True, "badges": [{**BADGE, "start": 0.0, "end": round(total, 2)}],
-                           "caption_first_line": CAPTION_FIRST, "needs_review": list(NEEDS_REVIEW) + ["CAPTION_FIRST"]},
-            "rights": [{"path": _rel(p), "sha256": _sha256(p), "license": "ai_generated", "kind": "background" if p.parent.name == "bg"
-                        else "generated", "contains_person": False, "real_brand": False} for p in generated]
+            "disclosure": {"ai": True, "ad": ad, "virtual": virtual, "badges": [{**badge, "start": 0.0, "end": round(total, 2)}],
+                           "caption_first_line": first, "needs_review": list(NEEDS_REVIEW) if ad else []},
+            "rights": [{**m, "sha256": _sha256(ROOT / m["path"]), "license": "ai_generated", "model": IMAGE_MODEL,
+                        "contains_person": False, "real_brand": False} for m in made]
                       + [{"path": ref["photo"], "sha256": ref["sha256"], "license": "ai_generated", "kind": "product_photo",
-                          "contains_person": False, "real_brand": False}],
+                          "source": "studio/rights.json 기록", "contains_person": False, "real_brand": False}],
             "timing": timing, "created_at": datetime.now().astimezone().isoformat(timespec="seconds")}
     (folder / "meta.json").write_text(json.dumps(meta, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     (folder / "caption.txt").write_text(caption(product, background, storyboard["music"]), encoding="utf-8")

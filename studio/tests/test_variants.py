@@ -12,7 +12,7 @@ from PIL import Image
 from studio import variants
 from studio.gen import scene
 from studio.matrix import sample
-from studio.rights import AD_BADGE, AI_BADGE
+from studio.rights import AD_BADGE, AI_BADGE, VIRTUAL_BADGE
 
 LIB = variants.load_library()
 
@@ -51,10 +51,18 @@ def test_place_box_inside_and_pasted():
         assert img.getpixel((cx, cy)) == (255, 0, 0)
 
 
-def test_badge_has_both_marks():
-    assert AI_BADGE in variants.BADGE["text"] and AD_BADGE in variants.BADGE["text"]
-    first = variants.CAPTION_FIRST
-    assert "AI" in first and "광고" in first
+def test_disclosure_by_payment():
+    # 대가 없는 가상 상품(기본): "AI 생성 · 가상 상품"만, 광고 없음
+    ad, virtual, badge, first = variants.disclosure({})
+    assert (ad, virtual, badge) == (False, True, f"{AI_BADGE} · {VIRTUAL_BADGE}")
+    assert AI_BADGE in first and VIRTUAL_BADGE in first and AD_BADGE not in first
+    assert variants.BADGE["text"] == badge
+    # 실제 광고주 영상(대가 있음)
+    ad, _, badge, first = variants.disclosure({"ad": True, "virtual": False})
+    assert ad and badge == f"{AD_BADGE} · {AI_BADGE}" and "AI" in first and AD_BADGE in first
+    with pytest.raises(ValueError):
+        variants.disclosure({"virtual": False})
+    assert not any("ad" in p for p in LIB["product"])  # 가상 상품 후보는 모두 대가 없음
 
 
 def test_make_variant(tmp_path, monkeypatch):
@@ -86,7 +94,13 @@ def test_make_variant(tmp_path, monkeypatch):
     assert badge["start"] == 0.0 and badge["end"] == meta["duration"]
     assert {r["kind"] for r in meta["rights"]} == {"background", "generated", "product_photo"}
     assert not any(r["contains_person"] or r["real_brand"] for r in meta["rights"])
-    assert (folder / "caption.txt").read_text(encoding="utf-8").splitlines()[0] == variants.CAPTION_FIRST
+    assert badge["text"] == variants.BADGE["text"] and meta["disclosure"]["ad"] is False
+    assert meta["disclosure"]["needs_review"] == []
+    made = [r for r in meta["rights"] if r["kind"] != "product_photo"]
+    assert [r["prompt_ref"] for r in made] == [f"bg/spec.json#{k}" for k in range(3)] * 2
+    assert all(r["model"] == variants.IMAGE_MODEL and r["source"] for r in made)
+    lines = (folder / "caption.txt").read_text(encoding="utf-8").splitlines()
+    assert lines[0] == variants.VIRTUAL_CAPTION and "광고" not in "".join(lines)
     manifest = json.loads((folder / "variant.json").read_text(encoding="utf-8"))
     assert manifest["characters"] == [] and len(manifest["shots"]) == 3
     assert all((folder / s["image"]).is_file() for s in manifest["shots"])
