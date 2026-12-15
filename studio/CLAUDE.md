@@ -1,0 +1,1 @@
+../docs/studio-CLAUDE.md
