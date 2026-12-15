@@ -1,0 +1,129 @@
+"""studio.variants·studio.gen.scene: 가짜 FLUX·가짜 FFmpeg·가짜 구성표로 돈다(GPU·claude를 부르지 않는다)."""
+
+import contextlib
+import json
+import subprocess
+from datetime import datetime, timedelta
+from pathlib import Path
+
+import pytest
+from PIL import Image
+
+from studio import variants
+from studio.gen import scene
+from studio.matrix import sample
+from studio.rights import AD_BADGE, AI_BADGE
+
+LIB = variants.load_library()
+
+
+def nolock():
+    return contextlib.nullcontext()
+
+
+def fake_run(calls):
+    def run(cmd, **kw):
+        calls.append(cmd)
+        if cmd[0] == "ffmpeg":
+            Path(cmd[-1]).write_bytes(b"mp4")
+        else:  # FLUX: spec의 프롬프트 수만큼 사진
+            spec, folder = Path(cmd[2]), Path(cmd[3])
+            for n in range(1, len(json.loads(spec.read_text())["prompts"]) + 1):
+                Image.new("RGB", (768, 1024), (120, 140, 160)).save(folder / f"shot-{n}.png")
+        return subprocess.CompletedProcess(cmd, 0, "", "")
+    return run
+
+
+def test_library_is_virtual_and_fits_matrix():
+    assert LIB["character"] == []  # 2D 전까지 사람 없는 구성
+    rows = sample({k: [x["id"] for x in LIB[k]] for k in ("character", "product", "background")}, 30)
+    assert len({variants.row_id(r) for r in rows}) == 30
+    assert all("가상" in p["desc"] for p in LIB["product"])
+
+
+def test_place_box_inside_and_pasted():
+    product = Image.new("RGBA", (200, 400), (255, 0, 0, 255))
+    bg = Image.new("RGB", (768, 1024), (0, 0, 255))
+    for view in range(3):
+        img, (x, y, w, h) = scene.place(product, bg, view)
+        assert 0.125 <= x and x + w <= 0.875 and y + h <= 1.0  # 9:16 가운데 자르기 안
+        cx, cy = round((x + w / 2) * 768), round((y + h / 2) * 1024)
+        assert img.getpixel((cx, cy)) == (255, 0, 0)
+
+
+def test_badge_has_both_marks():
+    assert AI_BADGE in variants.BADGE["text"] and AD_BADGE in variants.BADGE["text"]
+    first = variants.CAPTION_FIRST
+    assert "AI" in first and "광고" in first
+
+
+def test_make_variant(tmp_path, monkeypatch):
+    root = tmp_path / "root"
+    monkeypatch.setattr(variants, "ROOT", root)
+    (root / "p").mkdir(parents=True)
+    Image.new("RGB", (768, 1024), "white").save(root / "p" / "p-mug.png")
+    Image.new("RGBA", (100, 200), (200, 180, 150, 255)).save(root / "p" / "p-mug-cut.png")
+    products = {"p-mug": {"photo": "p/p-mug.png", "cut": "p/p-mug-cut.png", "box": [0.3, 0.2, 0.4, 0.6], "sha256": "x"}}
+    sb = {"hook_title": "아침 한 잔", "music": "calm", "end_card": {"title": "포근담", "cta": "지금"},
+          "scenes": [{"photo": n, "seconds": 2.0, "caption": f"장면 {n}", "caption_at": "bottom", "motion": "zoom_in"}
+                     for n in (1, 2, 3, 4)]}
+    seen = {}
+
+    def compose(prompt, photos, **kw):
+        seen["prompt"], seen["photos"], seen["auth"] = prompt, photos, kw["auth"]
+        return json.loads(json.dumps(sb))
+
+    monkeypatch.setattr(variants, "compose_storyboard", compose)
+    calls = []
+    folder = tmp_path / "out" / "p-mug__bg-cafe"
+    timing = variants.make_variant({"product": "p-mug", "background": "bg-cafe"}, LIB, products, folder,
+                                   run=fake_run(calls), lock=nolock, voice_loader=lambda: None)
+    assert seen["auth"] == "login" and len(seen["photos"]) == 4 and "가상 상품" in seen["prompt"]
+    assert [c[0] for c in calls][-1] == "ffmpeg" and len(calls) == 2
+    meta = json.loads((folder / "meta.json").read_text(encoding="utf-8"))
+    assert meta["storyboard"]["end_card"]["cta"] == variants.END_CTA
+    badge = meta["disclosure"]["badges"][0]
+    assert badge["start"] == 0.0 and badge["end"] == meta["duration"]
+    assert {r["kind"] for r in meta["rights"]} == {"background", "generated", "product_photo"}
+    assert not any(r["contains_person"] or r["real_brand"] for r in meta["rights"])
+    assert (folder / "caption.txt").read_text(encoding="utf-8").splitlines()[0] == variants.CAPTION_FIRST
+    manifest = json.loads((folder / "variant.json").read_text(encoding="utf-8"))
+    assert manifest["characters"] == [] and len(manifest["shots"]) == 3
+    assert all((folder / s["image"]).is_file() for s in manifest["shots"])
+    assert set(timing) >= {"lock_wait_seconds", "flux_seconds", "compose_seconds", "render_seconds", "total_seconds"}
+
+
+def test_batch_stops_before_until_and_counts(tmp_path):
+    clock = [datetime(2026, 12, 17, 1, 0).astimezone()]
+    rows = [{"product": f"p{i}", "background": "b"} for i in range(10)]
+
+    def maker(row, *a, **kw):
+        if row["product"] == "p1":
+            raise RuntimeError("GPU 잠금을 못 잡음")
+        clock[0] += timedelta(minutes=50)
+        return {"total_seconds": 3000.0, "lock_wait_seconds": 600.0}
+
+    s = variants.batch(rows, LIB, {}, tmp_path / "b", datetime(2026, 12, 17, 4, 0).astimezone(), now=lambda: clock[0],
+                       maker=maker)
+    # 01:00 p0(→01:50), p1 실패, 01:50 p2(→02:40), 02:40 p3(→03:30), 03:30에는 50분 걸릴 편을 시작하지 않는다
+    assert s["done"] == 3 and s["failed"] == 1 and len(s["pieces"]) == 4
+    assert s["lock_wait_seconds"] == 1800.0
+    assert json.loads((tmp_path / "b" / "batch.json").read_text())["done"] == 3
+
+
+def test_throughput():
+    assert variants.throughput(20, 6 * 3600 + 600, 600) == 20.0
+    assert variants.throughput(0, 100, 0) == 0.0
+
+
+def test_claude_counter():
+    out = '{"type":"system"}\n{"type":"result","total_cost_usd":0.0123}\n'
+    c = variants.Claude(lambda *a, **k: subprocess.CompletedProcess(a, 0, out, ""))
+    c(["claude"]), c(["claude"])
+    assert c.calls == 2 and c.cost == pytest.approx(0.0246)
+
+
+def test_unrecorded():
+    products = {"a": {"photo": "x.png", "sha256": "1"}, "b": {"photo": "y.png", "sha256": "2"}}
+    manifest = [{"path": "x.png", "sha256": "1"}, {"path": "y.png", "sha256": "9"}]
+    assert variants.unrecorded(products, manifest) == ["y.png"]

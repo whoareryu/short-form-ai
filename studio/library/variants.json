@@ -1,0 +1,36 @@
+{
+ "version": 1,
+ "note": "2B 밤 배치 후보. 상품·브랜드는 모두 지어낸 가상 상품이다(실존 브랜드 아님, 영상·캡션에 가상이라고 표시). 캐릭터 슬롯은 2D 전까지 비운다(사람 없는 구성).",
+ "character": [],
+ "product": [
+  {"id": "p-mug", "brand": "포근담", "name": "새벽 도자기 머그",
+   "desc": "가상 브랜드 포근담의 크림색 도자기 머그. 아침 커피를 천천히 마시는 사람에게, 차분하고 따뜻한 분위기로.",
+   "prompt": "a matte speckled cream ceramic mug with a thick rounded handle, empty, side view"},
+  {"id": "p-candle", "brand": "솔결향", "name": "편백 유리 향초",
+   "desc": "가상 브랜드 솔결향의 호박색 유리병 향초. 퇴근 뒤 방을 정리하고 쉬고 싶은 사람에게, 조용하고 포근한 분위기로.",
+   "prompt": "a frosted amber glass jar candle with a wooden wick and a natural wax surface, unlit, no label"},
+  {"id": "p-tumbler", "brand": "물빛담", "name": "대나무 뚜껑 텀블러",
+   "desc": "가상 브랜드 물빛담의 남색 스테인리스 텀블러. 매일 들고 다니는 사람에게, 산뜻하고 단정한 분위기로.",
+   "prompt": "a matte navy blue stainless steel tumbler with a bamboo lid, standing upright, no label"},
+  {"id": "p-serum", "brand": "결다움", "name": "유리 스포이트 세럼",
+   "desc": "가상 브랜드 결다움의 반투명 유리 스포이트 병. 저녁 루틴을 단순하게 하고 싶은 사람에게, 깨끗하고 맑은 분위기로.",
+   "prompt": "a minimal frosted glass dropper bottle with a white rubber bulb and pale pink liquid, no label"},
+  {"id": "p-pouch", "brand": "하루곁", "name": "리넨 지퍼 파우치",
+   "desc": "가상 브랜드 하루곁의 베이지 리넨 파우치. 가방 속 작은 물건을 챙기는 사람에게, 소박하고 편안한 분위기로.",
+   "prompt": "a small natural beige linen zipper pouch with a wooden zipper pull, standing slightly, no label"}
+ ],
+ "background": [
+  {"id": "bg-cafe", "ko": "창가 카페 나무 탁자, 아침 햇살",
+   "prompt": "a wooden cafe table by a large window with soft morning sunlight, blurred cafe interior behind"},
+  {"id": "bg-kitchen", "ko": "흰 대리석 부엌 조리대, 낮 햇빛",
+   "prompt": "a white marble kitchen countertop in soft daylight, green herbs in a pot far in the background"},
+  {"id": "bg-desk", "ko": "창가 밝은 원목 책상",
+   "prompt": "a tidy light oak desk near a window, a closed notebook and a small plant far in the background"},
+  {"id": "bg-camp", "ko": "솔숲 캠핑 탁자, 해 질 녘",
+   "prompt": "a wooden camping table outdoors in a pine forest at golden hour"},
+  {"id": "bg-bedside", "ko": "리넨을 깐 침대 옆 협탁, 저녁 스탠드 불빛",
+   "prompt": "a bedside table covered with linen cloth, warm lamp light in the evening, cozy bedroom blurred behind"},
+  {"id": "bg-studio", "ko": "복숭아색 촬영 배경과 둥근 받침대",
+   "prompt": "a pastel peach studio backdrop with a round plaster plinth in the center, soft shadows"}
+ ]
+}
