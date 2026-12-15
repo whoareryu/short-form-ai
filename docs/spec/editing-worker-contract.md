@@ -9,7 +9,7 @@
 - 모든 경로는 `/api/v1/internal/jobs` 아래이고 `X-Worker-Token` 헤더가 필요하다(없거나 다르면 401).
 - 시간 값은 초 단위 실수다. 수는 유한해야 하고(`NaN`, `Infinity` 금지) 문자열에 NUL(U+0000)이 있으면 안 된다.
 - 수와 불리언은 JSON 타입 그대로 보낸다. `"10"`, `true`를 수로, `1`·`"yes"`를 불리언으로 바꿔 받지 않는다(정수는 실수 자리에 쓸 수 있다).
-- 결과·요청 객체는 정의되지 않은 키를 거부한다.
+- 결과·요청 객체는 정의되지 않은 키를 거부한다. 그래서 선택 키를 새로 더할 때는 백엔드를 먼저 배포한다(옛 백엔드는 새 키가 든 complete를 422로 거절하고, 작업자는 그 작업을 다시 시도하지 않는 실패로 보고한다).
 - 오류 본문은 `{"error": 오류 이름, "detail": 설명}`이다. 404 `JobNotFound`, 409 `LeaseLost`·`InvalidStateTransition`, 422 `InvalidJobResult`·`InvalidArtifactName`·`InvalidValue`·`ValidationError`(요청 형식, `kinds`의 알 수 없는 값 포함), 401·413 `HTTPError`, 503 `StorageUnavailable`, 500 `InternalError`.
 - 요청 본문은 16MiB(`MAX_INTERNAL_REQUEST_BYTES`) 이하다. 이 상한은 `X-Worker-Token`이 맞을 때만 쓰고, 아니면 공개 API 상한(1MiB)이 먼저 걸려 413이 될 수 있다.
 - `worker_id`는 작업자 프로세스마다 고유해야 한다(예: 호스트명 + 프로세스 id + 시작 시각). 재시작한 프로세스가 같은 id를 쓰면 이전 시도의 늦은 요청을 구분하지 못한다.
@@ -69,6 +69,12 @@ payload는 작업을 만들 때의 스냅숏이다. 같은 작업을 다시 받�
 | `promo_render` | `render`와 같은 형식, `{outputs: [{short_id: "promo-1", output_name: "shorts/promo-1.mp4", duration: 18.4}]}` | `output_name`이 저장소에 있어야 한다. 음성을 넣어 영상 길이가 구성표 계산과 달라지면 `duration`(실제 길이, 초)을 보낸다 |
 
 규칙을 어기거나 산출물이 없으면 422 `InvalidJobResult`이고 작업은 running으로 남는다(고쳐서 다시 complete하거나 fail한다).
+
+모든 종류의 `result`는 선택 키 `llm_cost_usd`(수, 0 이상 1000 이하, USD)를 더 받는다(2026-12-16 추가).
+- 값: 그 작업 시도에서 작업자가 부른 `claude -p` 봉투의 `total_cost_usd` 합이다. 실패 응답이라도 봉투에 값이 있으면 더한다. 로컬 LLM(Ollama) 호출은 0이고, LLM을 부르지 않은 작업도 0을 보낸다. 작업자는 작업마다 0부터 센다(`worker/llm/claude_cli.py`의 `take_llm_cost`, `worker/runner/loop.py`).
+- 백엔드는 성공한 작업의 `editing_jobs.llm_cost_usd`(`Numeric(10,4)`, 빈 값 허용)에 저장한다. 키가 없으면(옛 작업자) 빈 값이다. 문자열·불리언·음수·1000 초과는 422 `InvalidJobResult`다.
+- 실패한 시도(`fail`, 리스 만료)의 비용은 보내지 않아 남지 않는다. 그래서 합계는 실제 청구보다 작을 수 있다.
+- 하위 호환: 옛 작업자가 키 없이 보내도 새 백엔드는 받는다. 새 작업자가 옛 백엔드에 보내면 422로 거절되므로 백엔드를 먼저 배포한다(1장).
 
 ## 5. 산출물 이름
 

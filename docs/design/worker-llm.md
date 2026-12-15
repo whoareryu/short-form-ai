@@ -61,6 +61,7 @@ claude -p --bare --output-format json --model <CUTPICK_LLM_MODEL> --max-turns 1 
 
 - 호출 한 번의 상한은 `CUTPICK_LLM_MAX_BUDGET_USD`(기본 0.25달러)다. 기본 라우팅에서 유료 호출은 말 영상의 분할(재시도 포함 최대 두 번)과 무음 영상의 장면 고르기(최대 두 번)뿐이라 영상당 최대 비용은 상한의 2배다. 모두 `claude`로 되돌리면(`CUTPICK_LLM_ROUTE=claude`) 말 영상은 말 판정·분할·분위기 세 번, 재시도를 합쳐 최대 여섯 번(상한의 6배)이다.
 - 모델은 `CUTPICK_LLM_MODEL`(기본 `sonnet`)로 고른다. 로컬로 보내는 작업은 API 비용이 없다.
+- 쓴 비용은 봉투의 `total_cost_usd`를 작업 단위로 더해 complete 결과의 선택 키 `llm_cost_usd`로 백엔드에 알린다(`docs/spec/editing-worker-contract.md` 4장). 관리자 API가 일별·작업 종류별로 더해 보인다(`docs/design/admin-dashboard.md` 3.1).
 - 자동 테스트는 가짜 실행기만 쓴다. 실제 호출 테스트(`worker/tests/test_llm_live.py`)는 `CUTPICK_LLM_LIVE=1`일 때만 돈다.
 
 ## 5. 숏폼 나누기 응답 보정

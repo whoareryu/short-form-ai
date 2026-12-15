@@ -1,11 +1,12 @@
 """admin BC 조립."""
 
 from apps.admin.adapter.outbound.clock.system_clock import SystemClock
+from apps.admin.adapter.outbound.readers.sql_llm_cost_reader import SqlLlmCostReader
 from apps.admin.adapter.outbound.readers.sql_user_reader import SqlUserReader
 from apps.admin.adapter.outbound.repositories.sqlalchemy_audit_log import SqlAlchemyAuditLog
 from apps.admin.app.dtos.admin_dtos import AdminCall
-from apps.admin.app.ports.input.admin_use_cases import GetAdminMe
-from apps.admin.app.use_cases.admin_use_cases import GetAdminMeService, RecordAdminCallService
+from apps.admin.app.ports.input.admin_use_cases import GetAdminMe, GetLlmCosts
+from apps.admin.app.use_cases.admin_use_cases import GetAdminMeService, GetLlmCostsService, RecordAdminCallService
 from core.matrix.grid_oracle_database_manager import SessionDep, get_session_factory
 from core.matrix.grid_zion_session_manager import (  # noqa: F401  inbound가 쓰도록 다시 내보낸다
     ADMIN_ACTOR_ID,
@@ -17,6 +18,10 @@ from core.matrix.grid_zion_session_manager import (  # noqa: F401  inbound가 �
 
 def get_get_admin_me(session: SessionDep) -> GetAdminMe:
     return GetAdminMeService(SqlUserReader(session))
+
+
+def get_get_llm_costs(session: SessionDep) -> GetLlmCosts:
+    return GetLlmCostsService(SqlLlmCostReader(session), SystemClock())
 
 
 def record_admin_call(call: AdminCall) -> None:

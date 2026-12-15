@@ -16,13 +16,18 @@
       "type": "string", "maxLength": 200,
       "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*(/[A-Za-z0-9][A-Za-z0-9._-]*)*$"
     },
+    "llm_cost_usd": {
+      "description": "선택 키. 이 작업에서 작업자가 부른 claude -p 봉투의 total_cost_usd 합(USD). 로컬 LLM 호출은 0, LLM을 부르지 않았으면 0. 옛 작업자는 보내지 않는다(백엔드는 빈 값으로 저장).",
+      "type": "number", "minimum": 0, "maximum": 1000
+    },
     "preprocess": {
       "type": "object",
       "additionalProperties": false,
       "required": ["media_kind", "persons"],
       "properties": {
         "media_kind": {"enum": ["speech", "silent"]},
-        "persons": {"type": "array", "items": {"$ref": "#/$defs/person"}}
+        "persons": {"type": "array", "items": {"$ref": "#/$defs/person"}},
+        "llm_cost_usd": {"$ref": "#/$defs/llm_cost_usd"}
       }
     },
     "person": {
@@ -39,7 +44,8 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "transcript": {"type": "array", "default": [], "items": {"$ref": "#/$defs/segment"}}
+        "transcript": {"type": "array", "default": [], "items": {"$ref": "#/$defs/segment"}},
+        "llm_cost_usd": {"$ref": "#/$defs/llm_cost_usd"}
       }
     },
     "segment": {
@@ -60,7 +66,8 @@
       "additionalProperties": false,
       "required": ["shorts"],
       "properties": {
-        "shorts": {"type": "array", "minItems": 1, "maxItems": 5, "items": {"$ref": "#/$defs/short"}}
+        "shorts": {"type": "array", "minItems": 1, "maxItems": 5, "items": {"$ref": "#/$defs/short"}},
+        "llm_cost_usd": {"$ref": "#/$defs/llm_cost_usd"}
       }
     },
     "short": {
@@ -83,7 +90,8 @@
       "additionalProperties": false,
       "required": ["outputs"],
       "properties": {
-        "outputs": {"type": "array", "items": {"$ref": "#/$defs/output"}}
+        "outputs": {"type": "array", "items": {"$ref": "#/$defs/output"}},
+        "llm_cost_usd": {"$ref": "#/$defs/llm_cost_usd"}
       }
     },
     "output": {
@@ -102,7 +110,8 @@
       "additionalProperties": false,
       "required": ["storyboard"],
       "properties": {
-        "storyboard": {"$ref": "#/$defs/storyboard"}
+        "storyboard": {"$ref": "#/$defs/storyboard"},
+        "llm_cost_usd": {"$ref": "#/$defs/llm_cost_usd"}
       }
     },
     "storyboard": {

@@ -80,8 +80,45 @@ def test_success_completes_with_handler_result():
     assert make_worker(server, handler).run_once() is True
     assert seen == {"payload": {"x": 1}, "src": "https://r2/src?v=1",
                     "urls": {"put": {"shorts/a.mp4": "https://r2/put/shorts/a.mp4"}, "get": {}}}
-    assert server.body("/j1/complete") == {"worker_id": "w-1", "result": {"shorts": []}}
+    # LLM을 부르지 않은 작업도 비용 0을 보낸다(계약 4장 선택 키 llm_cost_usd)
+    assert server.body("/j1/complete") == {"worker_id": "w-1", "result": {"shorts": [], "llm_cost_usd": 0.0}}
     assert "/j1/fail" not in server.paths()
+
+
+def _claude_run(cost):
+    """claude -p 대신 비용이 적힌 봉투를 돌려주는 가짜 실행기."""
+    def run(command, **kwargs):
+        envelope = {"type": "result", "subtype": "success", "is_error": False, "result": "{}", "total_cost_usd": cost}
+        return subprocess.CompletedProcess(command, 0, stdout=json.dumps(envelope), stderr="")
+    return run
+
+
+def test_complete_sends_claude_cost_of_this_job_only(monkeypatch):
+    """작업 하나의 claude 호출 비용을 더해 보내고, 다음 작업은 0부터 센다. 실패 응답 봉투의 비용도 센다."""
+    from llm.claude_cli import LlmError, run_claude, take_llm_cost
+
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-test")
+    run_claude("x", "s", run=_claude_run(9.0), auth="api_key")  # 작업 밖에서 쌓인 값은 보내지 않는다
+    server = FakeServer(claims=[JOB, {**JOB, "job_id": "j2"}])
+
+    def handler(job, ctx):
+        if job.job_id == "j1":
+            run_claude("x", "s", run=_claude_run(0.0123), auth="api_key")
+            run_claude("x", "s", run=_claude_run(0.02), auth="api_key")
+
+            def failed(command, **kwargs):
+                envelope = {"type": "result", "subtype": "error_max_budget_usd", "is_error": True,
+                            "total_cost_usd": 0.001}
+                return subprocess.CompletedProcess(command, 1, stdout=json.dumps(envelope), stderr="")
+            with pytest.raises(LlmError):
+                run_claude("x", "s", run=failed, auth="api_key")
+        return {"shorts": []}
+
+    worker = make_worker(server, handler)
+    assert worker.run_once() and worker.run_once()
+    assert server.body("/j1/complete")["result"]["llm_cost_usd"] == pytest.approx(0.0333)
+    assert server.body("/j2/complete")["result"]["llm_cost_usd"] == 0.0
+    assert take_llm_cost() == 0.0
 
 
 @pytest.mark.parametrize("exc, retryable", [(Retryable("잠깐 장애"), True), (ValueError("버그"), False)])

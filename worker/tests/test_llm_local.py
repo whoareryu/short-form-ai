@@ -78,6 +78,15 @@ def test_local_request_is_ollama_chat_json_without_tools():
     assert call["timeout"] == 180
 
 
+def test_local_call_adds_no_llm_cost():
+    """로컬 Ollama는 과금이 없어 complete의 llm_cost_usd에 더하지 않는다."""
+    from llm.claude_cli import take_llm_cost
+
+    take_llm_cost()
+    run_local("p", "s", post=FakePost({"mood": "fun"}))
+    assert take_llm_cost() == 0.0
+
+
 def test_local_url_and_model_come_from_env(monkeypatch):
     monkeypatch.setenv("CUTPICK_LLM_LOCAL_URL", "http://127.0.0.1:9999/")
     monkeypatch.setenv("CUTPICK_LLM_LOCAL_MODEL", "qwen3.5:27b")

@@ -3,7 +3,7 @@
 from abc import ABC, abstractmethod
 from uuid import UUID
 
-from apps.admin.app.dtos.admin_dtos import AdminCall, AdminMe
+from apps.admin.app.dtos.admin_dtos import AdminCall, AdminMe, LlmCostReport
 
 
 class RecordAdminCall(ABC):
@@ -15,3 +15,9 @@ class RecordAdminCall(ABC):
 class GetAdminMe(ABC):
     @abstractmethod
     def execute(self, user_id: UUID) -> AdminMe: ...
+
+
+class GetLlmCosts(ABC):
+    @abstractmethod
+    def execute(self, period: str) -> LlmCostReport:
+        """기간(today·7d·30d) 안 LLM 비용을 일별·작업 종류별로 더한다."""

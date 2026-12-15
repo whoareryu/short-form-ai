@@ -33,6 +33,7 @@ class Job:
         created_at: datetime,
         updated_at: datetime,
         claimed_at: datetime | None = None,
+        llm_cost_usd: float | None = None,
     ) -> None:
         self._id = id
         self._project_id = project_id
@@ -48,6 +49,7 @@ class Job:
         self._created_at = created_at
         self._updated_at = updated_at
         self._claimed_at = claimed_at
+        self._llm_cost_usd = llm_cost_usd
 
     @classmethod
     def enqueue(
@@ -117,8 +119,12 @@ class Job:
         self._lease_expires_at = now + timedelta(seconds=lease_seconds)
         self._updated_at = now
 
-    def succeed(self, worker_id: str, now: datetime) -> None:
+    def succeed(self, worker_id: str, now: datetime, llm_cost_usd: float | None = None) -> None:
+        """llm_cost_usd: 작업자가 알린 claude 비용(USD). 옛 작업자는 보내지 않아 None이다."""
         self.ensure_owned_by(worker_id)
+        if llm_cost_usd is not None and llm_cost_usd < 0:
+            raise InvalidValue("llm_cost_usd는 0 이상이어야 한다")
+        self._llm_cost_usd = llm_cost_usd
         self._status = S.SUCCEEDED
         self._lease_expires_at = None
         self._updated_at = now
@@ -210,3 +216,8 @@ class Job:
     def claimed_at(self) -> datetime | None:
         """마지막으로 작업자가 받은 시각. 한 번도 받지 않았으면 None."""
         return self._claimed_at
+
+    @property
+    def llm_cost_usd(self) -> float | None:
+        """성공한 시도의 claude 비용(USD). 옛 작업자이거나 아직 끝나지 않았으면 None."""
+        return self._llm_cost_usd

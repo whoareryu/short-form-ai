@@ -1,7 +1,10 @@
 """작업자 API 테스트."""
 
-from uuid import uuid4
+from uuid import UUID, uuid4
 
+import pytest
+
+from apps.editing.adapter.outbound.orms.job_orm import JobOrm
 from apps.editing.dependencies.editing_dependencies import get_worker_token
 from tests.integration.editing.conftest import AUTH, JOBS, PROJECTS, claim, complete, create_uploaded_project
 from tests.pure.editing.fakes import SETTINGS
@@ -71,6 +74,30 @@ def test_invalid_result_is_422(client, storage):
     res = client.post(f"{JOBS}/{job['job_id']}/complete",
                       json={"worker_id": "w1", "result": {"media_kind": "music"}}, headers=AUTH)
     assert res.status_code == 422 and res.json()["error"] == "InvalidJobResult"
+
+
+@pytest.mark.parametrize("cost", [-0.01, 1000.01, True, "0.1"])
+def test_invalid_llm_cost_is_422_and_job_stays_running(client, storage, db_session, cost):
+    """선택 키 llm_cost_usd(계약 4장)는 0~1000 수만. 문자열·불리언은 거절한다."""
+    create_uploaded_project(client, storage)
+    job = claim(client)
+    res = client.post(f"{JOBS}/{job['job_id']}/complete", json={"worker_id": "w1", "result": {
+        "media_kind": "speech", "persons": [], "llm_cost_usd": cost}}, headers=AUTH)
+    assert res.status_code == 422 and res.json()["error"] == "InvalidJobResult"
+    assert db_session.get(JobOrm, UUID(job["job_id"])).status == "running"
+
+
+def test_complete_stores_llm_cost_and_old_worker_without_key_stores_null(client, storage, db_session):
+    """새 작업자는 비용을 보내고(정수도 받음), 옛 작업자는 키 없이 보내도 그대로 완료된다(하위 호환)."""
+    project_id = create_uploaded_project(client, storage)
+    old = claim(client)
+    complete(client, storage, old, {"media_kind": "speech", "persons": []})  # 옛 작업자: 키 없음
+    client.post(f"{PROJECTS}/{project_id}/protagonist", json={"person_ids": []})
+    new = claim(client)
+    complete(client, storage, new, {"transcript": [], "llm_cost_usd": 0.01234})
+    db_session.expire_all()
+    assert db_session.get(JobOrm, UUID(old["job_id"])).llm_cost_usd is None
+    assert db_session.get(JobOrm, UUID(new["job_id"])).llm_cost_usd == 0.0123  # Numeric(10,4)
 
 
 def test_nul_in_worker_strings_is_422(client, storage):

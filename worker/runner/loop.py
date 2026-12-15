@@ -10,6 +10,7 @@ from contextlib import AbstractContextManager
 
 import httpx
 
+from llm.claude_cli import take_llm_cost
 from runner.client import ApiError, JobsClient, LeaseLost
 from runner.gpu_lock import gpu_lock
 from runner.handlers import Handler
@@ -158,6 +159,7 @@ class Worker:
         done, timed_out = threading.Event(), threading.Event()
         beat = threading.Thread(target=self._heartbeat, args=(job, done, timed_out), daemon=True)
         beat.start()
+        take_llm_cost()  # 앞 작업에서 남은 값을 비운다
         try:
             ctx = Context(job, lambda put, get: self.client.artifact_urls(job.job_id, put, get))
             with self._lock():  # 잠금을 기다리는 동안에도 heartbeat와 기한은 돈다
@@ -184,7 +186,8 @@ class Worker:
             beat.join()
         if timed_out.is_set():  # 시간 초과로 이미 fail을 보냈다(테스트에서 끝내기를 가짜로 바꿨을 때만 온다)
             return
-        self._complete(job, result)
+        # 계약 4장 선택 키: 이 작업의 claude 비용 합(USD). LLM을 부르지 않았거나 로컬만 불렀으면 0
+        self._complete(job, {**result, "llm_cost_usd": round(take_llm_cost(), 6)})
 
     def _heartbeat(self, job: Job, done: threading.Event, timed_out: threading.Event) -> None:
         limit = self.deadlines.get(job.kind, DEFAULT_DEADLINE)
