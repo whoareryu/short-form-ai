@@ -208,6 +208,24 @@ def test_split_rejects_invalid_output_after_one_retry(answer):
     assert len(run.calls) == 2
 
 
+@pytest.mark.parametrize("empty", ["", None, [], {}])
+def test_split_drops_undefined_key_with_empty_value(empty):
+    # 실측: Sonnet 5.5가 숏폼 항목에 빈 segment_id_note를 붙였다. 빈 값만 빼고 받는다(다시 묻지 않는다)
+    answer = {"shorts": [short(["s0", "s1", "s2"]), dict(short(["s4", "s5"]), segment_id_note=empty)]}
+    run = FakeRun(answer)
+    shorts = split_shorts(SEGMENTS, run=run)
+    assert [s.segment_ids for s in shorts] == [["s0", "s1", "s2"], ["s4", "s5"]]
+    assert len(run.calls) == 1
+
+
+def test_split_still_rejects_undefined_key_with_value():
+    answer = {"shorts": [short(["s0", "s1", "s2"]), dict(short(["s4", "s5"]), segment_id_note="s4부터")]}
+    run = FakeRun(answer, answer)
+    with pytest.raises(LlmOutputError):
+        split_shorts(SEGMENTS, run=run)
+    assert len(run.calls) == 2
+
+
 def test_split_rejects_hook_title_over_40():
     answer = {"shorts": [short(["s0", "s1"], hook="가" * 41), short(["s4", "s5"])]}
     run = FakeRun(answer, answer)

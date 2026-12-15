@@ -383,7 +383,7 @@ def _validate(model: type[M], raw: Any) -> M:
 
 def _check_split(raw: Any, segments: list[Segment], one: bool) -> list[ShortPlan]:
     """응답을 결정적으로 보정한 뒤(`docs/design/worker-llm.md` 5장) 아래 규칙을 그대로 검사한다."""
-    shorts = _validate(_SplitOutput, _normalize_emphasis(raw)).shorts
+    shorts = _validate(_SplitOutput, _normalize_emphasis(_drop_empty_extras(raw))).shorts
     index = {s.segment_id: i for i, s in enumerate(segments)}
     notes: list[str] = []
     if not one:
@@ -423,6 +423,20 @@ def _check_split(raw: Any, segments: list[Segment], one: bool) -> list[ShortPlan
                 raise LlmOutputError(f"{n}번째 숏폼의 강조 단어가 문장에 없다: {missing}")
         used.update(short.segment_ids)
     return shorts
+
+
+def _drop_empty_extras(raw: Any) -> Any:
+    """형식 보정: 숏폼 항목에 정의되지 않은 키가 빈 값("", null, [], {})이면 뺀다(Sonnet 5.5가 빈 `segment_id_note`를 붙였다).
+
+    값이 있는 정의되지 않은 키는 그대로 두어 검증에서 걸린다."""
+    if not isinstance(raw, dict) or not isinstance(raw.get("shorts"), list):
+        return raw
+    known = set(ShortPlan.model_fields)
+    for short in raw["shorts"]:
+        if isinstance(short, dict):
+            for key in [k for k, v in short.items() if k not in known and v in ("", None, [], {})]:
+                del short[key]
+    return raw
 
 
 def _normalize_emphasis(raw: Any) -> Any:
