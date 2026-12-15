@@ -9,7 +9,7 @@
 | --- | --- | --- | --- |
 | 1 | 보고 시각 | **매일 09:00**(한국 시간), 월요일 같은 시각에 주간 보고 | 아침에 전날 하루가 끝난 숫자를 본다. 12:00·19:00 게시 전이라 그날 게시물이 섞이지 않는다 |
 | 2 | 슬랙 글 모양 | **`text` 하나(mrkdwn)** | Block Kit은 블록마다 3000자 제한·구조가 따로 있어 코드가 늘고, 요약 4줄+게시물 목록이면 글 하나로 충분하다. 표는 파일에 둔다 |
-| 3 | 지표 권한 | **먼저 `devlog/scripts/check_insights.py`로 확인**, 안 되면 시스템 사용자 토큰에 `instagram_manage_insights`를 더한다 | Meta 문서(IG Media insights)는 게시물 인사이트에 `instagram_basic`, `instagram_manage_insights`를 요구한다. 권한이 없으면 보고서 칸이 "권한 없음"으로 나온다 |
+| 3 | 지표 권한 | **먼저 `devlog/scripts/check_insights.py`로 확인**, 안 되면 `instagram_manage_insights`를 넣어 토큰을 새로 받는다(2026-12-15 처음 토큰에 없어 다시 발급, 절차는 `docs/design/devlog-shorts.md` 8절) | Meta 문서(IG Media insights)는 게시물 인사이트에 `instagram_basic`, `instagram_manage_insights`를 요구한다. 권한이 없으면 보고서 칸이 "권한 없음"으로 나온다 |
 | 4 | 기존 3일 뒤 `insights.json`과 합칠지 | **지금은 따로 둔다**, 4주 뒤(2027-01 초) 해시태그 교체를 스냅숏 값으로 바꿀지 정한다 | 교체 규칙(`hashtags.rotate`)이 "게시 3일 뒤 값"에 맞춰져 있어 바꾸면 비교 기준이 흔들린다 |
 | 5 | 내린 게시물 | **표에 "내림"으로 남기고 부르지 않는다**, 합계·평균에서 뺀다 | 지운 미디어는 API가 오류를 준다. 언제 무엇을 내렸는지는 남아야 숫자를 읽을 수 있다 |
 | 6 | 주간 범위 | **월요일 보고 = 지난 월~일에 올린 게시물의 지금 누적값** | 게시물마다 나이가 다르지만, 주마다 같은 방식이라 형식끼리 비교하기에는 충분하다 |

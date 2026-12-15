@@ -50,7 +50,14 @@
 
 ## 8. 인스타그램 자동 게시
 - 2026-12-11부터 매일 19:00(systemd `cutpick-devlog-post.timer`) `python -m devlog.post`가 그날 일지를 `devlog.daily`로 만들고(커밋이 없으면 만들지 않는다) 바로 `devlog.publish`로 올린다. 전후 비교 릴스는 12:00 `--kind beforeafter`가 올린다(종류마다 하루 한 번, `devlog/out/posts.json`). 23:55 `devlog.daily`는 인사이트를 모은다. 이미 올린 폴더(`published.json`)는 건너뛴다. 실패하면 0이 아닌 값으로 끝나고 로그(`journalctl -u cutpick-devlog-post`)에 남는다.
-- 인증: Instagram API(통합 로그인 구성, 비즈니스용 Facebook 로그인)의 시스템 사용자 토큰(`graph.facebook.com`, `v27.0`). 새 앱은 Instagram 로그인 방식을 쓸 수 없어 이 방식을 쓴다(2026-12-10 확인). 권한 `instagram_basic`, `instagram_content_publish`(템플릿이 광고·메시지·댓글 권한도 함께 준다). 토큰은 만료되지 않아 갱신하지 않고 `devlog/.env`의 `IG_ACCESS_TOKEN`을 그대로 쓴다. `IG_USER_ID`는 인스타 계정의 숫자 ID(17로 시작)이고 구성 ID와 다르다. 계정은 앱의 Instagram 테스터로 초대·수락해 표준 액세스로 쓴다(앱 검수 불필요).
+- 인증: Instagram API(통합 로그인 구성, 비즈니스용 Facebook 로그인)의 시스템 사용자 토큰(`graph.facebook.com`, `v27.0`). 새 앱은 Instagram 로그인 방식을 쓸 수 없어 이 방식을 쓴다(2026-12-10 확인). 토큰은 만료되지 않아 갱신하지 않고 `devlog/.env`의 `IG_ACCESS_TOKEN`을 그대로 쓴다. `IG_USER_ID`는 인스타 계정의 숫자 ID(17로 시작)이고 구성 ID와 다르다. 계정은 앱의 Instagram 테스터로 초대·수락해 표준 액세스로 쓴다(앱 검수 불필요).
+- 토큰 권한(2026-12-15 다시 발급): `instagram_basic`, `instagram_content_publish`, `instagram_manage_comments`, `instagram_manage_messages`, `instagram_manage_insights`. 처음 토큰(2026-12-10)은 템플릿 그대로라 광고 권한(`ads_management`, `ads_read`)이 있고 `instagram_manage_insights`가 없어 인사이트가 코드 10으로 거절됐다. 광고 계정 자산과 광고 권한은 쓰지 않아 구성에서 뺐다(넣어 두면 발급 때 "새 광고 계정 만들기"만 고를 수 있다).
+- 토큰 발급 절차(이 토큰은 비즈니스 설정의 시스템 사용자 목록에 나오지 않고, 기존 토큰에 권한을 더할 수도 없어 새로 받는다):
+  1. 앱 대시보드 → 이용 사례 → Instagram 맞춤 설정 → 권한 및 기능에서 필요한 권한이 추가돼 있는지 본다.
+  2. 비즈니스용 Facebook 로그인 → 구성 → "Instagram API(통합 로그인)" 수정: 자산은 Instagram 계정(필수)만, 권한은 위 목록. 토큰 유형은 시스템 사용자, 만료 안 함.
+  3. 인스타 계정이 CutPick 비즈니스 포트폴리오에 자산으로 있어야 발급 창의 계정 목록에 나온다(비즈니스 설정 → 계정 → Instagram 계정, 2026-12-15 추가).
+  4. 이용 사례 맞춤 설정 → API setup with Unified login → 2. 액세스 토큰 생성 → cutpick.devlog 옆 "토큰 생성".
+  5. 운영 PC에서 `read -rs`로 받아 `devlog/.env`의 `IG_ACCESS_TOKEN`을 바꾸고(화면·셸 기록에 남기지 않는다), `devlog/scripts/check_insights.py`로 확인한다.
 - 영상 주소: 이 로그인 방식은 resumable 업로드를 지원하지 않아 `video_url`만 쓴다. `devlog.mp4`를 R2 `devlog/<날짜>.mp4`에 서명 PUT으로 올리고 1시간짜리 서명 GET 주소를 준다. 게시가 끝나거나 실패하면 지운다. 서명은 표준 라이브러리 SigV4(AWS 문서 예시로 검증, boto3 설치 없이).
 - 게시 순서: 컨테이너 만들기(`media_type=REELS`, `video_url`, `caption`, `share_to_feed`) → 1분마다 `status_code`를 최대 5번 묻는다(문서 권장, `ERROR`·`EXPIRED`·시간 초과면 멈춘다) → `media_publish`.
 - 올리기 전 검사: 캡션에 고정 해시태그 `#CutPick #개발일지`가 없으면 올리지 않는다(9절). 남의 영상 출처는 6절 규칙으로 재료 단계에서 거르고 캡션에 붙인다.
@@ -67,4 +74,4 @@
 - 성과 모으기: `daily`가 만들기 전에 게시한 지 3일이 지났고(인사이트 지연 최대 48시간) 아직 `insights.json`이 없는 날마다 `GET /{media_id}/insights?metric=views,reach`를 불러 `devlog/out/<날짜>/insights.json`에 둔다. 손으로 올린 날(`published.json`에 `media_id`가 없는 날)과 `hashtags.json`이 없는 날은 뺀다.
 - 교체: 쓰고 있는 묶음이 모두 측정 3번 이상이면 평균 `views`를 비교해, 꼴찌 평균이 1등의 80%보다 낮으면 꼴찌를 빼고 교체용 첫 묶음을 넣는다. 한 번 돌 때 최대 하나만 바꾼다. 상태는 `devlog/out/hashtag-sets.json`(`active`, `waiting`, `retired`와 바꾼 날짜·까닭)에 두고, 없으면 위 처음 값으로 시작한다. 교체용이 다 떨어지면 바꾸지 않는다.
 - 실패: 설정·권한·네트워크 문제로 인사이트를 못 읽으면 경고만 남기고 만들기·게시는 그대로 한다.
-- 권한: 인사이트는 `instagram_manage_insights`가 필요할 수 있다. 사람이 `devlog/scripts/check_insights.py`(토큰을 출력하지 않음)로 확인하고, 없으면 비즈니스 설정에서 시스템 사용자 토큰에 권한을 더한다.
+- 권한: 인사이트는 `instagram_manage_insights`가 필요하다(2026-12-15 확인, 없으면 코드 10). 사람이 `devlog/scripts/check_insights.py`(토큰을 출력하지 않음)로 확인하고, 없으면 8절 토큰 발급 절차로 권한을 넣어 새로 받는다.
