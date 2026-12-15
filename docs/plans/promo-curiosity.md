@@ -47,6 +47,7 @@
 - 검증
   - 단위: 가짜 TTS로 공백 = `seconds - 음성` ≤ `PAD + 0.1`, 훅 음성 0.1초 시작, 첫 장면 문구 시각 = `hook_seconds`, 모델 없음이면 Claude `seconds` 그대로.
   - 지표: 서비스 고정 입력 5편으로 `hook_voiced`, `max_gap`, `sync_offset`, `line_match` 통과율. (프롬프트를 아직 안 바꿔 `total_seconds`는 볼 수만 있다.)
+- 결과(2026-12-15, 2단계 전에 계약 변경 없이, `docs/review-verification/promo-curiosity.md`): 줄이기·훅 길이는 렌더 때만 맞추고 compose는 늘리기만 유지했다. 서비스 고정 입력 5편(compose 로컬 LLM)에서 `hook_voiced` 5/5, `max_gap` 0.22~0.54(5/5), `line_match` 5/5, `sync_offset` 0/5. `sync_offset` 실패는 문장 사이 무음이 검사 도구 `SNAP`(0.3초)보다 짧아져 `refine`이 앞 문장 시작을 잡기 때문이다(따로 잰 말 시작은 자막 뒤 0.07~0.28초). 검사 도구 고치기는 사람 확인 뒤. `SPEED` 1.15는 같은 구성표에서 `line_match` 3/5라 1.05 그대로 두고 사람이 정한다(설계 Q1).
 
 ## 4단계: 프롬프트와 끝 카드 CTA (작업자)
 - 할 일: `COMPOSE_SYSTEM`을 설계 4.3대로(훅 8~16자 질문·반전, 장면 문장 8~22자 구체적 볼거리, 기호 금지, 장면 3~5개 14~20초, `bright`·`upbeat`만, 검색 CTA, 좋은 예·나쁜 예). `_check`: 기호 검사, `calm` 거부, 맞춘 길이 20초 초과 시 한 번 다시 묻기(설계 Q3에 따라 실패 또는 30초 안 받아들이기). `compose_storyboard`에 `max_seconds` 선택 인자.

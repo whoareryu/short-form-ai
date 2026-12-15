@@ -167,18 +167,20 @@ def _r(x: float | None) -> float | None:
 
 
 def shown_times(storyboard: dict, voice_seconds: Callable[[str], float]) -> tuple[list[float], list[list[tuple]]]:
-    """promo_overlays로 문장별 자막이 뜨는 초와 조각(글, 뜨는 초) 목록을 다시 계산한다. 끝 카드 문장은 끝 카드가 뜨는 때."""
+    """promo_overlays로 문장별 자막이 뜨는 초와 조각(글, 뜨는 초) 목록을 다시 계산한다. 훅 문구는 훅 띠가 뜨는 때,
+    끝 카드 문장은 끝 카드가 뜨는 때."""
     with tempfile.TemporaryDirectory() as tmp:
         overlays = promo_overlays(storyboard, Path(tmp), voice_seconds)
     by_name = {png.stem: (start, end) for png, start, end in overlays}
     scenes = [i for i, s in enumerate(storyboard["scenes"]) if s["caption"].strip()]
-    shown, cues = [], []
-    for i, (text, _, voice_start, _) in zip(scenes, narration_plan(storyboard)):
+    plan = narration_plan(storyboard)
+    shown, cues = [by_name["hook"][0]], [[(plan[0][0], by_name["hook"][0])]]  # narration_plan 첫 항목은 훅 문구
+    for i, (text, _, voice_start, _) in zip(scenes, plan[1:]):
         pieces = chunk_sentence(text, voice_start, voice_start + voice_seconds(text), None)
         times = [by_name[f"caption-{i}-{k}"][0] for k in range(len(pieces))]
         cues.append([(p.text, t) for p, t in zip(pieces, times)])
         shown.append(times[0])
-    end_text = narration_plan(storyboard)[-1][0]
+    end_text = plan[-1][0]
     shown.append(by_name["end"][0])
     cues.append([(end_text, by_name["end"][0])])
     return shown, cues

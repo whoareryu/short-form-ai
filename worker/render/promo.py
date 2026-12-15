@@ -1,8 +1,8 @@
 """사진 홍보 영상: 장면 사진 1080×1920 만들기, 훅·문구·끝 카드 PNG, FFmpeg 명령(docs/design/promo-video.md 7장).
 
-시간표는 훅 1.5초(첫 장면 사진 위에 훅 띠) → 장면들(각 seconds) → 끝 카드(end_card.seconds, 없으면 2.5초, 마지막 장면
-사진 위). 첫 장면 문구는 훅과 함께 0초부터 아래 자리에 뜬다. AI 음성이 있으면 문구가 뜬 뒤 0.2초에 그 문장을 읽고
-(docs/design/promo-narration.md), 배경음악은 음성을 기준으로 줄인다. 그래서 첫 장면은
+시간표는 훅(hook_seconds, 없으면 1.5초, 첫 장면 사진 위에 훅 띠) → 장면들(각 seconds) → 끝 카드(end_card.seconds,
+없으면 2.5초, 마지막 장면 사진 위). 첫 장면 문구는 훅이 끝난 뒤에 뜬다. AI 음성이 있으면 훅 문구와 각 문구를 뜬 뒤
+VOICE_DELAY에 읽고(docs/design/promo-curiosity.md 4.1), 배경음악은 음성을 기준으로 줄인다. 그래서 첫 장면은
 훅만큼, 마지막 장면은 끝 카드만큼 길게 보여 준다. 장면 사이는 0.3초 xfade로 겹치는데, 전체 길이가 줄지 않도록 앞 장면
 입력을 0.3초 더 길게 넣는다. 움직임은 zoompan(30fps)이고, 2배로 키운 뒤 잘라 정수 좌표 떨림을 줄인다.
 """
@@ -12,12 +12,11 @@ from pathlib import Path
 
 from PIL import Image, ImageFilter, ImageOps
 
-from llm.compose import HOOK_SECONDS
 from plan.subtitles import chunk_sentence
 from render.compose import FG_BOTTOM, FG_TOP, THREADS, _finish, _num, video_encoder
 from render.overlays import (CAPTION_TOP_CENTER, HOOK_BAND, SUB_CENTER, SUB_TOP, H, W, ai_voice_badge_png, end_card_png,
                              hook_title_png, subtitle_png)
-from tts.fit import END_CARD_DEFAULT, VOICE_DELAY, end_card_line
+from tts.fit import END_CARD_DEFAULT, HOOK_DEFAULT, VOICE_DELAY, end_card_line
 
 FPS = 30
 FADE = 0.3  # 장면 사이 xfade
@@ -115,10 +114,14 @@ def _end_card_seconds(storyboard: dict) -> float:
     return float(storyboard["end_card"].get("seconds", END_CARD_DEFAULT))
 
 
+def _hook_seconds(storyboard: dict) -> float:
+    return float(storyboard.get("hook_seconds", HOOK_DEFAULT))
+
+
 def _lengths(storyboard: dict) -> list[float]:
     """장면마다 화면에 보이는 길이. 첫 장면에 훅, 마지막 장면에 끝 카드 시간을 더한다."""
     lengths = [float(s["seconds"]) for s in storyboard["scenes"]]
-    lengths[0] += HOOK_SECONDS
+    lengths[0] += _hook_seconds(storyboard)
     lengths[-1] += _end_card_seconds(storyboard)
     return lengths
 
@@ -128,11 +131,12 @@ def total_seconds(storyboard: dict) -> float:
 
 
 def narration_plan(storyboard: dict) -> list[tuple[str, float, float, float]]:
-    """읽을 문장마다 (문장, 문구가 뜨는 초, 음성 시작 초, 그 장면이나 끝 카드가 끝나는 초). 빈 문구 장면은 뺀다."""
-    plan = []
-    at = HOOK_SECONDS
-    for i, scene in enumerate(storyboard["scenes"]):
-        start, at = (0.0 if i == 0 else at), at + scene["seconds"]
+    """읽을 문장마다 (문장, 문구가 뜨는 초, 음성 시작 초, 그 훅·장면·끝 카드가 끝나는 초). 첫 항목은 훅 문구,
+    빈 문구 장면은 뺀다."""
+    at = _hook_seconds(storyboard)
+    plan = [(storyboard["hook_title"], 0.0, VOICE_DELAY, at)]
+    for scene in storyboard["scenes"]:
+        start, at = at, at + scene["seconds"]
         if scene["caption"].strip():
             plan.append((scene["caption"], start, start + VOICE_DELAY, at))
     plan.append((end_card_line(storyboard["end_card"]), at, at + VOICE_DELAY, at + _end_card_seconds(storyboard)))
@@ -141,16 +145,16 @@ def narration_plan(storyboard: dict) -> list[tuple[str, float, float, float]]:
 
 def promo_overlays(storyboard: dict, work: Path, voice_seconds: Callable[[str], float] | None = None,
                    first_frame: Path | None = None) -> list[tuple[Path, float, float]]:
-    """훅 띠(0~1.5초), 장면 문구(첫 장면은 0초부터 아래 자리, 빈 문구는 뺀다), 끝 카드 PNG와 시간 구간.
+    """훅 띠(0~훅 길이), 장면 문구(첫 장면도 훅 뒤부터, 빈 문구는 뺀다), 끝 카드 PNG와 시간 구간.
     voice_seconds(문장 → 음성 길이)를 주면 문구를 음성 구간에 맞춘 조각으로 나눠 띄우고 "AI 음성" 표시를 내내 띄운다.
     first_frame(첫 장면 화면)을 주면 훅 띠를 그 화면의 얼굴을 피하는 높이로 옮긴다(hook_band_top)."""
     top = HOOK_BAND[0]
     if first_frame is not None:
         top = hook_band_top(face_spans(first_frame), storyboard["scenes"][0]["motion"])
-    overlays = [(hook_title_png(storyboard["hook_title"], work / "hook.png", top), 0.0, HOOK_SECONDS)]
+    overlays = [(hook_title_png(storyboard["hook_title"], work / "hook.png", top), 0.0, _hook_seconds(storyboard))]
     scenes = [(i, s) for i, s in enumerate(storyboard["scenes"]) if s["caption"].strip()]
-    for (i, scene), (text, start, voice_start, end) in zip(scenes, narration_plan(storyboard)):
-        center = CAPTION_TOP_CENTER if scene["caption_at"] == "top" and i > 0 else SUB_CENTER
+    for (i, scene), (text, start, voice_start, end) in zip(scenes, narration_plan(storyboard)[1:]):
+        center = CAPTION_TOP_CENTER if scene["caption_at"] == "top" else SUB_CENTER
         if voice_seconds is None:
             overlays.append((subtitle_png(text, [], work / f"caption-{i}.png", center), start, end))
             continue
