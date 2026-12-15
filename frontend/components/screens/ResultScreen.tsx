@@ -56,7 +56,17 @@ export function ResultScreen({ project, onChange }: ScreenProps) {
 
   const run = async (p: Pending) => {
     setPending(null);
-    const urls = (p.kind === "one" ? [p.short] : list).flatMap((s) => (s.download_url ? [s.download_url] : []));
+    // 다운로드 주소는 서명 주소라 1시간 뒤 만료된다. 누를 때마다 목록을 새로 받아 그 주소로 내려받는다.
+    let fresh: Short[];
+    try {
+      fresh = (await getShorts(project.id)).shorts;
+    } catch {
+      setLoadError(true);
+      return;
+    }
+    setShorts(fresh);
+    const ids = new Set((p.kind === "one" ? [p.short] : list).map((s) => s.short_id));
+    const urls = fresh.filter((s) => ids.has(s.short_id)).flatMap((s) => (s.download_url ? [s.download_url] : []));
     for (let i = 0; i < urls.length; i++) {
       if (i > 0) await new Promise((r) => setTimeout(r, DOWNLOAD_GAP_MS));
       download(urls[i]);

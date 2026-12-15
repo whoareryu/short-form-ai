@@ -18,6 +18,7 @@ import { screenOf, stepperOf } from "@/lib/flow";
 import { shortId } from "@/lib/format";
 
 const POLL_MS = 5000;
+const POLL_MAX_MS = 30000;
 
 /** /projects/[id]: 프로젝트 status에 따라 화면을 고른다. 처리 중에는 5초마다 다시 읽어 자동으로 넘어간다. */
 export function ProjectView({ id }: { id: string }) {
@@ -25,18 +26,21 @@ export function ProjectView({ id }: { id: string }) {
   const [project, setProject] = useState<Project | null>(null);
   const [error, setError] = useState<"not_found" | "network" | null>(null);
 
+  /** 성공하면 true. 폴링이 오류 뒤 간격을 늘리는 데 쓴다. */
   const load = useCallback(async () => {
     try {
       setProject(await getProject(id));
       setError(null);
+      return true;
     } catch (e) {
       // 로그인 세션이 없거나 끝났다: 로그인한 뒤 이 화면으로 돌아온다
       if (e instanceof ApiError && e.status === 401) {
         router.replace(`/login?next=${encodeURIComponent(`/projects/${id}`)}`);
-        return;
+        return false;
       }
       // 없는 id, UUID 형식이 아닌 id 모두 404 화면
       setError(e instanceof ApiError && (e.status === 404 || e.status === 422) ? "not_found" : "network");
+      return false;
     }
   }, [id, router]);
 
@@ -45,10 +49,35 @@ export function ProjectView({ id }: { id: string }) {
   }, [load]);
 
   const screen = project ? screenOf(project.status) : null;
+  // 응답을 받은 뒤에 다음 요청을 잡아 요청이 겹치지 않게 한다. 숨은 탭에서는 멈췄다가 다시 보이면 바로 읽는다. 오류가 나면 간격을 두 배로(최대 30초).
   useEffect(() => {
     if (screen !== "processing") return;
-    const timer = setInterval(load, POLL_MS);
-    return () => clearInterval(timer);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let delay = POLL_MS;
+    let busy = false;
+    let stopped = false;
+    const hidden = () => document.visibilityState === "hidden";
+    const tick = async () => {
+      timer = undefined;
+      if (busy || stopped || hidden()) return;
+      busy = true;
+      const ok = await load();
+      busy = false;
+      delay = ok ? POLL_MS : Math.min(delay * 2, POLL_MAX_MS);
+      if (!stopped && !hidden()) timer = setTimeout(tick, delay);
+    };
+    const onVisible = () => {
+      if (hidden()) return;
+      clearTimeout(timer);
+      tick();
+    };
+    timer = setTimeout(tick, POLL_MS);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
   }, [screen, load]);
 
   if (error === "not_found") return <NotFound path={`/projects/${id}`} />;

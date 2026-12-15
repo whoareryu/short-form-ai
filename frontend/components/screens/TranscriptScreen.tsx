@@ -66,6 +66,17 @@ export function TranscriptScreen({ project, onChange }: ScreenProps) {
   }, []);
   const setText = useCallback((id: string, text: string) => setTexts((t) => ({ ...t, [id]: text })), []);
 
+  // 원본 주소는 서명 주소라 1시간 뒤 만료된다. 영상을 못 읽으면 프로젝트를 다시 읽어 새 주소로 바꾼다. 같은 주소로는 한 번만 시도한다.
+  const retriedSrc = useRef<string | null>(null);
+  const refreshSource = async () => {
+    if (retriedSrc.current === project.source_url) return;
+    retriedSrc.current = project.source_url;
+    try {
+      const fresh = await getProject(project.id);
+      if (fresh.source_url !== project.source_url) onChange(fresh);
+    } catch {}
+  };
+
   const confirm = async () => {
     setSaving(true);
     setSaveError(false);
@@ -121,6 +132,7 @@ export function TranscriptScreen({ project, onChange }: ScreenProps) {
           onTime={setCurrentTime}
           onDuration={setMediaDuration}
           onPlaying={setPlaying}
+          onError={refreshSource}
         />
       </div>
 
