@@ -31,7 +31,7 @@
 - 실패 사유 `reason`(선택): 작업자가 입력 자체를 받을 수 없다고 판단했을 때만 보낸다. 값은 `source_too_long` 하나다(preprocess가 probe한 원본 길이가 `MAX_SOURCE_SECONDS` 3600초(60분)를 넘음, 상수는 `worker/runner/handlers/preprocess.py`). `reason`이 있으면 `retryable`과 상관없이 작업을 재시도하지 않고 프로젝트를 그 사유(`failure_code`)로 실패시킨다. 이 실패는 사용자가 다시 시도할 수 없다(`retries_left` 0, `POST /retry` 409). 다른 값은 422 `ValidationError`. 사유가 없으면 키를 빼고 보낸다.
 - 재시도: `retryable=true`이고 시도가 남았으면 작업은 `retry_backoff_seconds(기본 30) × 시도 횟수`초 뒤에 다시 받을 수 있다. 아니면 작업과 프로젝트가 실패한다. 오류 원문은 작업에만 남고 사용자에게는 보이지 않는다.
 - 리스가 만료되고 시도가 소진된 작업은 claim이나 프로젝트 조회 때 실패로 정리된다.
-- 대기 기한: 받을 수 있게 된 뒤(`available_at`) `job_queue_timeout_seconds`(기본 7200초) 안에 아무 작업자도 받지 않은 queued 작업은 claim이나 프로젝트 조회 때 실패로 정리되고(작업 오류 `queue timeout`) 프로젝트는 `worker_unavailable`로 실패한다. 사용자는 다시 시도할 수 있다.
+- 대기 기한: 받을 수 있게 된 뒤(`available_at`) `job_queue_timeout_seconds`(기본 7200초) 안에 아무 작업자도 받지 않은 queued 작업은 claim이나 프로젝트 조회 때 실패로 정리되고(작업 오류 `queue timeout`) 프로젝트는 `worker_unavailable`로 실패한다. 단 작업자가 살아 있으면(최근 `worker_alive_seconds`(기본 600초) 안에 어떤 작업이든 claim됐거나 리스가 남은 running 작업이 있으면) 줄이 밀린 것이라 정리하지 않는다. 그래서 작업자는 긴 작업 동안 heartbeat를 계속 보내야 한다. 사용자는 다시 시도할 수 있고 이 다시 시도는 횟수를 쓰지 않는다.
 - claim은 작업의 `claimed_at`을 남긴다. 공개 `GET /health`는 `{status, worker_last_claimed_at}`으로 모든 작업 중 가장 늦은 claim 시각(없으면 `null`)만 알린다.
 
 ## 3. 작업 종류별 payload (claim 응답)

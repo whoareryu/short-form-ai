@@ -56,6 +56,8 @@ _FAILURE_MESSAGES = {
 }
 # 같은 원본으로 다시 해도 같은 결과라 다시 시도를 막는 실패
 _FINAL_FAILURES = (FailureCode.SOURCE_TOO_LONG,)
+# 사용자 잘못이 아니라 다시 시도 횟수를 쓰지 않는 실패(작업자가 대기 기한 안에 받지 않았다)
+_FREE_RETRY_FAILURES = (FailureCode.WORKER_UNAVAILABLE,)
 
 
 def _unique(ids: list[str], what: str) -> None:
@@ -382,17 +384,21 @@ class Project:
         self._move(S.FAILED, now)
 
     def retry(self, now: datetime, max_retries: int) -> JobKind:
-        """실패한 단계의 상태로 되돌리고 그 단계를 돌려준다. 프로젝트마다 max_retries번까지다."""
+        """실패한 단계의 상태로 되돌리고 그 단계를 돌려준다. 프로젝트마다 max_retries번까지다.
+
+        worker_unavailable 실패는 횟수를 세지도, 막지도 않는다."""
         self._require(S.FAILED)
         stage = self._failed_stage
         if stage is None:  # 마이그레이션 전부터 실패였던 행
             raise InvalidStateTransition("실패한 단계를 알 수 없어 재시도할 수 없다")
         if self._failure_code in _FINAL_FAILURES:
             raise InvalidStateTransition(f"다시 시도할 수 없는 실패다({self._failure_code})")
-        if self._retry_count >= max_retries:  # 사용자에게 그대로 보여 주는 문구
+        free = self._failure_code in _FREE_RETRY_FAILURES
+        if not free and self._retry_count >= max_retries:  # 사용자에게 그대로 보여 주는 문구
             what = "사진" if self._kind == ProjectKind.PHOTO else "영상"
             raise RetryLimitExceeded(f"다시 시도는 {max_retries}번까지 할 수 있어요. {what}을 다시 올려 주세요.")
-        self._retry_count += 1
+        if not free:
+            self._retry_count += 1
         self._failure_code = None
         self._failure_reason = None
         self._failed_stage = None
@@ -492,10 +498,12 @@ class Project:
         return self._rerender_failed_at
 
     def retries_left(self, max_retries: int) -> int:
-        """사용자가 더 할 수 있는 다시 시도 횟수. 다시 해도 같은 결과인 실패는 0."""
+        """사용자가 더 할 수 있는 다시 시도 횟수. 다시 해도 같은 결과인 실패는 0.
+        횟수를 쓰지 않는 실패(worker_unavailable)는 횟수를 다 썼어도 이번 다시 시도는 되므로 1 이상이다."""
         if self._failure_code in _FINAL_FAILURES:
             return 0
-        return max(0, max_retries - self._retry_count)
+        left = max(0, max_retries - self._retry_count)
+        return max(1, left) if self._failure_code in _FREE_RETRY_FAILURES else left
 
     @property
     def created_at(self) -> datetime:

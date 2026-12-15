@@ -4,6 +4,8 @@ from datetime import UTC, datetime, timedelta
 from urllib.parse import parse_qs, urlparse
 from uuid import uuid4
 
+import threading
+
 import pytest
 from botocore.exceptions import ClientError, EndpointConnectionError
 from botocore.stub import Stubber
@@ -20,10 +22,10 @@ from apps.editing.adapter.outbound.repositories.sqlalchemy_project_repository im
     SqlAlchemyProjectRepository,
 )
 from apps.editing.adapter.outbound.storage.r2_object_storage import R2ObjectStorage, create_r2_client
-from apps.editing.app.use_cases.project_use_cases import GetProjectService
+from apps.editing.app.use_cases.project_use_cases import CompleteUploadService, GetProjectService
 from apps.editing.domain.entities.job import Job
 from apps.editing.domain.entities.project import Project
-from apps.editing.domain.errors import StorageUnavailable
+from apps.editing.domain.errors import StorageUnavailable, TooManyActiveProjects
 from apps.editing.domain.value_objects.end_card import EndCard
 from apps.editing.domain.value_objects.person import Person
 from apps.editing.domain.value_objects.photo import Photo
@@ -193,6 +195,7 @@ def test_project_list_by_owner_newest_first_with_offset(db_session):
 def test_project_counts_for_user_limits(db_session):
     repo = SqlAlchemyProjectRepository(db_session)
     owner = uuid4()
+    total_before = repo.count_active()
     made = []
     for minutes in (0, 10, 20):
         project = Project.create(project_id=uuid4(), owner_id=owner, filename="a.mp4", content_type="video/mp4",
@@ -209,6 +212,7 @@ def test_project_counts_for_user_limits(db_session):
     for p in made:
         repo.save(p)
     assert repo.count_active_by_owner(owner) == 1  # preprocessing 하나만 센다
+    assert repo.count_active() == total_before + 1  # 서비스 전체도 같은 상태만 센다
     assert repo.count_created_by_owner_since(owner, T0 + timedelta(minutes=10)) == 2  # 같은 시각 포함
     assert repo.count_created_by_owner_since(owner, T0) == 3
     assert repo.count_active_by_owner(uuid4()) == 0
@@ -295,6 +299,18 @@ def test_queue_timed_out_and_last_claimed_at(db_session):
     repo.save(old)
     assert old.id not in {j.id for j in repo.queue_timed_out(late, timeout)}
     assert repo.last_claimed_at() == late
+
+
+def test_has_live_lease(db_session):
+    repo = SqlAlchemyJobRepository(db_session)
+    now = datetime(2999, 1, 1, tzinfo=UTC)  # 다른 테스트 행보다 늦게
+    job = _job(created=now)
+    repo.add(job)
+    assert not repo.has_live_lease(now)  # queued는 리스가 없다
+    job.claim("w", now, 60)
+    repo.save(job)
+    assert repo.has_live_lease(now + timedelta(seconds=59))
+    assert not repo.has_live_lease(now + timedelta(seconds=60))
 
 
 def test_next_claimable_orders_by_created_at_and_filters_kind(db_session):
@@ -565,3 +581,61 @@ def test_presign_failure_is_storage_unavailable(error):
 
 def test_system_clock_is_utc_aware():
     assert SystemClock().now().utcoffset() == timedelta(0)
+
+
+# 사용자 단위 잠금: 같은 사용자의 업로드 완료 두 건이 동시에 와도 진행 중 한도를 넘지 않는다
+
+
+def test_owner_lock_serializes_active_limit_across_sessions(migrated_database):
+    from core.matrix.grid_oracle_database_manager import get_engine
+
+    engine = get_engine()
+    owner = uuid4()
+    settings = SETTINGS.model_copy(update={"max_active_projects_per_user": 1})
+    storage, clock = FakeObjectStorage(), FixedClock(T0)
+    made = [Project.create(project_id=uuid4(), owner_id=owner, filename="a.mp4", content_type="video/mp4",
+                           size_bytes=10, max_size_bytes=100, now=T0) for _ in range(2)]
+    with Session(engine) as session:
+        for p in made:
+            SqlAlchemyProjectRepository(session).add(p)
+            storage.sizes[p.source_key] = 10
+        session.commit()
+
+    first_done, release = threading.Event(), threading.Event()
+    results: dict[str, str] = {}
+
+    def complete(name: str, project: Project, hold: bool) -> None:
+        with Session(engine) as session:
+            try:
+                CompleteUploadService(SqlAlchemyProjectRepository(session), SqlAlchemyJobRepository(session),
+                                      storage, clock, settings).execute(project.id, owner)
+                if hold:  # 잠금을 쥔 채 commit을 미룬다
+                    first_done.set()
+                    release.wait(5)
+                session.commit()
+                results[name] = "ok"
+            except TooManyActiveProjects:
+                session.rollback()
+                results[name] = "limit"
+
+    first = threading.Thread(target=complete, args=("first", made[0], True))
+    second = threading.Thread(target=complete, args=("second", made[1], False))
+    try:
+        first.start()
+        assert first_done.wait(5)
+        second.start()
+        second.join(0.5)
+        assert second.is_alive()  # 첫 요청이 commit할 때까지 기다린다
+        release.set()
+        first.join(5)
+        second.join(5)
+        assert results == {"first": "ok", "second": "limit"}
+    finally:
+        release.set()
+        first.join(5)
+        second.join(5)
+        with Session(engine) as session:
+            ids = [p.id for p in made]
+            session.execute(delete(JobOrm).where(JobOrm.project_id.in_(ids)))
+            session.execute(delete(ProjectOrm).where(ProjectOrm.id.in_(ids)))
+            session.commit()

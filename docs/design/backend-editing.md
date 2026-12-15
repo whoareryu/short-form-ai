@@ -37,11 +37,13 @@ rendering(재렌더) ─fail(어떤 code든)→ done(예전 출력·훅 제목 �
 failed ─retry→ 실패한 단계의 상태(preprocess→preprocessing, analyze→analyzing, plan→planning, render→rendering)
 ```
 
+진행 중 한도: 진행 중으로 세지 않는 상태(awaiting_upload, awaiting_protagonist, awaiting_transcript_review, done, failed)에서 진행 중(`WORKING_STATUSES`)으로 넘어가는 전이(업로드 완료, 주인공 선택, 자막 확정, 훅 제목 고침, 재시도)는 그 사용자의 진행 중 프로젝트가 `max_active_projects_per_user`개면 429 `TooManyActiveProjects`이고 상태를 바꾸지 않는다. 같은 요청의 재전송(아래 멱등 처리)은 한도를 보지 않는다. 생성과 이 전이들은 사용자 단위 잠금(`lock_owner`, `pg_advisory_xact_lock`)을 먼저 잡아 같은 사용자의 요청끼리 세는 사이 경쟁이 없다.
+
 상태가 맞지 않는 동작은 `InvalidStateTransition`(HTTP 409). 단, 같은 요청의 재전송은 멱등 처리한다.
 - 업로드 완료: awaiting_upload가 아니면 아무것도 하지 않고 현재 프로젝트를 돌려준다.
 - 주인공 선택: analyzing 이후(failed 제외)에 같은 person_ids 집합과 blur_enabled·reframe_enabled로 다시 보내면 현재 프로젝트를 돌려준다. 값이 다르면 409.
 
-실패하면 `failure_code`(`job_failed`, `lease_expired`, `worker_unavailable`, `source_too_long`(작업자가 fail `reason`으로 알림, 다시 시도 불가)), 사용자용 문구 `failure_reason`(`"{stage} 단계 처리에 실패했습니다"` / `"{stage} 단계 처리 시간이 초과되었습니다"` / `"지금 처리 서버가 응답하지 않아요. 잠시 뒤 다시 시도해 주세요"` / `"영상이 너무 길어요. 60분 이하 영상을 올려 주세요"`), `failed_stage`를 남긴다. 작업자 오류 원문은 `Job.last_error`에만 있다.
+실패하면 `failure_code`(`job_failed`, `lease_expired`, `worker_unavailable`(사용자 잘못이 아니라 다시 시도 횟수를 쓰지 않고, 횟수를 다 썼어도 다시 시도할 수 있다. `retries_left`는 1 이상), `source_too_long`(작업자가 fail `reason`으로 알림, 다시 시도 불가)), 사용자용 문구 `failure_reason`(`"{stage} 단계 처리에 실패했습니다"` / `"{stage} 단계 처리 시간이 초과되었습니다"` / `"지금 처리 서버가 응답하지 않아요. 잠시 뒤 다시 시도해 주세요"` / `"영상이 너무 길어요. 60분 이하 영상을 올려 주세요"`), `failed_stage`를 남긴다. 작업자 오류 원문은 `Job.last_error`에만 있다.
 
 ### Job
 
@@ -51,8 +53,10 @@ running ─fail(retryable, attempts < max)→ queued(available_at = now + retry_
 running ─fail(그 외)→ failed            → Project도 failed
 running ─리스 만료 + attempts < max→ 다른 작업자가 claim 가능
 running ─리스 만료 + attempts >= max→ failed(claim 또는 프로젝트 조회 때 정리)  → Project도 failed
-queued ─available_at + job_queue_timeout_seconds(기본 7200) <= now→ failed("queue timeout", claim 또는 프로젝트 조회 때 정리) → Project도 failed(worker_unavailable)
+queued ─available_at + job_queue_timeout_seconds(기본 7200) <= now, 작업자가 살아 있지 않음→ failed("queue timeout", claim 또는 프로젝트 조회 때 정리) → Project도 failed(worker_unavailable)
 ```
+
+작업자가 살아 있다: 최근 `worker_alive_seconds`(기본 600) 안에 어떤 작업이든 claim됐거나(`last_claimed_at`, `/health`의 `worker_last_claimed_at`과 같은 값) 리스가 남은 running 작업이 있다(긴 작업을 heartbeat로 처리 중). 그때는 줄이 밀린 것이라 대기 기한을 넘긴 queued 작업도 실패시키지 않고 차례를 기다린다.
 
 소유 확인: running이고 worker_id가 같으면 리스가 만료됐어도(다른 작업자가 가져가기 전) heartbeat·complete·fail·artifact-urls를 허용한다. 같은 작업자가 이미 succeeded로 만든 작업의 complete 재전송은 상태를 바꾸지 않고 성공(204)이다.
 
@@ -83,7 +87,7 @@ queued ─available_at + job_queue_timeout_seconds(기본 7200) <= now→ failed
 검증 실패는 모두 `domain/errors.py`의 오류로 던진다.
 
 ### domain/errors.py
-`EditingError(Exception)`를 기반으로 `ProjectNotFound`, `JobNotFound`, `InvalidStateTransition`, `InvalidUpload`, `UploadIncomplete`, `UnknownPerson`, `UnknownSegment`, `UnknownShort`, `InvalidJobResult`, `LeaseLost`, `InvalidArtifactName`, `InvalidValue`, `RetryLimitExceeded`(사용자 재시도 횟수 초과), `TooManyActiveProjects`, `DailyProjectLimitReached`(사용자 프로젝트 한도), `StorageUnavailable`(저장소 일시 장애).
+`EditingError(Exception)`를 기반으로 `ProjectNotFound`, `JobNotFound`, `InvalidStateTransition`, `InvalidUpload`, `UploadIncomplete`, `UnknownPerson`, `UnknownSegment`, `UnknownShort`, `InvalidJobResult`, `LeaseLost`, `InvalidArtifactName`, `InvalidValue`, `RetryLimitExceeded`(사용자 재시도 횟수 초과), `TooManyActiveProjects`, `DailyProjectLimitReached`(사용자 프로젝트 한도), `ServiceBusy`(서비스 전체 진행 중 상한), `StorageUnavailable`(저장소 일시 장애).
 
 ### domain/entities/project.py — `Project`
 상태는 `_` 접두 속성에 두고 읽기 전용 property로만 공개한다. 바꾸는 길은 아래 메서드뿐이다. 생성자는 `create()`와 ORM 매퍼(복원)만 쓴다.
@@ -141,13 +145,13 @@ Job.enqueue(*, job_id: UUID, project_id: UUID, kind: JobKind, payload: Mapping[s
 `now`는 항상 timezone-aware UTC다.
 
 ### app/ports/output
-- `project_repository.py`: `ProjectRepository(ABC)` — `add(project)`, `get(project_id, *, for_update: bool = False) -> Project | None`, `save(project)`, `list_by_owner(owner_id, *, limit, offset) -> list[Project]`(created_at·id 내림차순), `count_active_by_owner(owner_id) -> int`, `count_created_by_owner_since(owner_id, since) -> int`
-- `job_repository.py`: `JobRepository(ABC)` — `add(job)`, `get(job_id, *, for_update: bool = False) -> Job | None`, `save(job)`, `next_claimable(now, kinds: Sequence[JobKind] | None) -> Job | None`(`can_be_claimed`와 같은 조건, 잠금 + SKIP LOCKED, (available_at, created_at) 오름차순), `expired_exhausted(now) -> list[Job]`(잠금 + SKIP LOCKED), `latest_for_project(project_id, kind) -> Job | None`(created_at이 가장 늦은 것), `queue_timed_out(now, timeout_seconds) -> list[Job]`·`queue_timed_out_for_project(project_id, now, timeout_seconds) -> Job | None`(대기 기한을 넘긴 queued 작업, 잠금 + SKIP LOCKED), `last_claimed_at() -> datetime | None`, `expired_exhausted_for_project(project_id, now) -> Job | None`(running 중 created_at이 가장 늦은 것이 `is_expired_and_exhausted`면 그것, 그 행만 잠금 + SKIP LOCKED)
+- `project_repository.py`: `ProjectRepository(ABC)` — `add(project)`, `get(project_id, *, for_update: bool = False) -> Project | None`, `save(project)`, `list_by_owner(owner_id, *, limit, offset) -> list[Project]`(created_at·id 내림차순), `lock_owner(owner_id)`(트랜잭션이 끝날 때까지 그 사용자 요청을 직렬화, `pg_advisory_xact_lock(사용자 id 앞 8바이트)`), `count_active() -> int`(서비스 전체), `count_active_by_owner(owner_id) -> int`, `count_created_by_owner_since(owner_id, since) -> int`
+- `job_repository.py`: `JobRepository(ABC)` — `add(job)`, `get(job_id, *, for_update: bool = False) -> Job | None`, `save(job)`, `next_claimable(now, kinds: Sequence[JobKind] | None) -> Job | None`(`can_be_claimed`와 같은 조건, 잠금 + SKIP LOCKED, (available_at, created_at) 오름차순), `expired_exhausted(now) -> list[Job]`(잠금 + SKIP LOCKED), `latest_for_project(project_id, kind) -> Job | None`(created_at이 가장 늦은 것), `queue_timed_out(now, timeout_seconds) -> list[Job]`·`queue_timed_out_for_project(project_id, now, timeout_seconds) -> Job | None`(대기 기한을 넘긴 queued 작업, 잠금 + SKIP LOCKED), `last_claimed_at() -> datetime | None`, `has_live_lease(now) -> bool`(리스가 남은 running 작업이 있는지), `expired_exhausted_for_project(project_id, now) -> Job | None`(running 중 created_at이 가장 늦은 것이 `is_expired_and_exhausted`면 그것, 그 행만 잠금 + SKIP LOCKED)
 - `object_storage.py`: `ObjectStorage(ABC)` — `presign_put(key, *, content_type: str | None, content_length: int | None, expires_seconds: int) -> str`(값이 있으면 서명에 묶는다), `presign_get(key, *, expires_seconds: int, download_filename: str | None = None) -> str`(이름이 있으면 그 이름으로 내려받게 한다), `head(key) -> int | None`(바이트 크기, 없으면 None, 접근할 수 없으면 `StorageUnavailable`)
 - `clock.py`: `Clock(ABC)` — `now() -> datetime`
 
 ### app/dtos (pydantic BaseModel)
-- `settings.py`: `EditingSettings(max_upload_bytes: int, max_photo_bytes: int = 15 * 1024 * 1024, presign_expires_seconds: int, upload_presign_expires_seconds: int = 1800, job_lease_seconds: int, job_max_attempts: int, job_queue_timeout_seconds: int = 7200, retry_backoff_seconds: int = 30, max_shorts: int = 5, max_short_seconds: float = 180, max_active_projects_per_user: int = 3, max_daily_projects_per_user: int = 10, max_project_retries: int = 3)`
+- `settings.py`: `EditingSettings(max_upload_bytes: int, max_photo_bytes: int = 15 * 1024 * 1024, presign_expires_seconds: int, upload_presign_expires_seconds: int = 1800, job_lease_seconds: int, job_max_attempts: int, job_queue_timeout_seconds: int = 7200, worker_alive_seconds: int = 600, retry_backoff_seconds: int = 30, max_shorts: int = 5, max_short_seconds: float = 180, max_active_projects_per_user: int = 3, max_daily_projects_per_user: int = 10, max_active_projects_total: int = 20, max_project_retries: int = 3)`
 - `project_dtos.py`: `CreateProjectCommand(owner_id, filename, content_type, size_bytes)`, `PersonDto(person_id, thumbnail_url)`, `ProjectDto(id, filename, content_type, size_bytes, status, media_kind | None, persons, protagonist_person_ids: list[str], blur_enabled, failure_code | None, failed_stage | None, failure_reason | None, retries_left: int, source_url | None, created_at, updated_at)`, `CreatedProjectDto(project: ProjectDto, upload_url: str, upload_headers: dict[str, str])`, `SelectProtagonistCommand(project_id, owner_id, person_ids: list[str], blur_enabled, reframe_enabled: bool = True)`, `TranscriptSegmentDto(segment_id, start, end, text)`, `SegmentEdit(segment_id, text)`, `ConfirmTranscriptCommand(project_id, edits: list[SegmentEdit])`, `CutDto(start, end)`, `ShortDto(short_id, index, title, style, start, end, hook_title | None, download_url | None, cuts: list[CutDto])`, `EditHookTitleCommand(project_id, owner_id, short_id, hook_title)`
 - `job_dtos.py`: `ClaimJobCommand(worker_id: str(1~100자), kinds: list[str] | None)`, `ClaimedJobDto(job_id, project_id, kind, attempt, payload: dict, source_url, lease_expires_at)`, `JobWorkerCommand(job_id, worker_id)`, `JobLeaseDto(job_id, lease_expires_at, source_url)`, `CompleteJobCommand(job_id, worker_id, result: dict)`, `FailJobCommand(job_id, worker_id, error: str(1~2000자), retryable: bool, reason: "source_too_long" | None = None)`, `ArtifactUrlsCommand(job_id, worker_id, put: list[str], get: list[str])`(합계 50개 이하), `ArtifactUrlsDto(put: dict[str, str], get: dict[str, str])`
 - `text.py`: `Text` — NUL(`\x00`)을 거부하는 문자열 타입. 요청 schema의 filename, 자막 수정 text, worker_id, error와 작업 결과 문자열에 쓴다.
@@ -161,16 +165,17 @@ Job.enqueue(*, job_id: UUID, project_id: UUID, kind: JobKind, payload: Mapping[s
 ### app/use_cases
 - `project_use_cases.py`: 위 10개 구현. 이름은 포트 이름 + `Service`(예: `CreateProjectService`). 생성자는 필요한 포트와 `EditingSettings`만 받는다.
   - 업로드 URL: `presign_put(source_key, content_type=project.content_type, content_length=project.size_bytes, expires_seconds=upload_presign_expires_seconds)`(사진 업로드 URL도 같은 만료), `upload_headers={"Content-Type": content_type}`(Content-Length는 브라우저가 실제 크기로 보낸다).
-  - 업로드 완료: `get(for_update=True)` → awaiting_upload가 아니면 현재 프로젝트 반환 → `head(source_key)` → `mark_uploaded` → `start_preprocessing` → preprocess 작업 생성.
-  - 조회(`GetProjectService(projects, jobs, storage, clock, settings)`): `expired_exhausted_for_project`가 작업을 돌려주면 claim과 같은 정리(작업 expire, 프로젝트 `fail(lease_expired, kind)`)를 하고, 대기 기한을 넘긴 queued 작업이 있으면 `fail(worker_unavailable, kind)`로 정리한 뒤 반환한다. GET이 상태를 바꾸지만 요청 하나가 트랜잭션 하나라 안전하다.
+  - 한도 공통(`_shared`): 생성과 진행 중으로 넘어가는 전이는 먼저 `lock_owner(owner_id)`를 잡고 프로젝트를 읽는다. `ensure_can_start_work`(사용자 진행 중 한도)는 전이 직전에, 그 프로젝트가 아직 세지 않는 상태일 때만 부른다. `ensure_can_create_project`는 사용자 진행 중 → 24시간 생성 수 → 서비스 전체 진행 중(`count_active() >= max_active_projects_total`이면 `ServiceBusy`) 순서로 본다. 전체 상한은 사용자마다 잠그므로 서로 다른 사용자의 동시 생성 수만큼 넘칠 수 있다.
+  - 업로드 완료: `lock_owner` → `get(for_update=True)` → awaiting_upload가 아니면 현재 프로젝트 반환 → `ensure_can_start_work` → `head(source_key)` → `mark_uploaded` → `start_preprocessing` → preprocess 작업 생성.
+  - 조회(`GetProjectService(projects, jobs, storage, clock, settings)`): `expired_exhausted_for_project`가 작업을 돌려주면 claim과 같은 정리(작업 expire, 프로젝트 `fail(lease_expired, kind)`)를 하고, 작업자가 살아 있지 않고(`worker_alive`) 대기 기한을 넘긴 queued 작업이 있으면 `fail(worker_unavailable, kind)`로 정리한 뒤 반환한다. GET이 상태를 바꾸지만 요청 하나가 트랜잭션 하나라 안전하다.
   - 주인공 선택: `select_protagonist`가 False(같은 값 재전송)면 작업을 만들지 않는다.
   - 자막 확정: edits에 같은 segment_id가 두 번 이상 있으면 `InvalidValue`.
-  - 재시도(`RetryProjectService(projects, jobs, storage, clock, settings)`): `get(for_update=True)` → `retry` → `latest_for_project(id, stage).payload`로 같은 종류 작업 생성.
+  - 재시도(`RetryProjectService(projects, jobs, storage, clock, settings)`): `lock_owner` → `get(for_update=True)` → failed이고 `retries_left > 0`이면 `ensure_can_start_work`(다시 시도할 수 없는 실패는 그 오류가 먼저다) → `retry` → `latest_for_project(id, stage).payload`로 같은 종류 작업 생성.
   - 훅 제목 고치기(`EditHookTitleService(projects, jobs, storage, clock, settings)`): `get(for_update=True)` → `edit_hook_title` → 고친 숏폼이 오면 render 작업 생성. payload는 처음 render와 같은 키이고 `shorts`에 고친 숏폼 하나(고친 edl)만 담는다(`_shared.render_payload`). 사진 프로젝트는 고친 구성표로 promo_render. complete가 payload의 edl을 프로젝트에 반영한다. 응답 `rerender_failed_at`이 재렌더 실패를 알린다(화면 결과 화면 안내 한 줄).
   - 업로드 URL 재발급(`IssueUploadUrlService(projects, storage, settings)`): awaiting_upload가 아니면 `InvalidStateTransition`. 생성과 같은 presigned PUT.
   - 인물 썸네일 URL과 숏폼 다운로드 URL은 `presign_get(artifact_key(name))`로 만든다. 숏폼 다운로드 URL만 `download_filename=f"short-{index + 1}.mp4"`를 넘긴다.
 - `worker_use_cases.py`: 위 5개 구현.
-  - claim: 먼저 `expired_exhausted(now)`의 작업을 `expire` 하고 해당 Project를 `fail(lease_expired, kind)` 한다. 이어서 `queue_timed_out(now, job_queue_timeout_seconds)`의 작업을 `time_out_in_queue` 하고 Project를 `fail(worker_unavailable, kind)` 한다. 그다음 `next_claimable` → `claim` → 저장. `source_url`은 `presign_get(project.source_key)`.
+  - claim: 먼저 `expired_exhausted(now)`의 작업을 `expire` 하고 해당 Project를 `fail(lease_expired, kind)` 한다. 이어서 작업자가 살아 있지 않으면(`worker_alive`가 거짓) `queue_timed_out(now, job_queue_timeout_seconds)`의 작업을 `time_out_in_queue` 하고 Project를 `fail(worker_unavailable, kind)` 한다. 그다음 `next_claimable` → `claim` → 저장. `source_url`은 `presign_get(project.source_key)`.
   - heartbeat(`HeartbeatJobService(projects, jobs, storage, clock, settings)`): 리스 연장 후 `presign_get(source_key)`로 새 source_url.
   - complete(`CompleteJobService(projects, jobs, storage, clock, settings)`): Job을 `for_update`로 잠금 → `is_succeeded_by`면 그대로 반환 → 소유 확인 → Project를 `for_update`로 잠금 → `JobKind`를 키로 한 핸들러 dict에서 kind별 메서드 호출(결과 파싱, 산출물 확인, `record_*`, 다음 작업 생성) → `job.succeed`.
     - 산출물 확인: preprocess의 `thumbnail_name`, render의 `output_name`을 `storage.head(artifact_key)`로 확인하고 없으면 이름을 적어 `InvalidJobResult`.
@@ -190,17 +195,17 @@ Job.enqueue(*, job_id: UUID, project_id: UUID, kind: JobKind, payload: Mapping[s
 
 ### adapter/inbound
 - `api/v1/projects_router.py`: prefix `/api/v1/projects`
-  - `POST ""` → 201 `CreatedProjectResponse`. 사용자 한도를 넘으면 429: 진행 중 프로젝트가 `max_active_projects_per_user`(기본 3)개면 `TooManyActiveProjects`, 최근 24시간에 만든 프로젝트가 `max_daily_projects_per_user`(기본 10)개면 `DailyProjectLimitReached`(서비스 기준 시간대가 따로 없어 달력 날짜가 아닌 24시간 창이다). 사진 프로젝트(`POST "/photo"`)도 같다. 화면은 `error` 이름으로 안내 문구를 만든다
+  - `POST ""` → 201 `CreatedProjectResponse`. 사용자 한도를 넘으면 429: 진행 중 프로젝트가 `max_active_projects_per_user`(기본 3)개면 `TooManyActiveProjects`, 최근 24시간에 만든 프로젝트가 `max_daily_projects_per_user`(기본 10)개면 `DailyProjectLimitReached`(서비스 기준 시간대가 따로 없어 달력 날짜가 아닌 24시간 창이다), 서비스 전체 진행 중 프로젝트가 `max_active_projects_total`(기본 20)개면 `ServiceBusy`(작업자가 한 대라 줄이 감당할 만큼만 받는다). 사진 프로젝트(`POST "/photo"`)도 같다. 화면은 `error` 이름으로 안내 문구를 만든다
     - "진행 중"은 작업자가 처리하고 있거나 처리할 차례인 상태(`WORKING_STATUSES`: uploaded, preprocessing, analyzing, planning, rendering. 사진 프로젝트는 uploaded → planning(compose) → rendering(promo_render)이라 같은 집합)만이다. 업로드 대기(awaiting_upload)와 사용자 선택 대기(awaiting_protagonist, awaiting_transcript_review)는 삭제 API가 없어 멈춘 프로젝트가 사용자를 영구히 막지 않도록 세지 않는다. 24시간 생성 수는 상태와 관계없이 모두 센다
   - `GET ""?limit=20&offset=0` → 200 `ProjectListResponse{projects: [ProjectSummaryResponse], next_offset: int | null}`. 로그인 사용자 것만, `created_at` 내림차순(같으면 `id` 내림차순). `limit` 1~50(기본 20), `offset` 0~100000, 어기면 422. 항목은 `{id, filename, status, failure_code, created_at, updated_at}`. 다음 쪽이 없으면 `next_offset`은 null. 상태: Claude 결정(사용자가 병렬 진행 지시, 2026-12-11), 앱 첫 화면용(`docs/plans/flutter-app.md` 0단계 3번)
     - 유스케이스 `ListProjects(owner_id, limit, offset) -> ProjectPageDto(items: list[ProjectSummaryDto], next_offset: int | None)`. 저장소 `ProjectRepository.list_by_owner(owner_id, *, limit, offset) -> list[Project]`로 `limit + 1`개를 읽어 다음 쪽이 있는지 안다.
     - 목록은 만료 작업 정리(`GetProject`의 부수 효과)를 하지 않는다. 리스가 끝나 실패할 프로젝트도 상세를 열기 전까지는 처리 중으로 보일 수 있다.
   - `POST "/{project_id}/upload-url"` → 200 `CreatedProjectResponse`(생성 응답과 같은 형식). awaiting_upload가 아니면 409
-  - `POST "/{project_id}/upload-complete"` → 200 `ProjectResponse`
+  - `POST "/{project_id}/upload-complete"` → 200 `ProjectResponse`. 진행 중 한도를 넘으면 429 `TooManyActiveProjects`(주인공 선택·자막 확정·훅 제목 고침·재시도도 같다)
   - `GET "/{project_id}"` → 200 `ProjectResponse`
   - `POST "/{project_id}/protagonist"` body `{person_ids: [str(1~100자)](20개 이하, 필수), blur_enabled: bool = true}` → 200
   - `ProjectResponse`는 `protagonist_person_ids: [str]`, `failure_code`, `failed_stage`(`JobKind` 값 또는 null), `source_url`(원본 presigned GET, `awaiting_upload`에서는 null. 자막 검토 플레이어용)을 포함한다.
-  - `POST "/{project_id}/retry"` → 200 `ProjectResponse`. failed가 아니면 409, 프로젝트마다 `max_project_retries`(기본 3)번을 넘으면 429 `RetryLimitExceeded`(영상을 다시 올리라는 문구). 프로젝트 응답의 `retries_left`가 남은 횟수다
+  - `POST "/{project_id}/retry"` → 200 `ProjectResponse`. failed가 아니면 409, 프로젝트마다 `max_project_retries`(기본 3)번을 넘으면 429 `RetryLimitExceeded`(영상을 다시 올리라는 문구, `worker_unavailable` 실패의 다시 시도는 세지 않는다). 프로젝트 응답의 `retries_left`가 남은 횟수다
   - 공개 요청 모델은 모르는 키를 422로 거부한다(`extra="forbid"`). 오류 문구는 고정 문구이고 요청 값을 되돌려 주지 않는다.
   - 라우트마다 실제 오류 응답을 `responses=`로 선언한다(`api/schemas/error_schemas.py`): `ErrorResponse{error, detail: str}`, 422는 `ValidationErrorResponse{error, detail: 검증 오류 배열 | str}`
   - `GET "/{project_id}/transcript"` → 200 `{segments: [...]}`
@@ -213,7 +218,7 @@ Job.enqueue(*, job_id: UUID, project_id: UUID, kind: JobKind, payload: Mapping[s
   - `POST "/{job_id}/complete"` body `{worker_id, result}` → 204
   - `POST "/{job_id}/fail"` body `{worker_id, error, retryable=false, reason=null}`(`reason`은 `source_too_long`만) → 204
   - `POST "/{job_id}/artifact-urls"` body `{worker_id, put: [], get: []}` → 200 `{put: {}, get: {}}`
-- `api/v1/error_handlers.py`: `register_error_handlers(app)`. 매핑: `ProjectNotFound`·`JobNotFound` 404, `InvalidStateTransition`·`UploadIncomplete`·`LeaseLost` 409, `RetryLimitExceeded`·`TooManyActiveProjects`·`DailyProjectLimitReached` 429, `StorageUnavailable` 503, 나머지 `EditingError` 422. 본문 `{"error": 클래스명, "detail": 메시지}`.
+- `api/v1/error_handlers.py`: `register_error_handlers(app)`. 매핑: `ProjectNotFound`·`JobNotFound` 404, `InvalidStateTransition`·`UploadIncomplete`·`LeaseLost` 409, `RetryLimitExceeded`·`TooManyActiveProjects`·`DailyProjectLimitReached`·`ServiceBusy` 429, `StorageUnavailable` 503, 나머지 `EditingError` 422. 본문 `{"error": 클래스명, "detail": 메시지}`.
 - `api/schemas/`: 요청·응답 pydantic 모델. `mappers/`: schema ↔ dto 함수. 상태값은 `Literal`로 선언해 OpenAPI에 enum으로 나온다: `ProjectStatusName`, `MediaKindName`, `SubtitleStyleName`, `FailureCodeName`(`project_schemas.py`), `JobKindName`(`job_schemas.py`). inbound는 domain 열거형을 import할 수 없어 값을 복사하고, `tests/pure/editing/test_schema_literals.py`가 열거형과 같은지 검사한다.
 
 ### dependencies/editing_dependencies.py

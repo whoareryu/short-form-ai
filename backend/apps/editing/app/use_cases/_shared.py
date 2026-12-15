@@ -17,6 +17,7 @@ from apps.editing.domain.errors import (
     DailyProjectLimitReached,
     InvalidStateTransition,
     ProjectNotFound,
+    ServiceBusy,
     TooManyActiveProjects,
 )
 from apps.editing.domain.value_objects.statuses import FailureCode, JobKind, MediaKind, ProjectStatus
@@ -32,15 +33,33 @@ def load_project(projects: ProjectRepository, project_id: UUID, *, for_update: b
     return project
 
 
-def ensure_can_create_project(projects: ProjectRepository, owner_id: UUID, now: datetime,
-                              settings: EditingSettings) -> None:
-    """사용자 한도: 진행 중 프로젝트 수, 최근 24시간 생성 수. 문구는 화면이 오류 이름으로 다시 만든다."""
+def ensure_can_start_work(projects: ProjectRepository, owner_id: UUID, settings: EditingSettings) -> None:
+    """사용자 진행 중 한도. 작업자 단계로 넘어가는 전이(업로드 완료, 주인공 선택, 자막 확정, 훅 제목 고침,
+    재시도) 직전에, 그 프로젝트가 아직 진행 중으로 세지 않는 상태일 때 부른다. 먼저 lock_owner를 잡는다."""
     if projects.count_active_by_owner(owner_id) >= settings.max_active_projects_per_user:
         raise TooManyActiveProjects(
             f"진행 중인 프로젝트가 {settings.max_active_projects_per_user}개예요. 하나가 끝난 뒤 다시 시도해 주세요")
+
+
+def ensure_can_create_project(projects: ProjectRepository, owner_id: UUID, now: datetime,
+                              settings: EditingSettings) -> None:
+    """사용자 한도(진행 중 수, 최근 24시간 생성 수)와 서비스 전체 진행 중 상한. 문구는 화면이 오류 이름으로 다시 만든다.
+    먼저 lock_owner를 잡는다. 전체 상한은 사용자마다 잠그므로 동시 요청 수만큼 넘칠 수 있다."""
+    ensure_can_start_work(projects, owner_id, settings)
     if projects.count_created_by_owner_since(owner_id, now - timedelta(days=1)) >= settings.max_daily_projects_per_user:
         raise DailyProjectLimitReached(
             f"24시간에 프로젝트를 {settings.max_daily_projects_per_user}개까지 만들 수 있어요")
+    if projects.count_active() >= settings.max_active_projects_total:
+        raise ServiceBusy("지금 이용자가 많아요. 잠시 뒤 다시 시도해 주세요")
+
+
+def worker_alive(jobs: JobRepository, now: datetime, settings: EditingSettings) -> bool:
+    """최근 worker_alive_seconds 안에 받힌 작업이 있거나(/health의 worker_last_claimed_at과 같은 값) 리스가 남은
+    작업이 있으면 작업자가 살아 있다. 그때는 줄이 밀린 것이라 대기 기한으로 실패시키지 않는다."""
+    last = jobs.last_claimed_at()
+    if last is not None and last >= now - timedelta(seconds=settings.worker_alive_seconds):
+        return True
+    return jobs.has_live_lease(now)
 
 
 def enqueue_job(jobs: JobRepository, project: Project, kind: JobKind, payload: dict,
@@ -66,7 +85,7 @@ def reap_expired_job(projects: ProjectRepository, jobs: JobRepository, job: Job,
 
 def reap_queue_timed_out_job(projects: ProjectRepository, jobs: JobRepository, job: Job, now,
                              timeout_seconds: int) -> None:
-    """대기 기한을 넘긴 queued 작업을 실패로 정리하고 프로젝트도 실패시킨다(작업자가 없을 때)."""
+    """대기 기한을 넘긴 queued 작업을 실패로 정리하고 프로젝트도 실패시킨다(작업자가 없을 때, worker_alive가 거짓)."""
     job.time_out_in_queue(now, timeout_seconds)
     jobs.save(job)
     fail_project(projects, job, FailureCode.WORKER_UNAVAILABLE, now)
@@ -74,10 +93,12 @@ def reap_queue_timed_out_job(projects: ProjectRepository, jobs: JobRepository, j
 
 def reap_stale_jobs_for_project(projects: ProjectRepository, jobs: JobRepository, project_id: UUID, now,
                                 settings: EditingSettings) -> None:
-    """조회 때 그 프로젝트의 리스 만료·소진 작업과 대기 기한을 넘긴 작업을 정리한다."""
+    """조회 때 그 프로젝트의 리스 만료·소진 작업과, 작업자가 살아 있지 않으면 대기 기한을 넘긴 작업을 정리한다."""
     expired = jobs.expired_exhausted_for_project(project_id, now)
     if expired is not None:
         reap_expired_job(projects, jobs, expired, now)
+    if worker_alive(jobs, now, settings):
+        return
     stale = jobs.queue_timed_out_for_project(project_id, now, settings.job_queue_timeout_seconds)
     if stale is not None:
         reap_queue_timed_out_job(projects, jobs, stale, now, settings.job_queue_timeout_seconds)

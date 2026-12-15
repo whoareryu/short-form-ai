@@ -3,7 +3,7 @@
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
 from apps.editing.adapter.outbound.orm_mappers import project_orm_mapper as mapper
@@ -29,6 +29,16 @@ class SqlAlchemyProjectRepository(ProjectRepository):
             stmt = stmt.with_for_update().execution_options(populate_existing=True)
         row = self._session.scalars(stmt).one_or_none()
         return mapper.to_entity(row) if row else None
+
+    def lock_owner(self, owner_id: UUID) -> None:
+        # 트랜잭션 단위 advisory lock. 키는 사용자 id 앞 8바이트(겹쳐도 서로 기다릴 뿐이다)
+        key = int.from_bytes(owner_id.bytes[:8], "big", signed=True)
+        self._session.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": key})
+
+    def count_active(self) -> int:
+        stmt = select(func.count()).select_from(ProjectOrm).where(
+            ProjectOrm.status.in_([s.value for s in WORKING_STATUSES]))
+        return self._session.scalar(stmt) or 0
 
     def count_active_by_owner(self, owner_id: UUID) -> int:
         stmt = select(func.count()).select_from(ProjectOrm).where(

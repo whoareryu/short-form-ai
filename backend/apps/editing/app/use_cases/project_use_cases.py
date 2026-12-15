@@ -42,6 +42,7 @@ from apps.editing.app.use_cases._shared import (
     compose_payload,
     enqueue_job,
     ensure_can_create_project,
+    ensure_can_start_work,
     load_project,
     media_kind_of,
     plan_payload,
@@ -119,6 +120,7 @@ class CreateProjectService(CreateProject):
 
     def execute(self, cmd: CreateProjectCommand) -> CreatedProjectDto:
         now = self._clock.now()
+        self._projects.lock_owner(cmd.owner_id)
         ensure_can_create_project(self._projects, cmd.owner_id, now, self._settings)
         project = Project.create(
             project_id=uuid4(),
@@ -145,6 +147,7 @@ class CreatePhotoProjectService(CreatePhotoProject):
 
     def execute(self, cmd: CreatePhotoProjectCommand) -> CreatedPhotoProjectDto:
         now = self._clock.now()
+        self._projects.lock_owner(cmd.owner_id)
         ensure_can_create_project(self._projects, cmd.owner_id, now, self._settings)
         project = Project.create_photo(
             project_id=uuid4(),
@@ -181,9 +184,11 @@ class CompleteUploadService(CompleteUpload):
         self._settings = settings
 
     def execute(self, project_id: UUID, owner_id: UUID) -> ProjectDto:
+        self._projects.lock_owner(owner_id)
         project = load_project(self._projects, project_id, for_update=True, owner_id=owner_id)
         if project.status != ProjectStatus.AWAITING_UPLOAD:
             return _to_project_dto(project, self._storage, self._settings)  # 재전송은 멱등 처리
+        ensure_can_start_work(self._projects, owner_id, self._settings)
         now = self._clock.now()
         if project.kind == ProjectKind.PHOTO:
             sizes = [self._storage.head(project.artifact_key(p.name)) for p in project.photos]
@@ -246,7 +251,10 @@ class SelectProtagonistService(SelectProtagonist):
         self._settings = settings
 
     def execute(self, cmd: SelectProtagonistCommand) -> ProjectDto:
+        self._projects.lock_owner(cmd.owner_id)
         project = load_project(self._projects, cmd.project_id, for_update=True, owner_id=cmd.owner_id)
+        if project.status == ProjectStatus.AWAITING_PROTAGONIST:  # 같은 선택의 재전송은 한도와 상관없다
+            ensure_can_start_work(self._projects, cmd.owner_id, self._settings)
         if not project.select_protagonist(cmd.person_ids, cmd.blur_enabled, self._clock.now(),
                                           cmd.reframe_enabled):
             return _to_project_dto(project, self._storage, self._settings)  # 같은 선택의 재전송
@@ -279,7 +287,10 @@ class ConfirmTranscriptService(ConfirmTranscript):
         self._settings = settings
 
     def execute(self, cmd: ConfirmTranscriptCommand) -> ProjectDto:
+        self._projects.lock_owner(cmd.owner_id)
         project = load_project(self._projects, cmd.project_id, for_update=True, owner_id=cmd.owner_id)
+        if project.status == ProjectStatus.AWAITING_TRANSCRIPT_REVIEW:
+            ensure_can_start_work(self._projects, cmd.owner_id, self._settings)
         edits = {e.segment_id: e.text for e in cmd.edits}
         if len(edits) != len(cmd.edits):
             raise InvalidValue("같은 segment_id를 여러 번 고칠 수 없다")
@@ -331,7 +342,10 @@ class EditHookTitleService(EditHookTitle):
         self._settings = settings
 
     def execute(self, cmd: EditHookTitleCommand) -> ProjectDto:
+        self._projects.lock_owner(cmd.owner_id)
         project = load_project(self._projects, cmd.project_id, for_update=True, owner_id=cmd.owner_id)
+        if project.status == ProjectStatus.DONE:  # done은 세지 않는다. 다시 만들면 rendering이 된다
+            ensure_can_start_work(self._projects, cmd.owner_id, self._settings)
         edited = project.edit_hook_title(cmd.short_id, cmd.hook_title, self._clock.now())
         if edited is None:
             return _to_project_dto(project, self._storage, self._settings)  # 같은 값
@@ -358,7 +372,10 @@ class RetryProjectService(RetryProject):
         self._settings = settings
 
     def execute(self, project_id: UUID, owner_id: UUID) -> ProjectDto:
+        self._projects.lock_owner(owner_id)
         project = load_project(self._projects, project_id, for_update=True, owner_id=owner_id)
+        if project.status == ProjectStatus.FAILED and project.retries_left(self._settings.max_project_retries) > 0:
+            ensure_can_start_work(self._projects, owner_id, self._settings)  # 다시 시도할 수 없으면 그 오류가 먼저다
         stage = project.retry(self._clock.now(), self._settings.max_project_retries)
         self._projects.save(project)
         last = self._jobs.latest_for_project(project.id, stage)

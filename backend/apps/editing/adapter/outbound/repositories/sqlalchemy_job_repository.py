@@ -100,6 +100,10 @@ class SqlAlchemyJobRepository(JobRepository):
     def last_claimed_at(self) -> datetime | None:
         return self._session.scalar(select(func.max(JobOrm.claimed_at)))
 
+    def has_live_lease(self, now: datetime) -> bool:
+        stmt = select(JobOrm.id).where(JobOrm.status == JobStatus.RUNNING.value, JobOrm.lease_expires_at > now).limit(1)
+        return self._session.scalar(stmt) is not None
+
     def latest_for_project(self, project_id: UUID, kind: JobKind) -> Job | None:
         stmt = (
             select(JobOrm)
