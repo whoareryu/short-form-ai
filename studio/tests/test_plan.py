@@ -1,0 +1,151 @@
+"""기획 생성 테스트: 가짜 트렌드 5건과 가짜 claude 실행기로 생성·다시 묻기·검증 실패를 본다."""
+
+import json
+import subprocess
+from datetime import datetime
+
+import pytest
+
+from studio import plan as sp
+from studio.schema import Plan
+
+NOW = datetime(2026, 12, 17, 10, 0, tzinfo=sp.KST)
+KW = "naver:50000004:말차"
+
+
+class FakeRun:
+    def __init__(self, *answers):
+        self.answers, self.calls = list(answers), []
+
+    def __call__(self, command, **kwargs):
+        self.calls.append((command, kwargs))
+        answer = self.answers.pop(0)
+        text = answer if isinstance(answer, str) else json.dumps(answer, ensure_ascii=False)
+        out = json.dumps({"type": "result", "subtype": "success", "is_error": False, "result": text})
+        return subprocess.CompletedProcess(command, 0, stdout=out, stderr="")
+
+
+@pytest.fixture(autouse=True)
+def login(monkeypatch):
+    monkeypatch.delenv("CUTPICK_LLM_AUTH", raising=False)
+
+
+def trend(vid, hook, fmt, views, title="말차 라떼 비교"):
+    return {"source": "youtube", "id": vid, "title": f"{title} {vid}", "duration_s": 30, "views": views,
+            "channel_subs": 10000, "category": "26", "tags": {"hook": hook, "format": fmt, "cta": "comment"},
+            "tagger": "claude@prompt:tag-trend@v1"}
+
+
+TRENDS = [trend("yt1", "question", "comparison_test", 90000), trend("yt2", "question", "comparison_test", 50000),
+          trend("yt3", "question", "comparison_test", 70000), trend("yt4", "pain_point", "how_to", 900000),
+          trend("yt5", "pain_point", "how_to", 800000)]  # 둘째 조합은 2건뿐이라 근거가 모자라 빠진다
+
+
+@pytest.fixture
+def tagged(tmp_path):
+    path = tmp_path / "tagged.jsonl"
+    path.write_text("".join(json.dumps(t, ensure_ascii=False) + "\n" for t in TRENDS))
+    return path
+
+
+def draft(**over):
+    base = {
+        "brand": "소소말차", "product": {"name": "말차 라떼 스틱", "category": "차"},
+        "target": "아침 커피가 쓴 직장인", "angle": "커피 대신 말차로 바꾸면 아침이 덜 쓴다",
+        "hook": "question", "format": "comparison_test", "cta": "search",
+        "evidence": ["yt:yt1", "yt:yt3", KW],
+        "lines": [{"beat": "hook", "text": "이 초록색, 진짜 말차야?", "seconds": 2.0},
+                  {"beat": "demo", "text": "우유 위로 초록 폼이 한 겹 더", "seconds": 3.0},
+                  {"beat": "proof", "text": "커피랑 나란히 마셔 보면", "seconds": 3.0},
+                  {"beat": "cta", "text": "소소말차, 검색해 보세요", "seconds": 2.5}],
+        "shots": [{"beat": "hook", "seconds": 2.0, "camera": "push_in",
+                   "subject": {"character": None, "product": "p-001", "background": "bg-office-desk"},
+                   "render": "still_motion"},
+                  {"beat": "demo", "seconds": 3.0, "camera": "static",
+                   "subject": {"character": None, "product": "p-001", "background": "bg-kitchen-morning"},
+                   "render": "i2v"}],
+    }
+    return base | over
+
+
+def brief():
+    combo = sp.top_combos(sp.tagged_trends(TRENDS))[0]
+    return sp.brief(combo, sp.keyword(KW))
+
+
+def test_top_combos_need_three_trends_and_sort_by_views():
+    combos = sp.top_combos(sp.tagged_trends(TRENDS))
+    assert [(c["hook"], c["format"]) for c in combos] == [("question", "comparison_test")]
+    assert [i.id for i in combos[0]["items"]] == ["yt1", "yt3", "yt2"]
+    b = sp.brief(combos[0], sp.keyword(KW))
+    assert b["evidence_pool"] == ["yt:yt1", "yt:yt3", "yt:yt2", KW]
+    assert "views_per_sub" not in sp.user_prompt(b)  # 파생 지표는 쓰지 않는다(YouTube 개발자 정책 III.E.4.h)
+
+
+def test_rank_by_views_then_newest_and_combos_by_best_item():
+    rows = [trend("old", "question", "skit", 5000) | {"published_at": "2026-12-01"},
+            trend("new", "question", "skit", 5000) | {"published_at": "2026-12-10"},
+            trend("low", "question", "skit", 100),
+            trend("b1", "pov", "pov", 9000), trend("b2", "pov", "pov", 10), trend("b3", "pov", "pov", 10)]
+    combos = sp.top_combos(sp.tagged_trends(rows))
+    assert [(c["hook"], c["format"]) for c in combos] == [("pov", "pov"), ("question", "skit")]
+    assert [i.id for i in combos[1]["items"]] == ["new", "old", "low"]
+
+
+def test_generate_fills_rules_in_code_and_calls_safely():
+    run = FakeRun(draft())
+    p = sp.generate(brief(), "c-20261217-50000004-01", run=run, now=NOW)
+    assert p.concept.brand.kind == "virtual"
+    assert p.concept.disclosure.ai is True and p.concept.disclosure.ad is False
+    assert p.script.prompt_ref == "plan@v1" and p.meta and p.meta.attempts == 1
+    assert [s.n for s in p.storyboard.shots] == [1, 2]
+    command, kwargs = run.calls[0]
+    assert command[command.index("--tools") + 1] == ""
+    assert "가상 브랜드" in command[command.index("--system-prompt") + 1]
+    assert "<brief_json>" in kwargs["input"]
+
+
+@pytest.mark.parametrize("bad", [
+    draft(hook="pain_point"),  # 주어진 조합과 다름
+    draft(cta="subscribe"),  # 분류 체계 밖
+    draft(evidence=["yt:yt1", "yt:yt2"]),  # 근거 2개
+    draft(evidence=["yt:yt1", "yt:yt2", "yt:other"]),  # 준 목록에 없는 근거
+    draft(brand="말차 라떼 비교"),  # 트렌드 제목에 나오는 이름(실존일 수 있다)
+    draft(lines=draft()["lines"][1:]),  # 첫 줄이 hook이 아님
+    draft(lines=[{"beat": "hook", "text": "짧다", "seconds": 1.0}, {"beat": "cta", "text": "끝", "seconds": 1.0}]),
+    draft(shots=[s | {"subject": {"character": "ch-mina"}} for s in draft()["shots"]]),  # 캐릭터 금지
+    draft(shots=[s | {"camera": "drone"} for s in draft()["shots"]]),
+    "기획입니다",
+])
+def test_retries_once_then_records_second_attempt(bad):
+    run = FakeRun(bad, draft())
+    p = sp.generate(brief(), "c-20261217-50000004-01", run=run, now=NOW)
+    assert p.meta and p.meta.attempts == 2
+    assert len(run.calls) == 2
+
+
+def test_fails_after_second_bad_answer():
+    run = FakeRun(draft(cta="x"), draft(evidence=[]))
+    with pytest.raises(sp.PlanFailed):
+        sp.generate(brief(), "c-20261217-50000004-01", run=run, now=NOW)
+
+
+def test_make_plans_writes_files_and_runs_log(tmp_path, tagged):
+    out = tmp_path / "plans"
+    run = FakeRun(draft(), "x", draft(), "x", "y")  # 1번 첫 시도, 2번 다시 묻기, 3번 실패
+    written = sp.make_plans(tagged, [KW], out, count=3, run=run, now=NOW)
+    assert [p.name for p in written] == ["c-20261217-50000004-01.json", "c-20261217-50000004-02.json"]
+    for path in written:
+        Plan.model_validate_json(path.read_text())
+    runs = [json.loads(line) for line in (out / "runs.jsonl").read_text().splitlines()]
+    assert [(r["id"], r["attempts"], r["passed"]) for r in runs] == [
+        ("c-20261217-50000004-01", 1, True), ("c-20261217-50000004-02", 2, True),
+        ("c-20261217-50000004-03", 2, False)]
+    # 다음 실행은 실패한 03도 건너뛰고 04부터
+    sp.make_plans(tagged, [KW], out, count=1, run=FakeRun(draft()), now=NOW)
+    assert (out / "c-20261217-50000004-04.json").exists()
+
+
+def test_keyword_format():
+    with pytest.raises(ValueError):
+        sp.keyword("말차")
