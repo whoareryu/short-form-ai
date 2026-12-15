@@ -48,7 +48,7 @@
    - 어느 단계든 `LeaseLost`면 그 작업을 버리고 다음 claim으로 간다(이미 다른 작업자 몫).
 4. SIGINT·SIGTERM을 받으면 새 작업을 받지 않고, 처리 중인 작업은 끝내 보고한 뒤 종료한다.
 5. 한 번에 작업 하나만 처리한다(GPU 동시 실행 1, `docs/plans/planA.md` 6장).
-6. GPU 잠금: 처리기를 부르는 동안 `runner.gpu_lock.gpu_lock()`으로 잠금 파일에 `fcntl.flock` 배타 잠금을 잡는다. devlog 사진 생성도 같은 파일을 같은 방식으로 잡으므로, 한쪽이 쓰는 동안 다른 쪽은 기다린다(기다리는 동안 heartbeat는 돈다). 프로세스가 죽으면 커널이 잠금을 푼다. 사용법: `from runner.gpu_lock import gpu_lock` → `with gpu_lock(): ...`.
+6. GPU 잠금: 처리기를 부르는 동안 `runner.gpu_lock.gpu_lock()`으로 잠금 파일에 `fcntl.flock` 배타 잠금을 잡는다. devlog 사진 생성도 같은 파일을 같은 방식으로 잡으므로, 한쪽이 쓰는 동안 다른 쪽은 기다린다(기다리는 동안 heartbeat는 돈다). 프로세스가 죽으면 커널이 잠금을 푼다. 같은 스레드에서 다시 잡으면 기다리지 않고 지나간다(재진입, 작업자 안의 로컬 LLM 호출이 다시 잡는다). 사용법: `from runner.gpu_lock import gpu_lock` → `with gpu_lock(): ...`.
 
 ## 4. `plan` 처리기
 
@@ -99,8 +99,8 @@
 - 부담: 다른 일을 방해하지 않게 `nice -n 10`으로 띄운다. FFmpeg `-threads 4` 이하, 인코더 `h264_videotoolbox`, 작업은 하나씩이다.
 - 영상 한 개를 바로 숏츠로(백엔드 없이): `cd worker && nice -n 10 .venv/bin/python -m runner.local samples/<영상>.mp4 --out out/<이름> [--channel "채널 이름"] [--url <링크>]`. preprocess, analyze, plan, render를 차례로 돌린다. 자막 검토는 건너뛰고 받아쓴 그대로 쓴다. 숏츠는 `out/<이름>/shorts/`, 요약은 `report.json`, 숏폼별 EDL은 `artifacts/edl/<short_id>.json`이다. `out/`과 `samples/`는 git이 무시한다.
 - 로컬 백엔드와 폴링: 로컬 백엔드(8001, 8001이 쓰이면 다른 포트)를 띄우고 `worker/.env`의 `CUTPICK_API_BASE`를 그 주소로 둔 뒤 `nice -n 10 .venv/bin/python -m runner`. 운영 컨테이너 주소에는 붙이지 않는다.
-- LLM: `claude -p`가 내 Claude 로그인으로 돈다(`CUTPICK_LLM_AUTH` 비움, API 키 불필요, 비용 없음). 유료 키는 `CUTPICK_LLM_AUTH=api_key`일 때만 쓴다(`docs/design/worker-llm.md`).
-- 운영(GPU PC) 폴링은 반드시 `CUTPICK_LLM_AUTH=api_key`와 `ANTHROPIC_API_KEY`를 둔다. 로그인 기본값은 소유자 로컬 개발 전용이다.
+- LLM: 작업별로 로컬 Ollama 또는 `claude -p`(API 키만)를 부른다(`docs/design/worker-local-llm.md`). `claude -p`로 가는 작업(기본 split·scenes)은 `ANTHROPIC_API_KEY`가 있어야 돌고, 없으면 그 작업이 실패한다. 구독 로그인으로 넘어가지 않는다. 키 없이 맥북에서 돌리려면 `CUTPICK_LLM_ROUTE=local`(Ollama 필요).
+- 운영(GPU PC)은 `worker/.env`에 `ANTHROPIC_API_KEY`를 두고 `cutpick-ollama.service`를 띄운다.
 - 실행해 본 결과는 `docs/review-verification/worker-mac-pipeline.md`.
 
 ## 7. 이번에 하지 않는 것

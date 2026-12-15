@@ -7,6 +7,7 @@
 import base64
 import json
 import logging
+import os
 import subprocess
 from collections.abc import Iterable
 from pathlib import Path
@@ -14,6 +15,7 @@ from typing import Annotated, Any, Literal, TypeVar
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError
 
+from llm import local
 from llm.claude_cli import LlmError, LlmOutputError, Runner, run_claude
 from plan.subtitles import MAX_EMPHASIS_WORDS, has_word
 
@@ -32,6 +34,12 @@ MAX_REASON = 200
 MAX_STICKERS = 3  # 숏폼 하나의 스티커 수 상한
 
 Mood = Literal["serious", "fun"]
+
+# 작업별 LLM 백엔드 기본값(docs/design/worker-local-llm.md 3장). local은 이 PC의 Ollama, claude는 claude -p(API 키).
+# split은 로컬 통과율이 낮고(2/15) scenes는 아직 재지 않아 claude로 둔다.
+ROUTE_DEFAULTS = {"speech": "local", "mood": "local", "compose": "local", "stickers": "local",
+                  "split": "claude", "scenes": "claude"}
+BACKENDS = ("local", "claude")
 
 
 class Segment(BaseModel):
@@ -212,14 +220,14 @@ def split_shorts(sentences: Iterable[Segment | dict], *, run: Runner = subproces
         raise ValueError("문장이 없어 숏폼을 만들 수 없다")
     one = not _can_split(segments)
     system = SPLIT_ONE_SYSTEM if one else SPLIT_SYSTEM
-    return _ask(system, _user_prompt(segments), lambda raw: _check_split(raw, segments, one), run)
+    return _ask("split", system, _user_prompt(segments), lambda raw: _check_split(raw, segments, one), run)
 
 
 def judge_mood(sentences: Iterable[Segment | dict], *, run: Runner = subprocess.run) -> Mood:
     segments = _segments(sentences)
     if not segments:
         raise ValueError("문장이 없어 분위기를 판정할 수 없다")
-    return _ask(MOOD_SYSTEM, _user_prompt(segments), lambda raw: _validate(_MoodOutput, raw).mood, run)
+    return _ask("mood", MOOD_SYSTEM, _user_prompt(segments), lambda raw: _validate(_MoodOutput, raw).mood, run)
 
 
 def judge_speech(sentences: Iterable[Segment | dict], *, run: Runner = subprocess.run) -> bool:
@@ -227,7 +235,7 @@ def judge_speech(sentences: Iterable[Segment | dict], *, run: Runner = subproces
     segments = _segments(sentences)
     if not segments:
         raise ValueError("문장이 없어 말 영상인지 판정할 수 없다")
-    return _ask(SPEECH_SYSTEM, _user_prompt(segments), lambda raw: _validate(_SpeechOutput, raw).speech, run)
+    return _ask("speech", SPEECH_SYSTEM, _user_prompt(segments), lambda raw: _validate(_SpeechOutput, raw).speech, run)
 
 
 def pick_scenes(candidates: list[SceneCandidate], *, run: Runner = subprocess.run) -> list[ScenePick]:
@@ -246,7 +254,7 @@ def pick_scenes(candidates: list[SceneCandidate], *, run: Runner = subprocess.ru
     if limit == 1:
         content.append({"type": "text", "text": "후보 장면이 짧아 이번에는 숏폼 1개만 만든다."})
     content.append({"type": "text", "text": "시스템 프롬프트의 작업과 형식대로 JSON만 출력한다."})
-    return _ask(SCENES_SYSTEM, content, lambda raw: _check_scenes(raw, candidates, limit), run)
+    return _ask("scenes", SCENES_SYSTEM, content, lambda raw: _check_scenes(raw, candidates, limit), run)
 
 
 def pick_stickers(cues: list[str], tags: Iterable[str], *, run: Runner = subprocess.run) -> list[StickerPick]:
@@ -265,7 +273,7 @@ def pick_stickers(cues: list[str], tags: Iterable[str], *, run: Runner = subproc
         "시스템 프롬프트의 작업과 형식대로 JSON만 출력한다."
     )
     try:
-        picks = _ask(STICKERS_SYSTEM, prompt, lambda raw: _validate(_StickersOutput, raw).stickers, run)
+        picks = _ask("stickers", STICKERS_SYSTEM, prompt, lambda raw: _validate(_StickersOutput, raw).stickers, run)
     except LlmError as e:
         log.warning("스티커 고르기 실패, 스티커 없이 계속한다: %s", e)
         return []
@@ -333,12 +341,34 @@ def _user_prompt(segments: list[Segment]) -> str:
     )
 
 
-def _ask(system: str, prompt: str | list[dict[str, Any]], parse, run: Runner):
-    """응답이 형식·규칙을 어기면 한 번만 다시 묻는다."""
+def route(task: str) -> str:
+    """작업에 쓸 백엔드. CUTPICK_LLM_ROUTE는 쉼표로 나눈 항목이다: local·claude 하나는 모든 작업, task=백엔드는 그 작업만.
+
+    예: "split=local"(분할만 로컬로), "claude"(모두 claude), "local,split=claude". 틀린 값은 실행하지 않고 오류다."""
+    chosen = dict(ROUTE_DEFAULTS)
+    for item in filter(None, (i.strip() for i in (os.environ.get("CUTPICK_LLM_ROUTE") or "").split(","))):
+        name, _, backend = item.rpartition("=")
+        name, backend = name.strip(), backend.strip()
+        if backend not in BACKENDS or (name and name not in ROUTE_DEFAULTS):
+            raise LlmError(f"CUTPICK_LLM_ROUTE 항목이 틀렸다: {item!r}(작업 {sorted(ROUTE_DEFAULTS)}, 백엔드 {BACKENDS})")
+        chosen.update({name: backend} if name else dict.fromkeys(chosen, backend))
+    return chosen[task]
+
+
+def _ask(task: str, system: str, prompt: str | list[dict[str, Any]], parse, run: Runner):
+    """task의 백엔드로 묻는다. 응답이 형식·규칙을 어기면 한 번만 다시 묻는다.
+
+    claude는 API 키로만 부른다. 키가 없으면 구독 로그인으로 넘어가지 않고 LlmError다(약관: 다른 사용자의 요청)."""
+    if route(task) == "local":
+        def call():
+            return local.run_local(prompt, system)
+    else:
+        def call():
+            return run_claude(prompt, system, run=run, auth="api_key")
     try:
-        return parse(run_claude(prompt, system, run=run))
+        return parse(call())
     except LlmOutputError:
-        return parse(run_claude(prompt, system, run=run))
+        return parse(call())
 
 
 def _validate(model: type[M], raw: Any) -> M:

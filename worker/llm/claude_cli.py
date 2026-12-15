@@ -6,6 +6,7 @@
 인증: 기본(CUTPICK_LLM_AUTH 비움 또는 login)은 내 Claude 로그인을 쓴다(API 비용 없음). 자식 환경에서 API 키를 지우고,
 --bare는 키 인증을 강제하므로 빼는 대신 --safe-mode·--setting-sources ""·--disable-slash-commands로 훅·플러그인·설정을 막는다.
 CUTPICK_LLM_AUTH=api_key는 ANTHROPIC_API_KEY만 쓰고 --bare로 돈다(유료 키가 필요할 때).
+작업자 단계(llm.tasks._ask)는 다른 사용자의 요청이라 auth="api_key"로 고정해 부른다. 로그인 기본값은 devlog(내 계정 콘텐츠)만 쓴다.
 """
 
 import json
@@ -59,12 +60,13 @@ def build_command(system_prompt: str, model: str, max_budget_usd: str, login: bo
 
 
 def run_claude(prompt: str | Content, system_prompt: str, *, run: Runner = subprocess.run,
-               timeout: float = TIMEOUT_SECONDS) -> Any:
+               timeout: float = TIMEOUT_SECONDS, auth: str | None = None) -> Any:
     """프롬프트는 stdin으로 넣는다. 모델이 답한 JSON 값을 돌려준다.
 
     prompt가 content block 목록이면(이미지 포함) stream-json 사용자 메시지 한 줄로 넣는다.
+    auth를 주면 CUTPICK_LLM_AUTH 대신 그 값을 쓴다(작업자 단계는 api_key로 고정한다).
     """
-    auth = (os.environ.get("CUTPICK_LLM_AUTH") or "").strip() or "login"
+    auth = auth or (os.environ.get("CUTPICK_LLM_AUTH") or "").strip() or "login"
     if auth not in ("api_key", "login"):
         raise LlmError(f"CUTPICK_LLM_AUTH는 비우거나 api_key 또는 login이어야 한다(받은 값: {auth})")
     login = auth == "login"

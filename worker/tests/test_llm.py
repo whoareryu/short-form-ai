@@ -10,7 +10,7 @@ import pytest
 
 from llm import (LlmError, LlmOutputError, SceneCandidate, judge_mood, judge_speech, pick_scenes, pick_stickers,
                  split_shorts)
-from llm.claude_cli import MCP_CONFIG
+from llm.claude_cli import MCP_CONFIG, run_claude
 
 SEGMENTS = [
     {"segment_id": f"s{i}", "start": i * 10.0, "end": i * 10.0 + 9.0, "text": f"문장 {i}"} for i in range(6)
@@ -360,10 +360,37 @@ def test_api_key_mode_command_keeps_bare(monkeypatch):
     assert "--setting-sources" not in command
 
 
+@pytest.mark.parametrize("value", [None, "", "login"])
+def test_worker_tasks_always_use_api_key_even_if_login_is_set(monkeypatch, value):
+    # 다른 사용자의 요청을 내 구독 로그인으로 처리하지 않는다(약관). CUTPICK_LLM_AUTH는 작업자 단계에 쓰이지 않는다
+    if value is None:
+        monkeypatch.delenv("CUTPICK_LLM_AUTH")
+    else:
+        monkeypatch.setenv("CUTPICK_LLM_AUTH", value)
+    run = FakeRun({"mood": "fun"})
+    judge_mood(SEGMENTS, run=run)
+    command, kwargs = run.calls[0]
+    assert "--bare" in command
+    assert kwargs["env"]["ANTHROPIC_API_KEY"] == "sk-test"
+
+
+@pytest.mark.parametrize("value", [None, "", "login"])
+def test_worker_task_without_api_key_fails_instead_of_using_login(monkeypatch, value):
+    monkeypatch.delenv("ANTHROPIC_API_KEY")
+    if value is None:
+        monkeypatch.delenv("CUTPICK_LLM_AUTH")
+    else:
+        monkeypatch.setenv("CUTPICK_LLM_AUTH", value)
+    run = FakeRun({"shorts": []})
+    with pytest.raises(LlmError, match="ANTHROPIC_API_KEY"):
+        split_shorts(SEGMENTS, run=run)
+    assert run.calls == []
+
+
 def test_login_mode_drops_bare_but_stays_isolated(monkeypatch):
     monkeypatch.setenv("CUTPICK_LLM_AUTH", "login")
     run = FakeRun({"mood": "fun"})
-    judge_mood(SEGMENTS, run=run)
+    run_claude("자막", "지시", run=run)  # 로그인 기본은 devlog처럼 run_claude를 바로 부를 때만
     command, _ = run.calls[0]
     assert "--bare" not in command
     assert _flag(command, "--setting-sources") == ""
@@ -380,7 +407,7 @@ def test_login_mode_removes_api_credentials_from_env(monkeypatch):
     monkeypatch.setenv("CUTPICK_LLM_AUTH", "login")
     monkeypatch.setenv("ANTHROPIC_AUTH_TOKEN", "tok")
     run = FakeRun({"mood": "fun"})
-    judge_mood(SEGMENTS, run=run)
+    run_claude("자막", "지시", run=run)  # 로그인 기본은 devlog처럼 run_claude를 바로 부를 때만
     env = run.calls[0][1]["env"]
     assert "ANTHROPIC_API_KEY" not in env
     assert "ANTHROPIC_AUTH_TOKEN" not in env
@@ -392,7 +419,7 @@ def test_login_mode_removes_other_paid_provider_routing_from_env(monkeypatch):
     for name in names:
         monkeypatch.setenv(name, "1")
     run = FakeRun({"mood": "fun"})
-    judge_mood(SEGMENTS, run=run)
+    run_claude("자막", "지시", run=run)  # 로그인 기본은 devlog처럼 run_claude를 바로 부를 때만
     env = run.calls[0][1]["env"]
     assert not [n for n in names if n in env]
 
@@ -401,7 +428,7 @@ def test_login_mode_runs_without_api_key(monkeypatch):
     monkeypatch.setenv("CUTPICK_LLM_AUTH", "login")
     monkeypatch.delenv("ANTHROPIC_API_KEY")
     run = FakeRun({"mood": "fun"})
-    judge_mood(SEGMENTS, run=run)
+    run_claude("자막", "지시", run=run)  # 로그인 기본은 devlog처럼 run_claude를 바로 부를 때만
     assert len(run.calls) == 1
 
 
@@ -409,7 +436,7 @@ def test_unknown_auth_mode_raises(monkeypatch):
     monkeypatch.setenv("CUTPICK_LLM_AUTH", "oauth")
     run = FakeRun({"mood": "fun"})
     with pytest.raises(LlmError, match="CUTPICK_LLM_AUTH"):
-        judge_mood(SEGMENTS, run=run)
+        run_claude("자막", "지시", run=run)  # 로그인 기본은 devlog처럼 run_claude를 바로 부를 때만
     assert run.calls == []
 
 
@@ -420,7 +447,7 @@ def test_default_auth_is_login_and_never_sends_key(monkeypatch, value):
     else:
         monkeypatch.setenv("CUTPICK_LLM_AUTH", value)
     run = FakeRun({"mood": "fun"})  # 환경에 ANTHROPIC_API_KEY=sk-test가 있어도
-    judge_mood(SEGMENTS, run=run)
+    run_claude("자막", "지시", run=run)  # 로그인 기본은 devlog처럼 run_claude를 바로 부를 때만
     command, kwargs = run.calls[0]
     assert "--bare" not in command
     assert "ANTHROPIC_API_KEY" not in kwargs["env"]
