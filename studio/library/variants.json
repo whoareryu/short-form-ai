@@ -8,7 +8,7 @@
    "prompt": "a matte speckled cream ceramic mug with a thick rounded handle, empty, side view"},
   {"id": "p-candle", "brand": "솔결향", "name": "편백 유리 향초",
    "desc": "가상 브랜드 솔결향의 호박색 유리병 향초. 퇴근 뒤 방을 정리하고 쉬고 싶은 사람에게, 조용하고 포근한 분위기로.",
-   "prompt": "a frosted amber glass jar candle with a wooden wick and a natural wax surface, unlit, no label"},
+   "prompt": "a plain smooth amber glass jar candle with bare glass and no sticker, a wooden wick, cream wax surface, unlit, no flame"},
   {"id": "p-tumbler", "brand": "물빛담", "name": "대나무 뚜껑 텀블러",
    "desc": "가상 브랜드 물빛담의 남색 스테인리스 텀블러. 매일 들고 다니는 사람에게, 산뜻하고 단정한 분위기로.",
    "prompt": "a matte navy blue stainless steel tumbler with a bamboo lid, standing upright, no label"},

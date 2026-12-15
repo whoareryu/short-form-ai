@@ -20,6 +20,7 @@ import argparse
 import hashlib
 import json
 import logging
+import os
 import shutil
 import subprocess
 import sys
@@ -70,7 +71,7 @@ def _sha256(path: Path) -> str:
 
 
 def _rel(path: Path) -> str:
-    path = path.resolve()
+    path = Path(os.path.abspath(path))  # 링크(studio/data)를 따라가지 않는다
     return str(path.relative_to(ROOT)) if path.is_relative_to(ROOT) else str(path)
 
 
