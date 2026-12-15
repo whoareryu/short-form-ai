@@ -1,0 +1,27 @@
+# studio
+
+허브: [루트 CLAUDE.md](../CLAUDE.md)
+
+커머스 숏폼 제작 자동화(트렌드 수집 → 분류·기획 → 변형 생산). 계획과 지표 이름·기준값의 원본은 `docs/plans/commerce-ax-roadmap.md`.
+
+## 명령(저장소 루트에서)
+- 트렌드 수집: `worker/.venv/bin/python -m studio.trends [--youtube] [--naver] [--dry-run] [--category 코드=이름 ...]`(둘 다 빼면 둘 다). 결과 `studio/data/youtube_trends.jsonl`·`naver_shopping.jsonl`, YouTube 호출 기록 `studio/data/quota.jsonl`(모두 git 무시)
+- 수집 판정: `worker/.venv/bin/python -m harness.checks.trend_check [--data studio/data] [--json OUT]`(`trend_items`, `quota_units_per_day`, `shopping_series`)
+- 권리 판정: `worker/.venv/bin/python -m harness.checks.rights_check [자산 파일·폴더 ...] [--json OUT]`(`rights_manifest`)
+- 테스트: `worker/.venv/bin/python -m pytest -q studio/tests`(`scripts/check.sh`가 돌린다)
+
+## 파일
+- `trends.py`: YouTube Data API v3(인기 차트 KR, 최근 30일 짧은 영상 검색, 상세, 채널 구독자)와 NAVER API HUB 쇼핑인사이트 분야별 주 단위 12개월 추세. id로 중복 없이 합친다
+- `rights.py`, `rights.json`: 자산별 출처·라이선스·동의 기록 규칙과 표시 문구 상수(AI 표시, 광고·대가 표시)
+- `.env.example`: 키 이름. `studio/.env`로 복사해 채운다
+- 분류 체계·태깅(1B), 기획 스키마·생성(1C, `schema.py`·`plan.py`·`library/`)은 따로 들어온다
+
+## 규칙
+- devlog처럼 `worker/.venv`를 쓰고 worker 모듈을 import해 재사용한다(`studio/__init__.py`가 경로를 넣는다). worker 파일은 여기서 고치지 않는다.
+- 외부 데이터는 공식 API로만 받는다. 스크래핑, 남의 영상 내려받기는 하지 않는다. 쇼핑인사이트 비율은 관심 추세이고 판매량이 아니다.
+- 키는 `studio/.env`(git 무시)에서만 읽고 출력·오류·기록 파일에 넣지 않는다.
+- YouTube 할당: 호출마다 `quota.jsonl`에 남기고, 태평양 시각 하루 8,000단위에 닿기 전에 멈춘다. search.list는 공식 문서가 별도 버킷(하루 100회, 회당 1)으로 적지만 예전 기준(100단위)으로 보수적으로 센다.
+- 원자료는 git 밖 `studio/data/`. YouTube 행은 개발자 정책(III.E.4)대로 받은 지 30일이 지나면 합칠 때 버린다. 오래 둘 것은 태그·집계만.
+- 네이버 분야 코드는 문서로 확인한 것만 `trends.NAVER_CATEGORIES`에 둔다(지금 50000000 패션의류, 50000002 화장품/미용). 다른 코드는 네이버쇼핑 분야 주소의 `cat_id`로 확인한 뒤 더한다.
+- 쓰는 자산은 모두 `rights.json`에 먼저 적는다. 사람이 나오면 AI 생성이 아닌 한 서면 동의(위치·범위·기한)가 있어야 한다. 광고·대가 문구(`rights.NEEDS_REVIEW`)는 공정위 지침 원문을 사람이 확인하기 전까지 임시다.
+- 테스트는 가짜 HTTP(`httpx.MockTransport`)로 돌고 실제 API를 부르지 않는다.
