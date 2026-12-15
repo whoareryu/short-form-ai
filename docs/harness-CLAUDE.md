@@ -6,6 +6,8 @@
 
 - `guardrails/`: 금지 동작을 막는 코드. Claude Code 권한은 `.claude/settings.json`에 둔다.
 - `checks/`: 자동 검증. 사람이 읽지 않아도 통과와 실패가 갈려야 한다.
+  - `promo_check.py`: 사진 홍보 영상이 홍보 역할을 하는지 판정(받아쓰기·VAD는 CPU만). 저장소 루트에서 `worker/.venv/bin/python -m harness.checks.promo_check <reel.mp4> <storyboard.json|meta.json> [--json OUT] [--brand CutPick] [--model DIR] [--music-dir DIR] [--threshold 이름=값]`. 지표 이름(`line_match`, `hook_voiced`, `max_gap`, `sync_offset`, `cta_brand`, `total_seconds`, `cut_beat_offset`)은 설계 문서의 통과 조건이라 바꾸지 않는다. 기준값은 파일 안 `THRESHOLDS` 한곳에 둔다. 기준선은 `docs/review-verification/promo-check.md`
+- `tests/`: 하네스 테스트(`worker/.venv`로 돈다, `scripts/check.sh`가 돌린다). 받아쓰기는 가짜로 넣고 길이·박자는 실제 FFmpeg로 본다.
 - `tools/`: 에이전트가 호출하는 도구.
 
 규칙
