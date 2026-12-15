@@ -26,7 +26,7 @@
   - Pexels: `pexels.com/license`
   - Pixabay: `pixabay.com/service/license-summary`
   - Wikimedia Commons: "Photographs of identifiable people", CC BY 3.0 법률 문구
-- Pexels·Pixabay 공식 API는 키가 필요해 쓰지 않았다. 키를 넣으면 쓸 수 있다(6절).
+- Pexels·Pixabay 공식 API는 키가 필요해 쓰지 않았다. 키를 넣으면 쓸 수 있다(7절).
 - Wikimedia Commons는 키 없는 공식 MediaWiki API로 찾고, `upload.wikimedia.org`의 원본이나 Commons가 만든 변환본을 받았다.
 - 찾기: `generator=search`(`filetype:video`), `prop=imageinfo`(라이선스·크기·길이). 검색어 22개(cooking, recipe, vlog, travel, surfing, running, street food, food tour, skiing 등) 중 18개가 응답해 600행을 받았다(4개는 429).
   - 연속 호출에 429가 나서 2초 간격으로 다시 했다. 파이썬 `httpx`로 받을 때는 계속 429가 났고, `curl`로는 받혔다.
@@ -55,7 +55,7 @@
 | 원본 | 판정 | 숏폼(훅 제목) | 비용(USD) | 결과 |
 | --- | --- | --- | --- | --- |
 | `food-xian` | speech | 4편: "1위는 절대 놓치면 안 됩니다", "입에서 녹는 중국식 버거?", "새벽 6시부터 줄 서는 이유", "만두 속에 국물이 들어있다고?" | 0.0285 | 2·4편 씀 |
-| `sport-surf` | speech | 3편: "바다에 둘러싸였는데 왜 두려워할까?", "엄마가 서핑을 싫어했던 이유", "평생 소속감을 찾아 헤맸다" | 0.0245 | 2·3편 씀 |
+| `sport-surf` | speech | 3편: "바다에 둘러싸였는데 왜 두려워할까?", "엄마가 서핑을 싫어했던 이유", "평생 소속감을 찾아 헤맸다" | 0.0245 | 3편 씀(2편은 만들었다가 뺌, 6절) |
 | `sport-ski` | speech | 2편: "슬로베니아 기준으로 큰 산이라고?", "제일 좋아하는 건 정상에서 끝까지" | 0.0168 | 둘 다 씀 |
 | `sport-mtb` Mountain biking Downhill(Mountain Biking TV, CC BY 3.0, Commons 검토 2015-06-05) | silent | 1편, 훅 없음, 장면 모음 104초 | 0.0130 | 안 씀(훅·자막이 없어 매력이 약함) |
 | `food-squid` Thai Basil Squid Stir Fry(Phan Rodighiero, CC BY 3.0) | speech | 1편, 훅 없음, 장면 모음 96초 | 0.0119 | 안 씀(같은 이유) |
@@ -76,7 +76,7 @@
   - `short-<이름>-preview.{mp4,webm}`: 8초 무음 360x640. 크기 0.13~0.34MB.
   - `short-<이름>.jpg`: 포스터.
   - 출처와 사람 등장 기록은 `credits.json`에 있다.
-- 소개 화면에는 미리보기 세 파일을 `frontend/public/landing/short-<이름>.{mp4,webm,jpg}`로 넣었다. 이름은 `surf-belong`, `surf-mom`, `ski-run`, `ski-mountain`, `xian-burger`, `xian-dumpling`이다.
+- 소개 화면에는 미리보기 세 파일을 `frontend/public/landing/short-<이름>.{mp4,webm,jpg}`로 넣었다. 이름은 `surf-belong`, `ski-run`, `ski-mountain`, `xian-burger`, `xian-dumpling`이다(처음 넣은 `surf-mom`은 6절에 따라 뺐다).
 - `frontend/components/landing/media.ts`의 `CLIPS`·`CREDITS`·`GALLERY`·`HERO`를 바꿨다. `CREDITS`에는 `license`를 더했다.
 - `LandingScreen.tsx` 꼬리 출처 문구는 세 가지를 바꿨다.
   - "사람이 나오지 않는 장면만"을 "모르는 행인이 크게 나오는 장면은 뺐어요"로 바꿨다.
@@ -84,6 +84,11 @@
   - 라이선스 표기를 편마다 `CC BY 3.0`·`CC BY 4.0`으로 적는다.
 - 더 쓰지 않게 된 옛 클립(`short-wicklow-*`, `short-camping-*`, `short-flowers-lantana`)은 지웠다. `short-flowers-light`는 만드는 순서 칸(`Steps.tsx`)이 계속 쓴다.
 
-## 6. 남은 일
+## 6. 뺀 편 (2026-12-16, 사용자 결정)
+- "엄마가 서핑을 싫어했던 이유"(`surf-mom`, `sport-surf` 2편)를 소개 화면에서 뺐다. 원작자가 아닌 가족(원작자 어머니)의 얼굴이 차 안에서 크게 나온다. 원작자 본인은 스스로 CC BY로 공개했지만 어머니의 동의는 확인할 수 없다.
+- `media.ts`의 `CLIPS`·`GALLERY`에서 지우고 `frontend/public/landing/short-surf-mom.*`을 지웠다. 첫 화면 다섯 장(`HERO`)에는 원래 없었다. 갤러리는 숏폼 5편과 홍보 영상 2편, 끝의 "영상 올리기" 칸이다.
+- git 밖 `frontend-assets/showcase/`에서도 이 편의 파일을 지우고 `credits.json`에 뺀 까닭을 적었다.
+
+## 7. 남은 일
 - Pexels·Pixabay를 쓰려면 사용자가 키를 만들어 `studio/.env`에 `PEXELS_API_KEY=`·`PIXABAY_API_KEY=`로 넣어야 한다. 아직 이 키를 읽는 코드는 없다.
 - Commons 검토가 비어 있는 세 원본은 Commons 검토자가 다르게 판정하면 다시 확인한다.

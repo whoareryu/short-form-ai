@@ -46,7 +46,6 @@ export type Clip = {
 export const CLIPS = {
   light: { name: "short-flowers-light", title: "햇빛에 비친 풀잎", kind: "short", length: "0:27", source: "flowers" },
   surfBelong: { name: "short-surf-belong", title: "평생 소속감을 찾아 헤맸다", kind: "short", length: "0:21", source: "surf" },
-  surfMom: { name: "short-surf-mom", title: "엄마가 서핑을 싫어했던 이유", kind: "short", length: "0:31", source: "surf" },
   skiRun: { name: "short-ski-run", title: "제일 좋아하는 건 정상에서 끝까지", kind: "short", length: "0:19", source: "ski" },
   skiMountain: { name: "short-ski-mountain", title: "슬로베니아 기준으로 큰 산이라고?", kind: "short", length: "0:39", source: "ski" },
   xianBurger: { name: "short-xian-burger", title: "입에서 녹는 중국식 버거?", kind: "short", length: "0:30", source: "xian" },
@@ -66,7 +65,6 @@ export const GALLERY: Clip[] = [
   CLIPS.xianBurger,
   CLIPS.latte,
   CLIPS.skiRun,
-  CLIPS.surfMom,
   CLIPS.xianDumpling,
   CLIPS.latteScenes,
   CLIPS.skiMountain,
