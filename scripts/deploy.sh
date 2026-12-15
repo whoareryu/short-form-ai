@@ -5,7 +5,7 @@
 # 아니면 아무것도 바꾸지 않고 1로 끝난다. --wait면 CI·이미지를 최대 N분(기본 30) 기다린다. gh(로그인)와 docker가 필요하다.
 # 떠 있지 않은 것은 켜지 않는다: compose 묶음은 떠 있을 때만 pull·up, 작업자는 try-restart.
 # 그래서 맥에서 넘어오기 전에 돌려도 이 PC에 터널이 생기지 않는다(같은 터널에 둘이 붙으면 요청이 두 DB로 갈라진다).
-# 작업자 재시작은 처리 중인 작업이 끝날 때까지(최대 30분) 기다린다. sudo 비밀번호를 묻는다.
+# 작업자 재시작은 처리 중인 작업이 끝날 때까지(최대 30분) 기다린다. sudo 비밀번호를 묻는다(자동 배포는 scripts/deploy/cutpick-autodeploy.sudoers로 묻지 않는다).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -71,7 +71,7 @@ else
 fi
 
 # 단위 파일이 설치본과 다르면 알린다(복사와 daemon-reload는 사람이 한다)
-for f in worker/deploy/*.service devlog/deploy/*.service devlog/deploy/*.timer backend/deploy/*.service backend/deploy/*.timer scripts/deploy/*.service; do
+for f in worker/deploy/*.service devlog/deploy/*.service devlog/deploy/*.timer backend/deploy/*.service backend/deploy/*.timer scripts/deploy/*.service scripts/deploy/*.timer; do
   cmp -s "$f" "/etc/systemd/system/$(basename "$f")" || echo "확인: $f 가 /etc/systemd/system 설치본과 다르다"
 done
 

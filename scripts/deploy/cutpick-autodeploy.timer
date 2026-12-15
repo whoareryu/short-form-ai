@@ -1,0 +1,10 @@
+# 켜진 지 3분 뒤부터, 직전 실행이 끝난 뒤 5분마다 cutpick-autodeploy.service를 부른다.
+[Unit]
+Description=CutPick 자동 배포 5분마다
+
+[Timer]
+OnBootSec=3min
+OnUnitInactiveSec=5min
+
+[Install]
+WantedBy=timers.target
