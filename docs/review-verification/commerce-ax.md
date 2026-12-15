@@ -97,3 +97,77 @@
 - 3A가 대기열 `meta.json`에 `plan_id`·`tags`를 넣는다. 새 대기열 앞머리를 `promo-`로 쓰면 분모 규칙(설계 8.3 제외 2)을 먼저 고친다.
 - 첫 실제 월요일 보고(3A 게시 뒤)로 `loop_report`·`insights_coverage`를 다시 잰다. `suggestion_hit`은 연결 게시물이 두 주 이어진 뒤에야 n이 생긴다.
 - `studio.plan`이 `weekly-*.json`의 `suggest`를 읽는 연결.
+
+## 2A 샷 분해·교체 행렬
+
+> 실행일: 2026-12-15 23:10~23:45 KST · 계획 승인: 사용자 2026-12-15 · 코드: `studio/shots.py`, `studio/matrix.py`, 검사 `harness/checks/shot_check.py`
+
+### 1. 레퍼런스 3편
+`devlog/sources.py`의 `SOURCE_CREDITS` CC BY 원본 4편 중 사람이 나오지 않는 구간만 썼다. 사람이 나오면 `studio/rights.json` 규칙상 서면 동의가 있어야 해서다.
+- 고르지 않은 것: `silent-barcelona`는 처음부터 끝까지 거리의 사람이 나온다. `silent-camping`은 32.4초부터 사람이 나와 그 앞까지만 썼다.
+- 원본(`worker/samples/`)에서 앞부분을 소리 없이 다시 인코딩(libx264 crf 16, 원본 fps)해 `studio/data/refs/`(git 밖)에 두고, 발췌본 sha256으로 `studio/rights.json`에 `reference_video`·`cc_by`로 적었다. `rights_check studio/data/refs`: `rights_manifest` = 1.0(자산 3개).
+
+| id | 원본·크레딧 | 구간 | 정답 컷 | 전환 |
+| --- | --- | --- | --- | --- |
+| `ref-cc-wicklow` | LuciannFilm, Free to use 4k drone footage, Wicklow Mountains, Ireland · youtu.be/PrltbUtix4g · CC BY | 0~120초 | 9 | 모두 하드 컷 |
+| `ref-cc-flowers` | Not in Potato Quality(Efrain Lopez), 4K - Macro with flowers · youtu.be/FXhnu4kzgI0 · CC BY | 0~120초 | 7 | 모두 디졸브(0.5~0.8초) |
+| `ref-cc-camping` | Andrei Lazăr, Silent Camping & Sunrise Hike · youtu.be/W59wcBSNHRU · CC BY | 0~32초 | 5 | 하드 컷 4, 검은 화면 페이드 1 |
+
+### 2. 정답 컷(페르소나 다수결)
+- 프레임 시트: 발췌본을 `fps=10`(검출과 같은 FFmpeg 필터)으로 뽑아 6행×10열(한 행 1초) 시트에 칸마다 시각을 적었다. wicklow·flowers 20장, camping 6장.
+- 작업자: 서브에이전트 페르소나 3명. A는 숏폼·광고 편집자, B는 영화·광고 스크립터, C는 보수적인 송출 품질 검수자다. 레퍼런스마다 따로 띄워 모두 9개를 돌렸다.
+- 작업 규칙:
+  - 자기 시트 폴더만 열게 했다. 다른 작업자의 답, 저장소 코드, `shots`·`data`·`gold` 폴더는 보지 않게 했다.
+  - 프로그램으로 화소 차이를 재지 않고 시트를 눈으로만 보게 했다.
+  - `studio.shots`는 작업자 9개가 모두 끝난 뒤에 처음 돌렸다. 그래서 작업자는 검출 결과를 볼 수 없었다.
+- 표시 규칙:
+  - 하드 컷은 새 샷의 첫 프레임에 표시한다.
+  - 디졸브는 새 샷이 더 뚜렷해지는 첫 프레임에 표시한다.
+  - 검은 화면 페이드는 새 샷이 보이기 시작하는 첫 프레임에 표시한다.
+  - 글자가 나타나거나 사라지는 것, 카메라 이동은 컷이 아니다.
+- 합치기: `studio.shots.vote`로 ±0.2초 안에서 2명 이상이 맞으면 그 표시들의 중앙값을 정답으로 했다.
+- 결과: 21개 사건 모두 세 명이 ±0.1초 안에서 같았다. 다른 것은 flowers 52.6초(B)와 52.7초(A·C) 하나뿐이었다. 한 명만 표시한 사건과 심판이 필요한 사건은 없었다.
+- 정답 파일: `studio/library/shots/<id>.gold.json`. 세 작업자의 원래 표시도 함께 남겼다.
+
+### 3. 검출 방법과 결과
+- 하드 컷: `worker/plan/silent.py`의 `read_samples`를 그대로 쓰되, `SAMPLE_FPS`를 10으로 바꿔 부른다(`mock.patch.object`, silent 파일은 고치지 않았다). 화소 차이가 15 이상이고 앞뒤 2표본의 최대보다 2배 이상 튀면 컷이다.
+- 페이드: silent의 `DARK`보다 어두운 구간에서 가장 어두운 마지막 표본의 다음 표본을 컷으로 둔다.
+- 디졸브: 0.6초 떨어진 두 프레임의 색 히스토그램 차이가 0.3 이상인 구간의 가운데를 컷으로 둔다. 어두운 표본이 낀 구간은 뺀다.
+- 1초 안의 컷은 하나로 합친다.
+
+| 방법 | wicklow F1 | flowers F1 | camping F1 | `shot_split_f1`(평균) |
+| --- | --- | --- | --- | --- |
+| silent 장면 기준 그대로(2fps, 차이 ≥ 30·중앙값 3배) | 1.0 | 0.769 | 0.667 | 0.812(미달) |
+| 같은 기준 10fps | 1.0 | 0.0 | 0.75 | 0.583(미달) |
+| 첫 시안(하드 컷 + 페이드 + 디졸브, 페이드 제외에 silent `FADE_SHIFT` 기준) | 1.0 | 0.769 | 1.0 | 0.923 |
+| **최종**(디졸브 제외를 어두운 표본 기준으로 바꿈) | **1.0** | **0.933** | **1.0** | **0.9778** |
+
+- 2fps에서는 표본 간격이 0.5초라 컷 시각이 ±0.2초를 자주 벗어났다. 10fps에서는 디졸브의 이웃 표본 차이가 0.6~15로 작아 silent 기준(30)에 걸리지 않았다. camping 23.9초 하드 컷도 27.6이라 놓쳤다.
+- 첫 시안에서는 flowers 99.0초·109.2초 디졸브가 밝기 변화 때문에 silent의 페이드 기준에 걸려 빠졌다. 그래서 디졸브를 빼는 조건을 "어두운 표본이 있음"으로 바꿨다.
+- 최종 남은 오류는 flowers의 틀린 컷 116.1초 하나다. 히스토그램 차이가 0.31로 기준 0.3을 겨우 넘었다(같은 샷 안에서 빛이 바뀜). 기준을 올리면 없어지지만, 같은 3편에 더 맞추는 것이라 그대로 두었다.
+- `shot_check`(정답 3편, 결과 `studio/data/shots/`, 행렬 아래 4절): `shot_split_f1` = 0.9778(≥ 0.85 **통과**), `rights_manifest` = 1.0.
+
+### 4. 슬롯·카메라·비트 라벨과 교체 행렬
+- 라벨: `claude -p`(내 로그인, sonnet, 프롬프트 `shot-label@v1`, `env -i`로 세션 변수 없이)에 샷마다 프레임 3장을 보냈다. 레퍼런스마다 한 번씩 불렀고, 3번 모두 다시 묻지 않고 형식을 통과했다.
+  - wicklow 10샷: 모두 배경 슬롯이다.
+  - flowers 9샷: 근접 대상(제품 자리) 6, 배경 2, 없음 1.
+  - camping 6샷: 모두 배경 슬롯이다.
+  - 화면 내용은 남기지 않고 카메라·비트·슬롯 유무만 남겼다.
+- 행렬: 후보 캐릭터 3·제품 5·배경 6에서 N = 20, seed 0으로 뽑았다(`studio/data/matrix/sample-n20.json`). `matrix_unique` = 1.0(**통과**), `matrix_even` = 1(값별 횟수 차이 ≤ 1).
+- 처음에는 매번 가장 덜 나온 값을 고르는 탐욕법으로 짰다. 그런데 테스트 4,926경우(캐릭터 0~3 × 제품 0~5 × 배경 0~6, 모든 N, seed 2개) 중 132경우에서 횟수 차이가 2 이상 났다.
+- 그래서 구성식으로 바꿨다. 두 슬롯(크기 a, b, L = 최소공배수)이면 t번째 행 = (t mod a, (t + ⌊t/L⌋) mod b)이고, 슬롯이 셋이면 이를 되풀이한다. 바꾼 뒤 같은 4,926경우 모두 중복 0, 차이 ≤ 1이었다. 이 검사는 `studio/tests/test_matrix.py`에 있다.
+
+### 5. 한계
+- **정답이 사람 정답이 아니다.** 작업자 3명이 모두 Claude 계열이다. 셋이 거의 완전히 같았던 데에는 같은 모델의 공통된 눈이 섞였을 수 있다(1B와 같은 한계, `docs/review-verification/studio-tag-gold.md` 4장).
+- 표시 규칙(디졸브는 "더 뚜렷해지는 첫 프레임", 페이드는 "보이기 시작하는 첫 프레임")을 사람이 정하면 다를 수 있다. 특히 camping 29.8초 페이드는 검출이 29.7초라 한 칸 차이로 맞았다.
+- **같은 3편을 보며 검출기를 고쳤다.** 디졸브 특징을 더하고 제외 조건을 바꾼 것은 이 3편의 정답을 보고 한 일이다. 새 레퍼런스에서는 F1이 더 낮을 수 있다. 새 편으로 다시 재는 것은 남은 일이다.
+- 레퍼런스가 풍경·근접 촬영뿐이다. 사람·제품이 나오는 커머스 영상(빠른 컷, 휙 넘기기, 화면 분할)은 재지 못했다. 권리 있는 자체 촬영 레퍼런스가 필요하다.
+- 샷이 길다. 편당 평균 5~15초(정답 기준 camping 5.3, wicklow 12.0, flowers 15.0)로 숏폼보다 훨씬 길고, 3편의 컷은 21개뿐이다. 레퍼런스 하나의 틀린 컷 하나가 그 편 F1을 0.07 바꾼다.
+- 슬롯·카메라·비트 라벨은 정답과 비교하지 않았다(통과 지표 밖). 풍경 영상에 커머스 비트(`product_reveal`, `demo` 등)를 억지로 붙인 것도 그대로다.
+- 디졸브 기준 0.3, 하드 컷 15·2배는 이 3편에서 정한 값이다.
+
+### 6. 실행한 검사
+- `worker/.venv/bin/python -m harness.checks.rights_check studio/data/refs`: 통과(1.0, 자산 3개)
+- `worker/.venv/bin/python -m harness.checks.shot_check studio/library/shots studio/data/shots studio/data/matrix/sample-n20.json`: 통과(`shot_split_f1` 0.9778, `matrix_unique` 1.0, `matrix_even` 1, `rights_manifest` 1.0)
+- `worker/.venv/bin/python -m pytest -q studio/tests harness/tests`: 197개 통과
+- `scripts/check.sh`: 결과는 PR에 적는다

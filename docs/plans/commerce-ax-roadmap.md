@@ -177,7 +177,7 @@ NAVER 보류(사용자 결정 2026-12-15): 당분간 YouTube만 모은다(`studi
 ### 2주차(12-23 ~ 12-29): 변형 생산·캐릭터·품질 검사
 | 묶음 | 만들 것 | 통과 지표(이름 = 기준) | 검증 방법 |
 | --- | --- | --- | --- |
-| 2A 샷 분해·행렬 | `studio/shots.py`(컷은 `worker/plan/silent.py` 화소 차이 재사용, 슬롯 라벨은 `claude -p` 이미지), `studio/matrix.py` | `shot_split_f1` ≥ 0.85(레퍼런스 3편 사람 표시 컷, ±0.2초), `matrix_unique` = 1.0 | `harness/checks/shot_check.py` |
+| 2A 샷 분해·행렬 | `studio/shots.py`(컷은 `worker/plan/silent.py` 화소 차이 재사용, 슬롯 라벨은 `claude -p` 이미지), `studio/matrix.py` | `shot_split_f1` ≥ 0.85(레퍼런스 3편 사람 표시 컷, ±0.2초. 사용자 결정 2026-12-15로 페르소나 3명 다수결 `studio/library/shots/`, 2026-12-15 통과: 0.9778), `matrix_unique` = 1.0 | `harness/checks/shot_check.py`, 기록 `docs/review-verification/commerce-ax.md` 2A |
 | 2B 생성·조립 | `studio/gen/`(배경 FLUX, 제품 합성, i2v), `studio/variants.py`(밤 배치, GPU 잠금), worker `render.promo` 클립 장면 선택 인자(별도 worker PR) | `variant_throughput` ≥ 20편/6시간(잠금 대기 시간은 따로 기록), `disclosure_present` = 1.0(AI 배지·광고 표시가 전 구간 + 캡션 첫 줄) | 실제 밤 배치 1회, `harness/checks/disclosure_check.py`(메타·캡션·배지 영역 화소 비교) |
 | 2C 품질 지표 | `harness/checks/variant_check.py`: 제품 일치도, 얼굴 일관성, 모르는 얼굴 | `product_fidelity`: 샷의 제품 영역과 기준 제품 사진의 DINOv2 코사인 ≥ τ인 샷 비율 ≥ 0.90. τ는 보정 세트(같은 제품 다른 사진 vs 같은 범주 다른 제품)의 동일 오류율 지점으로 2주차 첫날 정해 `THRESHOLDS`에 고정. CLIP-I는 보조 기록만 / `face_consistency`: 캐릭터 기준 얼굴과 SFace 코사인 ≥ 0.363(`worker/faces/tracks.py` 같은 사람 기준) 프레임 비율 ≥ 0.90 / `unknown_faces` = 0 | 위반 사례(다른 제품, 다른 얼굴)로 실패 확인 |
 | 2D 캐릭터·시리즈 | 캐릭터 2명 바이블, 시리즈 1개 5화 기획. devlog 규칙 문서 개정(`docs/devlog-CLAUDE.md`, `devlog/CLAUDE.md` 규칙 절): 생성 이미지의 "사람 없음" 규칙에 AI로 만든 가상 캐릭터만 예외, 실존 인물 닮음 금지, 영상 내내 "AI 캐릭터" 표시, 캡션 첫 줄 안내. 개정은 이 단계 구현 PR에서 하고 이 로드맵 PR에서는 하지 않는다 | `series_continuity` = 1.0, 시리즈 5화가 2C 지표 통과 | `plan_check.py`에 시리즈 검사 추가 |
