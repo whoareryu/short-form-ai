@@ -26,6 +26,7 @@ TRIM_DB = -40
 TRIM_LEAD_MS = 30  # 소리 시작 앞에 남기는 여유(약하게 시작하는 무성 자음)
 TRIM_TAIL_MS = 50  # 소리 끝 뒤에 남기는 여유(받침·숨 꼬리)
 TRIM_WINDOW_MS = 10
+TRIM_ONSET_WINDOWS = 5  # 앞쪽은 이만큼 연속 창이 임계 이상인 곳을 말 시작으로 본다(임계 언저리 합성기 잡음 건너뛰기)
 
 _loaded: dict[Path, "Voice"] = {}
 
@@ -43,8 +44,11 @@ def trim_silence(wav: np.ndarray, sample_rate: int) -> np.ndarray | None:
     peak = rms.max() if len(rms) else 0.0
     if peak <= 0:
         return None
-    loud = np.flatnonzero(rms >= peak * 10 ** (TRIM_DB / 20))
-    start = max(0, loud[0] * win - round(sample_rate * TRIM_LEAD_MS / 1000))
+    mask = rms >= peak * 10 ** (TRIM_DB / 20)
+    loud = np.flatnonzero(mask)
+    onset = np.flatnonzero(np.convolve(mask, np.ones(TRIM_ONSET_WINDOWS), "valid") == TRIM_ONSET_WINDOWS)
+    first = onset[0] if len(onset) else loud[0]  # 이어진 소리가 짧으면 첫 큰 창
+    start = max(0, first * win - round(sample_rate * TRIM_LEAD_MS / 1000))
     end = min(len(wav), (loud[-1] + 1) * win + round(sample_rate * TRIM_TAIL_MS / 1000))
     return wav[start:end]
 

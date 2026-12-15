@@ -164,11 +164,11 @@ def test_narration_plan_times():
     board["end_card"]["seconds"] = 4.0
     plan = narration_plan(board)
     assert len(plan) == 3
-    assert plan[0] == ("장면 1", 0.0, pytest.approx(0.1), 4.5)
+    assert plan[0] == ("장면 1", 0.0, pytest.approx(0.05), 4.5)
     text, caption_start, voice_start, slot_end = plan[1]
     assert (text, caption_start, slot_end) == ("장면 3", 1.5 + 3.0 + 3.0, 12.5)
-    assert voice_start == pytest.approx(caption_start + 0.1)
-    assert plan[2] == ("카페 소소, 지금 확인해 보세요", 12.5, pytest.approx(12.6), 16.5)
+    assert voice_start == pytest.approx(caption_start + 0.05)
+    assert plan[2] == ("카페 소소, 지금 확인해 보세요", 12.5, pytest.approx(12.55), 16.5)
 
 
 @pytest.mark.parametrize("voice", [None, FakeVoice()])

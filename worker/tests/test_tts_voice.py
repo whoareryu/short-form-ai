@@ -80,6 +80,24 @@ def test_trim_keeps_pause_inside_sentence():
     assert len(out) == 400 + 300 + 400 + voice.TRIM_LEAD_MS + voice.TRIM_TAIL_MS
 
 
+def test_trim_skips_short_noise_before_onset():
+    import numpy as np
+
+    # 말 앞 0.2초에 임계 바로 위 잡음 20ms(창 2개)가 있으면 그 뒤 이어진 소리부터 시작으로 본다
+    noise = np.zeros(200)
+    noise[50:70] = 0.5 * 10 ** (-39 / 20)
+    wav = np.concatenate([noise, np.full(500, 0.5), np.zeros(200)]).astype("float32")
+    out = voice.trim_silence(wav, 1000)
+    assert len(out) == 500 + voice.TRIM_LEAD_MS + voice.TRIM_TAIL_MS
+
+
+def test_trim_short_sound_uses_first_loud_window():
+    import numpy as np
+
+    wav = np.concatenate([np.zeros(300), np.full(30, 0.5), np.zeros(300)]).astype("float32")
+    assert len(voice.trim_silence(wav, 1000)) == 30 + voice.TRIM_LEAD_MS + voice.TRIM_TAIL_MS
+
+
 def test_all_silent_engine_output_is_short_silence(tmp_path):
     v = voice.Voice(_FakeEngine(), None)
     assert v.seconds("무음") == voice.SILENCE_SECONDS

@@ -5,7 +5,7 @@ import math
 from collections.abc import Callable
 from typing import Any
 
-VOICE_DELAY = 0.1  # 문구가 뜬 뒤 음성이 시작하는 시간
+VOICE_DELAY = 0.05  # 문구가 뜬 뒤 음성이 시작하는 시간
 SCENE_PAD = 0.2  # 장면 seconds ≥ 음성 길이 + SCENE_PAD
 END_PAD = 0.5  # 끝 카드 seconds ≥ 끝 카드 음성 + END_PAD
 END_CARD_DEFAULT = 2.5
