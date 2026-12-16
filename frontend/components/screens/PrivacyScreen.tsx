@@ -112,7 +112,7 @@ export function PrivacyScreen() {
     <>
       <AppHeader />
       <main id="main" className="mx-auto flex w-full max-w-[760px] flex-col gap-8 px-5 py-10 md:px-10 md:py-16">
-        <h1 className="m-0 font-head text-[32px] leading-[1.12] tracking-[-0.04em] md:text-[44px]">CutPick 개인정보처리방침</h1>
+        <h1 className="m-0 font-head text-title-work">CutPick 개인정보처리방침</h1>
         <p className={P}>
           {OPERATOR}(이하 &quot;운영자&quot;)는 CutPick을 운영하면서 개인정보 보호법에 따라 이용자의 개인정보를 아래와 같이 처리해요.
         </p>

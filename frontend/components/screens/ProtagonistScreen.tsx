@@ -56,7 +56,7 @@ export function ProtagonistScreen({ project, onChange }: ScreenProps) {
             <span key={a} className="size-14 rounded-full border-[1.5px] border-dashed border-teal-ink" style={{ opacity: a / 0.42 }} />
           ))}
         </div>
-        <h1 className="mega m-0 text-[clamp(32px,4vw,48px)] leading-[1.06] text-ink">영상에서 얼굴을 찾지 못했어요</h1>
+        <h1 className="m-0 text-title-work text-ink">영상에서 얼굴을 찾지 못했어요</h1>
         <p className="m-0 text-[15px] leading-[1.6] text-fg-muted">
           고를 주인공이 없어서 블러 없이 다음 단계로 넘어갈게요. 번호판은 가려지지 않으니 공유 전에 확인해 주세요.
         </p>
@@ -87,8 +87,8 @@ export function ProtagonistScreen({ project, onChange }: ScreenProps) {
     >
       <div className="flex flex-col gap-8">
         <div className="flex flex-col gap-3.5">
-          <h1 className="mega m-0 text-[clamp(36px,4.6vw,60px)] leading-[1.04] text-ink">
-            <span className="text-teal-ink">주인공을</span> 골라 주세요
+          <h1 className="m-0 text-title-work text-ink">
+            주인공을 골라 주세요
           </h1>
           <p className="m-0 max-w-[620px] text-base leading-[1.6] text-fg-muted [text-wrap:pretty]">
             AI가 영상에서 {project.persons.length}명을 찾았어요. 같은 사람이 각도나 조명 때문에 따로 잡혔다면 모두 선택하세요. 선택한 얼굴은 한
@@ -123,7 +123,7 @@ export function ProtagonistScreen({ project, onChange }: ScreenProps) {
                 </span>
                 <span className={`whitespace-nowrap text-sm font-semibold ${on ? "text-fg" : "text-fg-muted"}`}>{label(i)}</span>
                 {on && (
-                  <span aria-hidden="true" className="-mt-1.5 text-[11px] font-semibold text-teal-ink">
+                  <span aria-hidden="true" className="-mt-1.5 text-[13px] font-semibold text-teal-ink">
                     {n > 1 ? "→ A" : "주인공"}
                   </span>
                 )}

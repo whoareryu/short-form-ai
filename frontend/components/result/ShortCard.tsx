@@ -58,7 +58,7 @@ export function ShortCard({
           {promo ? (
             <span />
           ) : (
-            <span className="flex items-center gap-1.5 rounded-sm bg-black/55 px-2 py-1 text-xs font-semibold text-white">
+            <span className="flex items-center gap-1.5 rounded-sm bg-black/55 px-2 py-1 text-[13px] font-semibold text-white">
               <span aria-hidden="true" className={`size-1.5 rounded-full ${full ? "bg-cobalt-hi" : "bg-white/70"}`} />
               {full ? "풀자막" : "하이라이트"}
             </span>
@@ -90,7 +90,7 @@ export function ShortCard({
             <TimelineTrack duration={sourceDuration} ranges={cuts.map((c) => ({ start: c.start, end: c.end, tone: "pick" as const }))} className="h-2" />
           )}
           {!promo && (
-            <span className="font-mono text-[11px] tabular-nums text-fg-subtle md:text-xs">
+            <span className="font-mono text-xs tabular-nums text-fg-subtle">
               {cuts.length > 1 ? `원본 ${cuts.length}구간` : `원본 ${clock2(cuts[0].start)}–${clock2(cuts[0].end)}`}
             </span>
           )}

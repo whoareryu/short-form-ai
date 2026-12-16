@@ -90,9 +90,9 @@ export function ResultScreen({ project, onChange }: ScreenProps) {
             완료 · <span className="hidden md:inline">처리 </span>
             {minutesKo(elapsed)}
           </span>
-          <h1 className="mega m-0 text-[clamp(36px,5vw,68px)] leading-[1.04] text-ink">
+          <h1 className="m-0 text-title-work text-ink">
             {photo ? "홍보 영상이" : shorts === null ? "숏폼이" : `숏폼 ${list.length}개가`}
-            <br className="md:hidden" /> <span className="text-coral-ink">준비됐어요</span>
+            <br className="md:hidden" /> 준비됐어요
           </h1>
           {!photo && <span className="hidden text-[15px] text-fg-muted md:inline">원본 {project.filename}</span>}
         </div>
@@ -218,7 +218,7 @@ function HookTitle({
     return (
       <div className="flex items-center justify-between gap-2.5 rounded-md border border-line bg-white/60 px-3.5 py-2.5">
         <div className="flex min-w-0 flex-col gap-0.5">
-          <span className="text-xs text-fg-muted">훅 제목</span>
+          <span className="text-[13px] text-fg-muted">훅 제목</span>
           <span className="truncate text-[14px] font-semibold">{hookTitle}</span>
         </div>
         <button
@@ -241,7 +241,7 @@ function HookTitle({
       }}
       className="flex flex-col gap-2.5 rounded-md border border-line bg-white/60 px-3.5 py-3"
     >
-      <label className="flex flex-col gap-1 text-xs text-fg-muted">
+      <label className="flex flex-col gap-1 text-[13px] text-fg-muted">
         훅 제목
         <input
           name="hook_title"
@@ -257,7 +257,7 @@ function HookTitle({
         />
       </label>
       {error && (
-        <span id={errorId} role="alert" className="text-xs text-danger">
+        <span id={errorId} role="alert" className="text-[13px] text-danger">
           {error}
         </span>
       )}
@@ -278,7 +278,7 @@ function HookTitle({
           취소
         </button>
       </div>
-      <span className="text-xs text-fg-subtle">이 숏폼만 다시 만들어요</span>
+      <span className="text-[13px] text-fg-subtle">이 숏폼만 다시 만들어요</span>
     </form>
   );
 }

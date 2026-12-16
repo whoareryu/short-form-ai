@@ -65,7 +65,7 @@ export function LoginScreen({ error, next }: { error?: string; next: string }) {
         >
           <div className="flex flex-col items-start gap-4">
             <LogoMark />
-            <h1 id="login-title" className="mega m-0 text-[34px] leading-[1.08] text-ink">
+            <h1 id="login-title" className="m-0 text-title-sub text-ink">
               {SERVICE_NAME}에 로그인
             </h1>
             <p className="m-0 text-[15px] leading-[1.6] text-fg-muted">
@@ -95,7 +95,7 @@ export function LoginScreen({ error, next }: { error?: string; next: string }) {
             ))}
           </div>
 
-          <p className="m-0 text-xs leading-[1.6] text-fg-subtle">
+          <p className="m-0 text-[13px] leading-[1.6] text-fg-subtle">
             처음 로그인하면 계정이 자동으로 만들어져요. 계정의 이름과 이메일을 받고, 올린 영상·사진은 14일 뒤 자동으로 지워져요.{" "}
             <Link href="/privacy" className="underline underline-offset-[3px]">
               개인정보처리방침

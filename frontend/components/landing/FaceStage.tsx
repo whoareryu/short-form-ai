@@ -1,11 +1,10 @@
 import { cueCss, play, type Cue } from "@/components/landing/cue";
 
 /**
- * 인물 선택 그림: 영상에서 찾은 얼굴 넷 가운데 주인공 하나에 코발트 테두리가 생기고, 나머지는 흐려진다. 한 바퀴 6초.
+ * 인물 선택 그림: 영상에서 찾은 얼굴 넷 가운데 주인공 하나에 코발트 테두리가 생기고, 나머지는 흐려진다. 화면에 들어오면 약 3초 동안 한 번 재생하고 멈춘다.
  * 얼굴은 도형이다. 설명용이라 화면 읽기 도구에는 숨긴다.
  */
-const LOOP = 6;
-const OUT: [number, number] = [5.45, 5.85];
+const LENGTH = 3;
 const FACES = [
   { head: "#7d838d", body: "#4f555e" },
   { head: "#6b717b", body: "#3e434a" },
@@ -15,13 +14,13 @@ const FACES = [
 const HERO = 1; // 주인공 자리
 
 const CUES: Cue[] = [
-  ...FACES.map((_, i) => ({ name: `fpFace${i}`, at: 0.3 + i * 0.12, dur: 0.4, from: "translateY(12%) scale(0.96)" })),
-  { name: "fpPick", at: 1.5, dur: 0.3, from: "scale(1.12)" },
-  { name: "fpBlur", at: 2.3, dur: 0.5, from: "none" },
-  { name: "fpTag", at: 2.6, dur: 0.3, from: "translateY(30%)" },
+  ...FACES.map((_, i) => ({ name: `fpFace${i}`, at: 0.3 + i * 0.12, dur: 0.4, from: "translateY(8%)" })),
+  { name: "fpPick", at: 1.4, dur: 0.3, from: "scale(1.05)" },
+  { name: "fpBlur", at: 2.0, dur: 0.45, from: "none" },
+  { name: "fpTag", at: 2.3, dur: 0.35, from: "translateY(30%)" },
 ];
-const CSS = CUES.map((c) => cueCss(c, LOOP, OUT)).join("");
-const p = (name: string) => play(name, LOOP);
+const CSS = CUES.map((c) => cueCss(c, LENGTH)).join("");
+const p = (name: string) => play(name, LENGTH);
 
 export function FaceStage() {
   return (

@@ -22,7 +22,7 @@ const reveal = (t: number) => ({
 export function HeroTimeline() {
   return (
     <div aria-hidden="true" className="flex flex-col gap-2 overflow-x-clip">
-      <div className="flex justify-between font-mono text-[11px] tabular-nums text-fg-subtle">
+      <div className="flex justify-between font-mono text-xs tabular-nums text-fg-subtle">
         {TICKS.map((t) => (
           <span key={t}>{clock2(t)}</span>
         ))}
@@ -60,7 +60,7 @@ export function HeroTimeline() {
               <span className="absolute left-1.5 top-1.5 font-mono text-[10px] text-white/60">{String(i + 1).padStart(2, "0")}</span>
               <span className="absolute inset-x-2 bottom-3 h-[3px] bg-accent" />
             </span>
-            <span className="font-mono text-[10px] tabular-nums text-fg-subtle">
+            <span className="font-mono text-xs tabular-nums text-fg-subtle">
               {clock2(r.start)}–{clock2(r.end)}
             </span>
           </div>

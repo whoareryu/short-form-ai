@@ -79,7 +79,7 @@ export function ProcessingScreen({ project }: ScreenProps) {
               </span>
           )}
           {meta && Number.isFinite(meta.duration) && (
-            <span className="absolute bottom-3 left-3 rounded-sm bg-black/55 px-2 py-[5px] font-mono text-[11px] tabular-nums text-white md:bottom-5 md:left-5 md:px-2.5 md:py-1.5 md:text-xs">
+            <span className="absolute bottom-3 left-3 rounded-sm bg-black/55 px-2 py-[5px] font-mono text-xs tabular-nums text-white md:bottom-5 md:left-5 md:px-2.5 md:py-1.5">
               {clock2(meta.duration)}
               {meta.height > 0 && <span className="hidden md:inline"> · {meta.height}p</span>}
             </span>
@@ -102,10 +102,10 @@ export function ProcessingScreen({ project }: ScreenProps) {
             <span aria-hidden="true" className="size-1.5 rounded-full bg-accent-text" />
             <span className="hidden md:inline">처리 중 · </span>경과 <span className="font-mono tabular-nums text-fg">{elapsed}</span>
           </span>
-          <h1 className="mega m-0 text-[clamp(36px,4.6vw,60px)] leading-[1.04] text-ink">
+          <h1 className="m-0 text-title-work text-ink">
             {line1}
             <br />
-            <span className="text-cobalt">{line2}</span>
+            {line2}
           </h1>
         </div>
         {slow && (
@@ -127,7 +127,7 @@ export function ProcessingScreen({ project }: ScreenProps) {
 function PromptPanel({ prompt }: { prompt: string }) {
   return (
     <div className="glass flex flex-col gap-2 rounded-[12px] p-5 md:p-6">
-      <span className="text-[12px] font-semibold text-fg-subtle">홍보할 내용</span>
+      <span className="text-[13px] font-semibold text-fg-subtle">홍보할 내용</span>
       <p className="m-0 whitespace-pre-wrap break-words text-base leading-[1.7]">{prompt}</p>
     </div>
   );
@@ -143,7 +143,7 @@ function StageTrack({ stages, current }: { stages: JobKind[]; current: number })
         className="h-5"
         ranges={stages.map((_, i) => ({ start: i, end: i + 1, tone: i < current ? "pick" : i === current ? "active" : "plain" }))}
       />
-      <div className={`grid text-[12px] ${stages.length === 2 ? "grid-cols-2" : "grid-cols-4"}`}>
+      <div className={`grid text-[13px] ${stages.length === 2 ? "grid-cols-2" : "grid-cols-4"}`}>
         {stages.map((s, i) => (
           <span key={s} className={i === current ? "font-semibold text-fg" : "text-fg-subtle"}>
             {STAGE_INFO[s].name}

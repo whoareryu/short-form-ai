@@ -85,7 +85,7 @@ export function AppHeader({ stepper, project, light = false, tone }: { stepper?:
                       <span className={k === "skip" ? "line-through" : ""}>{labels[i]}</span>
                       <span className={SR}>{s.sr}</span>
                       {s.sub && (
-                        <span aria-hidden="true" className="text-[11px] font-medium">
+                        <span aria-hidden="true" className="text-xs font-medium">
                           {s.sub}
                         </span>
                       )}
@@ -127,7 +127,7 @@ export function AppHeader({ stepper, project, light = false, tone }: { stepper?:
                 <span key={i} className={`h-1 flex-1 ${k === "cur" ? TONE[tone ?? i].seg : k === "done" ? TONE[i].seg : STYLE[k].seg}`} />
               ))}
             </div>
-            {stepper.skipped && <span className="text-xs text-fg-muted">자막 검토는 음성이 없어 건너뛰었어요</span>}
+            {stepper.skipped && <span className="text-[13px] text-fg-muted">자막 검토는 음성이 없어 건너뛰었어요</span>}
           </nav>
         )}
       </div>
