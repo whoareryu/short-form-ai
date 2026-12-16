@@ -56,9 +56,10 @@ ROUNDING = Fraction(1, 1000)  # 초. 컨테이너가 시각을 ms로 반올림�
 def _variable(path: Path, time_base: str) -> bool:
     """영상 패킷 시각 간격이 중앙값에서 반올림 흔들림(1ms와 시간 단위 한 칸 중 큰 값)보다 더 벗어난 곳이 있으면 가변
     프레임레이트. r_frame_rate와 avg_frame_rate 차이로는 판정하지 않는다(유튜브 1/16000 mp4는 일정한데도 둘이 다르다).
+    판정용 ffprobe가 실패하면(출력 없음) 가변이 아니라고 보고 main과 같은 경로로 간다.
     디코딩하지 않아 10분 1080p가 0.1~0.2초다(docs/review-verification/worker-vfr.md)."""
     out = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "packet=pts",
-                          "-of", "csv=p=0", *SOURCE_INPUT, str(path)], check=True, capture_output=True, text=True).stdout
+                          "-of", "csv=p=0", *SOURCE_INPUT, str(path)], check=False, capture_output=True, text=True).stdout
     pts = sorted(int(x) for x in out.split() if x.lstrip("-").isdigit())
     gaps = [b - a for a, b in zip(pts, pts[1:])]
     if len(gaps) < 2:
