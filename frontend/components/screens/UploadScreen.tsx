@@ -210,13 +210,13 @@ export function UploadScreen() {
         <section className="mx-auto flex w-full max-w-[1200px] flex-col gap-8 px-5 py-10 md:px-10 md:py-16 lg:grid lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:items-center lg:gap-14">
           <div className="flex flex-col gap-5">
             <h1 className="m-0 font-head text-[38px] leading-[1.12] tracking-[-0.04em] md:text-[54px] md:leading-[1.08]">
-              긴 영상 하나로
+              영상 편집,
               <br />
-              숏폼 다섯 개까지
+              <span className="text-accent-text">AI에게 맡기세요</span>
             </h1>
             <p className="m-0 text-[16px] leading-[1.7] text-fg-muted [text-wrap:pretty] md:text-[17px]">
-              영상을 올리면 AI가 주인공을 찾아 다른 얼굴은 가리고, 이야기 흐름에 맞춰 9:16 숏폼 2~5개로 잘라
-              자막까지 입혀 드려요.
+              긴 영상을 올리면 AI가 볼 만한 구간을 고르고, 주인공이 아닌 얼굴은 가리고, 세로 화면에 자막까지 입혀
+              숏폼 2~5편으로 편집해 드려요.
             </p>
             <ul aria-label="올릴 수 있는 영상" className="m-0 flex list-none flex-wrap gap-x-4 gap-y-1 p-0 text-[14px] text-fg-subtle">
               {["10분 이하", "1080p 이하", "처리 약 5~15분"].map((t) => (
@@ -304,8 +304,8 @@ export function UploadScreen() {
 }
 
 const ENTRIES = [
-  { key: "video", href: "/video", title: "긴 영상 올리기", desc: "숏폼 골라 편집" },
-  { key: "photo", href: "/photo", title: "사진으로 홍보 영상", desc: "사진 1~5장 + 설명" },
+  { key: "video", href: "/video", title: "영상 편집", desc: "긴 영상 → 숏폼 2~5편" },
+  { key: "photo", href: "/photo", title: "영상 제작", desc: "사진 1~5장 → 홍보 영상" },
 ] as const;
 
 /** 첫 화면 입구 두 개. 지금 화면의 입구는 선택된 모양(노란 테두리)으로, 다른 입구는 그 화면으로 가는 링크다. */
@@ -313,7 +313,7 @@ export function EntryCards({ active }: { active: "video" | "photo" }) {
   return (
     <nav aria-labelledby="new-project" className="mx-auto flex w-full max-w-[1200px] flex-col gap-3 px-5 pt-8 md:px-10 md:pt-10">
       <h2 id="new-project" className="m-0 text-[13px] font-semibold text-fg-muted">
-        새 프로젝트
+        무엇을 만들까요?
       </h2>
       <ul className="m-0 grid list-none grid-cols-2 gap-2.5 p-0 md:max-w-[640px] md:gap-3">
         {ENTRIES.map((e) => {
@@ -340,7 +340,7 @@ const FAQ: [string, string][] = [
   ["어떤 영상을 올릴 수 있나요?", "MP4, MOV, WEBM 형식의 10분 이하, 1080p 이하 영상을 하나씩 올릴 수 있어요."],
   ["만드는 데 얼마나 걸리나요?", "보통 5~15분 걸려요. 창을 닫아도 처리 페이지 링크로 다시 들어오면 이어서 볼 수 있어요."],
   ["다른 사람 얼굴이 나와도 괜찮나요?", "주인공이 아닌 얼굴은 기본으로 흐리게 가려져요. 원하면 끌 수도 있어요. 자동차 번호판은 가리지 않으니 공유 전에 확인해 주세요."],
-  ["올린 영상은 어떻게 되나요?", "숏폼을 만드는 데만 쓰고, 일정 기간이 지나면 자동으로 삭제돼요."],
+  ["올린 영상은 어떻게 되나요?", "영상을 만드는 데만 쓰고, 일정 기간이 지나면 자동으로 삭제돼요."],
 ];
 
 function Idle({ onPick, disabled, loggedOut }: { onPick: () => void; disabled: boolean; loggedOut: boolean }) {

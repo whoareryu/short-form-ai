@@ -172,9 +172,9 @@ export function PhotoPromoScreen() {
         <section className="mx-auto flex w-full max-w-[1200px] flex-col gap-8 px-5 py-10 md:px-10 md:py-16 lg:grid lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:items-start lg:gap-14">
           <div className="flex flex-col gap-5">
             <h1 className="m-0 font-head text-[38px] leading-[1.12] tracking-[-0.04em] md:text-[54px] md:leading-[1.08]">
-              사진 몇 장으로
+              영상 제작,
               <br />
-              홍보 영상 한 편
+              <span className="text-accent-text">사진 몇 장이면 돼요</span>
             </h1>
             <p className="m-0 text-[16px] leading-[1.7] text-fg-muted [text-wrap:pretty] md:text-[17px]">
               홍보할 상품이나 가게 사진과 한두 줄 설명을 주면, AI가 장면을 짜서 문구와 배경음악을 넣은 15~30초 세로 영상을
