@@ -28,18 +28,18 @@ export function StickyCta() {
         aria-label="바로 만들기"
         className="flex w-full max-w-[520px] items-center gap-1.5 rounded-full border border-line-strong bg-surface/90 p-1.5 shadow-modal backdrop-blur-md md:w-auto md:gap-2 md:pl-5"
       >
-        <span className="hidden whitespace-nowrap pr-2 text-[15px] font-semibold text-fg md:inline">지금 바로 만들어 보세요</span>
+        <span className="hidden whitespace-nowrap pr-2 text-[15px] font-semibold text-fg md:inline">영상 제작·편집, 지금 시작해 보세요</span>
         <Link
           href="/video"
           className="inline-flex h-11 flex-1 items-center justify-center whitespace-nowrap rounded-full bg-accent px-5 text-[15px] font-bold text-accent-ink no-underline transition-transform duration-150 active:scale-[0.97] md:flex-none"
         >
-          영상으로 숏폼
+          숏폼 편집하기
         </Link>
         <Link
           href="/photo"
           className="inline-flex h-11 flex-1 items-center justify-center whitespace-nowrap rounded-full border border-line-strong px-5 text-[15px] font-bold text-fg no-underline transition-transform duration-150 active:scale-[0.97] md:flex-none [@media(hover:hover)]:hover:bg-raised"
         >
-          사진으로 홍보 영상
+          홍보 영상 만들기
         </Link>
       </nav>
     </div>
