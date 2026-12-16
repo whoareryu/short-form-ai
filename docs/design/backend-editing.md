@@ -7,7 +7,7 @@
 
 ## 1. 범위
 
-- 포함: 영상 업로드(R2 presigned, 업로드 URL 재발급), 프로젝트 상태 머신, 주인공 선택(인물 합치기), 자막 검토, 숏폼 목록·다운로드 URL, 실패 단계 재시도, Postgres 작업 큐(재시도 대기), 작업자용 내부 API(작업 받기·리스 연장·완료·실패·산출물 URL).
+- 포함: 영상 업로드(R2 presigned, 업로드 URL 재발급), 프로젝트 상태 머신, 주인공 선택(인물 합치기·되돌리기), 자막 검토, 숏폼 목록·다운로드 URL, 실패 단계 재시도, Postgres 작업 큐(재시도 대기), 작업자용 내부 API(작업 받기·리스 연장·완료·실패·산출물 URL).
 - 작업자와의 계약(payload, 결과, 산출물 이름, EDL v0)은 `docs/spec/editing-worker-contract.md`와 `docs/spec/*.schema.json`이 원본이다.
 - 제외: AI 모델, 렌더러, 작업자 코드, 로그인·사용자 계정(`identity` BC, `docs/design/identity-auth.md`), 멀티파트 업로드, 스타일 재선택 후 재렌더. editing은 로그인 사용자 ID(`CurrentUserIdDep`)만 받아 프로젝트를 `owner_id`로 저장하고, 소유자가 아니면 없는 프로젝트처럼 404로 답한다(`_shared.load_project`).
 
@@ -26,6 +26,7 @@ Aggregate 두 개:
 ```
 awaiting_upload ─complete_upload→ uploaded ─(즉시)→ preprocessing
 preprocessing ─preprocess 결과→ awaiting_protagonist
+awaiting_protagonist ─인물 합치기·되돌리기(상태 유지)→ awaiting_protagonist
 awaiting_protagonist ─주인공 선택(person_ids 0~20개)→ analyzing
 analyzing ─analyze 결과─┬─ speech → awaiting_transcript_review ─자막 확정→ planning
                         └─ silent → planning
@@ -103,7 +104,13 @@ Project.create(*, project_id: UUID, owner_id: UUID, filename: str, content_type:
 .record_preprocessing(media_kind, persons: Sequence[Person], now)  # → awaiting_protagonist, person_id 중복 금지
 .select_protagonist(person_ids: Sequence[str], blur_enabled: bool, now, reframe_enabled: bool = True) -> bool
     # awaiting_protagonist → analyzing, True. 여러 id = 같은 인물로 합치기. 0~20개, 중복이면 InvalidValue, 없는 id면 UnknownPerson
-    # analyzing 이후(failed 제외)에 같은 집합·blur·reframe이면 바꾸지 않고 False, 다르면 InvalidStateTransition
+    # 고른 id가 속한 묶음(merge_persons로 합친 인물)의 원래 id를 모두 protagonist_person_ids에 넣는다(요청 순서, 묶음 안은 목록 순서). 20개 상한은 펼친 수로 센다
+    # analyzing 이후(failed 제외)에 펼친 집합·blur·reframe이 같으면 바꾸지 않고 False, 다르면 InvalidStateTransition
+.merge_persons(person_ids: Sequence[str], now) -> bool
+    # awaiting_protagonist에서만(아니면 InvalidStateTransition). 2명 이상(아니면 InvalidValue), 중복이면 InvalidValue, 없는 id면 UnknownPerson
+    # 고른 id가 속한 묶음을 모두 합친다. 대표는 persons 목록에서 가장 앞(가장 오래 나온) 인물이고 나머지는 Person.merged_into = 대표 id
+    # 이미 한 묶음이면 바꾸지 않고 False. 상태는 그대로이고 updated_at만 바꾼다
+.reset_persons(now) -> bool   # awaiting_protagonist에서만. 모든 merged_into를 지워 전처리 묶음으로 되돌린다. 합친 것이 없으면 False
 .record_analysis(transcript: Sequence[TranscriptSegment], now)
     # speech → awaiting_transcript_review / silent → planning(transcript는 비어 있어야 함). segment_id 중복 금지
 .confirm_transcript(edits: Mapping[str, str], now)   # awaiting_transcript_review → planning, 없는 id면 UnknownSegment, 텍스트만 바꾼다
@@ -118,7 +125,7 @@ Project.create(*, project_id: UUID, owner_id: UUID, filename: str, content_type:
 .fail(code: FailureCode, stage: JobKind, now)         # done·failed가 아니면 → failed. failure_reason은 code·stage로 만든 사용자용 문구
     # 재렌더 중(rendering이고 모든 short에 예전 출력이 있음)이면 failed가 아니라 done으로 돌아가고 rerender_failed_at = now만 남긴다
 .retry(now, max_retries) -> JobKind                   # failed → failed_stage의 상태, 실패 필드를 비우고 그 단계를 돌려준다. failed_stage가 없으면(마이그레이션 전 행) InvalidStateTransition. retry_count가 max_retries 이상이면 RetryLimitExceeded, 아니면 retry_count += 1
-읽기 전용: id, filename, content_type, size_bytes, status, media_kind, persons, protagonist_person_ids(tuple),
+읽기 전용: id, filename, content_type, size_bytes, status, media_kind, persons(합친 인물 포함 전부), visible_persons(merged_into가 없는 대표만), protagonist_person_ids(tuple),
            blur_enabled, transcript, shorts, failure_code, failure_reason, failed_stage, created_at, updated_at
 ```
 
@@ -154,7 +161,7 @@ Job.enqueue(*, job_id: UUID, project_id: UUID, kind: JobKind, payload: Mapping[s
 
 ### app/dtos (pydantic BaseModel)
 - `settings.py`: `EditingSettings(max_upload_bytes: int, max_photo_bytes: int = 15 * 1024 * 1024, presign_expires_seconds: int, upload_presign_expires_seconds: int = 1800, job_lease_seconds: int, job_max_attempts: int, job_queue_timeout_seconds: int = 7200, worker_alive_seconds: int = 600, retry_backoff_seconds: int = 30, max_shorts: int = 5, max_short_seconds: float = 180, max_active_projects_per_user: int = 3, max_daily_projects_per_user: int = 10, max_active_projects_total: int = 20, max_project_retries: int = 3)`
-- `project_dtos.py`: `CreateProjectCommand(owner_id, filename, content_type, size_bytes)`, `PersonDto(person_id, thumbnail_url)`, `ProjectDto(id, filename, content_type, size_bytes, status, media_kind | None, persons, protagonist_person_ids: list[str], blur_enabled, failure_code | None, failed_stage | None, failure_reason | None, retries_left: int, source_url | None, created_at, updated_at)`, `CreatedProjectDto(project: ProjectDto, upload_url: str, upload_headers: dict[str, str])`, `SelectProtagonistCommand(project_id, owner_id, person_ids: list[str], blur_enabled, reframe_enabled: bool = True)`, `TranscriptSegmentDto(segment_id, start, end, text)`, `SegmentEdit(segment_id, text)`, `ConfirmTranscriptCommand(project_id, edits: list[SegmentEdit])`, `CutDto(start, end)`, `ShortDto(short_id, index, title, style, start, end, hook_title | None, download_url | None, cuts: list[CutDto])`, `EditHookTitleCommand(project_id, owner_id, short_id, hook_title)`, `EditSubtitleStyleCommand(project_id, owner_id, short_id, style: SubtitleStyle)`
+- `project_dtos.py`: `CreateProjectCommand(owner_id, filename, content_type, size_bytes)`, `PersonDto(person_id, thumbnail_url)`, `ProjectDto(id, filename, content_type, size_bytes, status, media_kind | None, persons, protagonist_person_ids: list[str], blur_enabled, failure_code | None, failed_stage | None, failure_reason | None, retries_left: int, source_url | None, created_at, updated_at)`, `CreatedProjectDto(project: ProjectDto, upload_url: str, upload_headers: dict[str, str])`, `SelectProtagonistCommand(project_id, owner_id, person_ids: list[str], blur_enabled, reframe_enabled: bool = True)`, `MergePersonsCommand(project_id, owner_id, person_ids: list[str])`, `TranscriptSegmentDto(segment_id, start, end, text)`, `SegmentEdit(segment_id, text)`, `ConfirmTranscriptCommand(project_id, edits: list[SegmentEdit])`, `CutDto(start, end)`, `ShortDto(short_id, index, title, style, start, end, hook_title | None, download_url | None, cuts: list[CutDto])`, `EditHookTitleCommand(project_id, owner_id, short_id, hook_title)`, `EditSubtitleStyleCommand(project_id, owner_id, short_id, style: SubtitleStyle)`
 - `job_dtos.py`: `ClaimJobCommand(worker_id: str(1~100자), kinds: list[str] | None)`, `ClaimedJobDto(job_id, project_id, kind, attempt, payload: dict, source_url, lease_expires_at)`, `JobWorkerCommand(job_id, worker_id)`, `JobLeaseDto(job_id, lease_expires_at, source_url)`, `CompleteJobCommand(job_id, worker_id, result: dict)`, `FailJobCommand(job_id, worker_id, error: str(1~2000자), retryable: bool, reason: "source_too_long" | None = None)`, `ArtifactUrlsCommand(job_id, worker_id, put: list[str], get: list[str])`(합계 50개 이하), `ArtifactUrlsDto(put: dict[str, str], get: dict[str, str])`
 - `text.py`: `Text` — NUL(`\x00`)을 거부하는 문자열 타입. 요청 schema의 filename, 자막 수정 text, worker_id, error와 작업 결과 문자열에 쓴다.
 - `edl.py`: `Edl`(EDL v0, `docs/spec/edl.schema.json`과 같은 키). `Cut`, `SubtitleCue`, `StickerCue`, `ReframeKey`. `extra="forbid"`, `allow_inf_nan=False`. cuts는 1개 이상, 시간순, 겹치지 않음. 모든 구간 `0 <= start < end`.
@@ -206,7 +213,11 @@ Job.enqueue(*, job_id: UUID, project_id: UUID, kind: JobKind, payload: Mapping[s
   - `POST "/{project_id}/upload-url"` → 200 `CreatedProjectResponse`(생성 응답과 같은 형식). awaiting_upload가 아니면 409
   - `POST "/{project_id}/upload-complete"` → 200 `ProjectResponse`. 진행 중 한도를 넘으면 429 `TooManyActiveProjects`(주인공 선택·자막 확정·훅 제목 고침·자막 스타일 바꿈·재시도도 같다)
   - `GET "/{project_id}"` → 200 `ProjectResponse`
-  - `POST "/{project_id}/protagonist"` body `{person_ids: [str(1~100자)](20개 이하, 필수), blur_enabled: bool = true}` → 200
+  - `POST "/{project_id}/protagonist"` body `{person_ids: [str(1~100자)](20개 이하, 필수), blur_enabled: bool = true}` → 200. 합친 인물을 고르면 응답·작업 payload의 `protagonist_person_ids`는 그 묶음의 원래 id 전부다
+  - `POST "/{project_id}/persons/merge"` body `{person_ids: [str(1~100자)](2~20개)}` → 200 `ProjectResponse`. awaiting_protagonist가 아니면 409, 없는 id는 422 `UnknownPerson`, 중복은 422 `InvalidValue`. 작업을 만들지 않아 진행 중 한도(429)를 보지 않는다. 같은 묶음 재전송은 그대로 200
+  - `POST "/{project_id}/persons/reset"` → 200 `ProjectResponse`. 합친 인물을 전처리 묶음으로 되돌린다. awaiting_protagonist가 아니면 409
+  - 인물 합치기는 JSONB `persons` 안에서만 한다(마이그레이션 없음). 합친 인물은 `{person_id, thumbnail_name, merged_into}`로 남고 응답 `persons`에는 대표만 보인다(썸네일은 대표의 것). 작업자는 faces.json의 원래 person_id로 블러·리프레이밍을 정하므로 주인공 id를 원래 id로 펼쳐 보내면 계약을 바꾸지 않아도 된다. 고르지 않은 묶음의 원래 id는 주인공 id에 하나도 들어가지 않아 모두 블러 대상으로 남는다
+  - 인물 나누기(한 인물의 트랙 일부를 새 인물로 떼기)는 아직 없다. preprocess 결과에 인물별 트랙 목록·트랙별 썸네일이 없고, render가 인물 단위로만 주인공을 판정하기 때문이다(작업자 계약 변경이 먼저다)
   - `ProjectResponse`는 `protagonist_person_ids: [str]`, `failure_code`, `failed_stage`(`JobKind` 값 또는 null), `source_url`(원본 presigned GET, `awaiting_upload`에서는 null. 자막 검토 플레이어용)을 포함한다.
   - `POST "/{project_id}/retry"` → 200 `ProjectResponse`. failed가 아니면 409, 프로젝트마다 `max_project_retries`(기본 3)번을 넘으면 429 `RetryLimitExceeded`(영상을 다시 올리라는 문구, `worker_unavailable` 실패의 다시 시도는 세지 않는다). 프로젝트 응답의 `retries_left`가 남은 횟수다
   - 공개 요청 모델은 모르는 키를 422로 거부한다(`extra="forbid"`). 오류 문구는 고정 문구이고 요청 값을 되돌려 주지 않는다.

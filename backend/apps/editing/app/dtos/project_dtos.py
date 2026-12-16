@@ -82,6 +82,14 @@ class SelectProtagonistCommand(BaseModel):
     reframe_enabled: bool = True
 
 
+class MergePersonsCommand(BaseModel):
+    """인물 선택 단계에서 잘못 갈린 인물(2명 이상)을 한 인물로 합친다."""
+
+    project_id: UUID
+    owner_id: UUID
+    person_ids: list[str]
+
+
 class TranscriptSegmentDto(BaseModel):
     segment_id: str
     start: float

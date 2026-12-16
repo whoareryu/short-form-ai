@@ -264,22 +264,63 @@ class Project:
         self._persons = tuple(persons)
         self._move(S.AWAITING_PROTAGONIST, now)
 
+    def _require_known(self, person_ids: Sequence[str]) -> None:
+        _unique(list(person_ids), "person_id")
+        if set(person_ids) - {p.person_id for p in self._persons}:
+            raise UnknownPerson("없는 인물 id가 있다")
+
+    def _groups_of(self, person_ids: Sequence[str]) -> list[str]:
+        """id마다 속한 묶음(대표 id)을 처음 나온 순서로. 모르는 id는 그대로 둔다."""
+        group = {p.person_id: p.group_id for p in self._persons}
+        return list(dict.fromkeys(group.get(i, i) for i in person_ids))
+
+    def _expand(self, person_ids: Sequence[str]) -> list[str]:
+        """고른 id가 속한 묶음의 원래 인물 id 전부. render는 faces.json의 원래 id로 블러를 정한다."""
+        expanded: list[str] = []
+        for g in self._groups_of(person_ids):
+            members = [p.person_id for p in self._persons if p.group_id == g] or [g]
+            expanded += [m for m in members if m not in expanded]
+        return expanded
+
+    def merge_persons(self, person_ids: Sequence[str], now: datetime) -> bool:
+        """고른 인물(이 속한 묶음)을 한 인물로 합친다. 대표는 목록 앞쪽 인물. 이미 한 묶음이면 False."""
+        self._require(S.AWAITING_PROTAGONIST)
+        if len(person_ids) < 2:
+            raise InvalidValue("합칠 인물은 2명 이상이어야 한다")
+        self._require_known(person_ids)
+        groups = set(self._groups_of(person_ids))
+        if len(groups) == 1:
+            return False
+        target = next(p.person_id for p in self._persons if p.person_id in groups)
+        self._persons = tuple(replace(p, merged_into=target) if p.group_id in groups and p.person_id != target else p
+                              for p in self._persons)
+        self._updated_at = now
+        return True
+
+    def reset_persons(self, now: datetime) -> bool:
+        """합친 인물을 전처리가 묶은 그대로 되돌린다. 합친 것이 없으면 False."""
+        self._require(S.AWAITING_PROTAGONIST)
+        if all(p.merged_into is None for p in self._persons):
+            return False
+        self._persons = tuple(replace(p, merged_into=None) for p in self._persons)
+        self._updated_at = now
+        return True
+
     def select_protagonist(self, person_ids: Sequence[str], blur_enabled: bool, now: datetime,
                            reframe_enabled: bool = True) -> bool:
-        """여러 id를 고르면 같은 인물로 합친다. 이미 같은 값으로 골랐으면 바꾸지 않고 False."""
+        """여러 id를 고르면 같은 인물로 합친다. 합친 인물을 고르면 그 묶음의 원래 id가 모두 주인공이다.
+        이미 같은 값으로 골랐으면 바꾸지 않고 False."""
         if self._status in _AFTER_PROTAGONIST:
-            if (sorted(person_ids) == sorted(self._protagonist_person_ids) and blur_enabled == self._blur_enabled
-                    and reframe_enabled == self._reframe_enabled):
+            if (sorted(self._expand(person_ids)) == sorted(self._protagonist_person_ids)
+                    and blur_enabled == self._blur_enabled and reframe_enabled == self._reframe_enabled):
                 return False
             raise InvalidStateTransition(f"이미 다른 주인공을 골랐다({self._status})")
         self._require(S.AWAITING_PROTAGONIST)
-        if len(person_ids) > MAX_PROTAGONISTS:
+        self._require_known(person_ids)
+        expanded = self._expand(person_ids)
+        if len(expanded) > MAX_PROTAGONISTS:  # 작업자 계약의 상한은 펼친 원래 id 수다
             raise InvalidValue(f"주인공 id는 {MAX_PROTAGONISTS}개 이하여야 한다")
-        _unique(list(person_ids), "person_id")
-        unknown = set(person_ids) - {p.person_id for p in self._persons}
-        if unknown:
-            raise UnknownPerson("없는 인물 id가 있다")
-        self._protagonist_person_ids = tuple(person_ids)
+        self._protagonist_person_ids = tuple(expanded)
         self._blur_enabled = blur_enabled
         self._reframe_enabled = reframe_enabled
         self._move(S.ANALYZING, now)
@@ -472,7 +513,13 @@ class Project:
 
     @property
     def persons(self) -> tuple[Person, ...]:
+        """전처리가 묶은 인물 전부(합친 인물 포함)."""
         return self._persons
+
+    @property
+    def visible_persons(self) -> tuple[Person, ...]:
+        """사용자에게 보이는 인물: 다른 인물에 합쳐 넣지 않은 인물(묶음의 대표)."""
+        return tuple(p for p in self._persons if p.merged_into is None)
 
     @property
     def protagonist_person_ids(self) -> tuple[str, ...]:

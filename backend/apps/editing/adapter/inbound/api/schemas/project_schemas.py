@@ -121,6 +121,14 @@ class SelectProtagonistRequest(BaseModel):
     reframe_enabled: bool = True
 
 
+class MergePersonsRequest(BaseModel):
+    """인물 선택 단계에서 같은 사람인데 갈린 인물을 한 인물로 합친다. 이미 합친 인물의 id는 그 묶음으로 본다."""
+
+    model_config = _FORBID
+
+    person_ids: list[Annotated[str, Field(min_length=1, max_length=100)]] = Field(min_length=2, max_length=20)
+
+
 class TranscriptSegmentResponse(BaseModel):
     segment_id: str
     start: float
