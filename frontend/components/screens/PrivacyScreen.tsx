@@ -1,0 +1,275 @@
+import type { ReactNode } from "react";
+import { AppHeader } from "@/components/AppHeader";
+import { CONTACT_EMAIL, OPERATOR } from "@/lib/brand";
+
+const H2 = "m-0 font-head text-[20px] leading-[1.3] tracking-[-0.02em]";
+const H3 = "m-0 text-base font-semibold";
+const P = "m-0 text-base leading-[1.7] text-fg-muted [text-wrap:pretty]";
+const UL = "m-0 flex list-disc flex-col gap-1.5 pl-5 text-base leading-[1.7] text-fg-muted";
+
+function Section({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className="flex flex-col gap-3">
+      <h2 className={H2}>{title}</h2>
+      {children}
+    </section>
+  );
+}
+
+const mail = (
+  <a href={`mailto:${CONTACT_EMAIL}`} className="text-fg underline underline-offset-[3px]">
+    {CONTACT_EMAIL}
+  </a>
+);
+
+type Transfer = {
+  to: string;
+  contact: string;
+  what: ReactNode[];
+  why: string;
+  where: ReactNode;
+  when: string;
+  keep: ReactNode;
+};
+
+const SEND_ON_USE = "서비스를 쓸 때마다 네트워크로 보내요";
+
+// 근거: docs/review-verification/privacy-policy.md(코드에서 확인한 사실, 각 회사 공개 문서)
+const TRANSFERS: Transfer[] = [
+  {
+    to: "Cloudflare, Inc. (R2 저장소)",
+    contact: "privacyquestions@cloudflare.com",
+    what: [
+      "올린 원본 영상(영상 속 사람의 얼굴·목소리 포함)과 사진",
+      "영상 속 인물 대표 얼굴 사진(썸네일), 얼굴 위치 기록, 받아쓰기 결과",
+      "만든 숏폼·홍보 영상",
+      "DB 백업(회원 정보와 프로젝트 기록 포함)",
+    ],
+    why: "파일 보관과 전달",
+    where: "아시아·태평양 지역(Cloudflare R2 APAC 위치, 구체적인 국가는 Cloudflare가 공개하지 않아요)",
+    when: "파일을 올리거나 만들 때, 백업은 매일 네트워크로 보내요",
+    keep: "영상·사진·분석 파일은 저장한 날부터 14일, DB 백업은 30일",
+  },
+  {
+    to: "Cloudflare, Inc. (Cloudflare Tunnel)",
+    contact: "privacyquestions@cloudflare.com",
+    what: [
+      "화면과 서버가 주고받는 모든 요청(로그인 쿠키, 닉네임, 프로젝트 정보 등)이 이곳을 거쳐 서버로 가요",
+      "이때 IP 주소 등 접속 정보가 Cloudflare에 전달돼요",
+    ],
+    why: "서버 연결 전달",
+    where: "주로 미국과 유럽경제지역(EEA)",
+    when: SEND_ON_USE,
+    keep: "Cloudflare 정책에 따름",
+  },
+  {
+    to: "Anthropic, PBC (Claude API)",
+    contact: "privacy@anthropic.com",
+    what: [
+      "말이 있는 영상: 받아쓰기한 자막 문장과 그 시각(숏폼 구간 나누기)",
+      "말이 없거나 적은 영상: 후보 장면의 대표 화면 이미지. 얼굴이 담길 수 있어요(장면 고르기)",
+      "운영 설정에 따라 다른 단계의 입력도 보낼 수 있어요: 사진 홍보 영상의 사진(줄인 사본)과 홍보 요청문, 말이 있는 영상인지 판단·분위기 판단·스티커 고르기에 쓰는 자막 문장",
+    ],
+    why: "숏폼 구간 나누기와 장면 고르기 등 영상 분석",
+    where: "미국에 저장해요. 처리는 미국·유럽·아시아·호주 일부 지역에서 이뤄질 수 있어요",
+    when: "영상 분석을 요청할 때 네트워크로 보내요",
+    keep: "Anthropic은 받은 입력·출력을 학습에 쓰지 않고 받은 뒤 30일 안에 자동 삭제해요(이용정책 위반 조사 때는 최대 2년)",
+  },
+  {
+    to: "Vercel Inc.",
+    contact: "privacy@vercel.com",
+    what: [
+      "화면 파일을 받을 때 브라우저가 보내는 요청 정보(IP 주소, 브라우저 정보, 요청 경로). 회원 정보·영상은 Vercel을 거치지 않아요(브라우저가 서버와 R2에 바로 보내요)",
+    ],
+    why: "화면(웹 페이지) 전달",
+    where: "미국(화면 서버 기본 지역). 정적 파일은 접속한 곳에서 가장 가까운 Vercel 전송 지점에서 받아요",
+    when: "화면에 접속할 때마다 네트워크로 보내요",
+    keep: "Vercel 정책에 따름",
+  },
+  {
+    to: "Volentio JSD Limited (jsDelivr)",
+    contact: "legal@jsdelivr.com",
+    what: ["화면 글꼴(Pretendard)을 받을 때 브라우저가 보내는 IP 주소, 브라우저 정보, 리퍼러(접속한 사이트 도메인), 요청 주소"],
+    why: "화면 글꼴 전달",
+    where: "영국(회사 소재지)",
+    when: "화면에 접속할 때 네트워크로 보내요",
+    keep: "jsDelivr 정책에 따름",
+  },
+  {
+    to: "Google LLC, (주)카카오",
+    contact: "각 회사 개인정보처리방침의 문의처",
+    what: ["로그인할 때 계정 식별값, 이름(카카오는 프로필 닉네임), 확인된 이메일을 받아요"],
+    why: "로그인",
+    where: "Google: 미국, 카카오: 대한민국",
+    when: "로그인할 때 네트워크로 주고받아요",
+    keep: "각 회사 정책에 따름",
+  },
+];
+
+/** /privacy: 개인정보처리방침(법률 검토 전 초안). 로그인 없이 볼 수 있다. */
+export function PrivacyScreen() {
+  return (
+    <>
+      <AppHeader />
+      <main id="main" className="mx-auto flex w-full max-w-[760px] flex-col gap-8 px-5 py-10 md:px-10 md:py-16">
+        <h1 className="m-0 font-head text-[32px] leading-[1.12] tracking-[-0.04em] md:text-[44px]">CutPick 개인정보처리방침</h1>
+        <p className={P}>
+          {OPERATOR}(이하 &quot;운영자&quot;)는 CutPick을 운영하면서 개인정보 보호법에 따라 이용자의 개인정보를 아래와 같이 처리해요.
+        </p>
+
+        <Section title="1. 처리 목적">
+          <ul className={UL}>
+            <li>회원 확인과 로그인 유지</li>
+            <li>올린 영상·사진으로 숏폼과 홍보 영상 만들기(얼굴 찾기·가리기, 받아쓰기, 편집)</li>
+            <li>이용 한도 적용과 서비스 운영 지표(가입·프로젝트 수, 처리 시간, 실패 까닭) 확인</li>
+            <li>장애 대응과 복구를 위한 백업</li>
+          </ul>
+        </Section>
+
+        <Section title="2. 처리 항목">
+          <h3 className={H3}>로그인(필수)</h3>
+          <ul className={UL}>
+            <li>구글 또는 카카오 계정 식별값, 이름(카카오는 프로필 닉네임)</li>
+            <li>이메일(구글·카카오가 확인한 이메일일 때만)</li>
+            <li>CutPick에서 정한 닉네임, 가입 시각, 마지막 로그인 시각</li>
+          </ul>
+          <p className={P}>
+            지금은 초대한 이메일만 쓸 수 있어요. 초대 목록에 없는 계정은 로그인을 거절하고 정보를 저장하지 않아요.
+          </p>
+          <h3 className={H3}>영상 프로젝트</h3>
+          <ul className={UL}>
+            <li>원본 영상(영상 속 사람의 얼굴과 목소리 포함), 파일 이름·형식·크기</li>
+            <li>영상 속 인물 대표 얼굴 사진(썸네일)과 얼굴 위치 기록, 받아쓰기 자막(고친 문장 포함)</li>
+            <li>고른 주인공, 얼굴 흐림·화면 맞춤 설정, 첫 문구(훅), 끝 카드에 적은 채널 이름·영상 주소(선택)</li>
+            <li>만든 숏폼 영상</li>
+          </ul>
+          <h3 className={H3}>사진 홍보 영상 프로젝트</h3>
+          <ul className={UL}>
+            <li>올린 사진 1~5장(이름·형식·크기 포함), 홍보 요청문, 만든 홍보 영상</li>
+          </ul>
+          <h3 className={H3}>이용하면서 생기는 정보</h3>
+          <ul className={UL}>
+            <li>
+              로그인 쿠키 <code>cutpick_session</code>(30일). 브라우저에는 무작위 값만 두고, 서버에는 그 값의 해시만 저장해요
+            </li>
+            <li>
+              로그인하는 동안만 쓰는 쿠키 <code>cutpick_oauth_state</code>, <code>cutpick_oauth_next</code>(10분)
+            </li>
+            <li>화면 밝기 선택과 소개 영상을 봤는지 여부(브라우저 저장소에만 두고 서버로 보내지 않아요)</li>
+            <li>
+              서버 접속 기록(요청 시각, 요청 경로, 응답 결과, 접속 주소): 서비스 운영과 장애 대응을 위해 자동으로 생겨요. 브라우저
+              정보는 남기지 않아요
+            </li>
+          </ul>
+          <p className={P}>
+            같은 사람을 묶으려고 얼굴 특징값을 계산하지만 처리하는 동안 메모리에서만 쓰고 저장하지 않아요. 받아쓰기, 얼굴 찾기, AI
+            음성 만들기는 운영자 장비에서 돌리고 외부로 보내지 않아요. 분석·광고용 쿠키나 추적 도구는 쓰지 않아요.
+          </p>
+        </Section>
+
+        <Section title="3. 보유·이용 기간">
+          <ul className={UL}>
+            <li>올린 영상·사진, 인물 썸네일, 분석 파일, 만든 영상: 저장한 날부터 14일 뒤 저장소 규칙으로 자동 삭제</li>
+            <li>
+              회원 정보와 프로젝트 기록(파일 이름, 받아쓰기 자막, 홍보 요청문, 설정): 삭제를 요청할 때까지 보관해요. 요청하면 지체 없이
+              지워요(6절)
+            </li>
+            <li>
+              로그인 세션: 로그인한 날부터 30일 동안 쓸 수 있고, 로그아웃하면 서버 기록을 바로 지워요. 기간이 끝난 세션 기록은 아직
+              자동으로 지우지 않아요
+            </li>
+            <li>DB 백업: 매일 만들고 운영자 장비에 최근 14개, R2 저장소에 30일 보관</li>
+            <li>서버 접속 기록: 서버를 다시 배포해 새로 띄울 때까지 보관되고, 그때 지워져요</li>
+            <li>관리자의 개인정보 열람 기록: 최소 2년(법정 최소 1년)</li>
+          </ul>
+        </Section>
+
+        <Section title="4. 처리 위탁과 국외 이전">
+          <p className={P}>
+            서비스를 제공하려면 아래 회사에 개인정보 처리를 맡기고, 그 과정에서 개인정보가 국외로 옮겨져요. 이용 계약을 이행하는 데
+            필요한 처리 위탁·보관이라 이 방침에 공개하고 따로 동의를 받지 않아요(개인정보 보호법 제28조의8 제1항 제3호). 아래 표는 처리
+            위탁(제26조) 공개도 겸해요.
+          </p>
+          {TRANSFERS.map((t) => (
+            <div key={t.to} className="flex flex-col gap-2 rounded-sm border border-line bg-surface p-4">
+              <h3 className={H3}>{t.to}</h3>
+              <ul className={UL}>
+                {t.what.map((w, i) => (
+                  <li key={i}>{w}</li>
+                ))}
+              </ul>
+              <p className={P}>
+                목적: {t.why} · 국가: {t.where} · 시기·방법: {t.when} · 보관: {t.keep} · 연락처: {t.contact}
+              </p>
+            </div>
+          ))}
+          <p className={P}>
+            국외 이전을 원하지 않으면 {mail}로 알려 주세요. 다만 위 회사 없이는 서비스를 제공할 수 없어서, 이전을 거부하면 서비스를
+            이용하기 어려워요.
+          </p>
+          <p className={P}>
+            영상 처리, 자동 배포, DB 백업 같은 서버 작업이 실패하면 그 작업 기록의 끝 20줄(오류 내용 포함)이 운영자가 정한 알림
+            서비스로 보내질 수 있어요. 이메일·이름을 일부러 담지는 않아요. 알림 주소가 없거나 보내지 못하면 운영자 장비의 기록
+            파일에만 남아요.
+          </p>
+        </Section>
+
+        <Section title="5. 파기 절차와 방법">
+          <p className={P}>
+            삭제 요청을 받으면 지체 없이 지우고, 전자 파일은 복구할 수 없는 방법으로 지워요. 만료된 로그인 기록과 보관 기간이 지난
+            관리자 열람 기록의 자동 삭제 기능은 준비 중이에요. 그 전까지는 요청하면 지워요.
+          </p>
+          <ul className={UL}>
+            <li>영상·사진·분석 파일: 보관 기간이 끝나면 저장소 규칙이 자동으로 지워요</li>
+            <li>회원 정보와 프로젝트 기록: 삭제 요청을 받으면 운영자가 DB에서 지워요</li>
+            <li>DB 백업: 보관 기간이 지난 백업부터 차례로 지워요. 그래서 지운 정보도 백업에 최대 30일 남을 수 있어요</li>
+          </ul>
+        </Section>
+
+        <Section title="6. 정보주체의 권리와 행사 방법">
+          <p className={P}>
+            이용자는 언제든 자기 개인정보의 열람, 정정, 삭제, 처리 정지를 요청할 수 있어요. 지금은 화면에 회원 탈퇴와 프로젝트 삭제
+            기능이 없어요. {mail}로 요청하면 10일 안에 처리하고 결과를 알려 드려요.
+          </p>
+        </Section>
+
+        <Section title="7. 안전성 확보 조치">
+          <ul className={UL}>
+            <li>로그인 쿠키는 스크립트가 읽을 수 없게(HttpOnly) 두고, 운영 서버에서는 HTTPS로만 보내요</li>
+            <li>프로젝트는 만든 사람만 볼 수 있어요</li>
+            <li>파일 주소는 시간 제한이 있어요(올리기 30분, 받기 1시간)</li>
+            <li>영상을 처리하는 장비는 DB에 직접 붙지 않고, 전용 토큰으로 정해진 서버 기능만 써요</li>
+            <li>
+              관리자는 지정한 이메일 계정만이고, 관리자 화면에서 이메일은 가려서 보여요. 원문 이메일을 볼 때마다 누가 언제 봤는지
+              기록이 남아요. 관리자도 받아쓰기·요청문·영상은 화면에서 볼 수 없어요
+            </li>
+            <li>화면과 서버 사이 전송 구간은 HTTPS로 암호화해요</li>
+            <li>올린 영상·사진은 14일 뒤 자동으로 지워요</li>
+            <li>비밀 값(열쇠·토큰)은 서버 환경 변수로만 관리해요</li>
+            <li>관리자의 개인정보 열람 기록을 최소 2년 보관해요</li>
+          </ul>
+        </Section>
+
+        <Section title="8. 개인정보 보호책임자">
+          <ul className={UL}>
+            <li>이름: {OPERATOR}</li>
+            <li>연락처: {mail}</li>
+          </ul>
+        </Section>
+
+        <Section title="9. 권익 침해 구제">
+          <ul className={UL}>
+            <li>개인정보침해 신고센터: privacy.kisa.or.kr, 국번 없이 118</li>
+            <li>개인정보 분쟁조정위원회: www.kopico.go.kr, 1833-6972</li>
+          </ul>
+        </Section>
+
+        <Section title="10. 시행일">
+          <p className={P}>
+            이 처리방침은 2026년 12월 16일부터 시행해요.
+          </p>
+        </Section>
+      </main>
+    </>
+  );
+}
