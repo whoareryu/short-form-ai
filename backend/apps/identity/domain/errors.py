@@ -22,7 +22,14 @@ class InvalidProviderToken(IdentityError):
 
 
 class AccessRestricted(IdentityError):
-    """허용 목록에 없거나 이메일이 없는 계정이다(개발 중 접근 제한)."""
+    """허용 목록에 없거나 이메일이 없는 계정이다(개발 중 접근 제한).
+
+    `email`은 제공자가 준 이메일(없으면 None). 방문 로그가 해시와 가린 값으로만 남긴다.
+    """
+
+    def __init__(self, message: str, email: str | None = None) -> None:
+        super().__init__(message)
+        self.email = email
 
 
 class UserNotFound(IdentityError):

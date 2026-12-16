@@ -46,7 +46,7 @@ def _login(kind: Provider, profile: ProviderProfile, users: UserRepository, sess
     """제공자 계정으로 사용자를 찾거나 만들고 세션을 발급한다. 웹 콜백과 앱 토큰 로그인이 같이 쓴다.
     허용 목록(소문자 이메일)이 있으면 사용자를 찾거나 만들기 전에 검사한다."""
     if allowed and (profile.email or "").strip().lower() not in allowed:
-        raise AccessRestricted("지금은 개발 중이라 초대된 사용자만 이용할 수 있어요")
+        raise AccessRestricted("지금은 개발 중이라 초대된 사용자만 이용할 수 있어요", email=profile.email)
     user = users.get_by_subject(kind, profile.subject)
     if user is None:
         user = User.create(user_id=uuid4(), provider=kind, provider_subject=profile.subject,

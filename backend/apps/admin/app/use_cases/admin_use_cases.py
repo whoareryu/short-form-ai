@@ -25,6 +25,7 @@ class RecordAdminCallService(RecordAdminCall):
             id=uuid4(), at=self._clock.now(), actor_user_id=call.actor_user_id,
             action=action, path=call.path, status=call.status,
             target=f"user:{call.reveal_target}" if reveal else None, reason=call.reason if reveal else None,
+            ip_hash=call.ip_hash,
         ))
 
 

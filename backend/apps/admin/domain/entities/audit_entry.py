@@ -19,7 +19,7 @@ class AuditEntry:
     status: int
     target: str | None = None  # 예 user:<uuid>
     reason: str | None = None
-    ip_hash: str | None = None  # 방문 로그 수집(PR 3)부터 채운다
+    ip_hash: str | None = None  # 방문 로그(access_logs)와 같은 HMAC. 키(ACCESS_LOG_IP_KEY)가 없으면 None
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "path", self.path[:MAX_PATH])

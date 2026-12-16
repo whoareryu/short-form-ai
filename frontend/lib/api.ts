@@ -1,3 +1,4 @@
+import type { BeaconBody } from "@/contracts/beacon";
 import type { ErrorBody } from "@/contracts/editing";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_BASE ?? "http://localhost:8000";
@@ -42,4 +43,15 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
     throw new ApiError(response.status, body.error ?? "HTTPError", body.detail ?? text);
   }
   return (text ? JSON.parse(text) : undefined) as T;
+}
+
+/** 방문 비콘. 로그인 쿠키 없이 보내고 결과·실패는 무시한다(화면에 영향 없음). 페이지를 떠나도 보내지도록 keepalive. */
+export function sendBeacon(body: BeaconBody): void {
+  fetch(`${API_BASE}/api/v1/beacon`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    credentials: "omit",
+    keepalive: true,
+  }).catch(() => {});
 }

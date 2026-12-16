@@ -131,3 +131,18 @@ def test_audit_failure_blocks_response(client, auth, admins, monkeypatch):
     monkeypatch.setattr(admin_audit_middleware, "record_admin_call", broken)
     res = client.get(f"{ADMIN}/me", headers=auth("admin"))
     assert res.status_code == 500 and "nickname" not in res.text
+
+
+def test_audit_log_has_same_ip_hash_as_access_log(client, auth, admins, users, monkeypatch):
+    """감사 로그 ip_hash는 방문 로그와 같은 HMAC(CF-Connecting-IP 우선)이다(1.4)."""
+    from pydantic import SecretStr
+
+    from core.matrix.grid_operator_access_log_manager import ip_hash
+
+    monkeypatch.setattr(get_settings(), "access_log_ip_key", SecretStr("audit-key"))
+    headers = {**auth("member"), "CF-Connecting-IP": "203.0.113.5"}
+    assert client.get(f"{ADMIN}/me", headers=headers).status_code == 403
+    with get_session_factory().begin() as session:
+        stored = session.scalar(text("SELECT ip_hash FROM admin_audit_logs WHERE actor_user_id = :id"),
+                                {"id": users["member"]})
+    assert stored == ip_hash("203.0.113.5", "audit-key")
