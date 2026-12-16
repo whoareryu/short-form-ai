@@ -4,6 +4,14 @@
 
 측정으로 개선을 판정하는 실험 루프. 방식 출처: https://github.com/karpathy/autoresearch
 
+상태: 모델 지표 실험(번호판 F1, 장면 경계 F1, STT CER 등, `docs/plans/planA.md`) 전용 틀이다. `program/`과 `evals/`가 비어 있어 아직 한 번도 돌리지 않았다. 폴더는 비워 둔 채 유지한다.
+
+지금 실제로 도는 개선 루프는 이 폴더가 아니다.
+
+- 게시 성과 보고: `devlog/insights_report.py`(설계 `docs/design/devlog-insights-report.md`)
+- 성과 연결 판정: `harness/checks/loop_check.py`
+- 기획 → 변형 생산: `studio/`
+
 - `program/`: 사람이 쓰는 목표·규칙·예산·중단 조건. 에이전트는 읽기만 한다.
 - `workspace/`: 에이전트가 수정하는 유일한 곳(`results/` 기록은 별도).
 - `evals/`: 평가와 정답 기준. 읽기 전용.
