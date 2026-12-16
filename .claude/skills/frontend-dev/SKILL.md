@@ -28,7 +28,7 @@ cd frontend && NEXT_PUBLIC_API_BASE=http://localhost:8001 npm run dev -- -p 3000
 
 ## 4. 확인
 - 타입: `cd frontend && npm run typecheck`
-- 눈으로 확인: 브라우저로 `http://localhost:3000`을 열고 바꾼 화면을 밝은 화면·나이트 모드, 넓은 화면·좁은 화면(375px)에서 본다.
+- 눈으로 확인: 브라우저로 `http://localhost:3000`을 열고 바꾼 화면을 넓은 화면·좁은 화면(375px)에서 본다(사이트는 밝은 화면 하나다).
 - 디자인 점검은 `web-design-guidelines`, 모양을 바꿀 때는 `frontend-design`·`design-taste-frontend` 스킬.
 - 작업을 끝내기 전에는 `./scripts/check.sh`.
 - 띄운 서버는 다 쓰면 끈다.

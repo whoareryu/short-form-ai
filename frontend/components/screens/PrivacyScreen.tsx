@@ -157,7 +157,7 @@ export function PrivacyScreen() {
             <li>
               로그인하는 동안만 쓰는 쿠키 <code>cutpick_oauth_state</code>, <code>cutpick_oauth_next</code>(10분)
             </li>
-            <li>화면 밝기 선택과 소개 영상을 봤는지 여부(브라우저 저장소에만 두고 서버로 보내지 않아요)</li>
+            <li>소개 영상을 봤는지 여부(브라우저 저장소에만 두고 서버로 보내지 않아요)</li>
             <li>
               서버 오류 기록: 장애가 났을 때의 오류 내용. 장애 대응을 위해 자동으로 생겨요. 요청마다 남는 서버 접속 기록은 남기지
               않아요
