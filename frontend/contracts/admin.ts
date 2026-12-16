@@ -155,6 +155,8 @@ export type Security = {
   counts: Record<SecurityLevel, number>;
   rules: SecurityRule[];
   findings: SecurityFinding[];
+  /** 읽는 줄 수 상한(최근 20만 줄)을 넘어 오래된 쪽을 버리고 판정했으면 true */
+  truncated: boolean;
 };
 
 export type AccessLogRow = {

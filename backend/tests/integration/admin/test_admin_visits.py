@@ -11,6 +11,7 @@ from uuid import uuid4
 import pytest
 from fastapi.routing import iter_route_contexts
 
+from apps.admin.adapter.outbound.readers.sql_access_log_reader import SqlAccessLogReader
 from apps.admin.domain.value_objects.report_range import SERVICE_TZ
 from core.matrix.grid_operator_access_log_manager import AccessLogOrm
 from main import app
@@ -98,8 +99,8 @@ def test_security_shape_and_findings(client, auth, admins, db_session):
     res = client.get(f"{ADMIN}/security", headers=auth("admin"))
     assert res.status_code == 200, res.text
     body = res.json()
-    assert set(body) == {"hours", "since", "counts", "rules", "findings"}
-    assert body["hours"] == 24 and set(body["counts"]) == {"high", "warning", "info"}
+    assert set(body) == {"hours", "since", "counts", "rules", "findings", "truncated"}
+    assert body["truncated"] is False and body["hours"] == 24 and set(body["counts"]) == {"high", "warning", "info"}
     assert [r["id"] for r in body["rules"]] == ["R1", "R2", "R3", "R4", "R5", "R6"]
     assert set(body["rules"][0]) == {"id", "name", "level", "condition"}
 
@@ -133,6 +134,18 @@ def test_security_rejects_hours_out_of_range(client, auth, admins, hours):
 def test_security_accepts_hours_bounds(client, auth, admins):
     for hours in (1, 168):
         assert client.get(f"{ADMIN}/security", params={"hours": hours}, headers=auth("admin")).status_code == 200
+
+
+def test_events_since_reads_latest_limit_rows_in_time_order(db_session):
+    """상한이 있으면 최근 limit줄을 시각순으로. 다른 테스트 줄과 섞이지 않게 미래 시각을 쓴다."""
+    since = NOW + timedelta(days=365)
+    ip = new_hash()
+    for minutes in (1, 2, 3):
+        add_log(db_session, ip_hash=ip, path=f"/limit-{minutes}", at=since + timedelta(minutes=minutes))
+    db_session.flush()
+    reader = SqlAccessLogReader(db_session)
+    assert [e.path for e in reader.events_since(since, 2)] == ["/limit-2", "/limit-3"]
+    assert [e.path for e in reader.events_since(since, 5)] == ["/limit-1", "/limit-2", "/limit-3"]
 
 
 # --- /security/ip/{ip_hash} ---

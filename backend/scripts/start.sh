@@ -30,4 +30,5 @@ else
 fi
 
 alembic upgrade head
-exec uvicorn main:app --host 0.0.0.0 --port 8000
+# 요청 기록은 access_logs(쿼리 제외)가 맡는다. uvicorn 접근 로그는 쿼리째 남겨 OAuth 콜백의 일회용 code·state가 남으므로 끈다
+exec uvicorn main:app --host 0.0.0.0 --port 8000 --no-access-log

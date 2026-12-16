@@ -76,6 +76,7 @@ class SecurityReport(BaseModel):
     counts: LevelCounts
     rules: list[RuleInfo]
     findings: list[SecurityFinding]
+    truncated: bool = False
 
 
 class IpRequest(BaseModel):

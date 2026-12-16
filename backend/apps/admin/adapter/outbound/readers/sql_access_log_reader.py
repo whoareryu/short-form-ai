@@ -52,14 +52,15 @@ class SqlAccessLogReader(AccessLogReader):
             countries=[CountryCount(country=k, count=n) for k, n in top(country)],
         )
 
-    def events_since(self, since: datetime) -> list[AccessEvent]:
+    def events_since(self, since: datetime, limit: int) -> list[AccessEvent]:
         c = _logs.c
         rows = self._session.execute(
             select(c.at, c.path, c.route, c.status, c.ip_hash, c.ip_prefix, c.country, c.ua, c.event,
                    c.detail["email_hash"].astext)
             .where(c.at >= since, (c.ip_hash.is_not(None)) | (c.ip_prefix.is_not(None)))
-            .order_by(c.at)
-        )
+            .order_by(desc(c.at)).limit(limit)
+        ).all()
+        rows.reverse()  # 최근 limit줄을 읽고 시각순으로 돌린다
         return [AccessEvent(at=at, path=path, route=route, status=status, ip_hash=ip_hash, ip_prefix=prefix,
                             country=country, ua=ua, event=event, email_hash=email_hash)
                 for at, path, route, status, ip_hash, prefix, country, ua, event, email_hash in rows]

@@ -2,7 +2,7 @@
 # 운영 Postgres(cutpick-postgres-1)를 pg_dump 사용자 지정 형식으로 떠서 로컬 폴더에 두고 R2 backups/db/에도 올린다.
 # 사용: backend/scripts/backup_db.sh [저장 폴더]   (기본 ~/Backups/cutpick-db, 로컬은 최근 KEEP개만 남김)
 # R2 업로드는 운영 백엔드 컨테이너(cutpick-backend-1) 안에서 그 R2 값과 클라이언트로 한다. 컨테이너가 없으면 실패로 끝난다
-# 매일 실행: backend/deploy/cutpick-db-backup.timer(systemd). 끝에 90일 넘은 방문 로그(access_logs)를 지운다
+# 매일 실행: backend/deploy/cutpick-db-backup.timer(systemd). 끝에 보관 기간이 지난 기록(방문 로그 90일, 만료된 로그인 세션, 관리자 열람 기록 2년)을 지운다
 # 되살리기: backend/scripts/restore_db.sh <파일 | r2:backups/db/<이름>> (기본은 임시 컨테이너 확인, 운영은 --into-prod)
 set -euo pipefail
 
@@ -42,5 +42,6 @@ for ((i = 0; i < ${#dumps[@]} - KEEP; i++)); do
   echo "지움: ${dumps[$i]}"
 done
 
-# 90일 넘은 방문 로그를 지운다(백업 뒤라 지운 행도 오늘 덤프에 남아 있다). R2 업로드와 같은 백엔드 컨테이너에서
-"$DOCKER" exec "$BACKEND" python -m scripts.prune_access_logs
+# 보관 기간이 지난 기록을 지운다(백업 뒤라 지운 행도 오늘 덤프에 남아 있다). R2 업로드와 같은 백엔드 컨테이너에서.
+# 한 종류가 실패해도 나머지는 지우고, 실패가 있으면 0이 아닌 값으로 끝난다
+"$DOCKER" exec "$BACKEND" python -m scripts.prune_expired_records
