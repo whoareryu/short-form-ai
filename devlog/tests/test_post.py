@@ -392,9 +392,9 @@ TAGS = {"hook": "question", "format": "comparison_test", "cta": "search"}
 def test_post_copies_plan_link_from_queue_meta(tmp_path):
     reel = tmp_path / "v.mp4"
     reel.write_bytes(b"r")
-    reelqueue.add(tmp_path, "var-matcha", "1", reel, "cap", {"plan_id": "c-20261217-matcha-01", "tags": TAGS})
+    reelqueue.add(tmp_path, "promo-matcha", "1", reel, "cap", {"plan_id": "c-20261217-matcha-01", "tags": TAGS})
     assert post.run(TODAY, tmp_path, Sender(), kind="beforeafter") == 0
-    assert _read(tmp_path) == [{"date": DAY, "kind": "beforeafter", "media_id": "M1", "source": "var-matcha",
+    assert _read(tmp_path) == [{"date": DAY, "kind": "beforeafter", "media_id": "M1", "source": "promo-matcha",
                                 "plan_id": "c-20261217-matcha-01", "tags": TAGS}]
 
 
@@ -406,3 +406,58 @@ def test_post_recover_copies_plan_link(tmp_path):
     assert post.run(TODAY, tmp_path, Sender(), kind="beforeafter") == 0
     assert _read(tmp_path)[0] == {"date": "2026-12-11", "kind": "beforeafter", "media_id": "OLD", "source": "var-a",
                                   "plan_id": "c-a", "tags": TAGS}
+
+
+def _var(base, source="var-r1", short_id="20261217-0100", gate=True, passed=True, caption="cap\n#CutPick #개발일지\n"):
+    """var- 항목과 gate.json(검사 기록). gate의 sha256은 넣는 파일과 같다."""
+    import hashlib
+    reel = base / f"{source}.mp4"
+    reel.write_bytes(source.encode())
+    g = {"pass": passed, "video_sha256": hashlib.sha256(source.encode()).hexdigest(),
+         "caption_sha256": hashlib.sha256(caption.encode()).hexdigest()}
+    extra = {"gate.json": json.dumps(g)} if gate else None
+    return reelqueue.add(base, source, short_id, reel, caption, {"plan_id": "c-a", "tags": TAGS}, extra=extra)
+
+
+def test_post_var_item_with_matching_gate_posts(tmp_path):
+    _var(tmp_path)
+    send = Sender()
+    assert post.run(TODAY, tmp_path, send, kind="beforeafter", notify=lambda t, b: None) == 0
+    assert send.calls and _read(tmp_path)[0]["source"] == "var-r1"
+    assert _read(tmp_path)[0]["plan_id"] == "c-a" and _read(tmp_path)[0]["tags"] == TAGS
+
+
+def _blocked(tmp_path, item):
+    notes = []
+    send = Sender()
+    assert post.run(TODAY, tmp_path, send, kind="beforeafter", notify=lambda t, b: notes.append(t)) == 1
+    assert send.calls == [] and not item.exists() and (tmp_path / "queue" / "failed" / item.name).is_dir()
+    assert not (tmp_path / post.POSTS).exists() and len(notes) == 1
+
+
+def test_post_var_blocks_changed_video(tmp_path):
+    item = _var(tmp_path)
+    (item / "reel.mp4").write_bytes(b"other")
+    _blocked(tmp_path, item)
+
+
+def test_post_var_blocks_changed_caption(tmp_path):
+    item = _var(tmp_path)
+    (item / "caption.txt").write_text("cap\n#CutPick #개발일지\n ", encoding="utf-8")
+    _blocked(tmp_path, item)
+
+
+def test_post_var_blocks_missing_or_failed_gate(tmp_path):
+    _blocked(tmp_path, _var(tmp_path, gate=False))
+    _blocked(tmp_path, _var(tmp_path, source="var-r2", passed=False))
+
+
+def test_post_pause_var_skips_var_but_posts_others(tmp_path):
+    _var(tmp_path)
+    reel = tmp_path / "b.mp4"
+    reel.write_bytes(b"b")
+    reelqueue.add(tmp_path, "ba-x", "1", reel, "cap", {})
+    (tmp_path / "queue" / reelqueue.PAUSE_VAR).touch()
+    send = Sender()
+    assert post.run(TODAY, tmp_path, send, kind="beforeafter") == 0
+    assert send.calls == [("ba-x-1", "reel.mp4")]

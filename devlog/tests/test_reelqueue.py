@@ -99,3 +99,31 @@ def test_fail_counts_then_moves_to_failed(tmp_path):
     assert not d.exists() and reelqueue._meta(moved)["failures"] == 2
     assert reelqueue.items(base) == [] and reelqueue.held(base) == []
     assert reelqueue.used(base) == {("camping", "s1")}
+
+
+def test_pick_prefers_var_items(tmp_path):
+    base = tmp_path / "out"
+    old = put(base, tmp_path, "ba-camping", "s1", 0)
+    var = put(base, tmp_path, "var-r1", "b1", 5)
+    assert reelqueue.items(base) == [old, var]  # 만든 시각 순은 그대로
+    assert reelqueue.pick(base, None) == var
+    assert reelqueue.pick(base, "var-r1") == old  # 직전과 같은 원본은 피한다
+
+
+def test_pick_skips_var_when_paused(tmp_path):
+    base = tmp_path / "out"
+    put(base, tmp_path, "var-r1", "b1", 0)
+    (base / "queue" / reelqueue.PAUSE_VAR).touch()
+    assert reelqueue.pick(base, None) is None
+    other = put(base, tmp_path, "ba-x", "s1", 1)
+    assert reelqueue.pick(base, None) == other
+    assert len(reelqueue.items(base)) == 2  # 멈춤은 고르기만 막는다
+
+
+def test_add_keeps_caption_bytes(tmp_path):
+    reel = tmp_path / "r.mp4"
+    reel.write_bytes(b"r")
+    text = "a\r\nb\rc\n끝"
+    item = reelqueue.add(tmp_path / "out", "var-r", "b", reel, text, {}, extra={"gate.json": "{}"})
+    assert (item / "caption.txt").read_bytes() == text.encode()
+    assert (item / "gate.json").read_text() == "{}"

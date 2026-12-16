@@ -15,7 +15,7 @@ from pathlib import Path
 
 import httpx
 
-from devlog import ROOT, daily, reelqueue
+from devlog import ROOT, daily, reelqueue, variantqueue
 from devlog.publish import PublishError, load_config, publish
 from devlog.sources import KST
 
@@ -134,7 +134,8 @@ def _recover(base: Path, records: list[dict]) -> list[dict]:
     return records
 
 
-def run(today: date, base: Path, send: Callable[[Path, str], str | None] = _send, kind: str = "devlog") -> int:
+def run(today: date, base: Path, send: Callable[[Path, str], str | None] = _send, kind: str = "devlog",
+        notify: Callable[[str, str], None] = daily._notify) -> int:
     try:
         records = _recover(base, _read(base))
     except FileExistsError as e:
@@ -157,6 +158,12 @@ def run(today: date, base: Path, send: Callable[[Path, str], str | None] = _send
     if kind == "beforeafter" and _dest(base, today).exists():
         print(f"게시 실패: {_dest(base, today)} 이미 있다", file=sys.stderr)
         return 1
+    if kind == "beforeafter" and reelqueue.read_meta(folder)["source"].startswith(reelqueue.VAR):
+        if problem := variantqueue.gate_problem(folder):  # 게시 직전 재확인(설계 commerce-3a-posting 4.3)
+            dest = reelqueue.reject(folder)
+            print(f"게시 막음: {folder.name}: {problem}. {dest}로 옮김", file=sys.stderr)
+            notify("CutPick 3A: 게시 직전 재확인 실패", f"{folder.name}: {problem}. queue/failed/로 옮겼다")
+            return 1
     try:
         media_id = send(folder, video)
     except (PublishError, httpx.HTTPError) as e:
