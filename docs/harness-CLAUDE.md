@@ -5,6 +5,7 @@
 에이전트가 안전하게 일하고 스스로 결과를 확인하게 하는 장치를 둔다.
 
 - `guardrails/`: 금지 동작을 막는 코드. Claude Code 권한은 `.claude/settings.json`에 둔다.
+- 오케스트레이터: 메인 세션이 오케스트레이터다. 지침은 `.claude/rules/orchestrator.md`(기본 시스템 프롬프트에 덧붙는다. `settings.json`의 `agent` 키는 기본 프롬프트를 통째로 대체해 쓰지 않는다). 영역별 서브에이전트는 `.claude/agents/`의 `backend`, `frontend`, `worker`, `docs-keeper`, `verifier`이고, 서브에이전트는 다시 서브에이전트를 띄우지 않는다(`verifier`는 읽기·실행만).
 - `checks/`: 자동 검증. 사람이 읽지 않아도 통과와 실패가 갈려야 한다.
   - `promo_check.py`: 사진 홍보 영상이 홍보 역할을 하는지 판정(받아쓰기·VAD는 CPU만). 저장소 루트에서 `worker/.venv/bin/python -m harness.checks.promo_check <reel.mp4> <storyboard.json|meta.json> [--json OUT] [--brand CutPick] [--model DIR] [--music-dir DIR] [--threshold 이름=값]`. 지표 이름(`line_match`, `hook_voiced`, `max_gap`, `sync_offset`, `cta_brand`, `total_seconds`, `cut_beat_offset`)은 설계 문서의 통과 조건이라 바꾸지 않는다. 기준값은 파일 안 `THRESHOLDS` 한곳에 둔다. 기준선은 `docs/review-verification/promo-check.md`
   - `movie_check.py`: 영화 홍보 쇼츠 결과 폴더 판정(`movie_variants`, `movie_hooks_distinct`, `movie_first_distinct`, `movie_facts`, `total_seconds`, `rights_manifest`). 기준값은 파일 안 `THRESHOLDS`. 설계 `docs/design/movie-promo.md` 5장
