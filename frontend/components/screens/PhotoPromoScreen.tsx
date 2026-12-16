@@ -9,7 +9,7 @@ import { LoginRequiredDialog } from "@/components/upload/LoginRequiredDialog";
 import { PHOTO_ACCEPT, photoIssues, photoTypeOf } from "@/components/upload/photoCheck";
 import type { CreatedPhotoProject } from "@/contracts/editing";
 import { ApiError } from "@/lib/api";
-import { loadMe } from "@/lib/auth";
+import { loadMe, useMe } from "@/lib/auth";
 import { completeUpload, createPhotoProject, projectLimitMessage, uploadToStorage } from "@/lib/editing";
 import { PHOTO_STEPS } from "@/lib/flow";
 import { bytes } from "@/lib/format";
@@ -21,14 +21,16 @@ const PROMPT_MAX = 500;
 const MAX_PHOTOS = 5;
 const EXAMPLE = "성수동 카페 소소의 새 메뉴 말차 라떼를 홍보해 줘. 20대 직장인 대상";
 const PRIMARY =
-  "flex h-12 items-center justify-center rounded-md bg-accent px-6 text-base font-bold text-accent-ink transition-transform active:scale-[0.98] disabled:opacity-60";
+  "flex h-12 items-center justify-center rounded-md bg-accent px-6 text-base font-bold text-accent-ink transition-transform active:scale-[0.98] disabled:bg-raised disabled:text-fg-subtle disabled:active:scale-100";
+/** 로그인하러 갔다 와도 쓴 설명이 남도록 이 탭에 잠시 둔다. 사진(File)은 담을 수 없다. */
+const DRAFT_KEY = "cutpick.photo.prompt";
 
-/** /photo: 사진 1~5장과 프롬프트로 홍보 영상 프로젝트를 만든다. 사진을 모두 올리면 프로젝트 화면으로 넘어간다. */
+/** /photo: 사진 1~5장과 설명(prompt)으로 홍보 영상 프로젝트를 만든다. 사진을 모두 올리면 프로젝트 화면으로 넘어간다. */
 export function PhotoPromoScreen() {
   const router = useRouter();
   const input = useRef<HTMLInputElement>(null);
   const ctrl = useRef<AbortController | null>(null);
-  /** 이 사진·프롬프트로 이미 만든 프로젝트. 업로드만 실패했으면 다시 시도할 때 새로 만들지 않는다. */
+  /** 이 사진·설명으로 이미 만든 프로젝트. 업로드만 실패했으면 다시 시도할 때 새로 만들지 않는다. */
   const createdRef = useRef<{ photos: Photo[]; prompt: string; created: CreatedPhotoProject } | null>(null);
   const urls = useRef<string[]>([]);
   const [photos, setPhotos] = useState<Photo[]>([]);
@@ -36,6 +38,16 @@ export function PhotoPromoScreen() {
   const [view, setView] = useState<View>({ k: "idle" });
   const [drag, setDrag] = useState(false);
   const [needLogin, setNeedLogin] = useState(false);
+  const me = useMe();
+
+  useEffect(() => {
+    const saved = sessionStorage.getItem(DRAFT_KEY);
+    if (saved) setPrompt(saved);
+  }, []);
+  useEffect(() => {
+    if (prompt) sessionStorage.setItem(DRAFT_KEY, prompt);
+    else sessionStorage.removeItem(DRAFT_KEY);
+  }, [prompt]);
 
   useEffect(() => {
     const list = urls.current;
@@ -112,6 +124,7 @@ export function PhotoPromoScreen() {
       if (c.signal.aborted) return;
       await completeUpload(created.project.id);
       if (c.signal.aborted) return;
+      sessionStorage.removeItem(DRAFT_KEY);
       router.push(`/projects/${created.project.id}`);
     } catch (e) {
       if (c.signal.aborted) return;
@@ -128,7 +141,7 @@ export function PhotoPromoScreen() {
       const message =
         projectLimitMessage(e) ??
         (e instanceof ApiError && e.status === 422
-          ? "사진이나 프롬프트가 올릴 수 있는 범위를 넘었어요. 사진 형식·크기와 프롬프트 길이를 확인해 주세요."
+          ? "사진이나 설명이 올릴 수 있는 범위를 넘었어요. 사진 형식·크기와 설명 길이를 확인해 주세요."
           : "업로드하지 못했어요. 잠시 뒤 다시 시도해 주세요.");
       setView({ k: "error", message });
     }
@@ -197,6 +210,14 @@ export function PhotoPromoScreen() {
                 e.target.value = "";
               }}
             />
+            {me === null && (
+              <p className="m-0 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-sm border border-line bg-raised px-4 py-3 text-[14px] text-fg-muted">
+                만들려면 로그인이 필요해요. 사진은 로그인한 뒤에 골라 주세요.
+                <Link href="/login?next=/photo" className="inline-flex min-h-11 items-center font-semibold text-fg underline underline-offset-[3px]">
+                  로그인
+                </Link>
+              </p>
+            )}
             <fieldset className="m-0 flex min-w-0 flex-col gap-3 border-0 p-0">
               <legend className="mb-3 p-0 text-[15px] font-semibold">
                 사진 <span className="font-mono text-[13px] tabular-nums text-fg-muted">{photos.length} / {MAX_PHOTOS}</span>
@@ -239,7 +260,7 @@ export function PhotoPromoScreen() {
                 )}
               </div>
               <span className="text-[13px] text-fg-subtle">상품이 잘 보이는 사진을 골라 주세요. 여기에 끌어다 놓아도 돼요.</span>
-              {issues.length > 0 && (
+              {photos.length > 0 && issues.length > 0 && (
                 <ul aria-live="polite" className="m-0 flex list-none flex-col gap-1 p-0 text-[14px] font-medium text-danger">
                   {issues.map((t, i) => (
                     <li key={`${i}-${t}`}>
@@ -308,7 +329,11 @@ export function PhotoPromoScreen() {
                 <button type="submit" disabled={!ready} className={PRIMARY}>
                   {view.k === "error" ? "다시 시도" : "홍보 영상 만들기"}
                 </button>
-                {issues.length === 0 && !text && <span className="text-center text-[13px] text-fg-subtle">무엇을 홍보할지 적어 주세요</span>}
+                {(photos.length === 0 || (issues.length === 0 && !text)) && (
+                  <span className="text-center text-[13px] text-fg-muted">
+                    {photos.length === 0 ? "사진을 1장 이상 올려 주세요" : "무엇을 홍보할지 적어 주세요"}
+                  </span>
+                )}
                 <span className="text-center text-[13px] text-fg-subtle">
                   만들기를 누르면{" "}
                   <Link href="/terms" className="underline underline-offset-[3px]">
@@ -323,7 +348,7 @@ export function PhotoPromoScreen() {
       </main>
       {needLogin && (
         <LoginRequiredDialog
-          message="로그인 후 사진을 올릴 수 있어요."
+          message="로그인 후 사진을 올릴 수 있어요. 쓴 설명은 남지만 사진은 로그인한 뒤 다시 골라 주세요."
           onLogin={() => router.push("/login?next=/photo")}
           onClose={() => setNeedLogin(false)}
         />

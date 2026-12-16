@@ -120,7 +120,7 @@ export function ProcessingScreen({ project }: ScreenProps) {
   );
 }
 
-/** 사진 프로젝트의 왼쪽 칸: 올린 프롬프트. 올린 사진의 주소는 응답에 없어 보여 주지 않는다. */
+/** 사진 프로젝트의 왼쪽 칸: 올린 설명(prompt). 올린 사진의 주소는 응답에 없어 보여 주지 않는다. */
 function PromptPanel({ prompt }: { prompt: string }) {
   return (
     <div className="flex flex-col gap-2 rounded-sm border border-line bg-surface p-5 md:p-6">

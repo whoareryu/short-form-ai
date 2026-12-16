@@ -149,7 +149,7 @@ export function LandingScreen() {
                     내 영상으로
                   </span>
                   <Link href="/video" className={`${PRIMARY} h-11 px-4 text-[15px]`}>
-                    영상 올리기
+                    숏폼 만들러 가기
                   </Link>
                 </div>
               </li>

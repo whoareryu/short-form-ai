@@ -9,7 +9,7 @@ import { SERVICE_DESCRIPTION } from "@/lib/brand";
 import { ACCEPT, contentTypeOf, hintOf, issuesOf, readMeta, type Issue, type VideoMeta } from "@/components/upload/check";
 import { LoginRequiredDialog } from "@/components/upload/LoginRequiredDialog";
 import { ApiError } from "@/lib/api";
-import { loadMe } from "@/lib/auth";
+import { loadMe, useMe } from "@/lib/auth";
 import { completeUpload, createProject, projectLimitMessage, reissueUploadUrl, uploadToStorage } from "@/lib/editing";
 import { bytes, clock2 } from "@/lib/format";
 
@@ -22,7 +22,7 @@ type View =
   | { k: "invalid"; name: string; issues: Issue[]; hint: string };
 type Progress = { loaded: number; total: number; start: number };
 
-const PRIMARY = "flex h-12 items-center justify-center rounded-md bg-accent px-6 text-base font-bold text-accent-ink transition-transform active:scale-[0.98] disabled:opacity-60";
+const PRIMARY = "flex h-12 items-center justify-center rounded-md bg-accent px-6 text-base font-bold text-accent-ink transition-transform active:scale-[0.98] disabled:bg-raised disabled:text-fg-subtle disabled:active:scale-100";
 
 function eta(p: Progress): string {
   const pct = p.total ? Math.floor((p.loaded / p.total) * 100) : 0;
@@ -57,7 +57,9 @@ export function UploadScreen() {
     };
   }, []);
 
-  const pick = () => input.current?.click();
+  const me = useMe();
+  /** 로그인하지 않은 것을 이미 알면 파일을 고르기 전에 로그인 안내를 띄운다(고른 파일을 로그인 뒤 다시 고르지 않게). */
+  const pick = () => (me === null ? setNeedLogin(true) : input.current?.click());
 
   async function upload(p: Picked) {
     const c = new AbortController();
@@ -198,7 +200,7 @@ export function UploadScreen() {
       <Uploading p={view.p} pct={pct} text={eta(progress)} failed={view.k === "failed"} onCancel={cancel} onRetry={() => void upload(view.p)} />
     );
   } else if (view.k === "invalid") panel = <Invalid {...view} onPick={pick} />;
-  else panel = <Idle onPick={pick} disabled={view.k === "checking"} />;
+  else panel = <Idle onPick={pick} disabled={view.k === "checking"} loggedOut={me === null} />;
 
   return (
     <>
@@ -303,7 +305,7 @@ export function UploadScreen() {
 
 const ENTRIES = [
   { key: "video", href: "/video", title: "긴 영상 올리기", desc: "숏폼 골라 편집" },
-  { key: "photo", href: "/photo", title: "사진으로 홍보 영상", desc: "사진 1~5장 + 프롬프트" },
+  { key: "photo", href: "/photo", title: "사진으로 홍보 영상", desc: "사진 1~5장 + 설명" },
 ] as const;
 
 /** 첫 화면 입구 두 개. 지금 화면의 입구는 선택된 모양(노란 테두리)으로, 다른 입구는 그 화면으로 가는 링크다. */
@@ -341,7 +343,7 @@ const FAQ: [string, string][] = [
   ["올린 영상은 어떻게 되나요?", "숏폼을 만드는 데만 쓰고, 일정 기간이 지나면 자동으로 삭제돼요."],
 ];
 
-function Idle({ onPick, disabled }: { onPick: () => void; disabled: boolean }) {
+function Idle({ onPick, disabled, loggedOut }: { onPick: () => void; disabled: boolean; loggedOut: boolean }) {
   return (
     <div
       className="flex flex-1 flex-col items-center justify-center gap-4 rounded-sm border border-dashed border-line-strong bg-surface px-5 py-10 text-center md:gap-5"
@@ -357,8 +359,14 @@ function Idle({ onPick, disabled }: { onPick: () => void; disabled: boolean }) {
         <span className="text-[15px] text-fg-muted">MP4 · MOV · WEBM, 파일 하나씩 올릴 수 있어요</span>
       </div>
       <button type="button" className={PRIMARY} onClick={onPick} disabled={disabled} aria-busy={disabled || undefined}>
-        <span className="md:hidden">영상 선택</span>
-        <span className="hidden md:inline">내 컴퓨터에서 영상 고르기</span>
+        {loggedOut ? (
+          "로그인하고 영상 고르기"
+        ) : (
+          <>
+            <span className="md:hidden">영상 선택</span>
+            <span className="hidden md:inline">내 컴퓨터에서 영상 고르기</span>
+          </>
+        )}
       </button>
       <span className="text-[13px] text-fg-muted md:hidden">갤러리나 파일에서 골라 주세요</span>
       <span className="hidden text-[13px] text-fg-subtle md:inline" aria-live="polite">

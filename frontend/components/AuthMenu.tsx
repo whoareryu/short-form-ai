@@ -40,8 +40,9 @@ export function AuthMenu() {
   if (me === undefined) return null;
   if (!me) {
     const next = typeof window === "undefined" ? "/" : window.location.pathname;
+    if (next === "/login") return null; // 로그인 화면에서 같은 화면으로 가는 버튼은 두지 않는다
     return (
-      <Link href={next === "/" || next === "/login" ? "/login" : `/login?next=${encodeURIComponent(next)}`} className={`${CHIP} no-underline`}>
+      <Link href={next === "/" ? "/login" : `/login?next=${encodeURIComponent(next)}`} className={`${CHIP} no-underline`}>
         로그인
       </Link>
     );

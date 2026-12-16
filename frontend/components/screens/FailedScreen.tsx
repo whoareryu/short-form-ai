@@ -4,6 +4,7 @@ import { useState } from "react";
 import type { ScreenProps } from "@/components/screens/types";
 import { STAGE_INFO, StageList } from "@/components/StageList";
 import { ApiError } from "@/lib/api";
+import { MAX_MINUTES } from "@/components/upload/check";
 import { getProject, retryProject } from "@/lib/editing";
 import { stagesOf } from "@/lib/flow";
 
@@ -126,11 +127,11 @@ export function FailedScreen({ project, onChange }: ScreenProps) {
         {!limitMessage && (
           <span className="text-sm leading-[1.6] text-fg-muted">
             {retryable
-              ? `다시 시도하면 ${name}부터 이어서 진행해요. ${photo ? "올린 사진과 프롬프트는" : "고른 주인공과 고친 자막은"} 그대로 남아 있어요.`
+              ? `다시 시도하면 ${name}부터 이어서 진행해요. ${photo ? "올린 사진과 설명은" : "고른 주인공과 고친 자막은"} 그대로 남아 있어요.`
               : tooLong
-                ? "60분 이하로 줄인 영상을 처음부터 다시 올려 주세요."
+                ? `${MAX_MINUTES}분 이하로 줄인 영상을 처음부터 다시 올려 주세요.`
                 : photo
-                ? "지금은 이어서 다시 시도할 수 없어요. 사진과 프롬프트를 처음부터 다시 올려 주세요."
+                ? "지금은 이어서 다시 시도할 수 없어요. 사진과 설명을 처음부터 다시 올려 주세요."
                 : "지금은 이어서 다시 시도할 수 없어요. 영상을 MP4(AAC 음성)로 내보내 처음부터 올려 주세요."}
           </span>
         )}
@@ -150,6 +151,6 @@ function reasonText(code: string | null, stage: string | null): string {
   if (code === "lease_expired") return `${where} 처리 시간이 너무 오래 걸려 멈췄어요.`;
   if (code === "job_failed") return `${where} 문제가 생겨 처리하지 못했어요.`;
   if (code === "worker_unavailable") return "지금 처리 서버가 응답하지 않아요. 잠시 뒤 다시 시도해 주세요.";
-  if (code === "source_too_long") return "영상이 너무 길어요. 60분 이하 영상을 올려 주세요.";
+  if (code === "source_too_long") return `영상이 너무 길어요. ${MAX_MINUTES}분 이하 영상을 올려 주세요.`;
   return "처리 중 알 수 없는 문제가 생겼어요.";
 }
