@@ -95,6 +95,9 @@ function Findings({ data }: { data: Security }) {
 
       <section className="flex flex-col gap-3">
         <h2 className={H2}>감지 목록</h2>
+        {data.truncated && (
+          <p className="m-0 text-sm text-fg-muted">요청이 많아 이 시간 창의 최근 20만 줄만 보고 판정했어요. 더 오래된 요청은 빠졌어요.</p>
+        )}
         {data.findings.length === 0 ? (
           <p className={P}>이 시간 창에 걸린 접근이 없어요.</p>
         ) : (

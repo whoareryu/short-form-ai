@@ -13,7 +13,7 @@
 | 로그인으로 받는 값: 제공자 식별값, 이름, 확인된 이메일 | `backend/apps/identity/adapter/outbound/orms/user_orm.py`. 구글은 `email_verified`일 때만(`oauth/google_oauth.py`), 카카오는 `is_email_valid`·`is_email_verified`일 때만(`oauth/kakao_oauth.py`) |
 | 초대 목록 밖 계정은 저장하지 않는다 | `backend/apps/identity/app/use_cases/auth_use_cases.py`(`ALLOWED_EMAILS` 검사가 사용자 행보다 먼저) |
 | 쿠키 `cutpick_session` 30일, 서버에는 해시만 | `backend/core/matrix/grid_zion_session_manager.py`, `grid_keymaker_secret_manager.py` |
-| 만료 세션 행을 자동으로 지우지 않는다 | 같은 파일. 삭제는 로그아웃(`revoke_session`)뿐 |
+| 만료된 세션 기록은 매일 DB 백업 뒤 자동으로 지운다 | 로그아웃은 바로 지운다(`revoke_session`). 만료 행은 `backend/scripts/prune_expired_records.py`가 `expires_at <= now`로 지운다(7절) |
 | 브라우저 저장소 두 값은 서버로 보내지 않는다 | `frontend/lib/theme.ts`, `components/landing/IntroPlayer.tsx` |
 | 얼굴 특징값은 저장하지 않는다. 썸네일과 위치는 저장한다 | `worker/faces/persons.py`(`faces.json`에 벡터 없음), `runner/handlers/preprocess.py`(`persons/pN.jpg`, 임시 폴더) |
 | 영상·사진 14일, DB 백업 30일·로컬 14개 | `backend/scripts/setup_r2_bucket.py`, `backend/scripts/backup_db.sh` |
@@ -22,10 +22,10 @@
 | 사진·요청문(`compose`)은 기본 로컬 | 같은 파일. 운영 `worker/.env`의 `CUTPICK_LLM_ROUTE`는 읽지 않았다 |
 | 분석·광고 스크립트 없음, 외부 요청은 jsDelivr 글꼴 | `frontend/package.json`, `frontend/app/layout.tsx` |
 | 관리자: 지정 이메일만, 이메일 가림, 원문 보기 기록 | `grid_zion_session_manager.py`(`ADMIN_EMAILS`), `backend/apps/admin/domain/value_objects/masked_email.py`, `admin_router.py`(`reveal_email` 감사). 사유는 선택 입력이라 "사유를 적어야"라고 쓰지 않았다 |
-| 관리자 열람 기록 최소 2년 보관 | `docs/design/admin-dashboard.md`. `admin_audit_logs`에 관리자 id, 행동, 대상, 경로, 결과, 시각, 사유를 남긴다. `ip_hash` 열은 있지만 아직 채우지 않는다(`backend/apps/admin/domain/entities/audit_entry.py`). 지우는 코드가 없어 "최소 2년"으로 썼다 |
+| 관리자 열람 기록 2년 보관, 지나면 매일 DB 백업 뒤 자동으로 지운다 | `docs/design/admin-dashboard.md`. `admin_audit_logs`에 관리자 id, 행동, 대상, 경로, 결과, 시각, 사유를 남긴다. 처음에는 지우는 코드가 없어 "최소 2년"으로 썼고, `prune_expired_records.py`가 730일 넘은 행을 지우게 된 뒤 "2년"으로 고쳤다(7절) |
 | 사진 홍보 영상의 사진(줄인 사본)·요청문, 말 영상 판정·분위기·스티커 단계의 자막도 설정에 따라 Anthropic으로 갈 수 있다 | `worker/llm/tasks.py`(`ROUTE_DEFAULTS`, `route`, `judge_speech`), `worker/llm/compose.py`(`compose_storyboard`가 사진 이미지와 요청문을 보냄). 운영 값을 읽지 않았으므로 넓게 고지 |
-| 서버 접속 기록: 시각, 요청 방법, 경로(쿼리 포함), 응답 코드, 접속 주소. User-Agent 없음 | uvicorn 기본 접근 로그. 접속 주소는 Tunnel 중계 주소일 수 있어 "접속 주소"로만 썼다. 작업자 로그에는 작업 id·종류·오류 내용만 |
-| 서버 접속 기록은 재배포로 새로 띄울 때까지 남는다 | 도커 로그 상한(`max-size`·`max-file`) 설정이 없다. 재시작으로는 안 지워지고, 배포가 뜸하면 기간 제한이 없다(`docs/plans/ops-readiness-2026-12.md` P2) |
+| 서버 오류 기록: 장애가 났을 때의 오류 내용. 요청마다 남는 서버 접속 기록은 남기지 않는다 | 운영 시작 명령(`backend/scripts/start.sh`, `backend/Dockerfile`)이 `--no-access-log`로 uvicorn 접근 로그를 끈다. 오류 로그(`uvicorn.error`, 앱 `logger`)는 남는다. 작업자 로그에는 작업 id·종류·오류 내용만(7절) |
+| 서버 오류 기록은 재배포로 새로 띄울 때까지 남는다 | 도커 로그 상한(`max-size`·`max-file`) 설정이 없다. 재시작으로는 안 지워지고, 배포가 뜸하면 기간 제한이 없다(`docs/plans/ops-readiness-2026-12.md` P2) |
 | 장애 알림으로 실패한 서비스 기록 끝 20줄이 갈 수 있다 | `scripts/notify.sh`(ntfy·디스코드·슬랙, 주소가 없거나 실패하면 `alerts.log`), `scripts/deploy/cutpick-notify@.service`(`journalctl -n 20`). 이 알림을 거는 서비스: 작업자, 자동 배포, DB 백업, devlog |
 | jsDelivr로 글꼴을 받는다 | `frontend/app/layout.tsx`(Pretendard CSS) |
 | Vercel 함수 지역 기본값 iad1 | `frontend/vercel.json` 없음, 저장소에 regions 설정 없음 |
@@ -41,7 +41,7 @@
 - Vercel: 정적 파일은 가까운 CDN 지점, 함수 기본 지역 iad1(미국). 런타임 로그 보관은 요금제별(Hobby 1시간, Pro 1일 등)인데 저장소에서 요금제를 알 수 없어 "Vercel 정책에 따름"으로 썼다. 출처: vercel.com/legal/privacy-policy, vercel.com/docs/logs/runtime.
 - Cloudflare: 주로 미국·EEA에 저장. Tunnel 처리 기록의 보관 기간은 확인하지 못해 "Cloudflare 정책에 따름"으로 썼다. 출처: developers.cloudflare.com/r2/reference/data-location, cloudflare.com/privacypolicy.
 - jsDelivr(Volentio JSD Limited, 영국, legal@jsdelivr.com): IP, 브라우저, 리퍼러(도메인), 요청 주소.
-- 관리자 열람 기록: 안전성 확보조치 기준 제8조는 접속기록 1년 이상(5만 명 이상이거나 민감정보면 2년)이다. 설계는 2년이고 지우는 코드가 없어 화면에는 "최소 2년"으로 썼다.
+- 관리자 열람 기록: 안전성 확보조치 기준 제8조는 접속기록 1년 이상(5만 명 이상이거나 민감정보면 2년)이다. 설계는 2년이다. 처음에는 지우는 코드가 없어 "최소 2년"으로 썼고, 자동 삭제가 생긴 뒤 "2년"으로 고쳤다(7절).
 - 안전성 확보 조치는 코드·설정에서 확인한 것만 적었다. 정보주체 1만 명 미만 소상공인·개인은 내부 관리계획을 생략할 수 있다(고시 제4조 제1항 단서). 화면에는 쓰지 않았다.
 - 법령 문구는 비공식 미러(casenote.kr, itwiki.kr)로 확인했고 law.go.kr 대조는 못 했다.
 
@@ -53,8 +53,8 @@
 5. Vercel 요금제(런타임 로그 보관 기간이 달라진다)
 6. 개인정보 보호책임자 실명 기재 여부(제30조 제1항 6호는 성명 또는 부서명과 연락처. 지금은 "컷픽"과 문의 메일)
 7. 도커 로그 상한(`max-size`·`max-file`) 설정 필요(`docs/plans/ops-readiness-2026-12.md` P2, sudo)
-8. 자동 삭제 기능: 만료된 로그인 세션 기록, 관리자 열람 기록(2년 뒤)은 해결(이 PR): `backend/scripts/prune_expired_records.py`가 매일 백업 뒤 방문 로그(90일)와 함께 지운다(세션은 `expires_at`이 지난 행, 열람 기록은 `at`이 730일 넘은 행). 회원 정보·프로젝트 기록(탈퇴 기능)은 남았다. 화면의 "준비 중" 문장은 고쳐야 한다
-12. 서버 접속 기록(uvicorn 접근 로그)에 OAuth 콜백의 일회용 `code`·`state`가 쿼리째 남던 문제: 해결(이 PR). 운영 시작 명령(`backend/scripts/start.sh`, `backend/Dockerfile`)에 `--no-access-log`를 붙여 uvicorn 접근 로그를 껐다. 요청 기록은 `access_logs`(쿼리 제외)가 맡고, 오류 로그(`uvicorn.error`, 앱 `logger`)는 그대로 남는다. 화면의 "서버 접속 기록" 문장은 고쳐야 한다
+8. 자동 삭제 기능: 만료된 로그인 세션 기록, 관리자 열람 기록(2년 뒤)은 해결(이 PR): `backend/scripts/prune_expired_records.py`가 매일 백업 뒤 방문 로그(90일)와 함께 지운다(세션은 `expires_at`이 지난 행, 열람 기록은 `at`이 730일 넘은 행). 회원 정보·프로젝트 기록(탈퇴 기능)은 남았다. 화면 문장은 7절에서 고쳤다
+12. 서버 접속 기록(uvicorn 접근 로그)에 OAuth 콜백의 일회용 `code`·`state`가 쿼리째 남던 문제: 해결(이 PR). 운영 시작 명령(`backend/scripts/start.sh`, `backend/Dockerfile`)에 `--no-access-log`를 붙여 uvicorn 접근 로그를 껐다. 요청 기록은 `access_logs`(쿼리 제외)가 맡고, 오류 로그(`uvicorn.error`, 앱 `logger`)는 그대로 남는다. 화면 문장은 7절에서 고쳤다
 9. 관리자 기록의 `ip_hash`: 관리자 PR 3(방문 기록)에서 채운다(아래 6절). 같은 PR에서 구현했다(`admin_audit_middleware.py`)
 10. 법령 문구 law.go.kr 대조
 11. 위탁 계약(각사 약관·DPA) 체결 여부 확인
@@ -79,6 +79,16 @@
 | 목적: 부정 이용 방지, 보안 사고 확인, 서비스 개선(방문 통계) | 설계 4.6, 감지 규칙(5장) |
 | 90일 뒤 자동 삭제(매일 백업 뒤 정리) | 설계 4.4(백업 단위가 백업 뒤 정리 명령을 부른다). 지운 기록도 DB 백업에 최대 30일 남는 것은 5절 기존 문장이 덮는다 |
 | 관리자 열람 기록에도 IP를 바꾼 값으로 남긴다 | `admin_audit_logs.ip_hash`(4절 9번) |
-| 기존 "서버 접속 기록"(uvicorn) 문장 유지, "브라우저 정보는 남기지 않아요"는 "이 기록에는 브라우저 정보가 없어요"로 범위를 좁혔다 | uvicorn 기본 접근 로그에는 여전히 User-Agent가 없다. 이용 기록과 모순되지 않게 그 기록에 한정했다 |
+| (당시) 기존 "서버 접속 기록"(uvicorn) 문장 유지, "브라우저 정보는 남기지 않아요"는 "이 기록에는 브라우저 정보가 없어요"로 범위를 좁혔다 | 그때 uvicorn 기본 접근 로그에는 User-Agent가 없었다. 이후 접근 로그를 꺼서 이 문장은 "서버 오류 기록"으로 바뀌었다(7절) |
 
 시행일 문장은 바꾸지 않았다(사용자가 따로 정한다).
+
+## 7. 자동 삭제와 서버 접근 로그 끄기 반영
+2026-12-16. 백엔드 커밋 `1897c57`(`backend/scripts/prune_expired_records.py`, `backend/scripts/start.sh`, `backend/Dockerfile`)을 근거로 화면 문장을 고쳤다. 시행일 문장은 바꾸지 않았다.
+
+| 화면 문장 | 근거 |
+|---|---|
+| 3절 로그인 세션: 기간이 끝난 세션 기록은 매일 DB 백업을 마친 뒤 자동으로 지운다 | `prune_expired_sessions`가 `expires_at <= now`인 행을 지운다. 매일 백업(`backup_db.sh`) 뒤에 부른다 |
+| 3절 관리자 열람 기록: 2년(법정 최소 1년), 지나면 매일 백업 뒤 자동 삭제. 7절도 "최소 2년"을 "2년"으로 | `prune_admin_audit_logs`가 730일 넘은 행을 지운다 |
+| 5절: "자동 삭제 기능은 준비 중" 두 문장을 지우고, 목록에 만료 세션·2년 지난 열람 기록 자동 삭제 추가 | 위 두 단계 |
+| 2·3절 "서버 접속 기록"을 "서버 오류 기록"으로 좁혔다(오류 내용, 재배포까지 보관). 요청마다 남는 접속 기록은 남기지 않는다고 적었다 | `--no-access-log`. 오류 로그는 남고, 요청 기록은 `access_logs`(쿼리 제외)가 맡는다 |
