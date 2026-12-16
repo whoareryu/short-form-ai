@@ -1,0 +1,84 @@
+# 설계: 평가 하네스(planA 11장 합격 기준)
+
+허브: [루트 CLAUDE.md](../../CLAUDE.md)
+
+`docs/plans/planA.md` 11장 합격 기준을 기계가 재는 도구다. 지표와 기준값은 11장 표 그대로이고(`harness/tools/evalkit/metrics.py`의 `THRESHOLDS` 한곳), 에이전트가 새로 만들지 않는다. 정답 라벨은 사람이 만든다. 에이전트가 만든 것은 지표 계산 코드, 라벨 파일 형식, 라벨 후보 도구, 결과 표 출력이다. 번호판(결정으로 제외)과 위치 분할은 범위 밖이다.
+
+## 1. 흐름과 사람이 할 일
+
+| 순서 | 누가 | 할 일 |
+| --- | --- | --- |
+| 1 | 사람 | 평가 영상을 고른다(11장 표: 얼굴 블러 30초 클립 10개, 2~6명 영상 10개, STT 깨끗한·시끄러운 클립 5개씩, 분위기 20개, 숏폼 분할 10개, 성능용 10분 1080p). 클립 이름은 파일 이름에 쓸 수 있는 짧은 id(`c01` 등) |
+| 2 | 사람(GPU PC) | 클립마다 `cd worker && .venv/bin/python -m runner.local <영상> --out <산출물>/<클립>`. 성능을 잴 클립은 옆 터미널에서 `nvidia-smi --query-gpu=memory.used --format=csv,noheader,nounits -lms 500 > <산출물>/<클립>/vram.log`(측정 방법은 `docs/review-verification/worker-gpu-pc.md`와 같다). LLM 비용이 드는 단계라 사람이 돌린다 |
+| 3 | 도구 | `worker/.venv/bin/python -m harness.tools.evalkit.candidates <산출물> <라벨>`: 산출물로 라벨 후보를 만든다(정답 아님) |
+| 4 | 사람 | 라벨을 고친다(2장). 고친 절만 `"confirmed": true`로 바꾼다 |
+| 5 | 사람 | 라벨 폴더를 R2에 올린다(git에 넣지 않는다. 11장 "평가 데이터는 R2"). 도구는 로컬 폴더만 읽고 올리지 않는다 |
+| 6 | 도구 | `worker/.venv/bin/python -m harness.tools.evalkit.evaluate <라벨> <산출물>`: 지표 표(마크다운)를 낸다. 판정한 기준이 하나라도 실패면 끝 코드 1 |
+
+명령은 저장소 루트에서 돌린다. 산출물 폴더 `<산출물>/<클립>/`은 `runner.local`의 `--out` 그대로다: `report.json`(숏폼 `style`·`subtitle_count`, 단계별 `stage_seconds`), `artifacts/analysis/faces.json`, `artifacts/analysis/stt.json`, `artifacts/edl/<short_id>.json`. 선택으로 `vram.log`.
+
+## 2. 라벨 파일 형식
+
+`<라벨>/<클립>.json` 하나에 절(faces, stt, mood, split)을 둔다. 클립마다 필요한 절만 확정하면 된다. `confirmed`가 `true`가 아닌 절은 평가에서 빠지고 표 아래 "제외"에 남는다. 확정한 절에 사람이 채울 값이 비었으면 평가가 오류로 멈춘다.
+
+```json
+{
+  "width": 1920, "height": 1080, "duration": 30.0,
+  "faces": {"confirmed": false, "protagonists": ["A"], "protagonist_person_ids": ["p1"],
+            "frames": [{"t": 0.0, "faces": [{"id": "A", "box": [0.1, 0.1, 0.1, 0.2]}]}]},
+  "stt": {"confirmed": false, "audio": "clean",
+          "sentences": [{"start": 0.0, "end": 2.4, "text": "안녕하세요"}], "silences": [[10.0, 14.5]]},
+  "mood": {"confirmed": false, "value": "serious"},
+  "split": {"confirmed": false, "scores": {"short-1": 4}}
+}
+```
+
+| 키 | 사람이 고칠 것 |
+| --- | --- |
+| `width`·`height` | 원본 화소(40px 판정에 쓴다). 후보는 `report.json`의 원본을 ffprobe로 읽고, 파일이 없으면 `null` |
+| `faces.frames` | 1fps(원본 기준 초). 얼굴마다 사람 id와 상자 `[x, y, w, h]`(화면 비율 0~1). 후보는 파이프라인 트랙 상자이고 id는 `person_id`(없으면 `?트랙id`)다. **검출기가 놓친 얼굴은 후보에 없다. 사람이 더하지 않으면 블러 비율이 실제보다 좋게 나온다.** id는 같은 사람이면 영상 안에서 같은 값으로 바꾼다 |
+| `faces.protagonists` | 주인공의 사람 id |
+| `faces.protagonist_person_ids` | 사용자가 화면에서 주인공으로 고를 파이프라인 인물(`p1` 등). 흐림 상자를 render와 같게 계산하는 데 쓴다 |
+| `stt.audio` | `clean` 또는 `noisy` |
+| `stt.sentences` | 정답 문장과 시각. 후보는 `analysis/stt.json` 문장 그대로라 글자와 시각을 들으며 고친다 |
+| `stt.silences` | 말이 없는 구간. 후보는 받아쓴 문장 사이 1초 이상 빈 곳 |
+| `mood.value` | `serious` 또는 `fun`. 후보는 비워 둔다(모델 답을 미리 넣지 않는다) |
+| `split.scores` | 숏폼마다 "혼자 봐도 이해된다" 1~5점. 후보는 비워 둔다 |
+
+## 3. 지표 계산
+
+| 항목 | 지표 | 계산 | 기준(11장) |
+| --- | --- | --- | --- |
+| 얼굴 블러 | 블러 비율 | 라벨 프레임의 비주인공 얼굴 중 상자 짧은 변이 40px 이상인 것 중 블러된 것(모든 클립 합) | ≥ 95% |
+| 얼굴 블러 | 주인공 오블러 | 주인공이 보이는 프레임 중 주인공 얼굴이 블러된 프레임 | ≤ 5% |
+| 얼굴 블러 | 연속 노출 | 같은 비주인공(40px 이상)이 블러 없이 이어진 라벨 프레임 수의 최댓값. 1.5초 넘게 비면 끊는다 | ≤ 3 |
+| 인물 군집 | 순도 | 라벨 얼굴을 트랙에 맞춘 뒤, 인물(`person_id`)마다 가장 많은 사람 id 수의 합 / 맞은 얼굴 수(모든 영상 합). `person_id`가 없는 트랙은 뺀다 | ≥ 90% |
+| 인물 군집 | 주인공 한 군집 | 주인공 id마다 맞은 얼굴의 `person_id`가 하나뿐인 영상 / 주인공이 있는 영상 | ≥ 80%(10개 중 8개) |
+| 인물 군집 | 인물 수 비율 | 영상마다 `faces.json`의 서로 다른 `person_id` 수 / 라벨의 서로 다른 사람 id 수 | 영상마다 ≤ 1.5 |
+| STT | CER | NFC, 공백·문장부호 제거 뒤 글자 편집 거리 합 / 정답 글자 수 합. 깨끗한·시끄러운 클립을 따로 합친다. 받아쓰기는 `analysis/stt.json`(가짜 문장 거르기 뒤) | 깨끗 ≤ 10%, 시끄러움 ≤ 20% |
+| STT | 지어낸 문장 | 받아쓴 문장 길이의 절반 넘게 사람이 표시한 무음 구간인 문장 수 | 0 |
+| STT | 싱크 | 정답 문장마다 가장 많이 겹치는 받아쓴 문장과의 시작·끝 어긋남 중 큰 값. 모든 문장이 기준 안이어야 하고 짝이 없으면 실패 | ±200ms |
+| 분위기 | 일치율 | `report.json` 숏폼 style(plan의 `STYLE_BY_MOOD`: `full_subtitle` = serious, `highlight` = fun)과 라벨. 자막 있는 숏폼이 없으면(무음 경로) 판정 없음 = 불일치 | ≥ 80% |
+| 숏폼 분할 | 문장 경계 | 자막 있는 숏폼의 EDL 컷마다 시작이 어떤 문장 시작, 끝이 어떤 문장 끝과 1ms 안인지(문장은 `analysis/stt.json`, 규칙 검사라 라벨 불필요. `split` 절을 확정한 클립만) | 100% |
+| 숏폼 분할 | 이해 점수 | 사람 점수 3점 이상인 숏폼 비율 | ≥ 70% |
+| 성능 | 처리 시간 | `report.json` `stage_seconds` 네 단계 합. 라벨이 있는 모든 클립 중 가장 긴 것 | ≤ 900초(15분) |
+| 성능 | 최대 VRAM | `vram.log` 최댓값(MiB). 기준선(대기 중 다른 프로세스 몫)이 들어 있다 | 기록만 |
+
+블러 여부는 render와 같은 흐림 상자로 본다: `worker/faces/timeline.py`의 `blur_tracks`(주인공 트랙 제외)와 `box_at`(표본 사이 보간, 앞뒤 0.3초 유지, 10% 키움)을 그대로 부른다. 그래서 원본 전체(컷 밖 포함)의 흐림 계획을 잰다.
+
+## 4. 사람이 확정할 매칭 규칙
+
+11장 표에 없지만 계산하려고 정한 규칙이다. `metrics.py` 위쪽 상수에 모아 두었고 평가 세트를 만들 때 사람이 확정한다.
+
+- `COVER` 0.5: 라벨 얼굴 상자 넓이의 절반 이상을 흐림 상자가 덮으면 블러된 것.
+- `MATCH_IOU` 0.5: 라벨 얼굴과 트랙 표본(라벨 시각에서 표본 간격 절반 안)의 IoU가 이 값 이상이면 같은 얼굴.
+- `SILENCE_SHARE` 0.5: 지어낸 문장 판정.
+- `BOUNDARY_EPS` 1ms: 컷 경계와 문장 경계를 같다고 보는 차이.
+- `MIN_FACE_PX`: "40px"을 상자 짧은 변으로 본다.
+- 합치는 방법: 블러·순도·CER은 클립을 모두 합친 비율(micro), 인물 수 비율은 영상마다, 싱크는 모든 문장이 기준 안.
+
+## 5. 하지 않는 것
+
+- 라벨을 모델로 만들어 정답이라 부르지 않는다. 후보는 `"confirmed": false`로 나오고, 확정은 사람만 한다.
+- R2 업로드, 파이프라인 실행(GPU·LLM 비용), `loop/evals` 수정. `loop/`의 실험 루프는 사람이 `program/`과 `evals/`를 정한 뒤에 이 도구를 평가 명령으로 쓸 수 있다.
+- 테스트는 `harness/tests/test_evalkit.py`(답을 아는 합성 입력).
