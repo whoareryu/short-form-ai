@@ -4,6 +4,7 @@ import json
 import re
 import subprocess
 from dataclasses import dataclass
+from fractions import Fraction
 from pathlib import Path
 
 
@@ -22,6 +23,7 @@ class MediaInfo:
     has_audio: bool
     hdr: bool = False  # 전달 특성이 HLG(아이폰 HDR)나 PQ
     fps: float = 0.0  # 평균 프레임 수(초당). 모르면 0
+    vfr: bool = False  # 프레임 시각 간격이 들쭉날쭉한 가변 프레임레이트(휴대폰 어두운 곳 등)
 
 
 def probe(path: Path) -> MediaInfo:
@@ -44,7 +46,26 @@ def probe(path: Path) -> MediaInfo:
     duration = float(data["format"].get("duration") or video.get("duration") or 0)
     return MediaInfo(duration=duration, width=width, height=height, rotation=rotation,
                      has_audio=any(s.get("codec_type") == "audio" for s in streams),
-                     hdr=video.get("color_transfer") in HDR_TRANSFERS, fps=_rate(video.get("avg_frame_rate")))
+                     hdr=video.get("color_transfer") in HDR_TRANSFERS, fps=_rate(video.get("avg_frame_rate")),
+                     vfr=_variable(path, video.get("time_base") or "1/1000"))
+
+
+ROUNDING = Fraction(1, 1000)  # 초. 컨테이너가 시각을 ms로 반올림해 생기는 간격 흔들림(유튜브 1/16000의 16칸도 1ms)
+
+
+def _variable(path: Path, time_base: str) -> bool:
+    """영상 패킷 시각 간격이 중앙값에서 반올림 흔들림(1ms와 시간 단위 한 칸 중 큰 값)보다 더 벗어난 곳이 있으면 가변
+    프레임레이트. r_frame_rate와 avg_frame_rate 차이로는 판정하지 않는다(유튜브 1/16000 mp4는 일정한데도 둘이 다르다).
+    디코딩하지 않아 10분 1080p가 0.1~0.2초다(docs/review-verification/worker-vfr.md)."""
+    out = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "packet=pts",
+                          "-of", "csv=p=0", *SOURCE_INPUT, str(path)], check=True, capture_output=True, text=True).stdout
+    pts = sorted(int(x) for x in out.split() if x.lstrip("-").isdigit())
+    gaps = [b - a for a, b in zip(pts, pts[1:])]
+    if len(gaps) < 2:
+        return False
+    mid = sorted(gaps)[len(gaps) // 2]
+    slack = max(1, ROUNDING / Fraction(time_base))
+    return any(abs(g - mid) > slack for g in gaps)
 
 
 def _rate(text: str | None) -> float:
