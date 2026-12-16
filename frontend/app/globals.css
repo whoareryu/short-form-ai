@@ -206,8 +206,9 @@
    움직임 줄이기 설정이면 위 @media가 모두 끈다. */
 
 /* 소개 화면 설명 그림(components/landing/PlayInView.tsx): 화면 밖에서는 멈춰 있다가 들어오면 한 번 재생한다. 섹션 자체는 스크롤로 움직이지 않는다. */
+/* 설명 그림은 애니메이션을 인라인 style(animation 줄임 속성)로 주므로 !important라야 멈춘다. */
 [data-play="wait"] * {
-  animation-play-state: paused;
+  animation-play-state: paused !important;
 }
 
 /* 워드마크 등장: 재생 헤드가 왼쪽에서 오른쪽으로 지나가며 글자를 드러낸다. 움직임 줄이기면 글자는 바로 보이고 헤드는 숨는다. */
