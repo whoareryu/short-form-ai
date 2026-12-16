@@ -2,6 +2,7 @@
 
 from apps.admin.adapter.outbound.clock.system_clock import SystemClock
 from apps.admin.adapter.outbound.files.file_weekly_report_reader import FileWeeklyReportReader
+from apps.admin.adapter.outbound.readers.sql_access_log_reader import SqlAccessLogReader
 from apps.admin.adapter.outbound.readers.sql_customer_reader import SqlCustomerReader
 from apps.admin.adapter.outbound.readers.sql_llm_cost_reader import SqlLlmCostReader
 from apps.admin.adapter.outbound.readers.sql_service_metrics_reader import SqlServiceMetricsReader
@@ -11,6 +12,7 @@ from apps.admin.app.dtos.admin_dtos import AdminCall
 from apps.admin.app.ports.input.admin_use_cases import GetAdminMe, GetLlmCosts
 from apps.admin.app.ports.input.customer_use_cases import GetCustomer, ListCustomers, RevealCustomerEmail
 from apps.admin.app.ports.input.insight_use_cases import GetServiceInsights, GetWeeklyReports
+from apps.admin.app.ports.input.visit_use_cases import GetIpRequests, GetSecurityReport, GetVisits
 from apps.admin.app.use_cases.admin_use_cases import GetAdminMeService, GetLlmCostsService, RecordAdminCallService
 from apps.admin.app.use_cases.customer_use_cases import (
     GetCustomerService,
@@ -18,6 +20,7 @@ from apps.admin.app.use_cases.customer_use_cases import (
     RevealCustomerEmailService,
 )
 from apps.admin.app.use_cases.insight_use_cases import GetServiceInsightsService, GetWeeklyReportsService
+from apps.admin.app.use_cases.visit_use_cases import GetIpRequestsService, GetSecurityReportService, GetVisitsService
 from core.matrix.grid_keymaker_secret_manager import get_settings
 from core.matrix.grid_oracle_database_manager import SessionDep, get_session_factory
 from core.matrix.grid_operator_access_log_manager import request_ip_hash  # noqa: F401  감사 미들웨어가 쓴다
@@ -55,6 +58,18 @@ def get_service_insights(session: SessionDep) -> GetServiceInsights:
 
 def get_weekly_reports() -> GetWeeklyReports:
     return GetWeeklyReportsService(FileWeeklyReportReader(get_settings().devlog_reports_dir))
+
+
+def get_visits(session: SessionDep) -> GetVisits:
+    return GetVisitsService(SqlAccessLogReader(session), SystemClock())
+
+
+def get_security_report(session: SessionDep) -> GetSecurityReport:
+    return GetSecurityReportService(SqlAccessLogReader(session), SystemClock())
+
+
+def get_ip_requests(session: SessionDep) -> GetIpRequests:
+    return GetIpRequestsService(SqlAccessLogReader(session))
 
 
 def record_admin_call(call: AdminCall) -> None:

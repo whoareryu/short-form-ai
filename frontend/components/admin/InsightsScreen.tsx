@@ -10,6 +10,7 @@ import {
   NUM,
   P,
   duration,
+  SimpleTable,
   size,
   TABLE,
   TABLE_BOX,
@@ -195,44 +196,6 @@ function DailyTable({ daily }: { daily: DailyCount[] }) {
       head={["날짜", "가입", "영상", "사진"]}
       rows={[...daily].reverse().map((d) => [d.day, d.signups, d.video_projects, d.photo_projects])}
     />
-  );
-}
-
-/** 숫자 칸은 오른쪽 정렬·고정폭 숫자, 글자 칸은 왼쪽 정렬(첫 행의 값 종류로 정한다). 금액처럼 글자로 꾸민 숫자는 numericCols로 준다. */
-function SimpleTable({
-  caption,
-  head,
-  rows,
-  numericCols = [],
-}: {
-  caption: string;
-  head: string[];
-  rows: (string | number)[][];
-  numericCols?: number[];
-}) {
-  const numeric = head.map((_, i) => typeof rows[0]?.[i] === "number" || numericCols.includes(i));
-  return (
-    <div className={`${TABLE_BOX} max-h-[360px] overflow-y-auto`}>
-      <table className={TABLE}>
-        <caption className="sr-only">{caption}</caption>
-        <thead>
-          <tr>
-            {head.map((h, i) => (
-              <th key={h} scope="col" className={`${TH} ${numeric[i] ? "text-right" : ""}`}>{h}</th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((r) => (
-            <tr key={r.join("|")}>
-              {r.map((v, i) => (
-                <td key={i} className={`${TD} ${numeric[i] ? NUM : ""}`}>{v}</td>
-              ))}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
   );
 }
 

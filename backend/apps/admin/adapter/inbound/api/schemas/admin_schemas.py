@@ -167,3 +167,90 @@ class WeeklyReportResponse(BaseModel):
 class WeeklyReportsResponse(BaseModel):
     connected: bool
     reports: list[WeeklyReportResponse]
+
+
+class VisitDayResponse(BaseModel):
+    day: date  # 한국 날짜
+    visits: int  # 화면 비콘 수
+    api_requests: int  # API 요청 수
+
+
+class PathCountResponse(BaseModel):
+    path: str
+    count: int
+
+
+class ReferrerCountResponse(BaseModel):
+    host: str
+    count: int
+
+
+class CountryCountResponse(BaseModel):
+    country: str  # 모르면 "??"
+    count: int
+
+
+class VisitsResponse(BaseModel):
+    """방문 수(기간의 모든 한국 날짜, 빈 날 0)와 비콘 상위 경로 20·참조 도메인 10·국가별 수."""
+
+    range: str
+    since: datetime
+    days: list[VisitDayResponse]
+    top_paths: list[PathCountResponse]
+    top_referrers: list[ReferrerCountResponse]
+    countries: list[CountryCountResponse]
+
+
+SecurityLevel = Literal["high", "warning", "info"]
+
+
+class LevelCountsResponse(BaseModel):
+    high: int
+    warning: int
+    info: int
+
+
+class RuleResponse(BaseModel):
+    id: str  # R1~R6
+    name: str
+    level: SecurityLevel  # 기본 등급
+    condition: str  # 사람이 읽는 문턱 설명
+
+
+class FindingResponse(BaseModel):
+    rule: str
+    level: SecurityLevel
+    ip_hash: str | None  # 키가 없는 줄은 ip_prefix로 묶고 null
+    ip_prefix: str | None
+    country: str | None
+    first_at: datetime
+    last_at: datetime
+    count: int
+    sample_paths: list[str]  # 최대 3개, 최근 것부터
+    ua: str | None
+
+
+class SecurityResponse(BaseModel):
+    """감지 결과. findings는 등급(high→warning→info) 다음 last_at 내림차순."""
+
+    hours: int
+    since: datetime
+    counts: LevelCountsResponse
+    rules: list[RuleResponse]
+    findings: list[FindingResponse]
+
+
+class IpRequestResponse(BaseModel):
+    at: datetime
+    method: str
+    path: str
+    status: int
+    event: str | None
+    ua: str | None
+    country: str | None
+    source: str  # api·beacon
+
+
+class IpRequestsResponse(BaseModel):
+    ip_hash: str
+    rows: list[IpRequestResponse]  # 최근 100건, 최근 것부터
