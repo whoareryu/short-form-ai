@@ -7,11 +7,6 @@ const H3 = "m-0 text-base font-semibold";
 const P = "m-0 text-base leading-[1.7] text-fg-muted [text-wrap:pretty]";
 const UL = "m-0 flex list-disc flex-col gap-1.5 pl-5 text-base leading-[1.7] text-fg-muted";
 
-/** 운영자가 확인해 채워야 하는 자리. 법률 검토 전 초안이라 눈에 띄게 둔다. */
-function Todo({ children }: { children: ReactNode }) {
-  return <mark className="rounded-sm bg-danger-soft px-1 font-semibold text-danger">[{children}]</mark>;
-}
-
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="flex flex-col gap-3">
@@ -271,7 +266,7 @@ export function PrivacyScreen() {
 
         <Section title="10. 시행일">
           <p className={P}>
-            <Todo>시행일</Todo>
+            이 처리방침은 2026년 12월 16일부터 시행해요.
           </p>
         </Section>
       </main>
