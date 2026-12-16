@@ -1,8 +1,14 @@
 """분석 결과 캐시 테스트: 적중·미적중, 버전이 바뀌면 무효, 용량 상한, 깨진 항목, 만료, 처리기에서 두 번째 처리가 계산을 건너뛰는지."""
 
 import json
+import logging
+import multiprocessing as mp
+import os
+import random
 import shutil
+import stat
 import subprocess
+import time
 
 import numpy as np
 import pytest
@@ -124,8 +130,8 @@ def test_cached_skips_cache_without_version(tmp_path, analysis_cache_dir):
     src.write_bytes(b"video")
     calls = []
     compute = lambda: calls.append(1) or {"f": b"1"}  # noqa: E731
-    cached("stt", src, None, compute)
-    cached("stt", src, None, compute)
+    cached("stt", src, lambda: None, compute)
+    cached("stt", src, lambda: None, compute)
     assert len(calls) == 2 and not analysis_cache_dir.exists()
 
 
@@ -135,10 +141,141 @@ def test_cached_keys_on_source_content(tmp_path):
     b.write_bytes(b"same")
     calls = []
     compute = lambda: calls.append(1) or {"f": str(len(calls)).encode()}  # noqa: E731
-    assert cached("stt", a, "v", compute) == {"f": b"1"}
-    assert cached("stt", b, "v", compute) == {"f": b"1"}  # 이름이 달라도 내용이 같으면 적중
+    assert cached("stt", a, lambda: "v", compute) == {"f": b"1"}
+    assert cached("stt", b, lambda: "v", compute) == {"f": b"1"}  # 이름이 달라도 내용이 같으면 적중
     b.write_bytes(b"different")
-    assert cached("stt", b, "v", compute) == {"f": b"2"}
+    assert cached("stt", b, lambda: "v", compute) == {"f": b"2"}
+
+
+def test_cached_key_includes_tool_versions(tmp_path, monkeypatch):
+    src = tmp_path / "src"
+    src.write_bytes(b"video")
+    calls = []
+    compute = lambda: calls.append(1) or {"f": b"1"}  # noqa: E731
+    cached("stt", src, lambda: "v", compute)
+    monkeypatch.setattr(analysis_cache, "tool_versions", lambda: "ffmpeg version 99")  # ffmpeg·numpy·Pillow가 바뀌었다
+    cached("stt", src, lambda: "v", compute)
+    assert len(calls) == 2
+
+
+def test_tool_versions_has_ffmpeg_numpy_pillow():
+    text = analysis_cache.tool_versions()
+    assert "numpy=" in text and "pillow=" in text
+    if shutil.which("ffmpeg"):
+        assert text.startswith("ffmpeg version")
+
+
+def test_cache_side_errors_fall_back_to_compute(tmp_path, monkeypatch):
+    src = tmp_path / "src"
+    src.write_bytes(b"video")
+
+    def broken_version():
+        raise FileNotFoundError("코드 파일이 없다")
+
+    assert cached("stt", src, broken_version, lambda: {"f": b"1"}) == {"f": b"1"}
+
+    def broken_get(self, key):
+        raise RuntimeError("읽기 실패")
+
+    monkeypatch.setattr(AnalysisCache, "get", broken_get)
+    assert cached("stt", src, lambda: "v", lambda: {"f": b"2"}) == {"f": b"2"}
+
+    def broken_put(self, key, files):
+        raise RuntimeError("쓰기 실패")
+
+    monkeypatch.setattr(AnalysisCache, "get", lambda self, key: None)
+    monkeypatch.setattr(AnalysisCache, "put", broken_put)
+    assert cached("stt", src, lambda: "v", lambda: {"f": b"3"}) == {"f": b"3"}
+
+
+def test_compute_error_propagates_once(tmp_path):
+    src = tmp_path / "src"
+    src.write_bytes(b"video")
+    calls = []
+
+    def compute():
+        calls.append(1)
+        raise ValueError("계산 실패")
+
+    with pytest.raises(ValueError):
+        cached("stt", src, lambda: "v", compute)
+    assert len(calls) == 1  # 계산 실패를 캐시 실패로 보고 다시 돌리지 않는다
+
+
+def test_sweep_error_does_not_reach_put_caller(tmp_path, monkeypatch):
+    cache = make(tmp_path)
+
+    def boom():
+        raise OSError("정리 실패")
+
+    monkeypatch.setattr(cache, "sweep", boom)
+    key = cache.key("stt", "a", "v")
+    cache.put(key, {"f": b"1"})
+    assert cache.get(key) == {"f": b"1"}
+
+
+def test_sweep_removes_only_stale_tmp_dirs(tmp_path):
+    cache = make(tmp_path)
+    cache.root.mkdir(parents=True)
+    old, new = cache.root / ".tmp-old", cache.root / ".tmp-new"
+    old.mkdir()
+    new.mkdir()
+    past = time.time() - analysis_cache.TMP_STALE_SECONDS - 10
+    os.utime(old, (past, past))
+    cache.sweep()
+    assert not old.exists() and new.exists()  # 쓰는 중일 수 있는 새 임시 폴더는 남긴다
+
+
+def test_remove_ignores_races(tmp_path):
+    AnalysisCache._remove(tmp_path / "없음")  # 이미 지워졌다
+    (tmp_path / "d").mkdir()
+    AnalysisCache._remove(tmp_path / "d")
+    assert not (tmp_path / "d").exists()
+
+
+def test_root_dir_is_private(tmp_path):
+    cache = make(tmp_path)
+    cache.root.mkdir(mode=0o755)
+    os.chmod(cache.root, 0o755)  # 이미 있던 폴더
+    cache.put(cache.key("stt", "a", "v"), {"f": b"1"})
+    assert stat.S_IMODE(cache.root.stat().st_mode) == 0o700
+
+
+@pytest.mark.parametrize("value", ["abc", "nan", "inf", "1e999x"])
+def test_bad_settings_warn_and_use_defaults(monkeypatch, caplog, value):
+    monkeypatch.setenv("CUTPICK_ANALYSIS_CACHE_MB", value)
+    monkeypatch.setenv("CUTPICK_ANALYSIS_CACHE_DAYS", value)
+    with caplog.at_level(logging.WARNING, logger="runner.analysis_cache"):
+        cache = default_cache()
+    assert cache.max_bytes == 200 * 1024 * 1024 and cache.max_age == 7 * DAY
+    assert "CUTPICK_ANALYSIS_CACHE_MB" in caplog.text and "CUTPICK_ANALYSIS_CACHE_DAYS" in caplog.text
+
+
+def _race(root, seed):
+    """같은 키 몇 개를 두고 get·put을 섞어 부른다. 작은 상한이라 지우기가 자주 겹친다."""
+    rnd = random.Random(seed)
+    cache = AnalysisCache(root, 2000, 3600)
+    errors, wrong = [], 0
+    for _ in range(150):
+        key = cache.key("s", str(rnd.randint(0, 5)), "v")
+        payload = {"a": (key * 20).encode(), "b": key.encode()}
+        try:
+            hit = cache.get(key)
+            if hit is None:
+                cache.put(key, payload)
+            elif hit != payload:
+                wrong += 1
+        except Exception as e:  # noqa: BLE001
+            errors.append(repr(e))
+    return errors, wrong
+
+
+def test_concurrent_processes_never_raise_or_read_wrong_data(tmp_path):
+    root = tmp_path / "c"
+    with mp.get_context("spawn").Pool(8) as pool:
+        results = pool.starmap(_race, [(root, seed) for seed in range(8)])
+    assert [e for errors, _ in results for e in errors] == []
+    assert sum(wrong for _, wrong in results) == 0
 
 
 def test_code_id_follows_file_content(tmp_path, monkeypatch):
@@ -265,3 +402,17 @@ def test_preprocess_second_run_skips_face_scan_with_same_outputs(tmp_path, monke
     (weights / preprocess.face_models.SFACE).write_bytes(b"new weights")
     run(tmp_path / "o3")
     assert len(scans) == 2 * n
+    run(tmp_path / "o4")
+    assert len(scans) == 2 * n  # 같은 가중치면 다시 적중
+    monkeypatch.setattr(preprocess, "code_id", lambda *paths: "changed")  # 코드가 바뀌었다
+    run(tmp_path / "o5")
+    assert len(scans) == 3 * n
+    detect.cache_id = "fake-faces:2"  # 검출 경로·라이브러리가 바뀌었다
+    run(tmp_path / "o6")
+    assert len(scans) == 4 * n
+
+
+def test_faces_code_covers_imported_helpers():
+    # faces/video.py가 회전·HDR 판정과 TO_SDR을 가져오는 파일
+    assert {"media/probe.py", "render/compose.py"} <= set(preprocess.FACES_CODE)
+    assert code_id(*preprocess.FACES_CODE)  # 모두 실제로 있는 파일

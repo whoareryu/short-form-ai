@@ -24,8 +24,9 @@ MAX_SOURCE_SECONDS = 3600  # 원본 길이 상한(60분). 넘으면 fail(reason=
 FACES_ARTIFACT = "analysis/faces.json"
 PERSONS = "persons.json"  # 캐시 항목 안의 인물 목록(산출물이 아니다)
 # 얼굴 찾기 결과에 영향을 주는 코드. 바뀌면 분석 캐시가 무효가 된다(runner/analysis_cache.py)
+# faces/video.py가 회전·HDR 판정과 TO_SDR을 media/probe.py, render/compose.py에서 가져온다
 FACES_CODE = ("faces/models.py", "faces/tracks.py", "faces/persons.py", "faces/video.py",
-              "runner/handlers/preprocess.py")
+              "runner/handlers/preprocess.py", "media/probe.py", "render/compose.py")
 
 
 def _media_kind(src: Path, info) -> str:
@@ -67,7 +68,7 @@ def _find_persons(src: Path, info, ctx: Context, work: Path) -> list[dict]:
     if models is None:  # 설치 승인 전: 얼굴 찾기를 건너뛴다
         return []
     detect, embed = models
-    files = cached("faces", src, _faces_version(detect), lambda: _scan(src, info, detect, embed))
+    files = cached("faces", src, lambda: _faces_version(detect), lambda: _scan(src, info, detect, embed))
     persons = json.loads(files[PERSONS])
     for p in persons:
         jpg = work / f"{p['person_id']}.jpg"

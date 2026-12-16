@@ -38,8 +38,11 @@ def handle_analyze(job: Job, ctx: Context, *, transcribe: Transcriber | None = N
     if job.payload.get("media_kind") == "silent":
         return {"transcript": []}
     transcribe = transcribe or default_transcriber()
-    model_id = getattr(transcribe, "cache_id", None)  # 가짜 받아쓰기(테스트)는 없어 캐시를 쓰지 않는다
-    version = f"{model_id}:{code_id(*STT_CODE)}" if model_id else None
+
+    def version() -> str | None:  # 가짜 받아쓰기(테스트)는 cache_id가 없어 캐시를 쓰지 않는다
+        model_id = getattr(transcribe, "cache_id", None)
+        return f"{model_id}:{code_id(*STT_CODE)}" if model_id else None
+
     with tempfile.TemporaryDirectory(prefix="cutpick-analyze-") as tmp:
         work = Path(tmp)
         src = download_source(ctx, work / "source")
