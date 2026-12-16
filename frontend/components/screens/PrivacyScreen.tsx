@@ -51,7 +51,7 @@ const TRANSFERS: Transfer[] = [
       "DB 백업(회원 정보와 프로젝트 기록 포함)",
     ],
     why: "파일 보관과 전달",
-    where: <Todo>R2 버킷 저장 위치 확인 필요</Todo>,
+    where: "아시아·태평양 지역(Cloudflare R2 APAC 위치, 구체적인 국가는 Cloudflare가 공개하지 않아요)",
     when: "파일을 올리거나 만들 때, 백업은 매일 네트워크로 보내요",
     keep: "영상·사진·분석 파일은 저장한 날부터 14일, DB 백업은 30일",
   },
