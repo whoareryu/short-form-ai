@@ -1,0 +1,15 @@
+# 감지 높음 등급을 관리자 슬랙(ADMIN_ALERT_WEBHOOK)으로 보낸다(backend/scripts/send_admin_alerts.py). 운영 백엔드 컨테이너 안에서 돈다.
+# 설치: /etc/systemd/system/에 .service·.timer를 복사 → sudo systemctl daemon-reload → sudo systemctl enable --now cutpick-admin-alerts.timer
+# 로그: journalctl -u cutpick-admin-alerts. 손으로 한 번: sudo systemctl start cutpick-admin-alerts
+[Unit]
+Description=CutPick 관리자 접근 감지 슬랙 알림
+After=docker.service
+Wants=docker.service
+# 실패하면 scripts/deploy/cutpick-notify@.service가 알린다
+OnFailure=cutpick-notify@%n.service
+
+[Service]
+Type=oneshot
+User=whoareryu
+WorkingDirectory=/home/whoareryu/srv/short-form
+ExecStart=/usr/bin/docker exec cutpick-backend-1 python -m scripts.send_admin_alerts

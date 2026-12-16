@@ -1,19 +1,25 @@
 """admin BC 조립."""
 
+from sqlalchemy.orm import Session
+
 from apps.admin.adapter.outbound.clock.system_clock import SystemClock
 from apps.admin.adapter.outbound.files.file_weekly_report_reader import FileWeeklyReportReader
+from apps.admin.adapter.outbound.notify.slack_webhook_sender import SlackWebhookSender
 from apps.admin.adapter.outbound.readers.sql_access_log_reader import SqlAccessLogReader
 from apps.admin.adapter.outbound.readers.sql_customer_reader import SqlCustomerReader
 from apps.admin.adapter.outbound.readers.sql_llm_cost_reader import SqlLlmCostReader
 from apps.admin.adapter.outbound.readers.sql_service_metrics_reader import SqlServiceMetricsReader
 from apps.admin.adapter.outbound.readers.sql_user_reader import SqlUserReader
 from apps.admin.adapter.outbound.repositories.sqlalchemy_audit_log import SqlAlchemyAuditLog
+from apps.admin.adapter.outbound.repositories.sqlalchemy_sent_alert_log import SqlAlchemySentAlertLog
 from apps.admin.app.dtos.admin_dtos import AdminCall
 from apps.admin.app.ports.input.admin_use_cases import GetAdminMe, GetLlmCosts
+from apps.admin.app.ports.input.alert_use_cases import SendSecurityAlerts
 from apps.admin.app.ports.input.customer_use_cases import GetCustomer, ListCustomers, RevealCustomerEmail
 from apps.admin.app.ports.input.insight_use_cases import GetServiceInsights, GetWeeklyReports
 from apps.admin.app.ports.input.visit_use_cases import GetIpRequests, GetSecurityReport, GetVisits
 from apps.admin.app.use_cases.admin_use_cases import GetAdminMeService, GetLlmCostsService, RecordAdminCallService
+from apps.admin.app.use_cases.alert_use_cases import SendSecurityAlertsService
 from apps.admin.app.use_cases.customer_use_cases import (
     GetCustomerService,
     ListCustomersService,
@@ -79,3 +85,10 @@ def record_admin_call(call: AdminCall) -> None:
     """
     with get_session_factory().begin() as session:
         RecordAdminCallService(SqlAlchemyAuditLog(session), SystemClock()).execute(call)
+
+
+def send_security_alerts(session: Session, webhook: str) -> SendSecurityAlerts:
+    """타이머 명령(scripts/send_admin_alerts.py)이 쓴다. 관리자 화면 주소는 화면 허용 출처의 첫 번째."""
+    admin_url = f"{get_settings().frontend_url}/admin/security"
+    return SendSecurityAlertsService(SqlAccessLogReader(session), SqlAlchemySentAlertLog(session),
+                                     SlackWebhookSender(webhook), SystemClock(), admin_url)

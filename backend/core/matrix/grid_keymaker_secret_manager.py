@@ -56,6 +56,9 @@ class Settings(BaseSettings):
     devlog_reports_dir: str = ""
     # 방문 로그(access_logs)·관리자 감사 로그의 ip_hash = HMAC-SHA256(이 키, IP) 앞 32자. 비우면 ip_hash를 남기지 않는다
     access_log_ip_key: SecretStr = SecretStr("")
+    # 관리자 슬랙 알림(감지 높음 등급, systemd 타이머가 scripts/send_admin_alerts.py를 부른다). 슬랙 incoming webhook 주소.
+    # 비우면 알림이 꺼진다. 실패 알림 CUTPICK_ALERT_URL(alerts.env)과 따로 둔다
+    admin_alert_webhook: SecretStr = SecretStr("")
 
     @field_validator("frontend_base_url")
     @classmethod
