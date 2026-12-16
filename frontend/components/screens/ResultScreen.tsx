@@ -302,19 +302,23 @@ function SubtitleStyleControl({
   short: Short;
   onChange: (project: Project) => void;
 }) {
+  // 서버가 아는 지금 스타일. 같은 값이라 done이 돌아오면 보낸 값이 곧 서버 값이다(목록을 다시 받기 전까지 short.style은 옛 값일 수 있다)
+  const [current, setCurrent] = useState<SubtitleStyle>(short.style);
   const [value, setValue] = useState<SubtitleStyle>(short.style);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const errorId = `style-error-${short.short_id}`;
-  const changed = value !== short.style;
+  const changed = value !== current;
 
   const submit = async () => {
     setSaving(true);
     setError(null);
     try {
-      onChange(await editSubtitleStyle(projectId, short.short_id, { style: value }));
+      const next = await editSubtitleStyle(projectId, short.short_id, { style: value });
+      if (next.status === "done") setCurrent(value); // 같은 스타일이라 다시 만들 것이 없다
+      onChange(next);
     } catch (e) {
-      if (e instanceof ApiError && e.status === 422) setError("고를 수 없는 스타일이에요. 화면을 새로고침해 주세요.");
+      if (e instanceof ApiError && e.status === 422) setError("이 숏폼을 찾지 못했어요. 화면을 새로고침해 주세요.");
       else if (e instanceof ApiError && e.status === 409) setError("지금은 고칠 수 없어요. 화면을 새로고침해 주세요.");
       else setError(projectLimitMessage(e) ?? "저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.");
     } finally {
@@ -354,7 +358,7 @@ function SubtitleStyleControl({
                 className="sr-only"
               />
               {o.label}
-              {o.value === short.style && <span className="sr-only"> (지금 스타일)</span>}
+              {o.value === current && <span className="sr-only"> (지금 스타일)</span>}
             </label>
           ))}
         </div>
@@ -376,7 +380,7 @@ function SubtitleStyleControl({
           <button
             type="button"
             onClick={() => {
-              setValue(short.style);
+              setValue(current);
               setError(null);
             }}
             disabled={saving}
