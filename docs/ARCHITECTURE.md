@@ -26,7 +26,8 @@ CutPick의 구성 요소, 배포, 작업 흐름, 코드 계층을 한곳에 모�
 - **백엔드는 가볍게 둔다.** 프로젝트·작업 생성, 상태 조회, presigned URL 발급만 한다. 오래 걸리는 처리는 작업자가 하고, 화면은 상태를 폴링한다(Cloudflare 응답 제한 약 100초).
 - **큐는 Postgres `jobs` 테이블이다.** 작업자는 `FOR UPDATE SKIP LOCKED`로 작업을 받고, 리스를 heartbeat로 연장한다. 리스가 끝나고 시도가 소진되거나, 대기 기한(기본 2시간) 안에 아무도 받지 않으면 claim·조회 때 실패로 정리한다.
 - **작업자는 DB에 직접 붙지 않는다.** 백엔드 내부 API(`/api/v1/internal/jobs`)와 R2로만 만난다. 그래서 작업자 PC에 포트를 열 필요가 없다.
-- **LLM 단계**는 작업자가 `claude -p --bare`(API 키, MCP·도구 없음)로 부른다. 설계는 `docs/design/worker-llm.md`.
+- **LLM 단계**는 작업자가 단계마다 이 PC의 로컬 LLM(Ollama, 기본) 또는 `claude -p --bare`(API 키, MCP·도구 없음)로 부른다. 고르는 법은 `docs/design/worker-local-llm.md`, `claude -p` 단계는 `docs/design/worker-llm.md`.
+- **서비스 밖의 생산 도구**: `studio/`(커머스 숏폼 생산)와 `devlog/`(개발 일지·홍보 릴스, 인스타 게시·인사이트 보고)는 백엔드·화면과 연결되지 않고 같은 PC에서 손이나 systemd 타이머로 돈다. 둘 다 `worker/.venv`와 worker 모듈을 다시 쓰고 GPU 잠금을 함께 잡는다. 결과 판정은 `harness/checks/`가 하고, 의존 방향은 harness → studio·devlog 한쪽이다.
 
 ## 2. 배포
 

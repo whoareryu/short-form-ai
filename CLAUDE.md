@@ -26,6 +26,8 @@
 | [backend/tests](backend/tests/CLAUDE.md) | 서버 테스트 |
 | [frontend](frontend/CLAUDE.md) | 화면 |
 | [worker](worker/CLAUDE.md) | GPU 작업자 |
+| [studio](studio/CLAUDE.md) | 커머스 숏폼 생산(트렌드 → 기획 → 변형) |
+| [devlog](devlog/CLAUDE.md) | 개발 일지·홍보 릴스 생성과 인스타 게시·인사이트 보고 |
 | [harness](harness/CLAUDE.md) | 에이전트 가드레일·검사·도구 |
 | [loop](loop/CLAUDE.md) | 실험 루프 |
 | [docs](docs/CLAUDE.md) | 정의·설계·스펙·계획·검증 기록 |
