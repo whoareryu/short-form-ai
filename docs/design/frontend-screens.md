@@ -58,7 +58,7 @@ failed ─retry→ 실패한 단계의 상태
 | 2 | 처리 대기 (공용) | `uploaded`, `preprocessing`, `analyzing`, `planning`, `rendering` | `GET "/{id}"` 폴링 | 현재 단계 표시, 예상 5~15분 안내, 창을 닫아도 된다는 안내 |
 | 3 | 인물 리스트·주인공 선택 | `awaiting_protagonist` | `POST "/{id}/protagonist"` | 인물 썸네일 그리드, 여러 명 선택 = 합치기, 블러 켜기/끄기, "주인공이 아닌 얼굴은 모두 블러" 안내 |
 | 4 | 자막 검토·수정 (음성 영상만) | `awaiting_transcript_review` | `GET`·`POST transcript` | 문장별 시간·텍스트 목록, 텍스트만 수정, 원본 영상 함께 보기(문장 클릭 시 해당 시간으로 이동) |
-| 5 | 결과: 숏폼 목록 | `done` | `GET "/{id}/shorts"` | 9:16 카드 2~5개, 미리보기 재생, 제목·구간, 개별 다운로드. 길이는 `cuts` 길이의 합, 구간 막대는 컷마다 따로 그리고 컷이 둘 이상이면 글자는 "원본 N구간". 카드 아래 자막 스타일 고르기(풀자막/하이라이트 라디오, 영상 프로젝트만): 다른 값을 고르고 "다시 만들기"를 누르면 `POST "/{id}/shorts/{short_id}/style"`로 그 숏폼만 다시 만든다(훅 제목 고침과 같은 흐름·오류 문구, 구현 `frontend/components/screens/ResultScreen.tsx`). 숏폼 응답에 낱말 시각이 없어 하이라이트는 막지 않는다 |
+| 5 | 결과: 숏폼 목록 | `done` | `GET "/{id}/shorts"` | 9:16 카드 2~5개, 미리보기 재생, 제목·구간, 개별 다운로드. 길이는 `cuts` 길이의 합, 구간 막대는 컷마다 따로 그리고 컷이 둘 이상이면 글자는 "원본 N구간". 카드 아래 자막 스타일 고르기(풀자막/하이라이트 라디오, 영상 프로젝트만): 다른 값을 고르고 "다시 만들기"를 누르면 `POST "/{id}/shorts/{short_id}/style"`로 그 숏폼만 다시 만든다(훅 제목 고침과 같은 흐름·오류 문구, 구현 `frontend/components/screens/ResultScreen.tsx`). 숏폼 응답에 낱말 시각이 없어 하이라이트는 막지 않는다. 카드 맨 아래 평가 줄 "이 숏폼 어때요?"(D4, `frontend/components/result/ShortFeedbackRow.tsx`, 사진 프로젝트도 보인다): 좋아요는 바로 `PUT "/{id}/shorts/{short_id}/feedback"`, 아쉬워요는 이유 칩(여러 개)·메모(300자, 글자 수 표시)를 펼쳐 "보내기", 눌린 버튼을 다시 누르면 `DELETE`로 취소. 처음 상태는 `GET "/{id}/shorts"`의 `feedback`. 다운로드를 확인하면 숏폼마다 `POST "/{id}/shorts/{short_id}/download"`를 결과를 기다리지 않고 보낸다(실패해도 내려받는다) |
 | 6 | 실패 | `failed` | (재시도 API 없음) | `failure_reason` 문구, 실패 단계, 재시도 버튼 |
 
 무음 영상은 3 → 2(처리 대기) → 5로 가고 4를 건너뛴다.

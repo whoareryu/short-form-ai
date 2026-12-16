@@ -8,7 +8,9 @@ import type {
   EditSubtitleStyleRequest,
   Project,
   SelectProtagonistRequest,
+  ShortFeedback,
   Shorts,
+  SubmitShortFeedbackRequest,
   Transcript,
 } from "@/contracts/editing";
 import { api, ApiError } from "@/lib/api";
@@ -40,6 +42,15 @@ export const editHookTitle = (id: string, shortId: string, req: EditHookTitleReq
   api<Project>(`${P}/${id}/shorts/${encodeURIComponent(shortId)}/hook-title`, post(req));
 export const editSubtitleStyle = (id: string, shortId: string, req: EditSubtitleStyleRequest) =>
   api<Project>(`${P}/${id}/shorts/${encodeURIComponent(shortId)}/style`, post(req));
+const shortPath = (id: string, shortId: string) => `${P}/${id}/shorts/${encodeURIComponent(shortId)}`;
+export const submitShortFeedback = (id: string, shortId: string, req: SubmitShortFeedbackRequest) =>
+  api<ShortFeedback>(`${shortPath(id, shortId)}/feedback`, { method: "PUT", body: JSON.stringify(req) });
+export const deleteShortFeedback = (id: string, shortId: string) =>
+  api<void>(`${shortPath(id, shortId)}/feedback`, { method: "DELETE" });
+/** 다운로드를 눌렀다고 알린다(204). 기록일 뿐이라 결과·실패는 무시한다. */
+export function recordShortDownload(id: string, shortId: string): void {
+  api<void>(`${shortPath(id, shortId)}/download`, post()).catch(() => {});
+}
 export const retryProject = (id: string) => api<Project>(`${P}/${id}/retry`, post());
 
 /**
