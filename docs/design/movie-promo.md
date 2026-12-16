@@ -59,7 +59,7 @@ movie.json
 | 2. 영화 전용 렌더 새로 만들기 | 레터박스, 크레딧 블록 같은 영화 예고편 문법 | 범위가 크고, 3편 비교를 먼저 해 봐야 무엇이 필요한지 안다 |
 
 흐름(`python -m studio.movie <작품 폴더> [--out DIR]`):
-1. `movie.json`을 검사하고, 사진 전부를 `rights_check`로 확인한다. 하나라도 실패하면 아무것도 만들지 않는다.
+1. `movie.json`을 검사하고, 사진 전부를 `studio/rights.py`의 `asset_report`(`harness/checks/rights_check.py`와 같은 판정)로 확인한다. 하나라도 실패하면 아무것도 만들지 않는다.
 2. 3편 각각 `claude -p`를 한 번씩 부른다. 정해 준 훅으로 구성표 하나를 쓰게 한다. 프롬프트는 `studio/library/prompts/movie-promo@v1.json`(버전 관리, `tag-trend`와 같은 방식)이고, 입력은 사진 이미지와 `movie.json`이다(데이터 블록, 지시가 아님).
 3. 구성표는 `Storyboard` 형식 검사에 더해 아래 영화 규칙을 코드로 검사한다. 어기면 한 번 다시 묻고, 또 어기면 그 편은 실패로 남긴다.
    - 끝 카드 `title`은 `movie.json`의 `title`과 같고, `cta`는 `watch`와 같다.

@@ -13,7 +13,7 @@
   - `disclosure_check.py`: 변형 영상 표시 판정(`disclosure_present` = 1.0). 메타(`disclosure.ai`·`ad`, 배지 문구·0초~끝 구간), 캡션 첫 줄("AI"·"광고"), 배지 영역 화소(같은 함수로 다시 그린 배지의 글자 안쪽 노랑·어두운 바탕을 초당 2장 전 구간 비교). 문구의 법적 충분성은 사람이 정한다
   - `prepost_check.py`: 변형 편 폴더 하나의 게시 전 검사(로드맵 3A, 설계 `docs/design/commerce-3a-posting.md` 4장). 싼 것부터 `no_payment`·`plan_link`(`loop_check.plan_link_problem`)·`caption_core`(`devlog.publish.check_caption`) → `disclosure_check` → `rights_check` → `promo_check`(다섯 지표) → `variant_check`를 하위 프로세스로 차례로 돌리고 하나라도 실패하면 뒤는 건너뛴다. 기준값은 각 검사 파일 그대로. `--json` 결과 `{pass, failed, metrics, skipped, video_sha256, caption_sha256}`
   - `post_check.py`: 3A 게시 판정(`posts_published` ≥ 7, `posts_ungated` = 0, `daily_extra` ≤ 1). `posts.json`과 `gate.jsonl`·게시 폴더 sha256을 대조한다. `[--base devlog/out] [--since] [--date] [--json OUT]`
-- `tests/`: 하네스 테스트(`worker/.venv`로 돈다, `scripts/check.sh`가 돌린다). 받아쓰기는 가짜로 넣고 길이·박자는 실제 FFmpeg로 본다. `test_import_direction.py`는 의존 방향(harness → studio·devlog만, studio는 devlog를 부르지 않는다)을 지킨다. `test_studio_devlog_sync.py`는 그래서 studio가 따로 둔 배지 그림(`_pill`)·끝 문구·곡 출처가 devlog 원본과 같은지 본다.
+- `tests/`: 하네스 테스트(`worker/.venv`로 돈다, `scripts/check.sh`가 돌린다). 받아쓰기는 가짜로 넣고 길이·박자는 실제 FFmpeg로 본다. `test_import_direction.py`는 의존 방향(harness → studio·devlog만, studio는 devlog를 부르지 않고, worker는 셋 다 부르지 않는다)을 지킨다. `test_studio_devlog_sync.py`는 그래서 studio가 따로 둔 배지 그림(`_pill`)·끝 문구·곡 출처가 devlog 원본과 같은지 본다.
 - `tools/`: 에이전트가 호출하는 도구.
 
 규칙
