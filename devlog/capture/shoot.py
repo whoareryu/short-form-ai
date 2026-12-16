@@ -45,7 +45,7 @@ def project(pid: str, status: str, **kw) -> dict:
 PERSONS = [{"person_id": f"p{i}", "thumbnail_url": f"{MEDIA}/person-{i}.png"} for i in (1, 2, 3)]
 # (파일 이름, 주소, 프로젝트 또는 None, 로그인 여부). 파일 이름 첫 마디가 다르면 일지에서 따로 쓰인다(sources._family).
 SCENES = [
-    ("upload", "/", None, True),
+    ("upload", "/video", None, True),
     ("photo", "/photo", None, True),
     ("login", "/login", None, False),
     ("processing", "/projects/00000000-0000-4000-8000-000000000001",
@@ -87,7 +87,7 @@ WAIT_MEDIA = """async () => {
     if (v.readyState >= 1) seek(); else v.addEventListener('loadedmetadata', seek, {once: true});
     setTimeout(done, 5000);
   })));
-  await Promise.all([...document.images].map(i => i.complete ? null : new Promise(d => { i.onload = i.onerror = d; })));
+  await Promise.all([...document.images].map(i => i.complete ? null : new Promise(d => { i.onload = i.onerror = d; setTimeout(d, 5000); })));
 }"""
 
 
