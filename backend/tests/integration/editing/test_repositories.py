@@ -81,7 +81,9 @@ def test_project_round_trip_through_every_state(db_session):
 
     project.mark_uploaded(10, T0)
     project.start_preprocessing(T0)
-    project.record_preprocessing(MediaKind.SPEECH, [Person("p1", "persons/p1.jpg"), Person("p2", "p2.jpg")], T0)
+    project.record_preprocessing(MediaKind.SPEECH, [Person("p1", "persons/p1.jpg"), Person("p2", "p2.jpg"),
+                                                    Person("p3", "p3.jpg")], T0)
+    project.merge_persons(["p3", "p1"], T0)
     project.select_protagonist(["p2", "p1"], True, T0)
     project.record_analysis([TranscriptSegment("s1", 0, 1.5, "안녕"), TranscriptSegment("s2", 1.5, 3.0, "hi")], T0)
     project.confirm_transcript({"s1": "반가워"}, T0, end_card=EndCard("내 채널", "https://example.com/v"))
@@ -103,7 +105,8 @@ def test_project_round_trip_through_every_state(db_session):
     assert loaded.shorts[0].style is SubtitleStyle.FULL_SUBTITLE
     assert loaded.shorts[0].edl == {"cuts": [[0, 1.5]], "zoom": 1.2}
     assert loaded.end_card == EndCard("내 채널", "https://example.com/v")
-    assert loaded.protagonist_person_ids == ("p2", "p1")
+    assert loaded.protagonist_person_ids == ("p2", "p1", "p3")
+    assert loaded.persons[2] == Person("p3", "p3.jpg", merged_into="p1")
 
 
 def test_photo_project_round_trip(db_session):

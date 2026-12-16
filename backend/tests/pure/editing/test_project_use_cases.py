@@ -11,6 +11,7 @@ from apps.editing.app.dtos.project_dtos import (
     EditHookTitleCommand,
     EditSubtitleStyleCommand,
     EndCardInput,
+    MergePersonsCommand,
     SegmentEdit,
     SelectProtagonistCommand,
 )
@@ -24,9 +25,12 @@ from apps.editing.app.use_cases.project_use_cases import (
     GetTranscriptService,
     IssueUploadUrlService,
     ListShortsService,
+    MergePersonsService,
+    ResetPersonsService,
     RetryProjectService,
     SelectProtagonistService,
 )
+from apps.editing.app.use_cases._shared import plan_payload, render_payload
 from apps.editing.domain.errors import (
     DailyProjectLimitReached,
     InvalidStateTransition,
@@ -355,6 +359,75 @@ def test_select_in_wrong_state(env):
     project = env.uploaded()
     with pytest.raises(InvalidStateTransition):
         select(env, project.id)
+
+
+def three_persons(env):
+    project = env.uploaded()
+    project.record_preprocessing(MediaKind.SPEECH, [Person(f"p{i}", f"persons/p{i}.jpg") for i in (1, 2, 3)], T0)
+    return project
+
+
+def merge(env, project_id, person_ids, owner=OWNER):
+    service = MergePersonsService(env.projects, env.storage, env.clock, SETTINGS)
+    return service.execute(MergePersonsCommand(project_id=project_id, owner_id=owner, person_ids=list(person_ids)))
+
+
+def reset(env, project_id, owner=OWNER):
+    return ResetPersonsService(env.projects, env.storage, env.clock, SETTINGS).execute(project_id, owner)
+
+
+def test_merge_persons_shows_one_person_and_creates_no_job(env):
+    project = three_persons(env)
+    jobs = len(env.jobs.for_project(project.id))
+    env.clock.advance(5)
+    dto = merge(env, project.id, ["p3", "p1"])
+    assert [p.person_id for p in dto.persons] == ["p1", "p2"]
+    assert dto.persons[0].thumbnail_url == f"https://fake/get/projects/{project.id}/artifacts/persons/p1.jpg"
+    url = f"https://fake/get/projects/{project.id}/artifacts/persons"
+    assert [(m.person_id, m.thumbnail_url) for m in dto.persons[0].members] == [("p1", f"{url}/p1.jpg"),
+                                                                                 ("p3", f"{url}/p3.jpg")]
+    assert [(m.person_id, m.thumbnail_url) for m in dto.persons[1].members] == [("p2", f"{url}/p2.jpg")]
+    assert dto.status == "awaiting_protagonist" and dto.updated_at == env.clock.now()
+    assert env.projects.locked == {project.id} and len(env.jobs.for_project(project.id)) == jobs
+
+
+def test_merge_errors(env):
+    project = three_persons(env)
+    with pytest.raises(UnknownPerson):
+        merge(env, project.id, ["p1", "zz"])
+    with pytest.raises(InvalidValue):
+        merge(env, project.id, ["p1"])
+    with pytest.raises(ProjectNotFound):
+        merge(env, project.id, ["p1", "p2"], owner=uuid4())
+    with pytest.raises(ProjectNotFound):
+        reset(env, project.id, owner=uuid4())
+    select(env, project.id)
+    with pytest.raises(InvalidStateTransition):
+        merge(env, project.id, ["p1", "p2"])
+    with pytest.raises(InvalidStateTransition):
+        reset(env, project.id)
+
+
+def test_reset_persons_shows_preprocess_groups(env):
+    project = three_persons(env)
+    merge(env, project.id, ["p1", "p2"])
+    dto = reset(env, project.id)
+    assert [p.person_id for p in dto.persons] == ["p1", "p2", "p3"]
+
+
+def test_merged_protagonist_reaches_every_worker_payload(env):
+    """analyze·plan·render payload의 주인공 id는 묶음의 원래 id 전부, 고르지 않은 인물은 빠진다(블러 대상)."""
+    project = three_persons(env)
+    merge(env, project.id, ["p1", "p3"])
+    dto = select(env, project.id, person_ids=["p1"])
+    assert dto.protagonist_person_ids == ["p1", "p3"]
+    assert env.jobs.for_project(project.id)[-1].payload["protagonist_person_ids"] == ["p1", "p3"]
+    project.record_analysis([], T0)
+    assert plan_payload(project)["protagonist_person_ids"] == ["p1", "p3"]
+    project.confirm_transcript({}, T0)
+    project.record_plan([Short("a", 0, "A", SubtitleStyle.HIGHLIGHT, 0, 5, {})], T0)
+    payload = render_payload(project, project.shorts)
+    assert payload["protagonist_person_ids"] == ["p1", "p3"] and payload["blur_enabled"] is True
 
 
 def reviewing(env):

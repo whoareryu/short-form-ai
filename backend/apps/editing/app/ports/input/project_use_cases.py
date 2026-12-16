@@ -11,6 +11,7 @@ from apps.editing.app.dtos.project_dtos import (
     CreateProjectCommand,
     EditHookTitleCommand,
     EditSubtitleStyleCommand,
+    MergePersonsCommand,
     ProjectDto,
     ProjectPageDto,
     SelectProtagonistCommand,
@@ -42,6 +43,16 @@ class GetProject(ABC):
 class ListProjects(ABC):
     @abstractmethod
     def execute(self, owner_id: UUID, *, limit: int, offset: int) -> ProjectPageDto: ...
+
+
+class MergePersons(ABC):
+    @abstractmethod
+    def execute(self, cmd: MergePersonsCommand) -> ProjectDto: ...
+
+
+class ResetPersons(ABC):
+    @abstractmethod
+    def execute(self, project_id: UUID, owner_id: UUID) -> ProjectDto: ...
 
 
 class SelectProtagonist(ABC):

@@ -12,6 +12,7 @@ from apps.editing.domain.errors import (
     InvalidUpload,
     InvalidValue,
     RetryLimitExceeded,
+    TooManyMergedPersons,
     UnknownPerson,
     UnknownSegment,
     UnknownShort,
@@ -175,6 +176,118 @@ def test_select_protagonist_before_persons_rejected(status):
 def test_select_protagonist_after_failure_rejected():
     p = at(S.ANALYZING)
     p.fail(FailureCode.JOB_FAILED, JobKind.ANALYZE, T1)
+    with pytest.raises(InvalidStateTransition):
+        p.select_protagonist(["p1"], True, T1)
+
+
+# 인물 합치기·되돌리기(인물 선택 단계)
+
+
+def choosing(n: int = 4) -> Project:
+    p = at(S.PREPROCESSING)
+    p.record_preprocessing(MediaKind.SPEECH, [Person(f"p{i}", f"persons/p{i}.jpg") for i in range(1, n + 1)], T1)
+    return p
+
+
+def visible(p: Project) -> list[str]:
+    return [x.person_id for x in p.visible_persons]
+
+
+def test_members_of_lists_group_in_list_order():
+    p = choosing()
+    assert [x.person_id for x in p.members_of("p2")] == ["p2"]  # 합치지 않은 인물은 자기 자신만
+    p.merge_persons(["p4", "p1", "p2"], T1)
+    assert [x.person_id for x in p.members_of("p1")] == ["p1", "p2", "p4"]
+
+
+def test_merge_persons_keeps_first_listed_as_representative():
+    p = choosing()
+    assert p.merge_persons(["p3", "p1"], T1 + timedelta(minutes=1)) is True
+    assert visible(p) == ["p1", "p2", "p4"]  # 대표는 목록 앞쪽(오래 나온) 인물, 썸네일도 그 인물 것
+    assert p.visible_persons[0].thumbnail_name == "persons/p1.jpg"
+    assert [x.person_id for x in p.persons] == ["p1", "p2", "p3", "p4"]  # 원래 인물은 그대로 남는다
+    assert p.status == S.AWAITING_PROTAGONIST and p.updated_at == T1 + timedelta(minutes=1)
+
+
+def test_merge_merged_groups_and_hidden_ids_resolve_to_their_group():
+    p = choosing()
+    p.merge_persons(["p2", "p4"], T1)
+    p.merge_persons(["p3", "p4"], T1)  # p4는 p2 묶음으로 풀린다
+    assert visible(p) == ["p1", "p2"]
+    assert p.merge_persons(["p2", "p3"], T1) is False  # 이미 한 묶음(재전송)
+    p.merge_persons(["p1", "p2"], T1)
+    assert visible(p) == ["p1"]
+
+
+def test_merge_persons_rejects_bad_ids():
+    p = choosing()
+    with pytest.raises(UnknownPerson):
+        p.merge_persons(["p1", "nobody"], T1)
+    with pytest.raises(InvalidValue):
+        p.merge_persons(["p1", "p1"], T1)
+    with pytest.raises(InvalidValue):
+        p.merge_persons(["p1"], T1)
+    assert visible(p) == ["p1", "p2", "p3", "p4"]
+
+
+@pytest.mark.parametrize("status", [S.PREPROCESSING, S.ANALYZING, S.DONE])
+def test_merge_and_reset_only_while_choosing_protagonist(status):
+    p = at(status)
+    with pytest.raises(InvalidStateTransition):
+        p.merge_persons(["p1", "p2"], T1)
+    with pytest.raises(InvalidStateTransition):
+        p.reset_persons(T1)
+
+
+def test_reset_persons_restores_preprocess_groups():
+    p = choosing()
+    assert p.reset_persons(T1) is False  # 합친 것이 없으면 그대로
+    p.merge_persons(["p1", "p3"], T1)
+    p.merge_persons(["p2", "p4"], T1)
+    assert p.reset_persons(T1 + timedelta(minutes=2)) is True
+    assert visible(p) == ["p1", "p2", "p3", "p4"] and p.updated_at == T1 + timedelta(minutes=2)
+
+
+def test_protagonist_of_merged_person_covers_every_member():
+    """render는 faces.json의 원래 person_id로 블러를 정하므로 주인공 id는 묶음 안 원래 id 전부다."""
+    p = choosing()
+    p.merge_persons(["p1", "p3"], T1)
+    p.select_protagonist(["p1"], True, T1)
+    assert p.protagonist_person_ids == ("p1", "p3")
+
+
+def test_merged_persons_not_chosen_stay_blurred():
+    """주인공이 아닌 묶음의 원래 id는 하나도 주인공 id에 들어가지 않는다(블러 대상으로 남는다)."""
+    p = choosing()
+    p.merge_persons(["p2", "p4"], T1)
+    p.select_protagonist(["p3"], True, T1)
+    assert p.protagonist_person_ids == ("p3",)
+
+
+def test_merge_rejects_group_over_protagonist_limit():
+    """고를 때가 아니라 합칠 때 막는다: 펼친 원래 id가 20개를 넘는 묶음은 주인공으로 고를 수 없다."""
+    p = choosing(22)
+    p.merge_persons([f"p{i}" for i in range(1, 21)], T1)  # 20명 묶음은 된다
+    with pytest.raises(TooManyMergedPersons):
+        p.merge_persons(["p1", "p21"], T1)
+    assert visible(p) == ["p1", "p21", "p22"]  # 거절하면 바뀌지 않는다
+
+
+def test_protagonist_limit_counts_expanded_ids():
+    p = choosing(21)
+    p.merge_persons(["p1", "p21"], T1)
+    with pytest.raises(InvalidValue):
+        p.select_protagonist([f"p{i}" for i in range(1, 21)], True, T1)  # 고른 것은 20개, 펼치면 21개
+    p.select_protagonist([f"p{i}" for i in range(1, 20)], True, T1)
+    assert len(p.protagonist_person_ids) == 20
+
+
+def test_selecting_hidden_id_selects_its_group_and_repeat_is_idempotent():
+    p = choosing()
+    p.merge_persons(["p1", "p3"], T1)
+    p.select_protagonist(["p3", "p2"], True, T1)
+    assert p.protagonist_person_ids == ("p1", "p3", "p2")
+    assert p.select_protagonist(["p2", "p1"], True, T1) is False  # 같은 묶음을 고른 재전송
     with pytest.raises(InvalidStateTransition):
         p.select_protagonist(["p1"], True, T1)
 

@@ -10,6 +10,7 @@ from apps.editing.adapter.inbound.api.schemas.project_schemas import (
     CreateProjectRequest,
     EditHookTitleRequest,
     EditSubtitleStyleRequest,
+    MergePersonsRequest,
     ProjectListResponse,
     ProjectResponse,
     SelectProtagonistRequest,
@@ -26,6 +27,7 @@ from apps.editing.app.dtos.project_dtos import (
     CreateProjectCommand,
     EditHookTitleCommand,
     EditSubtitleStyleCommand,
+    MergePersonsCommand,
     EndCardInput,
     PhotoInput,
     ProjectDto,
@@ -44,6 +46,10 @@ def to_create_command(req: CreateProjectRequest, owner_id: UUID) -> CreateProjec
 def to_create_photo_command(req: CreatePhotoProjectRequest, owner_id: UUID) -> CreatePhotoProjectCommand:
     photos = [PhotoInput(**p.model_dump()) for p in req.photos]
     return CreatePhotoProjectCommand(owner_id=owner_id, prompt=req.prompt, photos=photos)
+
+
+def to_merge_command(project_id: UUID, owner_id: UUID, req: MergePersonsRequest) -> MergePersonsCommand:
+    return MergePersonsCommand(project_id=project_id, owner_id=owner_id, person_ids=req.person_ids)
 
 
 def to_select_command(project_id: UUID, owner_id: UUID, req: SelectProtagonistRequest) -> SelectProtagonistCommand:
