@@ -22,7 +22,7 @@ from apps.admin.app.use_cases.insight_use_cases import GetServiceInsightsService
 from apps.admin.domain.errors import CustomerNotFound, InvalidCursor
 from apps.admin.domain.value_objects.audit_action import AuditAction
 from apps.admin.domain.value_objects.customer_cursor import CustomerCursor
-from apps.admin.domain.value_objects.insight_range import KST, range_days, range_start
+from apps.admin.domain.value_objects.report_range import SERVICE_TZ, ReportRange
 from apps.admin.domain.value_objects.masked_email import mask_email
 from tests.pure.admin.test_admin_use_cases import FakeAuditLog, FixedClock
 
@@ -53,10 +53,10 @@ def test_cursor_round_trip_and_rejects_garbage():
 
 def test_range_uses_korean_days():
     late = datetime(2026, 12, 16, 15, 30, tzinfo=UTC)  # 한국은 이미 17일 00:30
-    assert range_days("today", late) == [date(2026, 12, 17)]
-    assert range_start("today", late) == datetime(2026, 12, 17, tzinfo=KST)
-    assert range_days("7d", NOW) == [date(2026, 12, 10) + timedelta(days=i) for i in range(7)]
-    assert len(range_days("30d", NOW)) == 30 and range_days("30d", NOW)[-1] == date(2026, 12, 16)
+    assert ReportRange("today").days_list(late) == [date(2026, 12, 17)]
+    assert ReportRange("today").since(late) == datetime(2026, 12, 17, tzinfo=SERVICE_TZ)
+    assert ReportRange("7d").days_list(NOW) == [date(2026, 12, 10) + timedelta(days=i) for i in range(7)]
+    assert len(ReportRange("30d").days_list(NOW)) == 30 and ReportRange("30d").days_list(NOW)[-1] == date(2026, 12, 16)
 
 
 def record(user_id: UUID, active: datetime, email: str | None = "person@example.com") -> CustomerRecord:
@@ -146,8 +146,8 @@ def metrics(done: int, failed: int, daily: list[DailyCount]) -> ServiceMetrics:
 def test_insights_fill_empty_days_and_rate():
     reader = FakeMetrics(metrics(3, 1, [DailyCount(day=date(2026, 12, 12), signups=2)]))
     result = GetServiceInsightsService(reader, FixedClock()).execute("7d")
-    assert reader.since == datetime(2026, 12, 10, tzinfo=KST) == result.since
-    assert [d.day for d in result.daily] == range_days("7d", NOW)
+    assert reader.since == datetime(2026, 12, 10, tzinfo=SERVICE_TZ) == result.since
+    assert [d.day for d in result.daily] == ReportRange("7d").days_list(NOW)
     assert [d.signups for d in result.daily] == [0, 0, 2, 0, 0, 0, 0]
     assert result.completion_rate == 0.75
     empty = GetServiceInsightsService(FakeMetrics(metrics(0, 0, [])), FixedClock()).execute("today")
