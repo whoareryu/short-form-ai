@@ -80,3 +80,6 @@ worker/assets/stickers/*.part
 # studio 외부 API 키와 수집 원자료(공식 API 응답, 보관 기한이 있어 git 밖에 둔다)
 studio/.env
 studio/data/
+
+# 소개 화면 쇼케이스 원본(전체본·credits.json, 화면은 frontend/public/landing 복사본을 쓴다. docs/review-verification/landing-showcase.md 5절)
+/frontend-assets/
