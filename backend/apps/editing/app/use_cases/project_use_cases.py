@@ -42,6 +42,7 @@ from apps.editing.app.ports.output.clock import Clock
 from apps.editing.app.ports.output.job_repository import JobRepository
 from apps.editing.app.ports.output.object_storage import ObjectStorage
 from apps.editing.app.ports.output.project_repository import ProjectRepository
+from apps.editing.app.ports.output.short_feedback_repository import ShortFeedbackRepository
 from apps.editing.app.use_cases._shared import (
     compose_payload,
     enqueue_job,
@@ -53,6 +54,7 @@ from apps.editing.app.use_cases._shared import (
     promo_render_payload,
     reap_stale_jobs_for_project,
     render_payload,
+    to_feedback_dto,
     transcript_payload,
 )
 from apps.editing.domain.entities.project import Project
@@ -307,13 +309,16 @@ class ConfirmTranscriptService(ConfirmTranscript):
 
 
 class ListShortsService(ListShorts):
-    def __init__(self, projects: ProjectRepository, storage: ObjectStorage, settings: EditingSettings) -> None:
+    def __init__(self, projects: ProjectRepository, feedbacks: ShortFeedbackRepository, storage: ObjectStorage,
+                 settings: EditingSettings) -> None:
         self._projects = projects
+        self._feedbacks = feedbacks
         self._storage = storage
         self._settings = settings
 
     def execute(self, project_id: UUID, owner_id: UUID) -> list[ShortDto]:
         project = load_project(self._projects, project_id, owner_id=owner_id)
+        feedbacks = {f.short_id: f for f in self._feedbacks.list_for_project(project.id)}
         return [
             ShortDto(
                 short_id=s.short_id,
@@ -330,6 +335,7 @@ class ListShortsService(ListShorts):
                 )
                 if s.output_name
                 else None,
+                feedback=to_feedback_dto(feedbacks[s.short_id]) if s.short_id in feedbacks else None,
             )
             for s in project.shorts
         ]

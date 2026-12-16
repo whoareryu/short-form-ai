@@ -61,3 +61,29 @@ def test_heartbeat_lease_is_committed_when_storage_unavailable(client, storage, 
         with get_session_factory().begin() as session:
             session.execute(text("DELETE FROM editing_jobs WHERE project_id = :id"), {"id": project_id})
             session.execute(text("DELETE FROM editing_projects WHERE id = :id"), {"id": project_id})
+
+
+def test_feedback_and_download_are_committed(client, storage):
+    from tests.integration.editing.conftest import complete
+
+    project_id = create_uploaded_project(client, storage)
+    try:
+        complete(client, storage, claim(client), {"media_kind": "silent", "persons": []})
+        client.post(f"{PROJECTS}/{project_id}/protagonist", json={"person_ids": [], "blur_enabled": False})
+        complete(client, storage, claim(client), {"transcript": []})
+        complete(client, storage, claim(client), {"shorts": [
+            {"short_id": "sh1", "title": "t", "style": "full_subtitle", "start": 0, "end": 2,
+             "edl": {"version": 1, "cuts": [{"start": 0, "end": 2}]}}]})
+        complete(client, storage, claim(client), {"outputs": [{"short_id": "sh1", "output_name": "shorts/sh1.mp4"}]})
+        assert client.put(f"{PROJECTS}/{project_id}/shorts/sh1/feedback", json={"rating": "good"}).status_code == 200
+        assert client.post(f"{PROJECTS}/{project_id}/shorts/sh1/download").status_code == 204
+        [short] = client.get(f"{PROJECTS}/{project_id}/shorts").json()["shorts"]
+        assert short["feedback"]["rating"] == "good"
+        with get_session_factory().begin() as session:
+            count = session.execute(text("SELECT count FROM editing_short_downloads WHERE project_id = :id"),
+                                    {"id": project_id}).scalar_one()
+        assert count == 1
+    finally:
+        with get_session_factory().begin() as session:
+            session.execute(text("DELETE FROM editing_jobs WHERE project_id = :id"), {"id": project_id})
+            session.execute(text("DELETE FROM editing_projects WHERE id = :id"), {"id": project_id})

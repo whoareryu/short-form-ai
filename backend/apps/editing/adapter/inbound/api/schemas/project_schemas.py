@@ -18,6 +18,8 @@ ProjectKindName = Literal["video", "photo"]
 MediaKindName = Literal["speech", "silent"]
 SubtitleStyleName = Literal["full_subtitle", "highlight"]
 FailureCodeName = Literal["job_failed", "lease_expired", "worker_unavailable", "source_too_long"]
+FeedbackRatingName = Literal["good", "bad"]
+FeedbackReasonName = Literal["bad_cut", "bad_subtitle", "bad_blur", "bad_framing", "boring", "other"]
 MAX_SEGMENT_EDITS = 5000
 _FORBID = ConfigDict(extra="forbid")  # 공개 요청은 모르는 키를 422로 거부한다
 
@@ -160,6 +162,15 @@ class CutResponse(BaseModel):
     end: float
 
 
+class ShortFeedbackResponse(BaseModel):
+    """내 평가."""
+
+    rating: FeedbackRatingName
+    reasons: list[FeedbackReasonName]  # 아쉬워요 이유. 좋아요면 []
+    note: str | None
+    updated_at: datetime
+
+
 class ShortResponse(BaseModel):
     short_id: str
     index: int
@@ -170,6 +181,7 @@ class ShortResponse(BaseModel):
     hook_title: str | None
     download_url: str | None
     cuts: list[CutResponse]  # 원본 기준 컷(시간순). 길이는 컷 길이의 합
+    feedback: ShortFeedbackResponse | None  # 내 평가. 없으면 null
 
 
 class ShortsResponse(BaseModel):
@@ -197,3 +209,13 @@ class EditSubtitleStyleRequest(BaseModel):
     model_config = _FORBID
 
     style: SubtitleStyleName
+
+
+class SubmitShortFeedbackRequest(BaseModel):
+    """좋아요(good) 또는 아쉬워요(bad). 이유는 아쉬워요일 때만 여러 개(중복 없이), 메모는 선택이고 앞뒤 공백을 뗀다."""
+
+    model_config = _FORBID
+
+    rating: FeedbackRatingName
+    reasons: list[FeedbackReasonName] = Field(default=[], max_length=6)
+    note: Text | None = Field(default=None, max_length=300)

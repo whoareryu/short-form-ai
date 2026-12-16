@@ -5,6 +5,7 @@ from uuid import UUID
 
 from pydantic import BaseModel
 
+from apps.editing.app.dtos.feedback_dtos import ShortFeedbackDto
 from apps.editing.domain.value_objects.statuses import SubtitleStyle
 
 
@@ -127,6 +128,7 @@ class ShortDto(BaseModel):
     hook_title: str | None  # EDL의 훅 제목
     cuts: list[CutDto]  # EDL의 컷. EDL에 없으면 빈 목록
     download_url: str | None
+    feedback: ShortFeedbackDto | None = None  # 내 평가. 없으면 None
 
 
 class EditHookTitleCommand(BaseModel):
