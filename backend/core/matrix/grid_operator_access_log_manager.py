@@ -204,8 +204,8 @@ class AccessLogMiddleware:
             await self.app(scope, receive, tracked_send)
         finally:
             if not state.get(_SKIP):
-                row = _row(scope, state, status_code, int((time.perf_counter() - started) * 1000))
                 try:
+                    row = _row(scope, state, status_code, int((time.perf_counter() - started) * 1000))
                     await run_in_threadpool(write_access_log, row)
                 except Exception:
                     logger.warning("방문 로그를 남기지 못했다: %s %s", scope["method"], scope["path"], exc_info=True)
