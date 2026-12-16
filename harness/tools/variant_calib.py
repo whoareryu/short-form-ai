@@ -20,7 +20,6 @@ import random
 import sys
 from pathlib import Path
 
-import numpy as np
 from PIL import Image, ImageEnhance
 
 from harness.checks.variant_check import box_crop, color_distance, color_hist, eer, run_embed, square_crop

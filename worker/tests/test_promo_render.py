@@ -10,7 +10,7 @@ import pytest
 from PIL import Image
 
 from media.probe import probe
-from render.overlays import CAPTION_TOP_CENTER, HOOK_BAND, SUB_CENTER, SUB_TOP
+from render.overlays import CAPTION_TOP_CENTER, HOOK_BAND, SUB_TOP
 import render.promo as promo
 from render.promo import (MOTIONS, build_promo_command, hook_band_top, narration_plan, promo_overlays,
                           scene_frame)
