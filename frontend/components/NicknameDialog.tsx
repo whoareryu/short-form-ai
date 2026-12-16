@@ -87,7 +87,7 @@ export function NicknameDialog({ current, required, onClose }: Props) {
           aria-labelledby={titleId}
           onKeyDown={onKeyDown}
           onClick={(e) => e.stopPropagation()}
-          className="flex w-full max-w-[440px] scene flex-col gap-[22px] rounded-lg border border-line bg-white p-6 shadow-modal md:p-8"
+          className="flex w-full max-w-[440px] scene flex-col gap-[22px] rounded-2xl border border-line bg-white p-6 shadow-modal md:p-8"
         >
           <div className="flex flex-col gap-2.5">
             <h2 id={titleId} className="m-0 font-head text-[24px] tracking-[-0.02em]">
@@ -115,7 +115,7 @@ export function NicknameDialog({ current, required, onClose }: Props) {
                 spellCheck={false}
                 aria-invalid={error ? true : undefined}
                 aria-describedby={hintId}
-                className="h-12 rounded-md border border-line-strong bg-bg px-4 text-[15px] text-fg focus:border-accent-text"
+                className="h-12 rounded-[10px] border border-line-strong bg-bg px-4 text-[15px] text-fg focus:border-accent-text"
               />
               <span id={hintId} role={error ? "alert" : undefined} className={`text-sm ${error ? "text-danger" : "text-fg-subtle"}`}>
                 {error ?? RULE}
@@ -136,7 +136,7 @@ export function NicknameDialog({ current, required, onClose }: Props) {
                 <button
                   type="button"
                   onClick={close}
-                  className="flex h-12 items-center rounded-md border border-line-strong px-[22px] text-[15px] font-semibold hover:bg-raised"
+                  className="flex h-12 items-center rounded-[10px] border border-line-strong px-[22px] text-[15px] font-semibold hover:bg-raised"
                 >
                   취소
                 </button>
@@ -144,7 +144,7 @@ export function NicknameDialog({ current, required, onClose }: Props) {
               <button
                 type="submit"
                 disabled={saving}
-                className="flex h-12 items-center rounded-md bg-accent px-6 text-[15px] font-bold text-accent-ink transition-transform active:scale-[0.98] disabled:opacity-60"
+                className="flex h-12 items-center rounded-[10px] bg-accent px-6 text-[15px] font-bold text-accent-ink transition-transform active:scale-[0.98] disabled:opacity-60"
               >
                 {saving ? "저장하는 중…" : "저장"}
               </button>

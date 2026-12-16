@@ -63,7 +63,7 @@ export function FailedScreen({ project, onChange }: ScreenProps) {
   };
 
   const code = [project.failure_code?.toUpperCase(), stamp(project.updated_at)].filter(Boolean).join(" · ");
-  const outline = "flex h-12 items-center rounded-md border border-line-strong bg-white px-6 text-base font-semibold text-fg no-underline transition-transform active:scale-[0.98] [@media(hover:hover)]:hover:bg-raised";
+  const outline = "flex h-12 items-center rounded-[10px] border border-line-strong bg-white px-6 text-base font-semibold text-fg no-underline transition-transform active:scale-[0.98] [@media(hover:hover)]:hover:bg-raised";
 
   return (
     <WorkScene
@@ -79,21 +79,21 @@ export function FailedScreen({ project, onChange }: ScreenProps) {
           <br />
           멈췄어요
         </h1>
-        <div className="panel flex flex-col gap-2 rounded-[12px] p-5">
+        <div className="panel flex flex-col gap-2 rounded-2xl p-5">
           <span className="text-[13px] font-semibold text-fg-subtle">사유</span>
           <span className="text-base leading-[1.6]">{reasonText(project.failure_code, name)}</span>
           <span className="font-mono text-xs text-fg-subtle">{code}</span>
         </div>
 
         {error && (
-          <div role="alert" className="flex flex-col gap-1 scene rounded-md border border-danger bg-white px-4 py-3.5 text-sm leading-[1.55]">
+          <div role="alert" className="flex flex-col gap-1 scene rounded-xl border border-danger bg-white px-4 py-3.5 text-sm leading-[1.55]">
             <strong className="font-bold text-danger">다시 시도하지 못했어요</strong>
             <span className="text-fg-muted">네트워크 연결을 확인한 뒤 다시 눌러 주세요.</span>
           </div>
         )}
 
         {limitMessage && (
-          <div role="alert" className="flex flex-col gap-1 scene rounded-md border border-danger bg-white px-4 py-3.5 text-sm leading-[1.55]">
+          <div role="alert" className="flex flex-col gap-1 scene rounded-xl border border-danger bg-white px-4 py-3.5 text-sm leading-[1.55]">
             <strong className="font-bold text-danger">더 이상 다시 시도할 수 없어요</strong>
             <span className="text-fg-muted">{limitMessage}</span>
           </div>
@@ -101,7 +101,7 @@ export function FailedScreen({ project, onChange }: ScreenProps) {
 
         <div className="flex flex-wrap items-center gap-2.5">
           {limitMessage ? (
-            <a href={restart.href} className="flex h-12 items-center rounded-md bg-accent px-[26px] text-base font-bold text-accent-ink no-underline transition-transform active:scale-[0.98]">
+            <a href={restart.href} className="flex h-12 items-center rounded-[10px] bg-accent px-[26px] text-base font-bold text-accent-ink no-underline transition-transform active:scale-[0.98]">
               {restart.label}
             </a>
           ) : retryable ? (
@@ -110,7 +110,7 @@ export function FailedScreen({ project, onChange }: ScreenProps) {
                 type="button"
                 aria-disabled={busy}
                 onClick={retry}
-                className="flex h-12 items-center rounded-md bg-accent px-7 text-base font-bold text-accent-ink transition-transform active:scale-[0.98]"
+                className="flex h-12 items-center rounded-[10px] bg-accent px-7 text-base font-bold text-accent-ink transition-transform active:scale-[0.98]"
               >
                 다시 시도
               </button>
@@ -119,7 +119,7 @@ export function FailedScreen({ project, onChange }: ScreenProps) {
               </a>
             </>
           ) : (
-            <a href={restart.href} className="flex h-12 items-center rounded-md bg-accent px-[26px] text-base font-bold text-accent-ink no-underline transition-transform active:scale-[0.98]">
+            <a href={restart.href} className="flex h-12 items-center rounded-[10px] bg-accent px-[26px] text-base font-bold text-accent-ink no-underline transition-transform active:scale-[0.98]">
               {restart.label}
             </a>
           )}
@@ -138,7 +138,7 @@ export function FailedScreen({ project, onChange }: ScreenProps) {
       </div>
 
       {stage && (
-        <div className="panel rounded-[12px] px-5 py-1 md:px-6 [&>ol]:border-t-0">
+        <div className="panel rounded-2xl px-5 py-1 md:px-6 [&>ol]:border-t-0">
           <StageList stages={stagesOf(project)} failed={stagesOf(project).indexOf(stage)} />
         </div>
       )}

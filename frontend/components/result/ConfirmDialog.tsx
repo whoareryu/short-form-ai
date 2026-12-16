@@ -65,7 +65,7 @@ export function ConfirmDialog({ shorts, blurEnabled, confirmLabel, onCancel, onC
           aria-modal="true"
           aria-labelledby={titleId}
           onKeyDown={onKeyDown}
-          className="flex w-full max-w-[560px] scene flex-col gap-[22px] rounded-lg border border-line bg-white p-6 shadow-modal md:p-8"
+          className="flex w-full max-w-[560px] scene flex-col gap-[22px] rounded-2xl border border-line bg-white p-6 shadow-modal md:p-8"
         >
           <div className="flex flex-col gap-2.5">
             <span className="text-[13px] font-semibold text-accent-text">다운로드 전 확인</span>
@@ -89,7 +89,7 @@ export function ConfirmDialog({ shorts, blurEnabled, confirmLabel, onCancel, onC
                     muted
                     playsInline
                     aria-label={`${s.title} 첫 장면`}
-                    className="aspect-[9/16] w-full rounded-sm bg-media object-cover"
+                    className="aspect-[9/16] w-full rounded-lg bg-media object-cover"
                   />
                   <span className="truncate text-[13px] text-fg-muted">{s.title}</span>
                 </div>
@@ -116,7 +116,7 @@ export function ConfirmDialog({ shorts, blurEnabled, confirmLabel, onCancel, onC
             <button
               type="button"
               onClick={onCancel}
-              className="flex h-12 items-center rounded-md border border-line-strong px-[22px] text-[15px] font-semibold hover:bg-raised"
+              className="flex h-12 items-center rounded-[10px] border border-line-strong px-[22px] text-[15px] font-semibold hover:bg-raised"
             >
               취소
             </button>
@@ -124,7 +124,7 @@ export function ConfirmDialog({ shorts, blurEnabled, confirmLabel, onCancel, onC
               type="button"
               onClick={onConfirm}
               disabled={!both}
-              className={`flex h-12 items-center rounded-md px-6 text-[15px] font-bold transition-transform active:scale-[0.98] ${both ? "bg-accent text-accent-ink" : "bg-raised text-fg-subtle"}`}
+              className={`flex h-12 items-center rounded-[10px] px-6 text-[15px] font-bold transition-transform active:scale-[0.98] ${both ? "bg-accent text-accent-ink" : "bg-raised text-fg-muted"}`}
             >
               {confirmLabel}
             </button>

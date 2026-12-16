@@ -54,11 +54,11 @@ export function ProcessingScreen({ project }: ScreenProps) {
       {photo ? (
         <PromptPanel prompt={project.prompt ?? ""} />
       ) : (
-        <div className="panel flex flex-col gap-4 rounded-[12px] p-3 md:p-4">
+        <div className="panel flex flex-col gap-4 rounded-2xl p-3 md:p-4">
           <div
             role="img"
             aria-label="업로드한 원본 영상 미리보기"
-            className="relative aspect-video overflow-hidden rounded-sm bg-media"
+            className="relative aspect-video overflow-hidden rounded-xl bg-media"
           >
             {src ? (
               // 자동 재생하지 않는 정지 프레임. #t=0.1은 Safari에서 첫 프레임을 그리게 하는 미디어 프래그먼트다.
@@ -78,14 +78,14 @@ export function ProcessingScreen({ project }: ScreenProps) {
               </span>
           )}
           {meta && Number.isFinite(meta.duration) && (
-            <span className="absolute bottom-3 left-3 rounded-sm bg-black/55 px-2 py-[5px] font-mono text-xs tabular-nums text-white md:bottom-5 md:left-5 md:px-2.5 md:py-1.5">
+            <span className="absolute bottom-3 left-3 rounded-md bg-black/55 px-2 py-[5px] font-mono text-xs tabular-nums text-white md:bottom-5 md:left-5 md:px-2.5 md:py-1.5">
               {clock2(meta.duration)}
               {meta.height > 0 && <span className="hidden md:inline"> · {meta.height}p</span>}
             </span>
           )}
           {/* 시안은 탐지 개수를 보여 주지만 백엔드가 탐지 개수를 주지 않아 개수 없이 표시한다. 전처리·분석 단계에만 보인다. */}
           {stage <= 1 && (
-            <span className="absolute right-5 top-5 hidden items-center gap-2 rounded-sm bg-black/55 px-3 py-[7px] text-[13px] font-semibold text-white md:flex">
+            <span className="absolute right-5 top-5 hidden items-center gap-2 rounded-md bg-black/55 px-3 py-[7px] text-[13px] font-semibold text-white md:flex">
               <span aria-hidden="true" className="inline-block size-1.5 rounded-full bg-cobalt-hi" />
               분석 중
             </span>
@@ -112,7 +112,7 @@ export function ProcessingScreen({ project }: ScreenProps) {
             평소보다 오래 걸리고 있어요. 처리 서버가 바쁘거나 멈췄을 수 있어요. 이 창을 닫았다가 나중에 다시 들어와도 이어서 볼 수 있어요.
           </p>
         )}
-        <div className="panel flex flex-col gap-4 rounded-[12px] px-5 pb-2 pt-5 md:px-6">
+        <div className="panel flex flex-col gap-4 rounded-2xl px-5 pb-2 pt-5 md:px-6">
           <StageTrack stages={stages} current={stage} />
           <StageList stages={stages} current={stage} />
         </div>
@@ -125,7 +125,7 @@ export function ProcessingScreen({ project }: ScreenProps) {
 /** 사진 프로젝트의 왼쪽 칸: 올린 설명(prompt). 올린 사진의 주소는 응답에 없어 보여 주지 않는다. */
 function PromptPanel({ prompt }: { prompt: string }) {
   return (
-    <div className="panel flex flex-col gap-2 rounded-[12px] p-5 md:p-6">
+    <div className="panel flex flex-col gap-2 rounded-2xl p-5 md:p-6">
       <span className="text-[13px] font-semibold text-fg-subtle">홍보할 내용</span>
       <p className="m-0 whitespace-pre-wrap break-words text-base leading-[1.7]">{prompt}</p>
     </div>
@@ -174,17 +174,17 @@ function CopyLinkBox({ text = "약 5~15분 걸려요. 창을 닫아도 이 링�
   };
 
   return (
-    <div className="panel flex flex-col gap-3 rounded-[12px] p-4 md:gap-3.5 md:p-5">
+    <div className="panel flex flex-col gap-3 rounded-2xl p-4 md:gap-3.5 md:p-5">
       <span className="text-sm leading-[1.55] md:text-[15px]">{text}</span>
       <div className="flex gap-2">
-        <span className="hidden h-11 min-w-0 flex-1 items-center overflow-hidden whitespace-nowrap rounded-md border border-line bg-white px-3.5 font-mono text-[13px] text-fg-muted md:flex">
+        <span className="hidden h-11 min-w-0 flex-1 items-center overflow-hidden whitespace-nowrap rounded-[10px] border border-line bg-white px-3.5 font-mono text-[13px] text-fg-muted md:flex">
           {href.replace(/^https?:\/\//, "")}
         </span>
         <button
           type="button"
           aria-live="polite"
           onClick={copy}
-          className="flex h-12 flex-1 items-center justify-center whitespace-nowrap rounded-md bg-accent px-[18px] text-[15px] font-bold text-accent-ink md:h-11 md:flex-none md:text-sm"
+          className="flex h-12 flex-1 items-center justify-center whitespace-nowrap rounded-[10px] bg-accent px-[18px] text-[15px] font-bold text-accent-ink md:h-11 md:flex-none md:text-sm"
         >
           {copied ? "복사됨 ✓" : "링크 복사"}
         </button>

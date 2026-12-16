@@ -203,7 +203,7 @@ export function PrivacyScreen() {
             위탁(제26조) 공개도 겸해요.
           </p>
           {TRANSFERS.map((t) => (
-            <div key={t.to} className="flex flex-col gap-2 rounded-sm border border-line bg-surface p-4">
+            <div key={t.to} className="flex flex-col gap-2 rounded-xl border border-line bg-surface p-4">
               <h3 className={H3}>{t.to}</h3>
               <ul className={UL}>
                 {t.what.map((w, i) => (

@@ -138,7 +138,7 @@ export function TranscriptScreen({ project, onChange }: ScreenProps) {
         />
       </div>
 
-      <div className="panel mx-3 flex min-h-0 flex-col overflow-hidden rounded-[12px] md:mx-6 lg:mx-0">
+      <div className="panel mx-3 flex min-h-0 flex-col overflow-hidden rounded-2xl md:mx-6 lg:mx-0">
         {segments === null ? (
           <>
             <div className="border-b border-line p-5 text-[13px] text-fg-subtle">
@@ -146,7 +146,7 @@ export function TranscriptScreen({ project, onChange }: ScreenProps) {
             </div>
             {loadError ? (
               <div className="p-5">
-                <div role="alert" className="flex items-start gap-3 scene rounded-md border border-danger bg-white px-4 py-3.5">
+                <div role="alert" className="flex items-start gap-3 scene rounded-xl border border-danger bg-white px-4 py-3.5">
                   <span aria-hidden="true" className="font-bold text-danger">!</span>
                   <div className="flex flex-1 flex-col gap-1">
                     <span className="text-sm font-semibold">자막을 불러오지 못했어요</span>
@@ -176,14 +176,14 @@ export function TranscriptScreen({ project, onChange }: ScreenProps) {
                   <strong className="text-base">문장 {all.length}개</strong>
                   <span className="text-[13px] font-semibold text-accent-text">수정 {edited.length}</span>
                 </div>
-                <div role="group" aria-label="문장 필터" className="flex rounded-md border border-line-strong p-0.5">
+                <div role="group" aria-label="문장 필터" className="flex rounded-[10px] border border-line-strong p-0.5">
                   {(["all", "mod"] as const).map((f) => (
                     <button
                       key={f}
                       type="button"
                       aria-pressed={filter === f}
                       onClick={() => setFilter(f)}
-                      className={`rounded-sm px-3 py-1.5 text-[13px] font-semibold ${filter === f ? "bg-ink text-white" : "text-fg-subtle hover:text-fg"}`}
+                      className={`rounded-md px-3 py-1.5 text-[13px] font-semibold ${filter === f ? "bg-ink text-white" : "text-fg-subtle hover:text-fg"}`}
                     >
                       {f === "all" ? "전체" : "수정됨"}
                     </button>
@@ -212,7 +212,7 @@ export function TranscriptScreen({ project, onChange }: ScreenProps) {
 
             <div className="flex flex-col gap-2.5 border-t border-line px-5 pb-5 pt-4">
               {invalidInput && (
-                <div role="alert" className="flex items-start gap-3 scene rounded-md border border-danger bg-white px-4 py-3.5">
+                <div role="alert" className="flex items-start gap-3 scene rounded-xl border border-danger bg-white px-4 py-3.5">
                   <span aria-hidden="true" className="font-bold text-danger">!</span>
                   <div className="flex flex-1 flex-col gap-1">
                     <span className="text-sm font-semibold">마지막 안내 화면 입력을 확인해 주세요</span>
@@ -223,7 +223,7 @@ export function TranscriptScreen({ project, onChange }: ScreenProps) {
                 </div>
               )}
               {saveError && (
-                <div role="alert" className="flex items-start gap-3 scene rounded-md border border-danger bg-white px-4 py-3.5">
+                <div role="alert" className="flex items-start gap-3 scene rounded-xl border border-danger bg-white px-4 py-3.5">
                   <span aria-hidden="true" className="font-bold text-danger">!</span>
                   <div className="flex flex-1 flex-col gap-1">
                     <span className="text-sm font-semibold">수정 내용을 저장하지 못했어요</span>
@@ -242,7 +242,7 @@ export function TranscriptScreen({ project, onChange }: ScreenProps) {
               <details
                 open={endCardOpen}
                 onToggle={(e) => setEndCardOpen(e.currentTarget.open)}
-                className="group rounded-md border border-line bg-white px-3.5"
+                className="group rounded-xl border border-line bg-white px-3.5"
               >
                 <summary className="flex min-h-10 cursor-pointer list-none items-center gap-2 text-[13px] font-semibold [&::-webkit-details-marker]:hidden">
                   <span aria-hidden="true" className="text-fg-subtle transition-transform group-open:rotate-90">▸</span>
@@ -259,7 +259,7 @@ export function TranscriptScreen({ project, onChange }: ScreenProps) {
                       aria-invalid={invalidInput || undefined}
                       value={channelName}
                       onChange={(e) => setChannelName(e.target.value)}
-                      className={`h-10 rounded-sm border bg-transparent px-3 text-[14px] text-fg ${invalidInput ? "border-danger" : "border-line-strong"}`}
+                      className={`h-11 rounded-[10px] border bg-transparent px-3 text-[14px] text-fg ${invalidInput ? "border-danger" : "border-line-strong"}`}
                     />
                   </label>
                   <label className="flex flex-col gap-1 text-xs text-fg-muted">
@@ -273,7 +273,7 @@ export function TranscriptScreen({ project, onChange }: ScreenProps) {
                       placeholder="https://"
                       value={videoUrl}
                       onChange={(e) => setVideoUrl(e.target.value)}
-                      className={`h-10 rounded-sm border bg-transparent px-3 text-[14px] text-fg ${invalidInput ? "border-danger" : "border-line-strong"}`}
+                      className={`h-11 rounded-[10px] border bg-transparent px-3 text-[14px] text-fg ${invalidInput ? "border-danger" : "border-line-strong"}`}
                     />
                   </label>
                   <span className="text-[13px] text-fg-subtle">비워 두면 &apos;전체 영상이 궁금하다면&apos;이 나와요</span>
@@ -283,7 +283,7 @@ export function TranscriptScreen({ project, onChange }: ScreenProps) {
                 type="button"
                 onClick={confirm}
                 disabled={saving}
-                className="flex h-12 items-center justify-center rounded-md bg-accent text-base font-bold text-accent-ink transition-transform active:scale-[0.98] disabled:opacity-60"
+                className="flex h-12 items-center justify-center rounded-[10px] bg-accent text-base font-bold text-accent-ink transition-transform active:scale-[0.98] disabled:opacity-60"
               >
                 {saving ? "확정하는 중…" : "자막 확정"}
               </button>

@@ -23,7 +23,7 @@ type View =
   | { k: "invalid"; name: string; issues: Issue[]; hint: string };
 type Progress = { loaded: number; total: number; start: number };
 
-const PRIMARY = "flex h-12 items-center justify-center rounded-md bg-accent px-6 text-base font-bold text-accent-ink transition-transform active:scale-[0.98] disabled:bg-raised disabled:text-fg-subtle disabled:active:scale-100";
+const PRIMARY = "flex h-12 items-center justify-center rounded-[10px] bg-accent px-6 text-base font-bold text-accent-ink transition-transform active:scale-[0.98] disabled:bg-raised disabled:text-fg-muted disabled:active:scale-100";
 
 function eta(p: Progress): string {
   const pct = p.total ? Math.floor((p.loaded / p.total) * 100) : 0;
@@ -232,7 +232,7 @@ export function UploadScreen() {
           </div>
 
           <div
-            className="deck flex min-h-[320px] flex-col overflow-hidden rounded-[12px] md:min-h-[420px]"
+            className="deck flex min-h-[320px] flex-col overflow-hidden rounded-2xl md:min-h-[420px]"
             onDragEnter={onDragEnter}
             onDragOver={onDragOver}
             onDragLeave={onDragLeave}
@@ -257,7 +257,7 @@ export function UploadScreen() {
             </div>
             <div className="flex flex-1 flex-col p-3 md:p-4">
             {offline && (
-              <p role="alert" className="scene m-0 mb-3 rounded-sm border border-danger bg-white px-4 py-3 text-sm font-medium text-danger">
+              <p role="alert" className="scene m-0 mb-3 rounded-xl border border-danger bg-white px-4 py-3 text-sm font-medium text-danger">
                 서버에 연결할 수 없어요. 잠시 뒤 다시 영상을 골라 주세요.
               </p>
             )}
@@ -268,7 +268,7 @@ export function UploadScreen() {
 
         {/* 타임라인 띠: 이 서비스가 하는 일(긴 영상에서 구간 고르기)을 어두운 편집기 판 위 타임라인으로 */}
         <section aria-labelledby="how" className="mx-auto w-full max-w-[1320px] px-5 md:px-10">
-          <div className="deck flex flex-col gap-6 rounded-[12px] px-5 py-8 md:px-8 md:py-10">
+          <div className="deck flex flex-col gap-6 rounded-2xl px-5 py-8 md:px-8 md:py-10">
             <div className="flex flex-col gap-1.5 md:flex-row md:items-baseline md:justify-between md:gap-6">
               <h2 id="how" className="m-0 text-title-sub">
                 고른 구간 하나가 세로 숏폼 하나가 돼요
@@ -354,7 +354,7 @@ const FAQ: [string, string][] = [
 
 function Idle({ onPick, disabled, loggedOut }: { onPick: () => void; disabled: boolean; loggedOut: boolean }) {
   return (
-    <div className="flex flex-1 flex-col items-center justify-center gap-4 rounded-[8px] border border-dashed border-line-strong px-5 py-10 text-center md:gap-5">
+    <div className="flex flex-1 flex-col items-center justify-center gap-4 rounded-xl border border-dashed border-line-strong px-5 py-10 text-center md:gap-5">
       <span aria-hidden="true" className="grid size-12 place-items-center rounded-full bg-accent text-accent-ink md:size-14">
         <Arrow />
       </span>
@@ -382,7 +382,7 @@ function Idle({ onPick, disabled, loggedOut }: { onPick: () => void; disabled: b
 
 function DragOver({ name }: { name?: string }) {
   return (
-    <div className="flex flex-1 flex-col items-center justify-center gap-4 rounded-[8px] border-2 border-accent-text bg-accent-soft px-5 text-center">
+    <div className="flex flex-1 flex-col items-center justify-center gap-4 rounded-xl border-2 border-accent-text bg-accent-soft px-5 text-center">
       <span aria-hidden="true" className="grid size-14 place-items-center rounded-full bg-accent text-accent-ink">
         <Arrow down />
       </span>
@@ -404,7 +404,7 @@ function Uploading(props: {
   return (
     <div className="flex flex-1 flex-col gap-6 p-2 md:p-3">
       <div className="flex items-center gap-[18px]">
-        <div className="relative aspect-video w-32 flex-none overflow-hidden rounded-sm border border-line bg-media">
+        <div className="relative aspect-video w-32 flex-none overflow-hidden rounded-lg border border-line bg-media">
           <video
             src={`${p.url}#t=0.1`}
             muted
@@ -478,7 +478,7 @@ function Invalid({ name, issues, hint, onPick }: { name: string; issues: Issue[]
   return (
     <div
       role="alert"
-      className="scene flex flex-1 flex-col gap-[22px] rounded-[8px] border border-danger bg-white p-5 md:p-7"
+      className="scene flex flex-1 flex-col gap-[22px] rounded-xl border border-danger bg-white p-5 md:p-7"
     >
       <div className="flex flex-col gap-1.5">
         <strong className="text-[20px] font-bold tracking-[-0.02em]">이 영상은 올릴 수 없어요</strong>
@@ -497,7 +497,7 @@ function Invalid({ name, issues, hint, onPick }: { name: string; issues: Issue[]
       </ul>
       <span className="text-[14px] leading-[1.55] text-fg-muted">{hint}</span>
       <div className="flex-1" />
-      <button type="button" onClick={onPick} className="flex h-12 items-center justify-center rounded-md bg-fg text-[15px] font-bold text-bg transition-transform active:scale-[0.98]">
+      <button type="button" onClick={onPick} className="flex h-12 items-center justify-center rounded-[10px] bg-fg text-[15px] font-bold text-bg transition-transform active:scale-[0.98]">
         다른 파일 선택
       </button>
     </div>

@@ -2,49 +2,50 @@
 /* CLAUDE.md는 frontend 밖(docs/)을 가리키는 심볼릭 링크라 Turbopack이 읽지 못한다. 스캔에서 뺀다. */
 @source not "../CLAUDE.md";
 
-/* 디자인 토큰: "편집 프로그램 모티프"(docs/design/frontend-visual.md, 2026-12-17). 사이트는 밝은 화면 하나다(나이트 모드 없음).
-   바탕은 종이색(paper)·흰색, 편집기 판은 먹색(deck). 강조색은 코발트 하나다. 채움(주 버튼, 선택 구간)은 accent·accent-soft·accent-ink(흰 글자),
-   글자와 선(링크, 포커스, 선택 테두리, 진행 막대)은 accent-text. 노란색(brand)은 로고와 재생 헤드에만 쓴다.
-   개성은 색이 아니라 구조(타임라인·트랙·모니터·미디어 빈)와 타이포(Pretendard 제목 + JetBrains Mono 타임코드)로 낸다.
-   2026-12-16의 진한 원색 섹션(.scene-deep, coral-deep·teal-deep·orange-deep 등)은 2026-12-17에 되돌렸다("너무 정신없다"). */
+/* 디자인 토큰: "밝은 캔버스 + 어두운 스튜디오"(2026-12-17 사용자 지시서). 사이트는 밝은 화면 하나다(나이트 모드 없음).
+   바탕은 흰색(#FFFFFF)과 오프화이트(paper, #F8FAFC)를 섹션마다 번갈아 쓴다. 영상·타임라인·샘플 카드는 어두운 스튜디오 판(.deck, #111827~#0B0F17)과 white/10 선이다.
+   강조색은 파랑 #2563EB 하나로, 주 버튼과 활성 상태에만 쓴다. 노란색(brand)은 로고에만 쓴다. 재생 헤드는 강조색(brand-text)이다.
+   글자 대비(흰 바탕 / #F8FAFC): fg 17.9 / 17.1, fg-muted 7.6 / 7.2, fg-subtle 4.8 / 4.6, accent 5.2 / 4.9.
+   fg-subtle은 raised(#F1F5F9) 위에서 4.3이라 raised·sunken 위 글자에는 fg-muted를 쓴다. */
 @theme {
-  --color-bg: #eceef1;
-  --color-surface: #f8f9fa;
-  --color-raised: #e2e5e9;
-  --color-sunken: #dfe2e6;
-  --color-line: #d3d7dc;
-  --color-line-strong: #a9afb7;
-  --color-fg: #15171a;
-  --color-fg-muted: #4d535c;
-  --color-fg-subtle: #5f6670;
-  --color-accent: #2d5be3;
-  --color-accent-hover: #2149c2;
-  --color-accent-soft: rgb(45 91 227 / 0.14);
+  --color-bg: #f8fafc;
+  --color-surface: #ffffff;
+  --color-raised: #f1f5f9;
+  --color-sunken: #e2e8f0;
+  --color-line: #e2e8f0;
+  --color-line-strong: #8391a6; /* 입력·보조 버튼 테두리: 흰 바탕 3.2:1 */
+  --color-fg: #0f172a;
+  --color-fg-muted: #475569;
+  --color-fg-subtle: #64748b;
+  --color-accent: #2563eb;
+  --color-accent-hover: #1d4ed8;
+  --color-accent-soft: rgb(37 99 235 / 0.1);
   --color-accent-ink: #ffffff;
-  --color-accent-text: #2449c4;
-  /* 노란색: 로고와 재생 헤드(편집기 상징) 전용. 밝은 바탕 위 선·글자는 brand-text(짙은 황토)를 쓴다. */
+  --color-accent-text: #2563eb;
+  /* 노란색: 로고 전용. */
   --color-brand: #f2c14e;
-  --color-brand-text: #8a5a00;
+  /* 재생 헤드·타임코드(편집기 상징). 이름은 예전 그대로 두고 값만 강조색으로 바꿨다. */
+  --color-brand-text: #2563eb;
   /* 경고 상태(관리자 보안 화면). 노란 계열이지만 브랜드와 따로 둔다. */
   --color-warn: #8a5a00;
   --color-warn-soft: rgb(242 193 78 / 0.22);
-  --color-danger: #b3261e;
-  --color-danger-soft: rgb(179 38 30 / 0.08);
-  --color-off: #a9afb7;
-  --color-media: #101113; /* 영상·썸네일 자리(편집기 모니터처럼 늘 검다) */
+  --color-danger: #b91c1c;
+  --color-danger-soft: rgb(185 28 28 / 0.08);
+  --color-off: #94a3b8;
+  --color-media: #0b0f17; /* 영상·썸네일 자리(늘 어둡다) */
 
-  /* 바탕과 편집기 판 */
-  --color-paper: #f5f4f0; /* 첫 화면·업로드·작업 화면 바탕(중성 종이색) */
-  --color-ink: #16171a; /* 밝은 바탕 위 제목 */
-  --color-deck: #16171a; /* 편집기 판(먹색). 안의 토큰은 .deck이 어두운 값으로 덮어쓴다 */
-  --color-cobalt: #2d5be3; /* 영상 위 배지(accent와 같은 값, 판과 무관하게 고정) */
-  --color-cobalt-hi: #6e8bff; /* 영상 위 작은 상태 점 */
-  /* 타임라인 클립 블록: 편집기처럼 채도를 낮춘 색. 타임라인 트랙 안에서만 쓴다. */
-  --color-clip-1: #56698f;
-  --color-clip-2: #5d7a6b;
-  --color-clip-3: #85704f;
-  --color-clip-4: #76627f;
-  --color-clip-5: #4e7479;
+  /* 바탕과 스튜디오 판 */
+  --color-paper: #f8fafc; /* 오프화이트: 섹션 교차, 업로드·작업 화면 바탕 */
+  --color-ink: #0f172a; /* 밝은 바탕 위 제목 */
+  --color-deck: #111827; /* 스튜디오 판. 안의 토큰은 .deck이 어두운 값으로 덮어쓴다 */
+  --color-cobalt: #2563eb; /* 영상 위 배지(accent와 같은 값, 판과 무관하게 고정) */
+  --color-cobalt-hi: #60a5fa; /* 영상 위 작은 상태 점 */
+  /* 타임라인·단계 클립 블록: 채도를 낮춘 차가운 색(흰 글자 6:1 이상). 타임라인 트랙 안에서만 쓴다. */
+  --color-clip-1: #475569;
+  --color-clip-2: #3b5b7a;
+  --color-clip-3: #3f6b5c;
+  --color-clip-4: #6b5a45;
+  --color-clip-5: #36667a;
 
   --font-head: "Pretendard Variable", Pretendard, sans-serif;
   --font-sans: "Pretendard Variable", Pretendard, sans-serif;
@@ -52,14 +53,14 @@
 
   /* 제목 단계(한국어 기준): 화면마다 크기를 따로 정하지 않고 아래 넷 가운데 하나(text-title-*)를 쓴다.
      굵기 650~750, 자간 -0.02~-0.03em, 줄 간격 1.18~1.25. 줄바꿈은 html의 word-break: keep-all과 의미 단위 <br>로 맞춘다. */
-  --text-title-hero: clamp(38px, 5vw, 80px); /* 첫 화면 제목 하나(왼쪽 칸, 오른쪽은 편집기 판) */
-  --text-title-hero--line-height: 1.12;
+  --text-title-hero: clamp(38px, 4.6vw, 68px); /* 첫 화면 제목 하나(왼쪽 칸, 오른쪽은 스튜디오 판) */
+  --text-title-hero--line-height: 1.15;
   --text-title-hero--letter-spacing: -0.035em;
-  --text-title-hero--font-weight: 780;
-  --text-title-page: clamp(30px, 4.2vw, 56px); /* /video·/photo 제목, 첫 화면 섹션 제목 */
+  --text-title-hero--font-weight: 800;
+  --text-title-page: clamp(30px, 3.6vw, 48px); /* /video·/photo 제목, 첫 화면 섹션 제목 */
   --text-title-page--line-height: 1.18;
   --text-title-page--letter-spacing: -0.03em;
-  --text-title-page--font-weight: 700;
+  --text-title-page--font-weight: 750;
   --text-title-work: clamp(28px, 3.4vw, 48px); /* 작업 화면(처리 중·인물 선택·자막 검토·결과·실패·404 등) 제목 */
   --text-title-work--line-height: 1.22;
   --text-title-work--letter-spacing: -0.025em;
@@ -71,10 +72,8 @@
   --text-body: 16px;
   --text-body--line-height: 1.65;
 
-  /* 패널·영상 4px(rounded-sm), 버튼·입력 6px(rounded-md), 대화상자 8px(rounded-lg) */
-  --radius-card: 4px;
-
-  --shadow-modal: 0 24px 64px rgba(0, 0, 0, 0.45);
+  /* 모서리: 작은 칩 6px(rounded-md), 버튼·입력 10px(rounded-[10px]), 카드·판 16px(rounded-2xl), 대화상자 16px */
+  --shadow-modal: 0 24px 64px -12px rgb(15 23 42 / 0.35);
 
   /* ≤ 640px 모바일, 641~1023px 1열, 1024px 이상 2열 */
   --breakpoint-md: 641px;
@@ -87,59 +86,59 @@
 
 /* 판 클래스는 components 층에 두어 Tailwind 유틸리티가 덮어쓸 수 있게 한다. */
 @layer components {
-/* 밝은 판(첫 화면·업로드·작업 화면, 대화상자, 오류 상자). 기본 토큰을 밝은 값으로 덮어써서 안의 토큰 클래스가 그대로 읽히게 한다.
-   어두운 편집기 판(.deck) 안에서도 .panel과 .scene은 이 값으로 되돌아가 어두운 글자·코발트 버튼이 된다. */
+/* 밝은 판(첫 화면·업로드·작업 화면, 대화상자, 오류 상자). 기본 토큰을 밝은 값으로 다시 적어 어두운 스튜디오 판(.deck) 안에서도
+   .panel과 .scene은 밝은 값으로 되돌아간다(어두운 글자, 파란 버튼). 값은 @theme와 같다. */
 .scene,
 .panel {
   --color-bg: #ffffff;
   --color-surface: #ffffff;
-  --color-raised: rgb(22 23 26 / 0.06);
-  --color-sunken: rgb(22 23 26 / 0.07);
-  --color-line: rgb(22 23 26 / 0.12);
-  --color-line-strong: #868d98;
-  --color-fg: #16171a;
-  --color-fg-muted: #3b414a;
-  --color-fg-subtle: #4f5661;
-  --color-ink: #16171a;
-  --color-accent: #2d5be3;
-  --color-accent-hover: #2149c2;
+  --color-raised: #f1f5f9;
+  --color-sunken: #e2e8f0;
+  --color-line: #e2e8f0;
+  --color-line-strong: #8391a6;
+  --color-fg: #0f172a;
+  --color-fg-muted: #475569;
+  --color-fg-subtle: #64748b;
+  --color-ink: #0f172a;
+  --color-accent: #2563eb;
+  --color-accent-hover: #1d4ed8;
   --color-accent-ink: #ffffff;
-  --color-accent-soft: rgb(45 91 227 / 0.12);
-  --color-accent-text: #2449c4;
-  --color-brand-text: #8a5a00;
-  --color-danger: #b3261e;
-  --color-danger-soft: rgb(179 38 30 / 0.08);
-  --color-off: #a9afb7;
+  --color-accent-soft: rgb(37 99 235 / 0.1);
+  --color-accent-text: #2563eb;
+  --color-brand-text: #2563eb;
+  --color-danger: #b91c1c;
+  --color-danger-soft: rgb(185 28 28 / 0.08);
+  --color-off: #94a3b8;
   color: var(--color-fg);
   color-scheme: light;
 }
-/* 종이색 바탕 위 흰 패널: 1px 선과 아주 옅은 그림자 하나. 편집 패널·폼·단계 목록을 담는다. */
+/* 흰 카드: 1px 선과 아주 옅은 그림자 하나. 편집 패널·폼·단계 목록을 담는다. */
 .panel {
   background: #ffffff;
-  border: 1px solid rgb(22 23 26 / 0.1);
-  box-shadow: 0 1px 2px rgb(22 23 26 / 0.04), 0 12px 32px -20px rgb(22 23 26 / 0.18);
+  border: 1px solid var(--color-line);
+  box-shadow: 0 1px 2px rgb(15 23 42 / 0.04), 0 8px 24px -16px rgb(15 23 42 / 0.12);
 }
-/* 어두운 편집기 판(먹색). 히어로 편집기, 미디어 빈, 업로드 상자, 타임라인 띠. 종이색 바탕과의 대비가 화면의 시각 축이다.
-   글자 대비(#16171a 위): fg 16:1, fg-muted 10.6:1, fg-subtle 6.9:1, accent-text 8.0:1. */
+/* 어두운 스튜디오 판. 히어로 편집기 창, 샘플 카드, 업로드 상자, 타임라인 띠. 흰 캔버스와의 대비로 영상이 돋보이게 한다.
+   글자 대비(#111827 위): fg 17.0, fg-muted 12.0, fg-subtle 6.9, accent-text 7.0. 선은 white/10. */
 .deck {
-  --color-bg: #16171a;
-  --color-surface: #1e2024;
-  --color-raised: rgb(255 255 255 / 0.08);
-  --color-sunken: #0e0f11;
+  --color-bg: #111827;
+  --color-surface: #1f2937;
+  --color-raised: rgb(255 255 255 / 0.07);
+  --color-sunken: #0b0f17;
   --color-line: rgb(255 255 255 / 0.1);
-  --color-line-strong: rgb(255 255 255 / 0.3);
-  --color-fg: #f3f2ee;
-  --color-fg-muted: #c3c6cc;
-  --color-fg-subtle: #9ca1a9;
-  --color-ink: #f3f2ee;
-  --color-accent: #2d5be3;
-  --color-accent-hover: #3d6af0;
+  --color-line-strong: rgb(255 255 255 / 0.24);
+  --color-fg: #f8fafc;
+  --color-fg-muted: #cbd5e1;
+  --color-fg-subtle: #94a3b8;
+  --color-ink: #f8fafc;
+  --color-accent: #2563eb;
+  --color-accent-hover: #3b82f6;
   --color-accent-ink: #ffffff;
-  --color-accent-soft: rgb(110 139 255 / 0.22);
-  --color-accent-text: #9db1ff;
-  --color-brand-text: #f2c14e;
-  --color-danger: #ff8a7d;
-  --color-danger-soft: rgb(255 138 125 / 0.12);
+  --color-accent-soft: rgb(96 165 250 / 0.16);
+  --color-accent-text: #60a5fa;
+  --color-brand-text: #60a5fa;
+  --color-danger: #fca5a5;
+  --color-danger-soft: rgb(252 165 165 / 0.12);
   background: var(--color-deck);
   color: var(--color-fg);
   color-scheme: dark;
@@ -162,7 +161,7 @@
   button { cursor: pointer; }
   button:disabled, [aria-disabled="true"] { cursor: not-allowed; }
   :focus-visible { outline: 2px solid var(--color-accent-text); outline-offset: 3px; }
-  ::selection { background: rgb(45 91 227 / 0.22); }
+  ::selection { background: rgb(37 99 235 / 0.2); }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -181,32 +180,13 @@
 /* 움직임 원칙: 등장은 200~600ms, ease-out(cubic-bezier(0.23, 1, 0.32, 1)), transform·opacity만. 끝없이 반복하는 장식 움직임은 두지 않는다(영상 미리보기 재생만 반복한다).
    움직임 줄이기 설정이면 위 @media가 모두 끈다. */
 
-/* 소개 화면 설명 그림(components/landing/PlayInView.tsx): 화면 밖에서는 멈춰 있다가 들어오면 한 번 재생한다. 섹션 자체는 스크롤로 움직이지 않는다. */
-/* 설명 그림은 애니메이션을 인라인 style(animation 줄임 속성)로 주므로 !important라야 멈춘다. */
-[data-play="wait"] * {
-  animation-play-state: paused !important;
+/* 첫 화면 등장: 처음 열 때(인트로가 있으면 끝난 뒤) 카피(.hero-enter)와 스튜디오 창(.hero-deck)이 8px 아래에서 한 번 나타난다.
+   페이지에서 저절로 움직이는 등장은 이것 하나다. */
+.hero-enter {
+  animation: heroRise 0.5s cubic-bezier(0.23, 1, 0.32, 1) both;
 }
-
-/* 워드마크 등장: 재생 헤드가 왼쪽에서 오른쪽으로 지나가며 글자를 드러낸다. 움직임 줄이기면 글자는 바로 보이고 헤드는 숨는다. */
-@keyframes brandWipe {
-  from { clip-path: inset(0 100% 0 0); }
-}
-.brand-wipe {
-  animation: brandWipe 0.4s cubic-bezier(0.2, 0.7, 0.2, 1) 0.3s both;
-}
-@keyframes brandHead {
-  0% { transform: translateX(0); opacity: 1; }
-  85% { opacity: 1; }
-  100% { transform: translateX(100%); opacity: 0; }
-}
-.brand-head {
-  opacity: 0;
-  animation: brandHead 0.4s cubic-bezier(0.2, 0.7, 0.2, 1) 0.3s both;
-}
-
-/* 첫 화면 편집기 판(components/landing/HeroDeck.tsx): 처음 열 때(인트로가 있으면 끝난 뒤) 8px 아래에서 한 번 나타난다(0.5초). */
 .hero-deck {
-  animation: heroRise 0.5s cubic-bezier(0.23, 1, 0.32, 1) 0.1s both;
+  animation: heroRise 0.6s cubic-bezier(0.23, 1, 0.32, 1) 0.12s both;
 }
 @keyframes heroRise {
   from { opacity: 0; transform: translateY(8px); }
@@ -229,6 +209,6 @@ html[data-intro="play"] .intro-splash {
 html[data-intro="play"] {
   overflow: hidden;
 }
-html[data-intro="play"] :is(.brand-wipe, .brand-head, .hero-deck) {
+html[data-intro="play"] :is(.hero-enter, .hero-deck) {
   animation-play-state: paused;
 }

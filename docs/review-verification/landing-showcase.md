@@ -82,7 +82,8 @@
   - "사람이 나오지 않는 장면만"을 "모르는 행인이 크게 나오는 장면은 뺐어요"로 바꿨다.
   - "원작자가 추천한 것은 아니다", "요청하면 바로 내린다"는 말을 더했다.
   - 라이선스 표기를 편마다 `CC BY 3.0`·`CC BY 4.0`으로 적는다.
-- 더 쓰지 않게 된 옛 클립(`short-wicklow-*`, `short-camping-*`, `short-flowers-lantana`)은 지웠다. `short-flowers-light`는 만드는 순서 칸(`Steps.tsx`)이 계속 쓴다.
+- 2026-12-17: 2배 화면에서 흐려 보여 미리보기를 540x960으로 다시 뽑았다(숏폼 5편은 전체본 `short-<이름>.mp4`에서 프레임 비교로 찾은 같은 8초 구간, 라떼 2편은 `devlog/out/queue/promo-20261214-f21df404-1/reel.mp4` 1080x1920의 0~7초·10~18초). webm(VP9 2패스)·mp4(H.264, 무음, faststart)·포스터(1초 지점)이고 파일당 0.34~0.59MB, 원본 대비 SSIM mp4 0.977~0.996, webm 0.962~0.991이다. 같은 날 만드는 순서 칸이 벡터 미니 화면으로 바뀌어 `short-flowers-light.*`(꽃 원본, 소개 화면에서 더 쓰지 않음)를 지우고 `media.ts`의 `CLIPS.light`·`CREDITS.flowers`와 꼬리 출처 줄을 뺐다.
+- 더 쓰지 않게 된 옛 클립(`short-wicklow-*`, `short-camping-*`, `short-flowers-lantana`)은 지웠다. `short-flowers-light`는 만드는 순서 칸(`Steps.tsx`)이 계속 썼다가 2026-12-17에 지웠다(위 줄).
 
 ## 6. 뺀 편 (2026-12-16, 사용자 결정)
 - "엄마가 서핑을 싫어했던 이유"(`surf-mom`, `sport-surf` 2편)를 소개 화면에서 뺐다. 원작자가 아닌 가족(원작자 어머니)의 얼굴이 차 안에서 크게 나온다. 원작자 본인은 스스로 CC BY로 공개했지만 어머니의 동의는 확인할 수 없다.

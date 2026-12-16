@@ -43,8 +43,8 @@ export function LoopVideo({ name, className = "", eager = false }: { name: strin
       playsInline
       preload={eager ? "auto" : "none"}
       poster={`/landing/${name}.jpg`}
-      width={360}
-      height={640}
+      width={540}
+      height={960}
       className={`block aspect-[9/16] w-full bg-media object-cover ${className}`}
     >
       <source src={`/landing/${name}.webm`} type="video/webm" />

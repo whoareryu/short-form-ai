@@ -1,19 +1,13 @@
 /**
  * 소개 화면에 쓰는 실제 결과물. 갤러리·첫 화면 카드를 바꿀 때는 이 파일만 고친다:
  * 파일을 public/landing/에 넣고 CLIPS에 한 줄, 원본이 새로 생기면 SourceId·CREDITS에 한 줄, 보일 순서는 GALLERY·HERO에 적는다.
- * 파일은 public/landing/<name>.{mp4,webm,jpg}(360x640, 무음, 4~9초)에 있다.
+ * 파일은 public/landing/<name>.{mp4,webm,jpg}(무음, 7~8초)에 있다. 모두 540x960이다(2배 화면에서 카드 폭 270px까지 선명).
  * 숏폼 원본 규칙은 docs/design/third-party-assets.md 5-1절(CC BY·CC0, 모르는 행인이 크게 나오는 장면은 빼기), 홍보 영상은 FLUX로 만든 가상 상품 사진으로 만든 것만 쓴다.
  * 새 클립을 넣을 때는 프레임을 뽑아 행인·로고를 보고 CREDITS에 원본과 라이선스를 적는다. 원본별 확인 근거는 docs/review-verification/landing-showcase.md.
  */
-export type SourceId = "flowers" | "surf" | "ski" | "xian";
+export type SourceId = "surf" | "ski" | "xian";
 
 export const CREDITS: Record<SourceId, { title: string; author: string; url: string; license: string }> = {
-  flowers: {
-    title: "4K - Macro with flowers",
-    author: "Not in Potato Quality(Efrain Lopez)",
-    url: "https://youtu.be/FXhnu4kzgI0",
-    license: "CC BY",
-  },
   surf: {
     title: "SURFING IN CHINA EP 01 | Shuangyue Bay, Huizhou",
     author: "Salty Cheeks",
@@ -44,7 +38,6 @@ export type Clip = {
 };
 
 export const CLIPS = {
-  light: { name: "short-flowers-light", title: "햇빛에 비친 풀잎", kind: "short", length: "0:27", source: "flowers" },
   surfBelong: { name: "short-surf-belong", title: "평생 소속감을 찾아 헤맸다", kind: "short", length: "0:21", source: "surf" },
   skiRun: { name: "short-ski-run", title: "제일 좋아하는 건 정상에서 끝까지", kind: "short", length: "0:19", source: "ski" },
   skiMountain: { name: "short-ski-mountain", title: "슬로베니아 기준으로 큰 산이라고?", kind: "short", length: "0:39", source: "ski" },

@@ -58,12 +58,12 @@ export function ShortCard({
           {promo ? (
             <span />
           ) : (
-            <span className="flex items-center gap-1.5 rounded-sm bg-black/55 px-2 py-1 text-[13px] font-semibold text-white">
+            <span className="flex items-center gap-1.5 rounded-md bg-black/55 px-2 py-1 text-[13px] font-semibold text-white">
               <span aria-hidden="true" className={`size-1.5 rounded-full ${full ? "bg-cobalt-hi" : "bg-white/70"}`} />
               {full ? "풀자막" : "하이라이트"}
             </span>
           )}
-          <span className="rounded-sm bg-black/55 px-2 py-1 font-mono text-xs tabular-nums text-white">{clock(length)}</span>
+          <span className="rounded-md bg-black/55 px-2 py-1 font-mono text-xs tabular-nums text-white">{clock(length)}</span>
         </div>
         <div className="pointer-events-none absolute inset-0 grid place-items-center">
           <button
@@ -78,7 +78,7 @@ export function ShortCard({
         </div>
         {playing && (
           <div className="absolute inset-x-0 bottom-0 h-[3px] bg-white/20">
-            <div className="h-full bg-brand" style={{ width: `${progress * 100}%` }} />
+            <div className="h-full bg-accent-text" style={{ width: `${progress * 100}%` }} />
           </div>
         )}
       </div>
@@ -100,7 +100,7 @@ export function ShortCard({
           onClick={onDownload}
           disabled={!short.download_url}
           aria-label={`${short.title} 다운로드`}
-          className="grid size-11 flex-none place-items-center rounded-md border border-line-strong bg-white text-base [@media(hover:hover)]:hover:bg-raised disabled:opacity-40 md:flex md:h-11 md:w-auto md:items-center md:justify-center md:gap-2 md:text-sm md:font-semibold"
+          className="grid size-11 flex-none place-items-center rounded-[10px] border border-line-strong bg-white text-base [@media(hover:hover)]:hover:bg-raised disabled:opacity-40 md:flex md:h-11 md:w-auto md:items-center md:justify-center md:gap-2 md:text-sm md:font-semibold"
         >
           <span aria-hidden="true">↓</span>
           <span className="hidden md:inline">다운로드</span>

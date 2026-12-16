@@ -15,7 +15,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#f5f4f0", // 밝은 화면 하나(paper 토큰)
+  themeColor: "#ffffff", // 밝은 화면 하나(헤더 흰 바탕)
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {

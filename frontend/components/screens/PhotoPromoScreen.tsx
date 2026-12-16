@@ -22,7 +22,7 @@ const PROMPT_MAX = 500;
 const MAX_PHOTOS = 5;
 const EXAMPLE = "성수동 카페 소소의 새 메뉴 말차 라떼를 홍보해 줘. 20대 직장인 대상";
 const PRIMARY =
-  "flex h-12 items-center justify-center rounded-md bg-accent px-6 text-base font-bold text-accent-ink transition-transform active:scale-[0.98] disabled:bg-raised disabled:text-fg-subtle disabled:active:scale-100";
+  "flex h-12 items-center justify-center rounded-[10px] bg-accent px-6 text-base font-bold text-accent-ink transition-transform active:scale-[0.98] disabled:bg-raised disabled:text-fg-muted disabled:active:scale-100";
 /** 로그인하러 갔다 와도 쓴 설명이 남도록 이 탭에 잠시 둔다. 사진(File)은 담을 수 없다. */
 const DRAFT_KEY = "cutpick.photo.prompt";
 
@@ -194,7 +194,7 @@ export function PhotoPromoScreen() {
           </div>
 
           <form
-            className="panel flex flex-col gap-6 rounded-[12px] p-5 md:p-7"
+            className="panel flex flex-col gap-6 rounded-2xl p-5 md:p-7"
             onSubmit={(e) => {
               e.preventDefault();
               void submit();
@@ -214,7 +214,7 @@ export function PhotoPromoScreen() {
               }}
             />
             {me === null && (
-              <p className="m-0 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-sm border border-line bg-raised px-4 py-3 text-[14px] text-fg-muted">
+              <p className="m-0 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-xl border border-line bg-raised px-4 py-3 text-[14px] text-fg-muted">
                 만들려면 로그인이 필요해요. 사진은 로그인한 뒤에 골라 주세요.
                 <Link href="/login?next=/photo" className="inline-flex min-h-11 items-center font-semibold text-fg underline underline-offset-[3px]">
                   로그인
@@ -229,12 +229,12 @@ export function PhotoPromoScreen() {
                 onDragOver={onDragOver}
                 onDragLeave={() => setDrag(false)}
                 onDrop={onDrop}
-                className={`deck grid grid-cols-3 gap-2.5 rounded-[8px] border border-dashed p-2.5 sm:grid-cols-5 ${drag ? "border-accent-text" : "border-transparent"}`}
+                className={`deck grid grid-cols-3 gap-2.5 rounded-xl border border-dashed p-2.5 sm:grid-cols-5 ${drag ? "border-accent-text" : "border-transparent"}`}
               >
                 {photos.map((p, i) => (
-                  <div key={p.url} className="relative aspect-square overflow-hidden rounded-sm border border-line bg-media">
+                  <div key={p.url} className="relative aspect-square overflow-hidden rounded-lg border border-line bg-media">
                     <img src={p.url} alt={`${i + 1}번 사진 ${p.file.name}`} className="absolute inset-0 size-full object-cover" />
-                    <span className="absolute bottom-1 left-1 rounded-sm bg-black/55 px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-white">
+                    <span className="absolute bottom-1 left-1 rounded-md bg-black/55 px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-white">
                       {bytes(p.file.size)}
                     </span>
                     <button
@@ -253,7 +253,7 @@ export function PhotoPromoScreen() {
                     type="button"
                     onClick={() => input.current?.click()}
                     disabled={busy}
-                    className="flex aspect-square flex-col items-center justify-center gap-1 rounded-sm border border-dashed border-line-strong text-[13px] font-semibold text-fg-muted transition-colors duration-150 disabled:opacity-40 [@media(hover:hover)]:hover:bg-raised [@media(hover:hover)]:hover:text-fg"
+                    className="flex aspect-square flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-line-strong text-[13px] font-semibold text-fg-muted transition-colors duration-150 disabled:opacity-40 [@media(hover:hover)]:hover:bg-raised [@media(hover:hover)]:hover:text-fg"
                   >
                     <span aria-hidden="true" className="text-[22px] leading-none">
                       +
@@ -285,7 +285,7 @@ export function PhotoPromoScreen() {
                 onChange={(e) => setPrompt(e.target.value)}
                 disabled={busy}
                 placeholder={EXAMPLE}
-                className="resize-y rounded-sm border border-line-strong bg-bg px-3.5 py-3 text-[15px] font-normal leading-[1.6] text-fg placeholder:text-fg-subtle"
+                className="resize-y rounded-[10px] border border-line-strong bg-bg px-3.5 py-3 text-[15px] font-normal leading-[1.6] text-fg placeholder:text-fg-subtle"
               />
               <span className="flex justify-between gap-3 text-[13px] font-normal text-fg-subtle">
                 <span>가게·브랜드 이름, 대상, 방문·주문 방법을 적으면 문구에 넣어요</span>
@@ -296,7 +296,7 @@ export function PhotoPromoScreen() {
             </label>
 
             {view.k === "error" && (
-              <p role="alert" className="m-0 rounded-sm border border-danger bg-danger-soft px-4 py-3 text-sm font-medium text-danger">
+              <p role="alert" className="m-0 rounded-xl border border-danger bg-danger-soft px-4 py-3 text-sm font-medium text-danger">
                 {view.message}
               </p>
             )}
