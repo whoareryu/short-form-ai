@@ -57,14 +57,21 @@ def _exclusion(r: dict, today: str) -> str | None:
     return None
 
 
-def _problem(r: dict, plans: Path, viewed: dict[str, list[str]]) -> str | None:
-    plan_id, tags = r.get("plan_id"), r.get("tags")
+def plan_link_problem(plan_id, tags, plans: Path = PLANS) -> str | None:
+    """기획 연결 판정(설계 8장 분자 조건 (가)(나)): 기획 파일이 있고 태그가 분류 체계 기획용 값인가. 맞으면 None.
+    게시 전 검사(prepost_check 7번)도 같은 함수를 쓴다."""
     if not plan_id:
         return "기획 ID 없음"
-    if "/" in plan_id or not (plans / f"{plan_id}.json").is_file():
+    if not isinstance(plan_id, str) or "/" in plan_id or not (plans / f"{plan_id}.json").is_file():
         return "기획 파일 없음"
     if not isinstance(tags, dict) or any(tags.get(k) not in plan_values(k) for k in TAG_DIMS):
         return "태그가 분류 체계 밖"
+    return None
+
+
+def _problem(r: dict, plans: Path, viewed: dict[str, list[str]]) -> str | None:
+    if problem := plan_link_problem(r.get("plan_id"), r.get("tags"), plans):
+        return problem
     if not any(day > r["date"] for day in viewed.get(r["media_id"], [])):
         return "스냅숏에 조회수 없음"
     return None
