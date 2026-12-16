@@ -2,8 +2,8 @@
 
 - 사진 생성은 devlog 가상 상품 릴스와 같은 FLUX.1-schnell 스크립트(devlog/imagegen/gen.py, 별도 venv)를 부른다.
   도는 동안 작업자와 같은 GPU 잠금(devlog.promoreel.gpu_lock)을 잡고, 끝나면 프로세스와 함께 VRAM이 돌아간다.
-- 제품 배경 제거는 2C의 BiRefNet(ONNX, CPU)을 그대로 쓴다(harness.checks.variant_check.load_birefnet,
-  harness.tools.variant_calib.cutout). 제품은 생성하지 않고 기준 사진 화소를 그대로 붙여 모양·색이 바뀌지 않는다.
+- 제품 배경 제거는 2C 검사·보정과 같은 BiRefNet(ONNX, CPU)을 쓴다(studio.gen.matte.load_birefnet, cutout).
+  제품은 생성하지 않고 기준 사진 화소를 그대로 붙여 모양·색이 바뀌지 않는다.
 """
 
 import json
@@ -16,6 +16,7 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFilter
 
 from devlog.promoreel import IMAGEGEN, IMAGEGEN_PY, gpu_lock
+from studio.gen.matte import cutout, load_birefnet
 
 STYLE = ", no people, no hands, no text, no letters, no logos, no watermark"
 PRODUCT_STYLE = (", isolated on a plain pure white background, centered, the whole product visible, "
@@ -48,15 +49,11 @@ def flux(prompts: list[str], seed: int, folder: Path, run=subprocess.run, lock=g
 
 
 def load_matte() -> Callable[[Image.Image], Image.Image]:
-    from harness.checks.variant_check import load_birefnet  # 2C(#52). torch 없이 onnxruntime CPU
-
-    return load_birefnet()
+    return load_birefnet()  # 2C(#52). torch 없이 onnxruntime CPU
 
 
 def cut(photo: Path, matte: Callable[[Image.Image], Image.Image]) -> tuple[Image.Image, list[float]]:
     """(배경을 지운 RGBA 제품, 원본 안 제품 상자). 2C 보정 세트와 같은 자르기."""
-    from harness.tools.variant_calib import cutout
-
     return cutout(photo, matte)
 
 

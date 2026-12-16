@@ -25,7 +25,6 @@ worker/.venv의 YuNet·SFace(faces.models, cv2 CPU)로, 배경 제거는 BiRefNe
 """
 
 import argparse
-import hashlib
 import json
 import os
 import subprocess
@@ -38,6 +37,7 @@ import numpy as np
 from PIL import Image
 
 from studio import ROOT
+from studio.gen.matte import load_birefnet  # 배경 제거는 2B와 같은 것(studio/gen/matte.py)
 
 from faces.tracks import SAMPLE_FPS, SPLIT_SIM, is_clear
 
@@ -54,10 +54,6 @@ METRICS = ("product_fidelity", "face_consistency", "unknown_faces")
 CROP = 224
 MODELS = {"dino": ("facebook/dinov2-base", "f9e44c814b77203eaa57a6bdbbd535f21ede1415"),
           "clip_i": ("google/siglip-base-patch16-224", "7fd15f0689c79d79e38b1c2e2e2370a7bf2761ed")}
-BIREFNET = ROOT / "studio" / "data" / "models" / "BiRefNet-general-bb_swin_v1_tiny-epoch_232.onnx"
-BIREFNET_SHA256 = "5600024376f572a557870a5eb0afb1e5961636bef4e1e22132025467d0f03333"  # github.com/ZhengPeng7/BiRefNet 릴리스 v1
-BIREFNET_SIDE = 1024
-BIREFNET_MEAN, BIREFNET_STD = np.array([0.485, 0.456, 0.406], np.float32), np.array([0.229, 0.224, 0.225], np.float32)
 SRGB_TO_XYZ = np.array([[0.4124, 0.3576, 0.1805], [0.2126, 0.7152, 0.0722], [0.0193, 0.1192, 0.9505]])
 D65 = np.array([0.95047, 1.0, 1.08883])
 EMBED_PYTHON = ROOT / "devlog" / "imagegen" / ".venv" / "bin" / "python"
@@ -102,26 +98,6 @@ def embed_images(images: list[Image.Image]) -> dict[str, np.ndarray]:
                 vecs.append(torch.nn.functional.normalize(v.float(), dim=-1).numpy())
         out[key] = np.concatenate(vecs)
     return out
-
-
-def load_birefnet():
-    """BiRefNet(ONNX, CPU) 배경 제거. matte(RGB 그림) -> 알파(L, 같은 크기)."""
-    import onnxruntime as ort
-
-    if hashlib.sha256(BIREFNET.read_bytes()).hexdigest() != BIREFNET_SHA256:
-        raise SystemExit(f"BiRefNet 해시 다름: {BIREFNET}")
-    opts = ort.SessionOptions()  # 아레나를 끄면 CPU 최대 메모리가 12.3GB에서 6.8GB로 준다(2026-12-15 측정)
-    opts.enable_cpu_mem_arena = opts.enable_mem_pattern = False
-    session = ort.InferenceSession(str(BIREFNET), opts, providers=["CPUExecutionProvider"])
-
-    def matte(rgb: Image.Image) -> Image.Image:
-        x = np.asarray(rgb.resize((BIREFNET_SIDE, BIREFNET_SIDE), Image.Resampling.BILINEAR), np.float32) / 255
-        x = ((x - BIREFNET_MEAN) / BIREFNET_STD).transpose(2, 0, 1)[None].astype(np.float32)
-        logit = session.run(None, {session.get_inputs()[0].name: x})[-1][0, 0]
-        alpha = (255 / (1 + np.exp(-logit))).astype(np.uint8)
-        return Image.fromarray(alpha).resize(rgb.size, Image.Resampling.BILINEAR)
-
-    return matte
 
 
 def run_embed(images: list[Image.Image]) -> dict[str, np.ndarray]:
