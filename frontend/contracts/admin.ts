@@ -115,3 +115,58 @@ export type LlmCostRow = {
 
 /** GET /admin/llm-costs. 작업자가 complete로 알린 claude 비용(봉투 total_cost_usd) 합. 청구서와 다를 수 있다. */
 export type LlmCosts = { range: InsightRange; since: string; total_usd: number; rows: LlmCostRow[] };
+
+/** GET /admin/visits?range=. 날짜는 한국 날짜. visits는 화면 방문(비콘), api_requests는 API 요청 수. */
+export type Visits = {
+  range: InsightRange;
+  since: string;
+  days: { day: string; visits: number; api_requests: number }[];
+  /** 최대 20개 */
+  top_paths: { path: string; count: number }[];
+  /** 최대 10개 */
+  top_referrers: { host: string; count: number }[];
+  /** 모르면 country가 "??" */
+  countries: { country: string; count: number }[];
+};
+
+export type SecurityLevel = "high" | "warning" | "info";
+
+/** 감지 규칙(설계 5장). 문턱값은 서버 코드 한곳에 있고 condition 글로 그대로 온다. */
+export type SecurityRule = { id: string; name: string; level: SecurityLevel; condition: string };
+
+/** 같은 규칙·같은 ip_hash의 겹치는 창을 하나로 묶은 감지. ip_hash가 null이면 서버에 IP 키가 없어 상세를 볼 수 없다. */
+export type SecurityFinding = {
+  rule: string;
+  level: SecurityLevel;
+  ip_hash: string | null;
+  ip_prefix: string | null;
+  country: string | null;
+  first_at: string;
+  last_at: string;
+  count: number;
+  sample_paths: string[];
+  ua: string | null;
+};
+
+/** GET /admin/security?hours= (1~168) */
+export type Security = {
+  hours: number;
+  since: string;
+  counts: Record<SecurityLevel, number>;
+  rules: SecurityRule[];
+  findings: SecurityFinding[];
+};
+
+export type AccessLogRow = {
+  at: string;
+  method: string;
+  path: string;
+  status: number;
+  event: string | null;
+  ua: string | null;
+  country: string | null;
+  source: "api" | "beacon";
+};
+
+/** GET /admin/security/ip/{ip_hash}. 그 해시의 최근 요청 100건. */
+export type IpRequests = { ip_hash: string; rows: AccessLogRow[] };

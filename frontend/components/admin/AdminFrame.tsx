@@ -48,6 +48,8 @@ const NAV = [
   { href: "/admin", label: "요약" },
   { href: "/admin/users", label: "고객" },
   { href: "/admin/insights", label: "인사이트" },
+  { href: "/admin/visits", label: "방문" },
+  { href: "/admin/security", label: "감지" },
 ] as const;
 
 /** 관리자 화면 공통 틀: 헤더, 관리자 메뉴, 본문. 지금 메뉴는 노란 밑줄로 표시한다. */
@@ -71,6 +73,73 @@ export function AdminFrame({ current, children }: { current: (typeof NAV)[number
         {children}
       </main>
     </>
+  );
+}
+
+/** 숫자 칸은 오른쪽 정렬·고정폭 숫자, 글자 칸은 왼쪽 정렬(첫 행의 값 종류로 정한다). 금액처럼 글자로 꾸민 숫자는 numericCols로 준다. */
+export function SimpleTable({
+  caption,
+  head,
+  rows,
+  numericCols = [],
+}: {
+  caption: string;
+  head: string[];
+  rows: (string | number)[][];
+  numericCols?: number[];
+}) {
+  const numeric = head.map((_, i) => typeof rows[0]?.[i] === "number" || numericCols.includes(i));
+  return (
+    <div className={`${TABLE_BOX} max-h-[360px] overflow-y-auto`}>
+      <table className={TABLE}>
+        <caption className="sr-only">{caption}</caption>
+        <thead>
+          <tr>
+            {head.map((h, i) => (
+              <th key={h} scope="col" className={`${TH} ${numeric[i] ? "text-right" : ""}`}>{h}</th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.join("|")}>
+              {r.map((v, i) => (
+                <td key={i} className={`${TD} ${numeric[i] ? NUM : ""}`}>{v}</td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/** 몇 개 중 하나를 고르는 버튼 묶음(기간·시간 창). 인사이트의 기간 선택과 같은 모양. */
+export function Segmented<K extends string | number>({
+  label,
+  options,
+  value,
+  onChange,
+}: {
+  label: string;
+  options: { key: K; label: string }[];
+  value: K;
+  onChange: (key: K) => void;
+}) {
+  return (
+    <div role="group" aria-label={label} className="flex overflow-hidden rounded-md border border-line">
+      {options.map((o) => (
+        <button
+          key={o.key}
+          type="button"
+          aria-pressed={value === o.key}
+          onClick={() => onChange(o.key)}
+          className={`h-11 px-4 text-sm font-semibold ${value === o.key ? "bg-accent text-accent-ink" : "bg-surface text-fg-muted hover:text-fg"}`}
+        >
+          {o.label}
+        </button>
+      ))}
+    </div>
   );
 }
 
