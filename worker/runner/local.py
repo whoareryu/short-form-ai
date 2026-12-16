@@ -69,7 +69,8 @@ def run_local(video: Path, out_dir: Path, *, transcribe: Transcriber | None = No
         (edl_dir / f"{short['short_id']}.json").write_text(
             json.dumps(short["edl"], ensure_ascii=False, indent=2), encoding="utf-8")
         report_shorts.append({"short_id": short["short_id"], "file": f"shorts/{Path(name).name}",
-                              "title": short["title"], "hook_title": short["edl"]["hook_title"],
+                              "title": short["title"], "style": short["style"],
+                              "hook_title": short["edl"]["hook_title"],
                               "start": short["start"], "end": short["end"],
                               "subtitle_count": len(short["edl"]["subtitles"])})
     (out_dir / "report.json").write_text(

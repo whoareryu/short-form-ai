@@ -44,6 +44,7 @@ def test_run_local_end_to_end_with_fakes(make_video, tmp_path, monkeypatch):
     report = json.loads((out / "report.json").read_text(encoding="utf-8"))
     assert [s["title"] for s in report["shorts"]] == ["첫째", "둘째"]
     assert report["shorts"][0]["hook_title"] == "첫 번째 이야기"
+    assert [s["style"] for s in report["shorts"]] == ["full_subtitle", "full_subtitle"]  # 분위기 serious
     assert report["shorts"][0]["subtitle_count"] >= 3
     assert set(report["stage_seconds"]) == {"preprocess", "analyze", "plan", "render"}
     assert (out / "artifacts" / "analysis" / "stt.json").exists()

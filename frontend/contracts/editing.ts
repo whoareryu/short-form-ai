@@ -41,7 +41,7 @@ export type Project = {
   failed_stage: JobKind | null;
   failure_reason: string | null;
   retries_left: number; // 사용자가 더 할 수 있는 다시 시도 횟수. 0이면 영상을 다시 올려야 한다
-  /** 훅 제목 고침(재렌더)이 실패한 시각. status는 done이고 결과는 고치기 전 그대로다. 다시 고치면 null */
+  /** 훅 제목·자막 스타일 고침(재렌더)이 실패한 시각. status는 done이고 결과는 고치기 전 그대로다. 다시 고치면 null */
   rerender_failed_at: string | null;
   source_url: string | null; // 원본 presigned GET. 업로드 전과 사진 프로젝트는 null
   created_at: string;
@@ -89,6 +89,8 @@ export type Short = {
 };
 /** 앞뒤 공백을 뗀 1~40자. 같은 값이면 아무것도 하지 않고 done 그대로, 다르면 그 숏폼만 다시 만들어 rendering이 된다. */
 export type EditHookTitleRequest = { hook_title: string };
+/** 영상 프로젝트만(사진은 409). 같은 값이면 done 그대로, 다르면 그 숏폼만 다시 만들어 rendering이 된다. highlight는 자막에 낱말 시각이 있을 때만 낱말을 칠하고, 없으면 풀자막과 같게 보인다. */
+export type EditSubtitleStyleRequest = { style: SubtitleStyle };
 /** 준비 전 상태에서도 200 + 빈 목록이다. status가 done일 때만 읽는다. */
 export type Shorts = { shorts: Short[] };
 

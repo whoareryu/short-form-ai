@@ -5,6 +5,7 @@ import type {
   CreatePhotoProjectRequest,
   CreateProjectRequest,
   EditHookTitleRequest,
+  EditSubtitleStyleRequest,
   Project,
   SelectProtagonistRequest,
   Shorts,
@@ -37,6 +38,8 @@ export const confirmTranscript = (id: string, req: ConfirmTranscriptRequest) =>
 export const getShorts = (id: string) => api<Shorts>(`${P}/${id}/shorts`);
 export const editHookTitle = (id: string, shortId: string, req: EditHookTitleRequest) =>
   api<Project>(`${P}/${id}/shorts/${encodeURIComponent(shortId)}/hook-title`, post(req));
+export const editSubtitleStyle = (id: string, shortId: string, req: EditSubtitleStyleRequest) =>
+  api<Project>(`${P}/${id}/shorts/${encodeURIComponent(shortId)}/style`, post(req));
 export const retryProject = (id: string) => api<Project>(`${P}/${id}/retry`, post());
 
 /**
