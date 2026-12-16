@@ -1,6 +1,7 @@
 "use client";
 
 import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import type { Short } from "@/contracts/editing";
 
 const BLUR_CHECKS = ["주인공이 아닌 얼굴이 모두 가려진 걸 확인했어요", "번호판 등 가려지지 않은 개인 정보가 없는지 확인했어요"];
@@ -54,7 +55,8 @@ export function ConfirmDialog({ shorts, blurEnabled, confirmLabel, onCancel, onC
     }
   };
 
-  return (
+  // 작업 화면 본문(WorkScene, isolate)이 쌓임 맥락을 만들어 헤더 아래에 깔리므로 body에 그린다(NicknameDialog와 같다)
+  return createPortal(
     <div className="fixed inset-0 z-50 overflow-y-auto bg-[rgba(6,6,7,0.6)] backdrop-blur-sm">
       <div className="flex min-h-full items-center justify-center px-5 py-12 md:px-10">
         <div
@@ -63,7 +65,7 @@ export function ConfirmDialog({ shorts, blurEnabled, confirmLabel, onCancel, onC
           aria-modal="true"
           aria-labelledby={titleId}
           onKeyDown={onKeyDown}
-          className="flex w-full max-w-[560px] flex-col gap-[22px] rounded-lg border border-line bg-surface p-6 shadow-modal md:p-8"
+          className="flex w-full max-w-[560px] scene flex-col gap-[22px] rounded-lg border border-line bg-white p-6 shadow-modal md:p-8"
         >
           <div className="flex flex-col gap-2.5">
             <span className="text-[13px] font-semibold text-accent-text">다운로드 전 확인</span>
@@ -129,6 +131,7 @@ export function ConfirmDialog({ shorts, blurEnabled, confirmLabel, onCancel, onC
           </div>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

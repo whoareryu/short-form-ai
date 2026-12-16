@@ -3,6 +3,7 @@
 import { useState } from "react";
 import type { ScreenProps } from "@/components/screens/types";
 import { STAGE_INFO, StageList } from "@/components/StageList";
+import { WorkScene } from "@/components/WorkScene";
 import { ApiError } from "@/lib/api";
 import { MAX_MINUTES } from "@/components/upload/check";
 import { getProject, retryProject } from "@/lib/editing";
@@ -62,11 +63,11 @@ export function FailedScreen({ project, onChange }: ScreenProps) {
   };
 
   const code = [project.failure_code?.toUpperCase(), stamp(project.updated_at)].filter(Boolean).join(" · ");
-  const outline = "flex h-12 items-center rounded-md border border-line-strong bg-surface px-6 text-base font-semibold text-fg no-underline hover:bg-raised";
+  const outline = "flex h-12 items-center rounded-md border border-line-strong bg-white/80 px-6 text-base font-semibold text-fg no-underline hover:bg-white";
 
   return (
-    <main
-      id="main"
+    <WorkScene
+      tone="red"
       className="grid grid-cols-1 items-start gap-12 px-5 pb-14 pt-10 md:px-16 md:pb-[88px] md:pt-20 lg:grid-cols-[minmax(0,6fr)_minmax(0,5fr)] lg:gap-[72px]"
     >
       <div className="flex flex-col gap-7">
@@ -74,26 +75,26 @@ export function FailedScreen({ project, onChange }: ScreenProps) {
           <span aria-hidden="true" className="size-1.5 rounded-full bg-danger" />
           처리 실패{name && ` · ${name}`}
         </span>
-        <h1 className="m-0 font-head text-[36px] leading-[1.1] tracking-[-0.04em] md:text-[46px]">
+        <h1 className="mega m-0 text-[clamp(38px,4.8vw,64px)] leading-[1.04] text-ink">
           {name ?? "처리"} 중에
           <br />
-          멈췄어요
+          <span className="text-red-deep">멈췄어요</span>
         </h1>
-        <div className="flex flex-col gap-2 rounded-sm border border-line bg-surface p-5">
+        <div className="glass flex flex-col gap-2 rounded-[12px] p-5">
           <span className="text-[12px] font-semibold text-fg-subtle">사유</span>
           <span className="text-base leading-[1.6]">{reasonText(project.failure_code, name)}</span>
           <span className="font-mono text-[11px] text-fg-subtle">{code}</span>
         </div>
 
         {error && (
-          <div role="alert" className="flex flex-col gap-1 rounded-sm border border-danger bg-danger-soft px-4 py-3.5 text-sm leading-[1.55]">
+          <div role="alert" className="flex flex-col gap-1 rounded-md border border-danger bg-white/80 px-4 py-3.5 text-sm leading-[1.55]">
             <strong className="font-bold text-danger">다시 시도하지 못했어요</strong>
             <span className="text-fg-muted">네트워크 연결을 확인한 뒤 다시 눌러 주세요.</span>
           </div>
         )}
 
         {limitMessage && (
-          <div role="alert" className="flex flex-col gap-1 rounded-sm border border-danger bg-danger-soft px-4 py-3.5 text-sm leading-[1.55]">
+          <div role="alert" className="flex flex-col gap-1 rounded-md border border-danger bg-white/80 px-4 py-3.5 text-sm leading-[1.55]">
             <strong className="font-bold text-danger">더 이상 다시 시도할 수 없어요</strong>
             <span className="text-fg-muted">{limitMessage}</span>
           </div>
@@ -137,8 +138,12 @@ export function FailedScreen({ project, onChange }: ScreenProps) {
         )}
       </div>
 
-      {stage && <StageList stages={stagesOf(project)} failed={stagesOf(project).indexOf(stage)} />}
-    </main>
+      {stage && (
+        <div className="glass rounded-[12px] px-5 py-1 md:px-6 [&>ol]:border-t-0">
+          <StageList stages={stagesOf(project)} failed={stagesOf(project).indexOf(stage)} />
+        </div>
+      )}
+    </WorkScene>
   );
 }
 

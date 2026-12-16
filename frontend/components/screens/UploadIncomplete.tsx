@@ -1,4 +1,5 @@
 import { AppHeader } from "@/components/AppHeader";
+import { WorkPage, WorkScene } from "@/components/WorkScene";
 import type { Project } from "@/contracts/editing";
 import { stepperOf } from "@/lib/flow";
 import { shortId } from "@/lib/format";
@@ -7,10 +8,13 @@ import { shortId } from "@/lib/format";
 export function UploadIncomplete({ project }: { project: Project }) {
   const photo = project.kind === "photo";
   return (
-    <>
-      <AppHeader stepper={stepperOf(project)} project={shortId(project.id)} />
-      <main id="main" className="flex max-w-[720px] flex-col items-start gap-5 px-5 py-16 md:px-16 md:py-24">
-        <h1 className="m-0 font-head text-[32px] leading-[1.12] tracking-[-0.04em] md:text-[44px]">업로드가 끝나지 않았어요</h1>
+    <WorkPage>
+      <AppHeader light stepper={stepperOf(project)} project={shortId(project.id)} />
+      <WorkScene tone="cobalt" className="px-5 py-16 md:px-16 md:py-24">
+        <div className="flex max-w-[720px] flex-col items-start gap-5">
+        <h1 className="mega m-0 text-[clamp(36px,5vw,64px)] leading-[1.04] text-ink">
+          업로드가 <span className="text-cobalt">끝나지 않았어요</span>
+        </h1>
         <p className="m-0 text-base leading-[1.6] text-fg-muted">
           {photo
             ? "사진을 올리는 도중에 멈췄어요. 사진과 설명을 처음부터 다시 올려 주세요."
@@ -19,7 +23,8 @@ export function UploadIncomplete({ project }: { project: Project }) {
         <a href={photo ? "/photo" : "/video"} className="flex h-12 items-center rounded-md bg-accent px-[26px] text-[15px] font-bold text-accent-ink no-underline transition-transform active:scale-[0.98]">
           {photo ? "사진 다시 올리기" : "새 영상 올리기"}
         </a>
-      </main>
-    </>
+        </div>
+      </WorkScene>
+    </WorkPage>
   );
 }
