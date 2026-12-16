@@ -1,5 +1,7 @@
 """프로젝트 유스케이스 구현."""
 
+from collections.abc import Callable
+from datetime import datetime
 from uuid import UUID, uuid4
 
 from apps.editing.app.dtos.project_dtos import (
@@ -10,6 +12,7 @@ from apps.editing.app.dtos.project_dtos import (
     CreatePhotoProjectCommand,
     CreateProjectCommand,
     EditHookTitleCommand,
+    EditSubtitleStyleCommand,
     PersonDto,
     PhotoUploadDto,
     ProjectDto,
@@ -26,6 +29,7 @@ from apps.editing.app.ports.input.project_use_cases import (
     CreatePhotoProject,
     CreateProject,
     EditHookTitle,
+    EditSubtitleStyle,
     GetProject,
     GetTranscript,
     IssueUploadUrl,
@@ -54,6 +58,7 @@ from apps.editing.app.use_cases._shared import (
 from apps.editing.domain.entities.project import Project
 from apps.editing.domain.errors import InvalidStateTransition, InvalidValue, JobNotFound
 from apps.editing.domain.value_objects.end_card import EndCard
+from apps.editing.domain.value_objects.short import Short
 from apps.editing.domain.value_objects.statuses import JobKind, ProjectKind, ProjectStatus
 
 
@@ -342,22 +347,44 @@ class EditHookTitleService(EditHookTitle):
         self._settings = settings
 
     def execute(self, cmd: EditHookTitleCommand) -> ProjectDto:
-        self._projects.lock_owner(cmd.owner_id)
-        project = load_project(self._projects, cmd.project_id, for_update=True, owner_id=cmd.owner_id)
-        if project.status == ProjectStatus.DONE:  # done은 세지 않는다. 다시 만들면 rendering이 된다
-            ensure_can_start_work(self._projects, cmd.owner_id, self._settings)
-        edited = project.edit_hook_title(cmd.short_id, cmd.hook_title, self._clock.now())
-        if edited is None:
-            return _to_project_dto(project, self._storage, self._settings)  # 같은 값
-        self._projects.save(project)
-        # 새 제목은 payload에만 담는다. 렌더가 성공하면 complete가 프로젝트에 반영한다
-        if project.kind == ProjectKind.PHOTO:
-            enqueue_job(self._jobs, project, JobKind.PROMO_RENDER, promo_render_payload(project, edited), self._clock,
-                        self._settings)
-            return _to_project_dto(project, self._storage, self._settings)
-        enqueue_job(self._jobs, project, JobKind.RENDER, render_payload(project, (edited,)), self._clock,
-                    self._settings)
-        return _to_project_dto(project, self._storage, self._settings)
+        return _rerender_short(self._projects, self._jobs, self._storage, self._clock, self._settings,
+                               cmd.project_id, cmd.owner_id, lambda project, now: project.edit_hook_title(cmd.short_id, cmd.hook_title, now))
+
+
+class EditSubtitleStyleService(EditSubtitleStyle):
+    """숏폼 하나의 자막 스타일을 바꾸고 그 숏폼만 다시 렌더한다(영상 프로젝트만)."""
+
+    def __init__(self, projects: ProjectRepository, jobs: JobRepository, storage: ObjectStorage,
+                 clock: Clock, settings: EditingSettings) -> None:
+        self._projects = projects
+        self._jobs = jobs
+        self._storage = storage
+        self._clock = clock
+        self._settings = settings
+
+    def execute(self, cmd: EditSubtitleStyleCommand) -> ProjectDto:
+        return _rerender_short(self._projects, self._jobs, self._storage, self._clock, self._settings,
+                               cmd.project_id, cmd.owner_id, lambda project, now: project.edit_subtitle_style(cmd.short_id, cmd.style, now))
+
+
+def _rerender_short(projects: ProjectRepository, jobs: JobRepository, storage: ObjectStorage, clock: Clock,
+                    settings: EditingSettings, project_id: UUID, owner_id: UUID,
+                    edit: Callable[[Project, datetime], Short | None]) -> ProjectDto:
+    """완성된 숏폼 하나를 고쳐(edit) 그 숏폼만 다시 렌더한다. edit가 None이면(같은 값) 작업을 만들지 않는다."""
+    projects.lock_owner(owner_id)
+    project = load_project(projects, project_id, for_update=True, owner_id=owner_id)
+    if project.status == ProjectStatus.DONE:  # done은 세지 않는다. 다시 만들면 rendering이 된다
+        ensure_can_start_work(projects, owner_id, settings)
+    edited = edit(project, clock.now())
+    if edited is None:
+        return _to_project_dto(project, storage, settings)  # 같은 값
+    projects.save(project)
+    # 고친 값은 payload에만 담는다. 렌더가 성공하면 complete가 프로젝트에 반영한다
+    if project.kind == ProjectKind.PHOTO:
+        enqueue_job(jobs, project, JobKind.PROMO_RENDER, promo_render_payload(project, edited), clock, settings)
+    else:
+        enqueue_job(jobs, project, JobKind.RENDER, render_payload(project, (edited,)), clock, settings)
+    return _to_project_dto(project, storage, settings)
 
 
 class RetryProjectService(RetryProject):

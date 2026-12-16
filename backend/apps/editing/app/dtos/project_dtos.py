@@ -5,6 +5,8 @@ from uuid import UUID
 
 from pydantic import BaseModel
 
+from apps.editing.domain.value_objects.statuses import SubtitleStyle
+
 
 class CreateProjectCommand(BaseModel):
     owner_id: UUID
@@ -132,6 +134,13 @@ class EditHookTitleCommand(BaseModel):
     owner_id: UUID
     short_id: str
     hook_title: str
+
+
+class EditSubtitleStyleCommand(BaseModel):
+    project_id: UUID
+    owner_id: UUID
+    short_id: str
+    style: SubtitleStyle
 
 
 class ProjectSummaryDto(BaseModel):

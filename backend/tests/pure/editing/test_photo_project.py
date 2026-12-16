@@ -93,3 +93,13 @@ def test_영상_프로젝트는_사진_전이가_막힌다():
     assert (v.kind, v.prompt, v.photos) == (ProjectKind.VIDEO, None, ())
     with pytest.raises(InvalidStateTransition):
         v.mark_photos_uploaded([5], T1)
+
+
+def test_사진_프로젝트는_자막_스타일을_바꿀_수_없다():
+    # promo_render는 숏폼 style을 쓰지 않는다. 바꿔도 영상이 그대로라 막는다
+    p = planning_project()
+    p.record_plan([Short("promo-1", 0, "", SubtitleStyle.HIGHLIGHT, 0, 16, {"hook_title": "x"})], T1)
+    p.record_render({"promo-1": "out/promo-1.mp4"}, T1)
+    with pytest.raises(InvalidStateTransition):
+        p.edit_subtitle_style("promo-1", SubtitleStyle.FULL_SUBTITLE, T1)
+    assert p.status == ProjectStatus.DONE

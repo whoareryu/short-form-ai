@@ -22,6 +22,7 @@ from apps.editing.app.ports.input.project_use_cases import (
     CreatePhotoProject,
     CreateProject,
     EditHookTitle,
+    EditSubtitleStyle,
     GetProject,
     GetTranscript,
     IssueUploadUrl,
@@ -46,6 +47,7 @@ from apps.editing.app.use_cases.project_use_cases import (
     CreatePhotoProjectService,
     CreateProjectService,
     EditHookTitleService,
+    EditSubtitleStyleService,
     GetProjectService,
     GetTranscriptService,
     IssueUploadUrlService,
@@ -165,6 +167,12 @@ def get_edit_hook_title(session: SessionDep, storage: StorageDep, clock: ClockDe
                         settings: SettingsDep) -> EditHookTitle:
     return EditHookTitleService(SqlAlchemyProjectRepository(session), SqlAlchemyJobRepository(session),
                                 storage, clock, settings)
+
+
+def get_edit_subtitle_style(session: SessionDep, storage: StorageDep, clock: ClockDep,
+                            settings: SettingsDep) -> EditSubtitleStyle:
+    return EditSubtitleStyleService(SqlAlchemyProjectRepository(session), SqlAlchemyJobRepository(session),
+                                    storage, clock, settings)
 
 
 def get_issue_upload_url(session: SessionDep, storage: StorageDep, settings: SettingsDep) -> IssueUploadUrl:

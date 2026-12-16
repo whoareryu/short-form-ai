@@ -563,6 +563,78 @@ def test_edit_hook_title_validation_and_state(client, storage, db_session):
     assert res.status_code == 404 and res.json()["error"] == "ProjectNotFound"
 
 
+# 자막 스타일 바꾸기
+
+
+def _style(client, project_id, short_id="sh1", **body):
+    return client.post(f"{PROJECTS}/{project_id}/shorts/{short_id}/style", json=body)
+
+
+def test_edit_subtitle_style_rerenders_that_short_only(client, storage):
+    project_id = _done_with_two_shorts(client, storage)
+    shorts = client.get(f"{PROJECTS}/{project_id}/shorts").json()["shorts"]
+    assert [s["style"] for s in shorts] == ["full_subtitle", "highlight"]
+
+    res = _style(client, project_id, style="highlight")
+    assert res.status_code == 200 and res.json()["status"] == "rendering"
+    job = claim(client)
+    assert job["kind"] == "render"
+    assert set(job["payload"]) == {"protagonist_person_ids", "blur_enabled", "shorts"}
+    [short] = job["payload"]["shorts"]
+    assert short["short_id"] == "sh1" and short["style"] == "highlight" and short["edl"]["hook_title"] == "때렸으면"
+    assert _no_job(client)
+    # 결과가 오기 전에는 예전 스타일
+    assert [s["style"] for s in client.get(f"{PROJECTS}/{project_id}/shorts").json()["shorts"]] == [
+        "full_subtitle", "highlight"]
+
+    complete(client, storage, job, {"outputs": [{"short_id": "sh1", "output_name": "shorts/sh1.mp4"}]})
+    assert client.get(f"{PROJECTS}/{project_id}").json()["status"] == "done"
+    shorts = client.get(f"{PROJECTS}/{project_id}/shorts").json()["shorts"]
+    assert [s["style"] for s in shorts] == ["highlight", "highlight"]
+
+
+def test_failed_style_rerender_keeps_previous_result(client, storage):
+    project_id = _done_with_two_shorts(client, storage)
+    before = client.get(f"{PROJECTS}/{project_id}").json()
+    assert _style(client, project_id, style="highlight").json()["status"] == "rendering"
+    job = claim(client)
+    res = client.post(f"{JOBS}/{job['job_id']}/fail", json={"worker_id": "w1", "error": "ffmpeg 오류"}, headers=AUTH)
+    assert res.status_code == 204
+
+    project = client.get(f"{PROJECTS}/{project_id}").json()
+    assert project["status"] == "done" and project["rerender_failed_at"] is not None
+    assert project["failure_code"] is None and project["retries_left"] == before["retries_left"]
+    shorts = client.get(f"{PROJECTS}/{project_id}/shorts").json()["shorts"]
+    assert [s["style"] for s in shorts] == ["full_subtitle", "highlight"]  # 예전 영상과 맞는 예전 스타일
+    assert all(s["download_url"] for s in shorts)
+
+
+def test_edit_subtitle_style_same_value_creates_no_job(client, storage):
+    project_id = _done_with_two_shorts(client, storage)
+    res = _style(client, project_id, style="full_subtitle")
+    assert res.status_code == 200 and res.json()["status"] == "done"
+    assert _no_job(client)
+
+
+def test_edit_subtitle_style_validation_and_state(client, storage, db_session):
+    other = _done_with_two_shorts(client, storage)
+    project_id = _done_with_two_shorts(client, storage)
+    for body in ({"style": "bold"}, {"style": ""}, {"style": None}, {"style": "highlight", "extra": 1}, {}):
+        assert _style(client, project_id, **body).status_code == 422, body
+    assert _style(client, project_id, style="highlight").status_code == 200
+    res = _style(client, project_id, short_id="sh2", style="full_subtitle")
+    assert res.status_code == 409 and res.json()["error"] == "InvalidStateTransition"
+
+    res = _style(client, other, short_id="zz", style="highlight")
+    assert res.status_code == 422 and res.json()["error"] == "UnknownShort"
+
+    from tests.integration.editing.conftest import login
+
+    login(client, db_session, uuid4())
+    res = _style(client, other, style="highlight")
+    assert res.status_code == 404 and res.json()["error"] == "ProjectNotFound"
+
+
 def _create(client, filename: str) -> str:
     res = client.post(PROJECTS, json={"filename": filename, "content_type": "video/mp4", "size_bytes": 100})
     assert res.status_code == 201, res.text

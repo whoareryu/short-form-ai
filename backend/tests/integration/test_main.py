@@ -35,6 +35,7 @@ _ERRORS = {
     ("get", _P + "/{project_id}/shorts"): {401, 404, 422, 503},
     ("post", _P + "/{project_id}/retry"): {401, 404, 409, 422, 429, 503},
     ("post", _P + "/{project_id}/shorts/{short_id}/hook-title"): {401, 404, 409, 422, 429, 503},
+    ("post", _P + "/{project_id}/shorts/{short_id}/style"): {401, 404, 409, 422, 429, 503},
 }
 
 

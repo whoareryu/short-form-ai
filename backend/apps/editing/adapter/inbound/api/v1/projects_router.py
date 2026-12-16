@@ -13,6 +13,7 @@ from apps.editing.adapter.inbound.api.schemas.project_schemas import (
     CreatePhotoProjectRequest,
     CreateProjectRequest,
     EditHookTitleRequest,
+    EditSubtitleStyleRequest,
     ProjectListResponse,
     ProjectResponse,
     SelectProtagonistRequest,
@@ -26,6 +27,7 @@ from apps.editing.app.ports.input.project_use_cases import (
     CreatePhotoProject,
     CreateProject,
     EditHookTitle,
+    EditSubtitleStyle,
     GetProject,
     GetTranscript,
     IssueUploadUrl,
@@ -41,6 +43,7 @@ from apps.editing.dependencies.editing_dependencies import (
     get_create_photo_project,
     get_create_project,
     get_edit_hook_title,
+    get_edit_subtitle_style,
     get_get_project,
     get_get_transcript,
     get_issue_upload_url,
@@ -161,6 +164,16 @@ def edit_hook_title(
     use_case: Annotated[EditHookTitle, Depends(get_edit_hook_title)],
 ) -> ProjectResponse:
     return m.to_project_response(use_case.execute(m.to_hook_title_command(project_id, short_id, user_id, req)))
+
+
+@router.post("/{project_id}/shorts/{short_id}/style", responses=_errors(404, 409, 422, 429, 503))
+def edit_subtitle_style(
+    project_id: UUID, short_id: str, user_id: CurrentUserIdDep,
+    req: EditSubtitleStyleRequest,
+    use_case: Annotated[EditSubtitleStyle, Depends(get_edit_subtitle_style)],
+) -> ProjectResponse:
+    """숏폼 하나의 자막 스타일을 바꾸고 그 숏폼만 다시 렌더한다(영상 프로젝트만, 사진 프로젝트는 409)."""
+    return m.to_project_response(use_case.execute(m.to_style_command(project_id, short_id, user_id, req)))
 
 
 @router.post("/{project_id}/retry", responses=_errors(404, 409, 422, 429, 503))

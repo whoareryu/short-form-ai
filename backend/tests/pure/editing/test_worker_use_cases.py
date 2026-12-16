@@ -32,7 +32,7 @@ from apps.editing.domain.errors import (
     LeaseLost,
     StorageUnavailable,
 )
-from apps.editing.domain.value_objects.statuses import FailureCode, JobKind, JobStatus, ProjectStatus
+from apps.editing.domain.value_objects.statuses import FailureCode, JobKind, JobStatus, ProjectStatus, SubtitleStyle
 from tests.pure.editing.fakes import (
     SETTINGS,
     FakeObjectStorage,
@@ -502,6 +502,22 @@ def test_rerender_outputs_must_be_only_the_edited_short(env):
     env.complete(rerender.job_id, {"outputs": [OUTPUTS["outputs"][1]]})
     assert project.status == ProjectStatus.DONE
     assert project.shorts[1].edl["hook_title"] == "새 제목"  # 결과가 온 뒤에 반영한다
+
+
+def test_style_rerender_applies_new_style_after_result(env):
+    project, render = render_claimed(env)
+    env.complete(render.job_id, OUTPUTS)
+    edited = project.edit_subtitle_style("b", SubtitleStyle.HIGHLIGHT, env.clock.now())
+    env.jobs.add(Job.enqueue(job_id=uuid4(), project_id=project.id, kind=JobKind.RENDER,
+                             payload={"shorts": [{"short_id": "b", "style": edited.style.value,
+                                                  "edl": dict(edited.edl)}]},
+                             max_attempts=2, now=env.clock.now()))
+    env.clock.advance(1)
+    rerender = env.claim()
+    assert project.shorts[1].style == SubtitleStyle.FULL_SUBTITLE
+    env.complete(rerender.job_id, {"outputs": [OUTPUTS["outputs"][1]]})
+    assert project.status == ProjectStatus.DONE
+    assert [s.style for s in project.shorts] == [SubtitleStyle.HIGHLIGHT, SubtitleStyle.HIGHLIGHT]
 
 
 def test_video_render_rejects_duration(env):

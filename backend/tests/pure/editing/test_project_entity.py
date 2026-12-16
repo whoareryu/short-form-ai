@@ -482,6 +482,55 @@ def test_edit_hook_title_without_previous_title():
     assert p.edit_hook_title("sh0", "제목", T1).edl == {"hook_title": "제목"}
 
 
+# 자막 스타일 바꾸기
+
+
+def test_edit_subtitle_style_moves_to_rendering_and_applies_on_render():
+    p = done_with_hook()
+    T2 = T1 + timedelta(minutes=1)
+    edited = p.edit_subtitle_style("sh1", SubtitleStyle.HIGHLIGHT, T2)
+    assert edited.short_id == "sh1" and edited.style == SubtitleStyle.HIGHLIGHT and edited.edl == p.shorts[1].edl
+    assert p.status == S.RENDERING and p.updated_at == T2
+    # 저장된 숏폼은 렌더 결과가 올 때까지 예전 스타일 그대로다
+    assert [s.style for s in p.shorts] == [SubtitleStyle.FULL_SUBTITLE] * 2
+    p.record_render({"sh1": "out/1b.mp4"}, T2, edls={"sh1": edited.edl}, styles={"sh1": edited.style})
+    assert p.status == S.DONE and [s.style for s in p.shorts] == [SubtitleStyle.FULL_SUBTITLE, SubtitleStyle.HIGHLIGHT]
+    assert p.shorts[1].output_name == "out/1b.mp4"
+
+
+def test_failed_style_rerender_keeps_previous_style():
+    p = done_with_hook()
+    T2 = T1 + timedelta(minutes=1)
+    p.edit_subtitle_style("sh1", SubtitleStyle.HIGHLIGHT, T2)
+    p.fail(FailureCode.JOB_FAILED, JobKind.RENDER, T2)
+    assert p.status == S.DONE and p.rerender_failed_at == T2 and p.failure_code is None
+    assert [s.style for s in p.shorts] == [SubtitleStyle.FULL_SUBTITLE] * 2
+    assert [s.output_name for s in p.shorts] == ["out/0.mp4", "out/1.mp4"]
+    assert p.edit_subtitle_style("sh1", SubtitleStyle.HIGHLIGHT, T2) is not None and p.rerender_failed_at is None
+
+
+def test_edit_subtitle_style_same_value_does_nothing():
+    p = done_with_hook()
+    assert p.edit_subtitle_style("sh0", SubtitleStyle.FULL_SUBTITLE, T1 + timedelta(minutes=1)) is None
+    assert p.status == S.DONE and p.updated_at == T1
+
+
+def test_edit_subtitle_style_unknown_short():
+    with pytest.raises(UnknownShort):
+        done_with_hook().edit_subtitle_style("zz", SubtitleStyle.HIGHLIGHT, T1)
+
+
+@pytest.mark.parametrize("status", [s for s in S if s != S.DONE])
+def test_edit_subtitle_style_only_when_done(status):
+    if status == S.FAILED:
+        p = at(S.RENDERING)
+        p.fail(FailureCode.JOB_FAILED, JobKind.RENDER, T1)
+    else:
+        p = at(status)
+    with pytest.raises(InvalidStateTransition):
+        p.edit_subtitle_style("sh0", SubtitleStyle.HIGHLIGHT, T1)
+
+
 def test_record_render_updates_end_from_duration():
     def rendering() -> Project:
         p = at(S.PLANNING)
