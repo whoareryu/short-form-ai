@@ -358,3 +358,39 @@ WebSearch(표준 모드)에 브랜드 이름만 넣었다(이름 하나, 그리�
 - `worker/.venv/bin/python -m harness.checks.rights_check studio/data/variants/20261216-0416`: 1.0(21개), `... 20261216-0152`: 0.0(185개, 위 까닭)
 - `worker/.venv/bin/python -m pytest -q studio/tests/test_variants.py harness/tests/test_disclosure_check.py harness/tests/test_rights_check.py studio/tests/test_rights.py`: 65개 통과
 - `scripts/check.sh`: 문서 그래프, 백엔드 671, 작업자 507(건너뜀 9), devlog 223, studio 144, 하네스 134 통과. 마지막 프론트 타입 검사는 이 PC에 `frontend/node_modules`가 없어(`next: not found`) 돌지 못했다. 이번 변경은 프론트를 건드리지 않았고 새 패키지는 설치하지 않았다(CI에 맡긴다)
+
+## 3A PR-1 기획 연결과 태그 줄(`studio/variants.py`)
+
+> 실행일: 2026-12-16 19:02~19:12 KST · 설계: `docs/design/commerce-3a-posting.md` 8장 PR-1, 9장 D4·D8·D10(사용자 승인 2026-12-16) · 게시·인스타 API는 부르지 않았다. 운영 폴더(`~/srv/short-form`)는 기획 파일을 찾느라 목록만 읽었고 쓰지 않았다.
+
+### 1. 바꾼 것
+- `run --plan <id>`: `studio/library/plans/<id>.json`을 `studio.schema.Plan`으로 읽고(파일 이름 = `concept.id`), 기획의 `angle`과 훅 대사(beat `hook`인 첫 줄)를 구성표 입력(`describe`)에 넣는다. 편 `meta.json`에 `plan_id`와 `tags`(`hook`·`format`·`cta`), `batch.json`에 `plan_id`. `--plan`이 없으면 전과 같다(meta에 두 키 없음).
+- 태그 줄 `TAGS` = `#가상상품 #AI생성 #CutPick #개발일지`(D4). `harness/tests/test_studio_devlog_sync.py`가 `devlog.hashtags.CORE`의 태그가 모두 들어 있는지, 상품마다 만든 캡션이 `devlog.publish.check_caption`을 통과하는지 본다. `#개발일지`를 빼 보면 이 테스트가 실패하는 것을 확인했다.
+- `run`은 음성 모델(`worker/assets/models/supertonic`)이 없으면 아무것도 만들지 않고 종료 1(아래 2절).
+
+### 2. 길이 20초 초과 원인(D8)
+- `20261216-0416` 3편은 meta `voice`가 거짓이었다. meta `voice` 거짓은 `load_voice`가 `None`을 돌려준 경우(모델 파일이 하나라도 없음)뿐이다. 음성 모델은 git 무시 폴더라 그 실행 체크아웃(워크트리로 추정)에 없었던 것으로 보이고, 오류 없이 음성 없이 렌더했다. 음성이 없으면 `fit_storyboard`가 돌지 않아 Claude가 쓴 장면 길이(편마다 4.0초·5.0초 고정)가 그대로 남고, 훅 1.5초와 끝 카드 3.0초를 더해 20.5~24.5초가 됐다.
+- 음성이 있던 `20261216-0104`·`0152` 60편은 11.3~17.9초로 모두 20초 안이었다.
+- 조치: 기준(`promo_check` `total_seconds` 20.0)은 그대로 두고 생산 쪽에서 음성 모델이 없으면 시작하지 않게 했다. 음성 없는 편은 길이 말고도 `hook_voiced`·`line_match`에 막힌다.
+
+### 3. 실제 배치(같은 3행, 음성 있음)
+`systemd-run --user --scope -p MemoryMax=17G -p MemorySwapMax=0 worker/.venv/bin/python -m studio.variants run --n 3 --seed 0`. GPU 잠금(`/tmp/cutpick-gpu.lock`)은 편마다 잡았고 대기 0초. 3편 완성(327.5초, `claude -p` 3회, 봉투 `total_cost_usd` 합 $0.0797). 결과 `studio/data/variants/20261216-1902/`(git 밖). 기획 파일이 없어(4절) `--plan` 없이 돌렸다.
+
+| 편 | 0416 길이(음성 없음) | 1902 길이(음성) | `line_match` | `hook_voiced` | `max_gap` | `sync_offset` | `total_seconds` | `cta_brand` | `cut_beat_offset` |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| p-mug__bg-studio | 20.5 | 16.0 | 0.167 실패 | 통과 | 0.448 | 0.288 | 16.0 통과 | 실패 | 0.126 실패 |
+| p-pouch__bg-desk | 24.5 | 15.0 | 0.045 | 통과 | 0.32 | 0.128 | 15.0 통과 | 실패 | 0.193 실패 |
+| p-serum__bg-camp | 24.5 | 14.5 | 0.111 | 통과 | 0.32 | 0.128 | 14.5 통과 | 실패 | 0.081 |
+
+- `promo_check`(기준값 그대로, 섞인 소리로 잼): 3편 모두 `total_seconds` 통과. 설계 4.1 4번 항목(`line_match`·`hook_voiced`·`max_gap`·`sync_offset`·`total_seconds`)으로 보면 파우치·세럼 통과, 머그는 `line_match` 0.167 > 0.15로 실패(훅 "아침 커피"를 "마치커피"로 받아씀, CER 0.167). `cta_brand`는 기본 브랜드 `CutPick`을 찾는데 변형 끝 문구에는 가상 브랜드 이름만 있어 3편 모두 실패, `cut_beat_offset`은 2편 실패. 이 두 지표를 게시 전 검사에 넣을지는 PR-2에서 정한다.
+- `disclosure_check studio/data/variants/20261216-1902`: `disclosure_present` **1.0**(3편, 글자 일치 최솟값 1.0, 바탕 밝기 90분위 최댓값 78.9).
+- `rights_check studio/data/variants/20261216-1902`: `rights_manifest` **1.0**(자산 21개).
+- 3편 캡션 태그 줄은 `#가상상품 #AI생성 #CutPick #개발일지`.
+
+### 4. 기획 파일(D10)
+1C 기획 20건은 찾지 못했다. 찾은 곳: 저장소·개발 체크아웃 `studio/`(`studio/library/plans/` 없음, `studio/data/`에도 없음), `git log --all`(기획 JSON이 커밋된 적 없음), 디스크 전체의 `runs.jsonl`·`c-2026*.json`(테스트 임시 폴더와 3B 가짜 기록 `c-fake-a`뿐), 운영 `~/srv/short-form/studio/library`(목록만, 없음). 태깅 결과도 세션 임시 폴더의 `tagged60.jsonl`뿐이다. 만들어 넣지 않았다. 기획을 만들려면 1C 절차(`worker/.venv/bin/python -m studio.plan <tagged.jsonl> --keyword naver:<분야>:<키워드> --count 20 --out studio/library/plans`, `claude -p` 호출, 판정 `harness/checks/plan_check.py studio/library/plans`)를 사람이 승인해 돌린다. 커밋한 기획은 `studio/tests/test_variants.py`의 `test_committed_plans_pass_schema`가 스키마로 검사한다(지금은 파일이 없어 건너뜀 1건).
+
+### 5. 실행한 검사
+- `worker/.venv/bin/python -m pytest -q studio/tests`: 152 통과, 1 건너뜀(기획 파일 없음)
+- `... harness/tests`: 155 통과(태그 대조, 의존 방향 포함), `... devlog/tests`: 223 통과
+- `python3 harness/checks/check_star.py`: 통과

@@ -2,14 +2,17 @@
 붙인 장면 사진을 만들고, 사진 홍보 영상 렌더(worker/render/promo.py, still_motion)로 한 편씩 만든다.
 
     worker/.venv/bin/python -m studio.variants prepare [--library studio/library/variants.json] [--out DIR]
-    worker/.venv/bin/python -m studio.variants run --n 30 [--seed 0] [--start-at 01:00] [--until 07:00] [--out DIR]
+    worker/.venv/bin/python -m studio.variants run --n 30 [--seed 0] [--plan ID] [--start-at 01:00] [--until 07:00] [--out DIR]
 
 - prepare: 가상 상품 기준 사진(흰 배경)을 FLUX로 만들고 BiRefNet(2C)으로 잘라 둔다(<out>/products/). 기준 사진은
   studio/rights.json에 적은 뒤에 run을 돌린다(적지 않았으면 run이 멈춘다).
 - run: 후보(캐릭터는 2D 전까지 없음)로 studio.matrix 행 N개를 뽑아 한 편씩 만든다. 편마다 GPU 잠금
   (runner.gpu_lock.gpu_lock_wait)을 잡고 끝나면 놓는다(운영 작업자가 편 사이에 끼어든다).
   --until 시각까지 끝내지 못할 편은 시작하지 않는다(가장 오래 걸린 편 기준). 장면 구성표는 claude -p(구독 로그인,
-  devlog 가상 상품 릴스와 같은 compose_storyboard)가 쓰고 호출 수·비용을 남긴다.
+  devlog 가상 상품 릴스와 같은 compose_storyboard)가 쓰고 호출 수·비용을 남긴다. 음성 모델(worker/assets/models/
+  supertonic, git 무시)이 없으면 시작하지 않는다: 음성이 없으면 장면 길이를 음성에 맞추지 못해 20초를 넘는다(3A D8).
+- --plan ID: 기획(studio/library/plans/<ID>.json, 1C)을 읽어 기획의 angle과 훅 대사를 구성표 입력에 넣고, 편 meta.json에
+  plan_id(concept.id)와 tags(기획의 hook·format·cta)를 적는다(3B 성과 연결, docs/design/commerce-3a-posting.md).
 - 결과: <out>/<배치>/<행 id>/video.mp4, meta.json(구성표·표시·권리·시간), caption.txt, variant.json(2C variant_check
   목록), batch.json(편별 시간, 잠금 대기, variant_throughput). 결과 폴더는 git 밖이고 게시하지 않는다.
 - 표시(harness/checks/disclosure_check.py, `disclosure_present`): 영상 내내 왼쪽 위 배지와 캡션 첫 줄. 대가 없는 가상
@@ -39,13 +42,14 @@ from studio import ROOT
 from studio.gen import scene
 from studio.matrix import sample
 from studio.rights import AD_BADGE, AD_CAPTION, AI_BADGE, NEEDS_REVIEW, VIRTUAL_BADGE, load_manifest
+from studio.schema import PLANS, Plan
 
 from llm.compose import compose_storyboard  # noqa: E402
 from render.music import _TRACKS, track_for  # noqa: E402
 from render.overlays import AI_BADGE_TOP, W, _canvas, _font  # noqa: E402
 from render.promo import build_promo_command, narration_plan, promo_overlays, scene_frame, total_seconds  # noqa: E402
 from tts.fit import fit_storyboard  # noqa: E402
-from tts.voice import load_voice  # noqa: E402
+from tts.voice import MODEL_DIR as VOICE_DIR, MODEL_FILES as VOICE_FILES, load_voice  # noqa: E402
 
 log = logging.getLogger(__name__)
 
@@ -55,7 +59,7 @@ PRODUCT_SEED = 20261216
 BADGE_PLACE = {"top": AI_BADGE_TOP, "left": 40, "size": 34}  # "AI 음성"(오른쪽)과 같은 높이 왼쪽
 VIRTUAL_CAPTION = f"※ {AI_BADGE} 영상 · {VIRTUAL_BADGE} 예시예요. 지어낸 브랜드이고 실제로 팔지 않아요."
 AD_CAPTION_FIRST = f"{AD_CAPTION} AI로 만든 장면이 들어 있습니다."  # 실제 광고주 영상. 공정위 원문 확인 전 임시
-TAGS = "#가상상품 #AI생성 #CutPick"
+TAGS = "#가상상품 #AI생성 #CutPick #개발일지"  # devlog 게시 고정 해시태그(devlog/hashtags.py CORE)를 포함한다(3A D4)
 IMAGE_MODEL = "FLUX.1-schnell(devlog/imagegen/gen.py)"
 DEFAULT_ESTIMATE = 15 * 60.0  # 첫 편 전에는 한 편을 15분으로 어림한다
 END_CTA = "실제로 팔지 않는 가상 상품이에요"  # devlog 가상 상품 릴스와 같은 끝 문구
@@ -166,8 +170,37 @@ class Claude:
         return proc
 
 
-def describe(product: dict, background: dict) -> str:
-    return f"{product['desc']} 배경은 {background['ko']}. 실제로 팔지 않는 가상 상품이다."
+def load_plan(plan_id: str, folder: Path = PLANS) -> Plan:
+    """기획 파일 하나(1C). 스키마(studio.schema.Plan)를 통과하고 파일 이름과 concept.id가 같아야 한다."""
+    if "/" in plan_id:
+        raise ValueError(f"기획 id가 이상하다: {plan_id!r}")
+    plan = Plan.model_validate(json.loads((folder / f"{plan_id}.json").read_text(encoding="utf-8")))
+    if plan.concept.id != plan_id:
+        raise ValueError(f"기획 파일 이름({plan_id})과 concept.id({plan.concept.id})가 다르다")
+    return plan
+
+
+def plan_link(plan: Plan) -> dict:
+    """편 meta.json에 넣는 기획 연결(3B): plan_id와 기획의 훅·포맷·CTA 태그."""
+    c = plan.concept
+    return {"plan_id": c.id, "tags": {"hook": c.hook, "format": c.format, "cta": c.cta}}
+
+
+def hook_line(plan: Plan) -> str:
+    """기획 대본의 훅 대사(beat hook인 첫 줄, 없으면 첫 줄)."""
+    return next((line.text for line in plan.script.lines if line.beat == "hook"), plan.script.lines[0].text)
+
+
+def describe(product: dict, background: dict, plan: Plan | None = None) -> str:
+    text = f"{product['desc']} 배경은 {background['ko']}. 실제로 팔지 않는 가상 상품이다."
+    if plan:
+        text += f" 기획 각도: {plan.concept.angle} 훅 문구는 이 대사를 따른다: {hook_line(plan)}"
+    return text
+
+
+def voice_ready(folder: Path = VOICE_DIR) -> bool:
+    """음성 모델 파일이 다 있는지(불러오지는 않는다. 불러오면 GPU 잠금 밖에서 CUDA를 쓴다)."""
+    return all((folder / name).is_file() for name in VOICE_FILES)
 
 
 def caption(product: dict, background: dict, mood: str) -> str:
@@ -189,7 +222,7 @@ def make_variant(row: dict, library: dict, products: dict, folder: Path, *, lock
 
 
 def _make(row: dict, library: dict, products: dict, folder: Path, *, run=subprocess.run, llm=None,
-          voice_loader=load_voice) -> dict:
+          voice_loader=load_voice, plan: Plan | None = None) -> dict:
     t0 = time.monotonic()
     product = next(p for p in library["product"] if p["id"] == row["product"])
     background = next(b for b in library["background"] if b["id"] == row["background"])
@@ -214,7 +247,7 @@ def _make(row: dict, library: dict, products: dict, folder: Path, *, run=subproc
     photos = [folder / s["image"] for s in shots] + [ROOT / ref["photo"]]  # 마지막은 흰 배경 기준 사진
     t_compose = time.monotonic()
     voice = voice_loader()
-    storyboard = compose_storyboard(describe(product, background), photos, run=llm or run,
+    storyboard = compose_storyboard(describe(product, background, plan), photos, run=llm or run,
                                     voice_seconds=voice.seconds if voice else None, auth="login")
     storyboard["end_card"]["cta"] = END_CTA
     if voice:
@@ -249,7 +282,8 @@ def _make(row: dict, library: dict, products: dict, folder: Path, *, run=subproc
                         "contains_person": False, "real_brand": False} for m in made]
                       + [{"path": ref["photo"], "sha256": ref["sha256"], "license": "ai_generated", "kind": "product_photo",
                           "source": "studio/rights.json 기록", "contains_person": False, "real_brand": False}],
-            "timing": timing, "created_at": datetime.now().astimezone().isoformat(timespec="seconds")}
+            "timing": timing, "created_at": datetime.now().astimezone().isoformat(timespec="seconds"),
+            **(plan_link(plan) if plan else {})}
     (folder / "meta.json").write_text(json.dumps(meta, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     (folder / "caption.txt").write_text(caption(product, background, storyboard["music"]), encoding="utf-8")
     shutil.copy(ROOT / ref["photo"], folder / "product.png")
@@ -293,7 +327,8 @@ def batch(rows: list[dict], library: dict, products: dict, dest: Path, until: da
                "until": until.isoformat(timespec="seconds"), "planned": len(rows), "done": done,
                "failed": sum(not p["ok"] for p in pieces), "wall_seconds": round(wall, 1), "lock_wait_seconds": round(wait, 1),
                "variant_throughput": throughput(done, wall, wait), "claude_calls": llm.calls,
-               "claude_cost_usd": round(llm.cost, 4), "pieces": pieces}
+               "claude_cost_usd": round(llm.cost, 4), **({"plan_id": kw["plan"].concept.id} if kw.get("plan") else {}),
+               "pieces": pieces}
     (dest / "batch.json").write_text(json.dumps(summary, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     return summary
 
@@ -315,6 +350,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--start-at", default="")
     parser.add_argument("--until", default="07:00")
+    parser.add_argument("--plan", default="", help="기획 id(studio/library/plans/<id>.json)")
     args = parser.parse_args(argv)
     library = load_library(args.library)
     if args.cmd == "prepare":
@@ -325,6 +361,11 @@ def main(argv: list[str] | None = None) -> int:
     if missing:
         print(f"rights.json에 없는 기준 사진(아무것도 만들지 않았다): {missing}", file=sys.stderr)
         return 1
+    if not voice_ready():
+        print(f"음성 모델이 없다({_rel(VOICE_DIR)}, worker/scripts/fetch_tts.sh). 음성 없이 만들면 길이가 20초를 넘는다"
+              "(아무것도 만들지 않았다)", file=sys.stderr)
+        return 1
+    plan = load_plan(args.plan) if args.plan else None
     candidates = {k: [x["id"] for x in library[k]] for k in ("character", "product", "background")}
     rows = sample(candidates, args.n, args.seed)
     if args.start_at:
@@ -333,7 +374,8 @@ def main(argv: list[str] | None = None) -> int:
         while datetime.now().astimezone() < start:
             time.sleep(20)
     now = datetime.now().astimezone()
-    summary = batch(rows, library, products, args.out / f"{now:%Y%m%d-%H%M}", _at(args.until, now))
+    summary = batch(rows, library, products, args.out / f"{now:%Y%m%d-%H%M}", _at(args.until, now),
+                    **({"plan": plan} if plan else {}))
     print(json.dumps({k: v for k, v in summary.items() if k != "pieces"}, ensure_ascii=False, indent=1))
     return 0 if summary["done"] else 1
 
