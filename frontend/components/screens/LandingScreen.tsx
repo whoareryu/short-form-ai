@@ -22,22 +22,22 @@ const SECONDARY = `${BTN} border border-line-strong bg-surface text-fg hover:bg-
 const FEATURES = [
   {
     id: "shorts",
-    title: "긴 영상 하나로 숏폼 다섯 개까지",
+    title: "영상 편집: 긴 영상 하나를 숏폼 여러 편으로",
     desc: "AI가 이야기 흐름을 보고 볼 만한 구간을 2~5개 고른 뒤, 주인공 둘레로 9:16 화면을 다시 잡고 자막을 입혀요. 주인공이 아닌 얼굴은 기본으로 흐리게 가려요.",
     steps: ["영상 올리기", "주인공 고르기", "자막 확인", "숏폼 받기"],
     facts: ["10분 이하", "1080p 이하", "처리 약 5~15분"],
     href: "/video",
-    cta: "숏폼 만들러 가기",
+    cta: "숏폼 편집하기",
     stage: <FaceStage />,
   },
   {
     id: "promo",
-    title: "사진 몇 장으로 홍보 영상 한 편",
+    title: "영상 제작: 사진 몇 장으로 홍보 영상 한 편",
     desc: "상품이나 가게 사진과 한두 줄 설명을 주면, 장면을 짜서 문구와 배경음악, AI 음성을 넣은 15~30초 세로 영상을 만들어요. 사진과 설명에 없는 내용은 지어내지 않아요.",
     steps: ["사진 올리기", "설명 쓰기", "영상 받기"],
     facts: ["사진 1~5장", "15~30초", "AI 음성 표시"],
     href: "/photo",
-    cta: "홍보 영상 만들러 가기",
+    cta: "홍보 영상 만들기",
     stage: <PhotoReel />,
   },
 ];
@@ -141,12 +141,12 @@ export function LandingScreen() {
               <li className="flex">
                 <div className="flex aspect-[9/16] w-full flex-col justify-end gap-3 rounded-md border border-dashed border-line-strong p-4">
                   <span className="font-head text-[19px] font-bold leading-[1.35] tracking-[-0.02em] md:text-[22px]">
-                    다음 숏폼은
+                    다음 영상은
                     <br />
                     내 영상으로
                   </span>
                   <Link href="/video" className={`${PRIMARY} h-11 px-4 text-[15px]`}>
-                    숏폼 만들러 가기
+                    숏폼 편집하기
                   </Link>
                 </div>
               </li>
