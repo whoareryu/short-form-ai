@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { JetBrains_Mono } from "next/font/google";
+import { VisitBeacon } from "@/components/VisitBeacon";
 import { SERVICE_DESCRIPTION, SERVICE_NAME } from "@/lib/brand";
 import { THEME_COLOR, THEME_KEY } from "@/lib/theme";
 import "./globals.css";
@@ -32,7 +33,10 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
           href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css"
         />
       </head>
-      <body className="min-h-dvh text-fg antialiased">{children}</body>
+      <body className="min-h-dvh text-fg antialiased">
+        <VisitBeacon />
+        {children}
+      </body>
     </html>
   );
 }
