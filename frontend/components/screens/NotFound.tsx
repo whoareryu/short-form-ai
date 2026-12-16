@@ -6,13 +6,13 @@ export function NotFound({ path }: { path?: string }) {
   return (
     <WorkPage>
       <AppHeader light />
-      <WorkScene tone="stone" className="grid content-center items-center gap-16 px-5 py-16 md:px-16 md:py-24 lg:grid-cols-2">
-        <span
-          aria-hidden="true"
-          className="font-mono text-[72px] font-medium leading-none text-white/40 tabular-nums md:text-[120px]"
-        >
-          --:--
-        </span>
+      <WorkScene className="grid content-center items-center gap-16 px-5 py-16 md:px-16 md:py-24 lg:grid-cols-2">
+        {/* 신호 없는 모니터: 편집기 판 안 빈 화면과 비어 있는 타임코드 */}
+        <div aria-hidden="true" className="deck flex aspect-video w-full max-w-[560px] flex-col justify-between rounded-[10px] p-4 md:p-5">
+          <span className="font-mono text-xs tabular-nums text-fg-subtle">프로그램 · --:--:--:--</span>
+          <span className="self-center font-mono text-[56px] font-medium leading-none tabular-nums text-fg-subtle/60 md:text-[88px]">--:--</span>
+          <span className="h-1 rounded-full bg-sunken" />
+        </div>
         <div className="flex flex-col items-start gap-5">
           <h1 className="m-0 text-title-work text-ink">
             프로젝트를

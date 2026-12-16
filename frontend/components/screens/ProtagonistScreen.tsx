@@ -49,11 +49,11 @@ export function ProtagonistScreen({ project, onChange }: ScreenProps) {
 
   if (project.persons.length === 0) {
     return (
-      <WorkScene tone="teal" className="px-5 py-14 md:px-16">
+      <WorkScene className="px-5 py-14 md:px-16">
         <div className="flex max-w-[600px] flex-col items-start gap-5">
         <div aria-hidden="true" className="flex gap-2.5">
           {[0.42, 0.12, 0.06].map((a) => (
-            <span key={a} className="size-14 rounded-full border-[1.5px] border-dashed border-white" style={{ opacity: a / 0.42 }} />
+            <span key={a} className="size-14 rounded-full border-[1.5px] border-dashed border-fg-subtle" style={{ opacity: a / 0.42 }} />
           ))}
         </div>
         <h1 className="m-0 text-title-work text-ink">영상에서 얼굴을 찾지 못했어요</h1>
@@ -82,7 +82,6 @@ export function ProtagonistScreen({ project, onChange }: ScreenProps) {
 
   return (
     <WorkScene
-      tone="teal"
       className="grid grid-cols-1 items-start gap-10 px-5 pb-8 pt-7 md:gap-12 md:px-16 md:pb-[72px] md:pt-14 lg:grid-cols-[minmax(0,1fr)_368px]"
     >
       <div className="flex flex-col gap-8">
@@ -95,7 +94,7 @@ export function ProtagonistScreen({ project, onChange }: ScreenProps) {
             사람으로 합쳐집니다.
           </p>
         </div>
-        <div className="glass grid grid-cols-[repeat(auto-fill,minmax(120px,1fr))] gap-x-4 gap-y-5 rounded-[12px] p-3 md:p-5">
+        <div className="panel grid grid-cols-[repeat(auto-fill,minmax(120px,1fr))] gap-x-4 gap-y-5 rounded-[12px] p-3 md:p-5">
           {project.persons.map((p, i) => {
             const on = sel.includes(p.person_id);
             return (
@@ -105,17 +104,17 @@ export function ProtagonistScreen({ project, onChange }: ScreenProps) {
                 aria-pressed={on}
                 aria-label={label(i)}
                 onClick={() => toggle(p.person_id)}
-                className="flex cursor-pointer flex-col items-center gap-2.5 rounded-md p-3 transition-colors hover:bg-white/70"
+                className="flex cursor-pointer flex-col items-center gap-2.5 rounded-md p-3 transition-colors [@media(hover:hover)]:hover:bg-raised"
               >
                 <span
-                  className={`relative block aspect-square w-full overflow-hidden rounded-full bg-media ${on ? "ring-[3px] ring-teal ring-offset-[3px] ring-offset-white" : ""}`}
+                  className={`relative block aspect-square w-full overflow-hidden rounded-full bg-media ${on ? "ring-[3px] ring-accent-text ring-offset-[3px] ring-offset-white" : ""}`}
                   style={{ opacity: n && !on ? 0.72 : 1 }}
                 >
                   <img src={p.thumbnail_url} alt="" loading="lazy" className="absolute inset-0 size-full object-cover" />
                   {on && (
                     <span
                       aria-hidden="true"
-                      className="absolute bottom-1 right-1 grid size-[26px] place-items-center rounded-full bg-teal text-[13px] font-bold text-white"
+                      className="absolute bottom-1 right-1 grid size-[26px] place-items-center rounded-full bg-accent text-[13px] font-bold text-accent-ink"
                     >
                       ✓
                     </span>
@@ -123,7 +122,7 @@ export function ProtagonistScreen({ project, onChange }: ScreenProps) {
                 </span>
                 <span className={`whitespace-nowrap text-sm font-semibold ${on ? "text-fg" : "text-fg-muted"}`}>{label(i)}</span>
                 {on && (
-                  <span aria-hidden="true" className="-mt-1.5 text-[13px] font-semibold text-teal-ink">
+                  <span aria-hidden="true" className="-mt-1.5 text-[13px] font-semibold text-accent-text">
                     {n > 1 ? "→ A" : "주인공"}
                   </span>
                 )}
@@ -133,7 +132,7 @@ export function ProtagonistScreen({ project, onChange }: ScreenProps) {
         </div>
       </div>
 
-      <div className="glass flex flex-col gap-5 rounded-[12px] p-6 lg:sticky lg:top-24">
+      <div className="panel flex flex-col gap-5 rounded-[12px] p-6 lg:sticky lg:top-24">
         <div className="flex items-baseline justify-between">
           <strong className="text-[17px] font-bold">주인공</strong>
           <button type="button" onClick={() => setSel([])} className="text-[13px] text-fg-muted underline underline-offset-[3px]">
@@ -141,10 +140,10 @@ export function ProtagonistScreen({ project, onChange }: ScreenProps) {
           </button>
         </div>
 
-        <div className="flex min-h-[72px] flex-col justify-center gap-3.5 rounded-md bg-[color-mix(in_srgb,var(--color-teal-fog)_16%,white)] p-5">
+        <div className="flex min-h-[72px] flex-col justify-center gap-3.5 rounded-md bg-sunken p-5">
           {n === 0 ? (
             <div className="flex items-center gap-3.5">
-              <span aria-hidden="true" className="size-14 rounded-full border-[1.5px] border-dashed border-teal-ink" />
+              <span aria-hidden="true" className="size-14 rounded-full border-[1.5px] border-dashed border-line-strong" />
               <span className="text-sm text-fg-muted">왼쪽에서 얼굴을 눌러 고르세요</span>
             </div>
           ) : (
@@ -157,7 +156,7 @@ export function ProtagonistScreen({ project, onChange }: ScreenProps) {
               {n > 1 && (
                 <>
                   <span className="text-xl text-fg-subtle">→</span>
-                  <span className="relative grid size-[60px] place-items-center overflow-hidden rounded-full bg-white ring-[3px] ring-teal ring-offset-[3px] ring-offset-white">
+                  <span className="relative grid size-[60px] place-items-center overflow-hidden rounded-full bg-white ring-[3px] ring-accent-text ring-offset-[3px] ring-offset-white">
                     <img src={thumb(sel[0])} alt="" className="absolute inset-0 size-full object-cover opacity-50" />
                     <span className="relative font-head text-xl font-bold">A</span>
                   </span>
@@ -180,7 +179,7 @@ export function ProtagonistScreen({ project, onChange }: ScreenProps) {
               aria-checked={blur}
               aria-label="얼굴 블러"
               onClick={() => setBlur((b) => !b)}
-              className={`relative box-border h-7 w-12 flex-none rounded-full transition-[background] duration-200 ${blur ? "bg-teal" : "bg-off"}`}
+              className={`relative box-border h-7 w-12 flex-none rounded-full transition-[background] duration-200 ${blur ? "bg-accent" : "bg-off"}`}
             >
               <span className={`absolute top-1 size-5 rounded-full bg-white transition-[left] duration-200 ${blur ? "left-[24px]" : "left-1"}`} />
             </button>
@@ -205,7 +204,7 @@ export function ProtagonistScreen({ project, onChange }: ScreenProps) {
               aria-disabled={!ready}
               aria-label="주인공 따라 꽉 차게 자르기"
               onClick={() => ready && setReframe((r) => !r)}
-              className={`relative box-border h-7 w-12 flex-none rounded-full transition-[background] duration-200 ${reframe ? "bg-teal" : "bg-off"}`}
+              className={`relative box-border h-7 w-12 flex-none rounded-full transition-[background] duration-200 ${reframe ? "bg-accent" : "bg-off"}`}
             >
               <span className={`absolute top-1 size-5 rounded-full bg-white transition-[left] duration-200 ${reframe ? "left-[24px]" : "left-1"}`} />
             </button>

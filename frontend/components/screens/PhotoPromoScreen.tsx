@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AppHeader } from "@/components/AppHeader";
 import { EntryCards } from "@/components/screens/UploadScreen";
+import { Marker } from "@/components/landing/Marker";
 import { LoginRequiredDialog } from "@/components/upload/LoginRequiredDialog";
 import { PHOTO_ACCEPT, photoIssues, photoTypeOf } from "@/components/upload/photoCheck";
 import type { CreatedPhotoProject } from "@/contracts/editing";
@@ -167,12 +168,12 @@ export function PhotoPromoScreen() {
   return (
     <>
       <AppHeader light stepper={{ step: 0, skipped: false, failedAt: -1, labels: PHOTO_STEPS }} />
-      {/* 진한 코랄 섹션(흰 제목·글자). 입구 카드와 폼은 흰 판 */}
-      <main id="main" className="scene scene-deep relative isolate flex flex-col overflow-hidden bg-coral-deep [--tone:var(--color-coral-deep)]">
-        <span aria-hidden="true" className="absolute -bottom-24 -right-20 -z-[1] size-72 rounded-full bg-coral-ink md:size-[28rem]" />
+      {/* 종이색 바탕. 입구 카드와 폼은 흰 판, 사진 칸은 어두운 미디어 빈 */}
+      <main id="main" className="scene flex flex-col bg-paper">
         <EntryCards active="photo" />
         <section className="mx-auto flex w-full max-w-[1320px] flex-col gap-8 px-5 py-10 md:px-10 md:py-16 lg:grid lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:items-start lg:gap-14">
           <div className="flex flex-col gap-5">
+            <Marker n="01" tc="00:00:00:00">사진 올리기</Marker>
             <h1 className="m-0 text-title-page text-ink">
               영상 제작,
               <br />
@@ -193,7 +194,7 @@ export function PhotoPromoScreen() {
           </div>
 
           <form
-            className="glass flex flex-col gap-6 rounded-[12px] p-5 md:p-7"
+            className="panel flex flex-col gap-6 rounded-[12px] p-5 md:p-7"
             onSubmit={(e) => {
               e.preventDefault();
               void submit();
@@ -228,10 +229,10 @@ export function PhotoPromoScreen() {
                 onDragOver={onDragOver}
                 onDragLeave={() => setDrag(false)}
                 onDrop={onDrop}
-                className={`grid grid-cols-3 gap-2.5 rounded-sm border border-dashed p-2.5 sm:grid-cols-5 ${drag ? "border-accent-text bg-accent-soft" : "border-line-strong"}`}
+                className={`deck grid grid-cols-3 gap-2.5 rounded-[8px] border border-dashed p-2.5 sm:grid-cols-5 ${drag ? "border-accent-text" : "border-transparent"}`}
               >
                 {photos.map((p, i) => (
-                  <div key={p.url} className="relative aspect-square overflow-hidden rounded-sm bg-media">
+                  <div key={p.url} className="relative aspect-square overflow-hidden rounded-sm border border-line bg-media">
                     <img src={p.url} alt={`${i + 1}번 사진 ${p.file.name}`} className="absolute inset-0 size-full object-cover" />
                     <span className="absolute bottom-1 left-1 rounded-sm bg-black/55 px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-white">
                       {bytes(p.file.size)}
@@ -252,7 +253,7 @@ export function PhotoPromoScreen() {
                     type="button"
                     onClick={() => input.current?.click()}
                     disabled={busy}
-                    className="flex aspect-square flex-col items-center justify-center gap-1 rounded-sm bg-raised text-[13px] font-semibold text-fg-muted hover:text-fg disabled:opacity-40"
+                    className="flex aspect-square flex-col items-center justify-center gap-1 rounded-sm border border-dashed border-line-strong text-[13px] font-semibold text-fg-muted transition-colors duration-150 disabled:opacity-40 [@media(hover:hover)]:hover:bg-raised [@media(hover:hover)]:hover:text-fg"
                   >
                     <span aria-hidden="true" className="text-[22px] leading-none">
                       +

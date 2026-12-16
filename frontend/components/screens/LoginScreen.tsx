@@ -58,10 +58,10 @@ export function LoginScreen({ error, next }: { error?: string; next: string }) {
   return (
     <WorkPage>
       <AppHeader light />
-      <WorkScene tone="cobalt" className="flex items-center justify-center px-5 py-16">
+      <WorkScene className="flex items-center justify-center px-5 py-16">
         <section
           aria-labelledby="login-title"
-          className="glass flex w-full max-w-[420px] flex-col gap-7 rounded-[12px] p-8 md:p-10"
+          className="panel flex w-full max-w-[420px] flex-col gap-7 rounded-[12px] p-8 md:p-10"
         >
           <div className="flex flex-col items-start gap-4">
             <LogoMark />

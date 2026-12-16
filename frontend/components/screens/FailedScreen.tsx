@@ -63,11 +63,10 @@ export function FailedScreen({ project, onChange }: ScreenProps) {
   };
 
   const code = [project.failure_code?.toUpperCase(), stamp(project.updated_at)].filter(Boolean).join(" · ");
-  const outline = "scene flex h-12 items-center rounded-md border border-white bg-white/90 px-6 text-base font-semibold text-fg no-underline hover:bg-white";
+  const outline = "flex h-12 items-center rounded-md border border-line-strong bg-white px-6 text-base font-semibold text-fg no-underline transition-transform active:scale-[0.98] [@media(hover:hover)]:hover:bg-raised";
 
   return (
     <WorkScene
-      tone="red"
       className="grid grid-cols-1 items-start gap-12 px-5 pb-14 pt-10 md:px-16 md:pb-[88px] md:pt-20 lg:grid-cols-[minmax(0,6fr)_minmax(0,5fr)] lg:gap-[72px]"
     >
       <div className="flex flex-col gap-7">
@@ -80,7 +79,7 @@ export function FailedScreen({ project, onChange }: ScreenProps) {
           <br />
           멈췄어요
         </h1>
-        <div className="glass flex flex-col gap-2 rounded-[12px] p-5">
+        <div className="panel flex flex-col gap-2 rounded-[12px] p-5">
           <span className="text-[13px] font-semibold text-fg-subtle">사유</span>
           <span className="text-base leading-[1.6]">{reasonText(project.failure_code, name)}</span>
           <span className="font-mono text-xs text-fg-subtle">{code}</span>
@@ -139,7 +138,7 @@ export function FailedScreen({ project, onChange }: ScreenProps) {
       </div>
 
       {stage && (
-        <div className="glass rounded-[12px] px-5 py-1 md:px-6 [&>ol]:border-t-0">
+        <div className="panel rounded-[12px] px-5 py-1 md:px-6 [&>ol]:border-t-0">
           <StageList stages={stagesOf(project)} failed={stagesOf(project).indexOf(stage)} />
         </div>
       )}

@@ -70,5 +70,5 @@ export const GALLERY: Clip[] = [
   CLIPS.skiMountain,
 ];
 
-/** 첫 화면 부채꼴 다섯 장(왼쪽부터, 가운데 셋째가 맨 앞). */
-export const HERO: Clip[] = [CLIPS.skiRun, CLIPS.xianBurger, CLIPS.surfBelong, CLIPS.latte, CLIPS.xianDumpling];
+/** 첫 화면 편집기 판(HeroDeck)의 미디어 빈 다섯 개(타임라인 왼쪽부터). 긴 원본에서 자른 숏폼만 둔다. */
+export const HERO: Clip[] = [CLIPS.skiRun, CLIPS.xianBurger, CLIPS.surfBelong, CLIPS.skiMountain, CLIPS.xianDumpling];

@@ -90,7 +90,7 @@ export function ProjectView({ id }: { id: string }) {
   const props = { project, onChange: setProject };
   return (
     <WorkPage>
-      {screen !== "upload_incomplete" && <AppHeader light stepper={stepperOf(project)} project={shortId(project.id)} tone={screen === "processing" ? 0 : undefined} />}
+      {screen !== "upload_incomplete" && <AppHeader light stepper={stepperOf(project)} project={shortId(project.id)} />}
       {screen === "upload_incomplete" && <UploadIncomplete project={project} />}
       {screen === "processing" && <ProcessingScreen {...props} />}
       {screen === "protagonist" && <ProtagonistScreen {...props} />}
@@ -105,7 +105,7 @@ function LoadError({ onRetry }: { onRetry: () => void }) {
   return (
     <WorkPage>
       <AppHeader light />
-      <WorkScene tone="stone" className="flex flex-col items-start gap-5 px-5 py-16 md:px-16 md:py-24">
+      <WorkScene className="flex flex-col items-start gap-5 px-5 py-16 md:px-16 md:py-24">
         <div role="alert" className="flex flex-col gap-3">
           <h1 className="m-0 text-title-work text-ink">프로젝트를 불러오지 못했어요</h1>
           <p className="m-0 text-base leading-[1.6] text-fg-muted">네트워크 연결을 확인한 뒤 다시 시도해 주세요.</p>

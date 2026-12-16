@@ -110,7 +110,6 @@ export function TranscriptScreen({ project, onChange }: ScreenProps) {
 
   return (
     <WorkScene
-      tone="orange"
       className="flex flex-col pb-4 lg:grid lg:flex-none lg:h-[max(640px,calc(100dvh-73px))] lg:grid-cols-[minmax(0,1fr)_480px] lg:grid-rows-[minmax(0,1fr)] lg:gap-6 lg:p-6"
     >
       <div className="flex min-w-0 flex-col gap-5 px-5 py-6 md:px-10 md:py-8 lg:overflow-auto lg:px-4 lg:py-2">
@@ -139,7 +138,7 @@ export function TranscriptScreen({ project, onChange }: ScreenProps) {
         />
       </div>
 
-      <div className="glass mx-3 flex min-h-0 flex-col overflow-hidden rounded-[12px] md:mx-6 lg:mx-0">
+      <div className="panel mx-3 flex min-h-0 flex-col overflow-hidden rounded-[12px] md:mx-6 lg:mx-0">
         {segments === null ? (
           <>
             <div className="border-b border-line p-5 text-[13px] text-fg-subtle">
@@ -243,7 +242,7 @@ export function TranscriptScreen({ project, onChange }: ScreenProps) {
               <details
                 open={endCardOpen}
                 onToggle={(e) => setEndCardOpen(e.currentTarget.open)}
-                className="group rounded-md border border-line bg-white/50 px-3.5"
+                className="group rounded-md border border-line bg-white px-3.5"
               >
                 <summary className="flex min-h-10 cursor-pointer list-none items-center gap-2 text-[13px] font-semibold [&::-webkit-details-marker]:hidden">
                   <span aria-hidden="true" className="text-fg-subtle transition-transform group-open:rotate-90">▸</span>
@@ -315,12 +314,12 @@ const SegmentRow = memo(function SegmentRow({ segment: s, index: i, text, active
   return (
     <div
       onClick={() => onSeek(s.start)}
-      className={`grid cursor-pointer grid-cols-[30px_minmax(0,1fr)] gap-2.5 border-b border-line px-5 py-3.5 [contain-intrinsic-size:auto_84px] [content-visibility:auto] focus-within:shadow-[inset_0_0_0_2px_var(--color-accent-text)] ${active ? "bg-orange/15" : ""}`}
+      className={`grid cursor-pointer grid-cols-[30px_minmax(0,1fr)] gap-2.5 border-b border-line px-5 py-3.5 [contain-intrinsic-size:auto_84px] [content-visibility:auto] focus-within:shadow-[inset_0_0_0_2px_var(--color-accent-text)] ${active ? "bg-accent-soft" : ""}`}
     >
-      <span className={`pt-0.5 font-mono text-xs tabular-nums ${active ? "text-orange-ink" : "text-fg-subtle"}`}>{no(i)}</span>
+      <span className={`pt-0.5 font-mono text-xs tabular-nums ${active ? "text-accent-text" : "text-fg-subtle"}`}>{no(i)}</span>
       <div className="flex min-w-0 flex-col gap-1.5">
         <div className="flex min-h-5 items-center justify-between gap-2">
-          <span className={`font-mono text-xs tabular-nums ${active ? "text-orange-ink" : "text-fg-subtle"}`}>
+          <span className={`font-mono text-xs tabular-nums ${active ? "text-accent-text" : "text-fg-subtle"}`}>
             {timecode(s.start)} – {timecode(s.end)}
           </span>
           {edited && (
