@@ -189,3 +189,11 @@ class EditHookTitleRequest(BaseModel):
     model_config = _FORBID
 
     hook_title: Annotated[Text, Field(max_length=1000), AfterValidator(_hook_title)]
+
+
+class EditSubtitleStyleRequest(BaseModel):
+    """full_subtitle(조각마다 풀자막) 또는 highlight(말하는 낱말을 칠함, 자막에 word_times가 있을 때)."""
+
+    model_config = _FORBID
+
+    style: SubtitleStyleName

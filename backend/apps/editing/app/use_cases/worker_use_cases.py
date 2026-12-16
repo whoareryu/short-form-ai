@@ -229,14 +229,17 @@ class CompleteJobService(CompleteJob):
     def _record_render(self, project: Project, job: Job, data: dict, now) -> None:
         """출력 short_id 집합은 payload shorts의 short_id 집합과 같아야 한다. duration은 홍보 영상만 보낸다."""
         edls = {s["short_id"]: s["edl"] for s in job.payload["shorts"]}
-        self._apply_render(project, data, now, edls, allow_duration=False)
+        styles = {s["short_id"]: SubtitleStyle(s["style"]) for s in job.payload["shorts"] if "style" in s}
+        self._apply_render(project, data, now, edls, allow_duration=False, styles=styles)
 
     def _record_promo_render(self, project: Project, job: Job, data: dict, now) -> None:
         [short] = project.shorts
         self._apply_render(project, data, now, {short.short_id: job.payload["storyboard"]}, allow_duration=True)
 
-    def _apply_render(self, project: Project, data: dict, now, edls: dict[str, dict], *, allow_duration: bool) -> None:
-        """edls는 그 작업이 렌더한 숏폼별 edl(payload)이다. 출력 short_id 집합이 이 키와 같아야 하고 결과에 반영한다."""
+    def _apply_render(self, project: Project, data: dict, now, edls: dict[str, dict], *, allow_duration: bool,
+                      styles: dict[str, SubtitleStyle] | None = None) -> None:
+        """edls는 그 작업이 렌더한 숏폼별 edl(payload)이다. 출력 short_id 집합이 이 키와 같아야 하고 결과에 반영한다.
+        styles는 그 작업이 렌더한 숏폼별 자막 스타일(payload)이고 함께 반영한다."""
         expected = set(edls)
         result = parse_job_result(RenderResult, data)
         outputs = {o.short_id: o.output_name for o in result.outputs}
@@ -248,7 +251,7 @@ class CompleteJobService(CompleteJob):
         if durations and not allow_duration:
             raise InvalidJobResult("duration은 promo_render 결과만 보낼 수 있다")
         self._require_artifacts(project, list(outputs.values()))
-        project.record_render(outputs, now, durations, edls)
+        project.record_render(outputs, now, durations, edls, styles)
 
     def _enqueue(self, project: Project, kind: JobKind, payload: dict) -> None:
         enqueue_job(self._jobs, project, kind, payload, self._clock, self._settings)

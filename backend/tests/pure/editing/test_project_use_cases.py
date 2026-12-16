@@ -9,6 +9,7 @@ from apps.editing.app.dtos.project_dtos import (
     ConfirmTranscriptCommand,
     CreateProjectCommand,
     EditHookTitleCommand,
+    EditSubtitleStyleCommand,
     EndCardInput,
     SegmentEdit,
     SelectProtagonistCommand,
@@ -18,6 +19,7 @@ from apps.editing.app.use_cases.project_use_cases import (
     ConfirmTranscriptService,
     CreateProjectService,
     EditHookTitleService,
+    EditSubtitleStyleService,
     GetProjectService,
     GetTranscriptService,
     IssueUploadUrlService,
@@ -180,6 +182,8 @@ def test_user_choice_transitions_check_active_limit(env):
             ConfirmTranscriptCommand(project_id=review.id, owner_id=OWNER, edits=[]))
     with pytest.raises(TooManyActiveProjects):
         edit_hook(env, finished.id)
+    with pytest.raises(TooManyActiveProjects):
+        edit_style(env, finished.id)
     assert (choosing.status, review.status, finished.status) == (
         ProjectStatus.AWAITING_PROTAGONIST, ProjectStatus.AWAITING_TRANSCRIPT_REVIEW, ProjectStatus.DONE)
 
@@ -665,6 +669,50 @@ def test_edit_hook_title_errors(env):
     with pytest.raises(ProjectNotFound):
         service.execute(EditHookTitleCommand(project_id=project.id, owner_id=uuid4(), short_id="b",
                                              hook_title="x"))
+
+
+# 자막 스타일 바꾸기
+
+
+def edit_style(env, project_id, short_id="b", style="highlight", owner_id=OWNER):
+    service = EditSubtitleStyleService(env.projects, env.jobs, env.storage, env.clock, SETTINGS)
+    return service.execute(EditSubtitleStyleCommand(project_id=project_id, owner_id=owner_id, short_id=short_id,
+                                                    style=style))
+
+
+def test_edit_subtitle_style_enqueues_render_of_that_short(env):
+    project = done_project(env)
+    before = len(env.jobs.for_project(project.id))
+    env.projects.locked.clear()
+    dto = edit_style(env, project.id)
+    assert dto.status == "rendering" and env.projects.locked == {project.id}
+    jobs = env.jobs.for_project(project.id)
+    assert len(jobs) == before + 1
+    job = jobs[-1]
+    assert job.kind == JobKind.RENDER
+    assert set(job.payload) == {"protagonist_person_ids", "blur_enabled", "shorts"}
+    [short] = job.payload["shorts"]
+    assert short == {"short_id": "b", "index": 1, "title": "B", "style": "highlight", "start": 5, "end": 9,
+                     "edl": {"version": 1, "cuts": [{"start": 0, "end": 5}], "hook_title": "때렸으면"}}
+    assert project.shorts[1].style == SubtitleStyle.FULL_SUBTITLE  # 결과가 올 때까지 예전 스타일
+
+
+def test_edit_subtitle_style_same_value_creates_no_job(env):
+    project = done_project(env)
+    before = len(env.jobs.for_project(project.id))
+    dto = edit_style(env, project.id, style="full_subtitle")
+    assert dto.status == "done" and len(env.jobs.for_project(project.id)) == before
+
+
+def test_edit_subtitle_style_errors(env):
+    project = done_project(env)
+    with pytest.raises(UnknownShort):
+        edit_style(env, project.id, short_id="zz")
+    edit_style(env, project.id)
+    with pytest.raises(InvalidStateTransition):  # 다시 만드는 중
+        edit_style(env, project.id, short_id="a", style="full_subtitle")
+    with pytest.raises(ProjectNotFound):
+        edit_style(env, project.id, owner_id=uuid4())
 
 
 def test_list_shorts_includes_hook_title(env):

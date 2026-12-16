@@ -9,6 +9,7 @@ from apps.editing.adapter.inbound.api.schemas.project_schemas import (
     CreatePhotoProjectRequest,
     CreateProjectRequest,
     EditHookTitleRequest,
+    EditSubtitleStyleRequest,
     ProjectListResponse,
     ProjectResponse,
     SelectProtagonistRequest,
@@ -24,6 +25,7 @@ from apps.editing.app.dtos.project_dtos import (
     CreatePhotoProjectCommand,
     CreateProjectCommand,
     EditHookTitleCommand,
+    EditSubtitleStyleCommand,
     EndCardInput,
     PhotoInput,
     ProjectDto,
@@ -59,6 +61,11 @@ def to_hook_title_command(project_id: UUID, short_id: str, owner_id: UUID,
                           req: EditHookTitleRequest) -> EditHookTitleCommand:
     return EditHookTitleCommand(project_id=project_id, owner_id=owner_id, short_id=short_id,
                                 hook_title=req.hook_title)
+
+
+def to_style_command(project_id: UUID, short_id: str, owner_id: UUID,
+                     req: EditSubtitleStyleRequest) -> EditSubtitleStyleCommand:
+    return EditSubtitleStyleCommand(project_id=project_id, owner_id=owner_id, short_id=short_id, style=req.style)
 
 
 def to_project_response(dto: ProjectDto) -> ProjectResponse:

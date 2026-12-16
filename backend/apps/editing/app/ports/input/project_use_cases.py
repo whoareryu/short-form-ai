@@ -10,6 +10,7 @@ from apps.editing.app.dtos.project_dtos import (
     CreatePhotoProjectCommand,
     CreateProjectCommand,
     EditHookTitleCommand,
+    EditSubtitleStyleCommand,
     ProjectDto,
     ProjectPageDto,
     SelectProtagonistCommand,
@@ -76,3 +77,8 @@ class IssueUploadUrl(ABC):
 class EditHookTitle(ABC):
     @abstractmethod
     def execute(self, cmd: EditHookTitleCommand) -> ProjectDto: ...
+
+
+class EditSubtitleStyle(ABC):
+    @abstractmethod
+    def execute(self, cmd: EditSubtitleStyleCommand) -> ProjectDto: ...

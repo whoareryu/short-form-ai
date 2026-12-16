@@ -43,6 +43,10 @@ def test_사진_프로젝트를_만들고_구성표로_완료까지_간다(clien
     [short] = client.get(f"{PROJECTS}/{pid}/shorts").json()["shorts"]
     assert short["short_id"] == "promo-1" and short["end"] == 16.0 and short["download_url"]
 
+    # promo_render는 자막 스타일을 쓰지 않아 바꿀 수 없다
+    res = client.post(f"{PROJECTS}/{pid}/shorts/promo-1/style", json={"style": "full_subtitle"})
+    assert res.status_code == 409 and res.json()["error"] == "InvalidStateTransition"
+
     res = client.post(f"{PROJECTS}/{pid}/shorts/promo-1/hook-title", json={"hook_title": "새 제목"})
     assert res.status_code == 200 and res.json()["status"] == "rendering"
     job = claim(client)

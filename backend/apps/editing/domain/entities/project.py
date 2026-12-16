@@ -28,6 +28,7 @@ from apps.editing.domain.value_objects.statuses import (
     MediaKind,
     ProjectKind,
     ProjectStatus,
+    SubtitleStyle,
 )
 from apps.editing.domain.value_objects.transcript import TranscriptSegment
 
@@ -319,11 +320,12 @@ class Project:
 
     def record_render(self, outputs: Mapping[str, str], now: datetime,
                       durations: Mapping[str, float] | None = None,
-                      edls: Mapping[str, Mapping[str, Any]] | None = None) -> None:
+                      edls: Mapping[str, Mapping[str, Any]] | None = None,
+                      styles: Mapping[str, SubtitleStyle] | None = None) -> None:
         """일부 숏폼만 다시 만든 결과도 받는다. 반영한 뒤 모든 숏폼에 출력이 있어야 한다.
 
         durations에 길이가 있는 숏폼은 end를 start + 길이로 바꾼다. edls는 그 작업이 렌더한 edl(작업 payload)이고,
-        출력이 온 숏폼의 edl을 이것으로 바꾼다(훅 제목 고침은 결과 영상이 나온 뒤에야 반영된다)."""
+        출력이 온 숏폼의 edl을 이것으로 바꾼다(훅 제목 고침은 결과 영상이 나온 뒤에야 반영된다). styles도 같다."""
         self._require(S.RENDERING)
         if not outputs:  # 빈 결과로 done이 되면 다시 만들지 않은 영상이 새 제목인 척 남는다
             raise InvalidValue("출력이 하나 이상 있어야 한다")
@@ -335,12 +337,15 @@ class Project:
             validate_artifact_name(name)
         durations = durations or {}
         edls = edls or {}
+        styles = styles or {}
         updated = []
         for s in self._shorts:
             if s.short_id in outputs:
                 s = s.with_output(outputs[s.short_id])
                 if s.short_id in edls:
                     s = replace(s, edl=edls[s.short_id])
+                if s.short_id in styles:
+                    s = replace(s, style=styles[s.short_id])
                 if s.short_id in durations:
                     s = replace(s, end=s.start + durations[s.short_id])
             updated.append(s)
@@ -353,18 +358,36 @@ class Project:
 
         저장된 숏폼은 바꾸지 않는다: 새 제목은 재렌더 결과가 오면 record_render가 반영하고, 실패하면 예전
         영상·제목이 그대로 남아 서로 맞는다. 같은 값이면 아무것도 바꾸지 않고 None."""
+        target = self._short_to_rerender(short_id)
+        if target.edl.get("hook_title") == hook_title:
+            return None
+        self._start_rerender(now)
+        return replace(target, edl={**target.edl, "hook_title": hook_title})
+
+    def edit_subtitle_style(self, short_id: str, style: SubtitleStyle, now: datetime) -> Short | None:
+        """완성된 숏폼 하나의 자막 스타일을 바꿔 다시 만들기로 간다. 훅 제목 고침과 같은 규칙이다.
+
+        영상 프로젝트만: 사진 프로젝트의 promo_render는 숏폼 style을 쓰지 않는다."""
+        self._require_kind(ProjectKind.VIDEO)
+        target = self._short_to_rerender(short_id)
+        if target.style == style:
+            return None
+        self._start_rerender(now)
+        return replace(target, style=style)
+
+    def _short_to_rerender(self, short_id: str) -> Short:
         self._require(S.DONE)
         target = next((s for s in self._shorts if s.short_id == short_id), None)
         if target is None:
             raise UnknownShort("없는 숏폼 id다")
-        if target.edl.get("hook_title") == hook_title:
-            return None
+        return target
+
+    def _start_rerender(self, now: datetime) -> None:
         self._rerender_failed_at = None
         self._move(S.RENDERING, now)
-        return replace(target, edl={**target.edl, "hook_title": hook_title})
 
     def _is_rerendering(self) -> bool:
-        """훅 제목 고침으로 다시 만드는 중인지. 처음 렌더는 출력이 없고, 재렌더는 모든 숏폼에 예전 출력이 있다."""
+        """훅 제목·자막 스타일 고침으로 다시 만드는 중인지. 처음 렌더는 출력이 없고, 재렌더는 모든 숏폼에 예전 출력이 있다."""
         return self._status == S.RENDERING and bool(self._shorts) and all(s.output_name for s in self._shorts)
 
     def fail(self, code: FailureCode, stage: JobKind, now: datetime) -> None:

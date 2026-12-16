@@ -30,14 +30,14 @@ awaiting_protagonist ─주인공 선택(person_ids 0~20개)→ analyzing
 analyzing ─analyze 결과─┬─ speech → awaiting_transcript_review ─자막 확정→ planning
                         └─ silent → planning
 planning ─plan 결과→ rendering ─render 결과→ done
-done ─훅 제목 고침(값이 다를 때)→ rendering(그 숏폼 하나만 다시 렌더, 새 제목은 payload에만)
-rendering(재렌더) ─render 결과→ done(그 숏폼의 출력·edl을 payload 값으로 바꾼다)
-rendering(재렌더) ─fail(어떤 code든)→ done(예전 출력·훅 제목 그대로, rerender_failed_at = now, 재시도 횟수 쓰지 않음)
+done ─훅 제목 고침·자막 스타일 바꿈(값이 다를 때)→ rendering(그 숏폼 하나만 다시 렌더, 새 값은 payload에만)
+rendering(재렌더) ─render 결과→ done(그 숏폼의 출력·edl·style을 payload 값으로 바꾼다)
+rendering(재렌더) ─fail(어떤 code든)→ done(예전 출력·훅 제목·스타일 그대로, rerender_failed_at = now, 재시도 횟수 쓰지 않음)
 (done, failed 제외 모든 상태, 재렌더 제외) ─fail(code, stage)→ failed
 failed ─retry→ 실패한 단계의 상태(preprocess→preprocessing, analyze→analyzing, plan→planning, render→rendering)
 ```
 
-진행 중 한도: 진행 중으로 세지 않는 상태(awaiting_upload, awaiting_protagonist, awaiting_transcript_review, done, failed)에서 진행 중(`WORKING_STATUSES`)으로 넘어가는 전이(업로드 완료, 주인공 선택, 자막 확정, 훅 제목 고침, 재시도)는 그 사용자의 진행 중 프로젝트가 `max_active_projects_per_user`개면 429 `TooManyActiveProjects`이고 상태를 바꾸지 않는다. 같은 요청의 재전송(아래 멱등 처리)은 한도를 보지 않는다. 생성과 이 전이들은 사용자 단위 잠금(`lock_owner`, `pg_advisory_xact_lock`)을 먼저 잡아 같은 사용자의 요청끼리 세는 사이 경쟁이 없다.
+진행 중 한도: 진행 중으로 세지 않는 상태(awaiting_upload, awaiting_protagonist, awaiting_transcript_review, done, failed)에서 진행 중(`WORKING_STATUSES`)으로 넘어가는 전이(업로드 완료, 주인공 선택, 자막 확정, 훅 제목 고침, 자막 스타일 바꿈, 재시도)는 그 사용자의 진행 중 프로젝트가 `max_active_projects_per_user`개면 429 `TooManyActiveProjects`이고 상태를 바꾸지 않는다. 같은 요청의 재전송(아래 멱등 처리)은 한도를 보지 않는다. 생성과 이 전이들은 사용자 단위 잠금(`lock_owner`, `pg_advisory_xact_lock`)을 먼저 잡아 같은 사용자의 요청끼리 세는 사이 경쟁이 없다.
 
 상태가 맞지 않는 동작은 `InvalidStateTransition`(HTTP 409). 단, 같은 요청의 재전송은 멱등 처리한다.
 - 업로드 완료: awaiting_upload가 아니면 아무것도 하지 않고 현재 프로젝트를 돌려준다.
@@ -109,10 +109,12 @@ Project.create(*, project_id: UUID, owner_id: UUID, filename: str, content_type:
 .confirm_transcript(edits: Mapping[str, str], now)   # awaiting_transcript_review → planning, 없는 id면 UnknownSegment, 텍스트만 바꾼다
     # 빈 텍스트는 세그먼트를 남기고 자막 텍스트만 비운다. 중복 segment_id는 유스케이스가 InvalidValue로 거부한다
 .record_plan(shorts: Sequence[Short], now)           # planning → rendering, 1개 이상, short_id 중복 금지, index는 순서대로 0..n-1
-.record_render(outputs: Mapping[str, str], now, durations=None, edls=None)  # rendering → done, outputs는 1개 이상, 반영한 뒤 모든 short에 출력이 있어야 함(재렌더는 일부만 와도 됨), 없는 short_id면 InvalidValue. edls(작업 payload의 edl)가 있으면 출력이 온 short의 edl을 바꾸고 rerender_failed_at을 지운다
+.record_render(outputs: Mapping[str, str], now, durations=None, edls=None, styles=None)  # rendering → done, outputs는 1개 이상, 반영한 뒤 모든 short에 출력이 있어야 함(재렌더는 일부만 와도 됨), 없는 short_id면 InvalidValue. edls(작업 payload의 edl)·styles(payload의 style)가 있으면 출력이 온 short의 edl·style을 바꾸고 rerender_failed_at을 지운다
 .edit_hook_title(short_id: str, hook_title: str, now) -> Short | None
     # done → rendering, 고친 edl을 담은 Short를 돌려준다(저장된 숏폼은 바꾸지 않는다: 결과 영상과 제목이 늘 맞게). rerender_failed_at을 지운다.
     # 같은 값이면 바꾸지 않고 None. 없는 short_id면 UnknownShort
+.edit_subtitle_style(short_id: str, style: SubtitleStyle, now) -> Short | None
+    # edit_hook_title과 같은 규칙으로 style만 바꾼 Short를 돌려준다. 영상 프로젝트만(사진은 InvalidStateTransition: promo_render는 style을 쓰지 않는다)
 .fail(code: FailureCode, stage: JobKind, now)         # done·failed가 아니면 → failed. failure_reason은 code·stage로 만든 사용자용 문구
     # 재렌더 중(rendering이고 모든 short에 예전 출력이 있음)이면 failed가 아니라 done으로 돌아가고 rerender_failed_at = now만 남긴다
 .retry(now, max_retries) -> JobKind                   # failed → failed_stage의 상태, 실패 필드를 비우고 그 단계를 돌려준다. failed_stage가 없으면(마이그레이션 전 행) InvalidStateTransition. retry_count가 max_retries 이상이면 RetryLimitExceeded, 아니면 retry_count += 1
@@ -152,7 +154,7 @@ Job.enqueue(*, job_id: UUID, project_id: UUID, kind: JobKind, payload: Mapping[s
 
 ### app/dtos (pydantic BaseModel)
 - `settings.py`: `EditingSettings(max_upload_bytes: int, max_photo_bytes: int = 15 * 1024 * 1024, presign_expires_seconds: int, upload_presign_expires_seconds: int = 1800, job_lease_seconds: int, job_max_attempts: int, job_queue_timeout_seconds: int = 7200, worker_alive_seconds: int = 600, retry_backoff_seconds: int = 30, max_shorts: int = 5, max_short_seconds: float = 180, max_active_projects_per_user: int = 3, max_daily_projects_per_user: int = 10, max_active_projects_total: int = 20, max_project_retries: int = 3)`
-- `project_dtos.py`: `CreateProjectCommand(owner_id, filename, content_type, size_bytes)`, `PersonDto(person_id, thumbnail_url)`, `ProjectDto(id, filename, content_type, size_bytes, status, media_kind | None, persons, protagonist_person_ids: list[str], blur_enabled, failure_code | None, failed_stage | None, failure_reason | None, retries_left: int, source_url | None, created_at, updated_at)`, `CreatedProjectDto(project: ProjectDto, upload_url: str, upload_headers: dict[str, str])`, `SelectProtagonistCommand(project_id, owner_id, person_ids: list[str], blur_enabled, reframe_enabled: bool = True)`, `TranscriptSegmentDto(segment_id, start, end, text)`, `SegmentEdit(segment_id, text)`, `ConfirmTranscriptCommand(project_id, edits: list[SegmentEdit])`, `CutDto(start, end)`, `ShortDto(short_id, index, title, style, start, end, hook_title | None, download_url | None, cuts: list[CutDto])`, `EditHookTitleCommand(project_id, owner_id, short_id, hook_title)`
+- `project_dtos.py`: `CreateProjectCommand(owner_id, filename, content_type, size_bytes)`, `PersonDto(person_id, thumbnail_url)`, `ProjectDto(id, filename, content_type, size_bytes, status, media_kind | None, persons, protagonist_person_ids: list[str], blur_enabled, failure_code | None, failed_stage | None, failure_reason | None, retries_left: int, source_url | None, created_at, updated_at)`, `CreatedProjectDto(project: ProjectDto, upload_url: str, upload_headers: dict[str, str])`, `SelectProtagonistCommand(project_id, owner_id, person_ids: list[str], blur_enabled, reframe_enabled: bool = True)`, `TranscriptSegmentDto(segment_id, start, end, text)`, `SegmentEdit(segment_id, text)`, `ConfirmTranscriptCommand(project_id, edits: list[SegmentEdit])`, `CutDto(start, end)`, `ShortDto(short_id, index, title, style, start, end, hook_title | None, download_url | None, cuts: list[CutDto])`, `EditHookTitleCommand(project_id, owner_id, short_id, hook_title)`, `EditSubtitleStyleCommand(project_id, owner_id, short_id, style: SubtitleStyle)`
 - `job_dtos.py`: `ClaimJobCommand(worker_id: str(1~100자), kinds: list[str] | None)`, `ClaimedJobDto(job_id, project_id, kind, attempt, payload: dict, source_url, lease_expires_at)`, `JobWorkerCommand(job_id, worker_id)`, `JobLeaseDto(job_id, lease_expires_at, source_url)`, `CompleteJobCommand(job_id, worker_id, result: dict)`, `FailJobCommand(job_id, worker_id, error: str(1~2000자), retryable: bool, reason: "source_too_long" | None = None)`, `ArtifactUrlsCommand(job_id, worker_id, put: list[str], get: list[str])`(합계 50개 이하), `ArtifactUrlsDto(put: dict[str, str], get: dict[str, str])`
 - `text.py`: `Text` — NUL(`\x00`)을 거부하는 문자열 타입. 요청 schema의 filename, 자막 수정 text, worker_id, error와 작업 결과 문자열에 쓴다.
 - `edl.py`: `Edl`(EDL v0, `docs/spec/edl.schema.json`과 같은 키). `Cut`, `SubtitleCue`, `StickerCue`, `ReframeKey`. `extra="forbid"`, `allow_inf_nan=False`. cuts는 1개 이상, 시간순, 겹치지 않음. 모든 구간 `0 <= start < end`.
@@ -172,6 +174,7 @@ Job.enqueue(*, job_id: UUID, project_id: UUID, kind: JobKind, payload: Mapping[s
   - 자막 확정: edits에 같은 segment_id가 두 번 이상 있으면 `InvalidValue`.
   - 재시도(`RetryProjectService(projects, jobs, storage, clock, settings)`): `lock_owner` → `get(for_update=True)` → failed이고 `retries_left > 0`이면 `ensure_can_start_work`(다시 시도할 수 없는 실패는 그 오류가 먼저다) → `retry` → `latest_for_project(id, stage).payload`로 같은 종류 작업 생성.
   - 훅 제목 고치기(`EditHookTitleService(projects, jobs, storage, clock, settings)`): `get(for_update=True)` → `edit_hook_title` → 고친 숏폼이 오면 render 작업 생성. payload는 처음 render와 같은 키이고 `shorts`에 고친 숏폼 하나(고친 edl)만 담는다(`_shared.render_payload`). 사진 프로젝트는 고친 구성표로 promo_render. complete가 payload의 edl을 프로젝트에 반영한다. 응답 `rerender_failed_at`이 재렌더 실패를 알린다(화면 결과 화면 안내 한 줄).
+  - 자막 스타일 바꾸기(`EditSubtitleStyleService(projects, jobs, storage, clock, settings)`): 훅 제목 고치기와 같은 흐름(`_rerender_short`)으로 `edit_subtitle_style` → render 작업 하나(고친 `style`, edl은 그대로). complete가 payload의 `style`을 프로젝트에 반영한다.
   - 업로드 URL 재발급(`IssueUploadUrlService(projects, storage, settings)`): awaiting_upload가 아니면 `InvalidStateTransition`. 생성과 같은 presigned PUT.
   - 인물 썸네일 URL과 숏폼 다운로드 URL은 `presign_get(artifact_key(name))`로 만든다. 숏폼 다운로드 URL만 `download_filename=f"short-{index + 1}.mp4"`를 넘긴다.
 - `worker_use_cases.py`: 위 5개 구현.
@@ -201,7 +204,7 @@ Job.enqueue(*, job_id: UUID, project_id: UUID, kind: JobKind, payload: Mapping[s
     - 유스케이스 `ListProjects(owner_id, limit, offset) -> ProjectPageDto(items: list[ProjectSummaryDto], next_offset: int | None)`. 저장소 `ProjectRepository.list_by_owner(owner_id, *, limit, offset) -> list[Project]`로 `limit + 1`개를 읽어 다음 쪽이 있는지 안다.
     - 목록은 만료 작업 정리(`GetProject`의 부수 효과)를 하지 않는다. 리스가 끝나 실패할 프로젝트도 상세를 열기 전까지는 처리 중으로 보일 수 있다.
   - `POST "/{project_id}/upload-url"` → 200 `CreatedProjectResponse`(생성 응답과 같은 형식). awaiting_upload가 아니면 409
-  - `POST "/{project_id}/upload-complete"` → 200 `ProjectResponse`. 진행 중 한도를 넘으면 429 `TooManyActiveProjects`(주인공 선택·자막 확정·훅 제목 고침·재시도도 같다)
+  - `POST "/{project_id}/upload-complete"` → 200 `ProjectResponse`. 진행 중 한도를 넘으면 429 `TooManyActiveProjects`(주인공 선택·자막 확정·훅 제목 고침·자막 스타일 바꿈·재시도도 같다)
   - `GET "/{project_id}"` → 200 `ProjectResponse`
   - `POST "/{project_id}/protagonist"` body `{person_ids: [str(1~100자)](20개 이하, 필수), blur_enabled: bool = true}` → 200
   - `ProjectResponse`는 `protagonist_person_ids: [str]`, `failure_code`, `failed_stage`(`JobKind` 값 또는 null), `source_url`(원본 presigned GET, `awaiting_upload`에서는 null. 자막 검토 플레이어용)을 포함한다.
@@ -212,6 +215,7 @@ Job.enqueue(*, job_id: UUID, project_id: UUID, kind: JobKind, payload: Mapping[s
   - `POST "/{project_id}/transcript/confirm"` body `{edits: [{segment_id, text}]}`(5000개 이하) → 200 `ProjectResponse`
   - `GET "/{project_id}/shorts"` → 200 `{shorts: [...]}`. 숏폼마다 EDL의 `hook_title`(없으면 null)과 `cuts: [{start, end}]`(원본 기준, 시간순, EDL에 없으면 `[]`)를 담는다. 몽타주 숏폼은 컷이 여럿이라 `start`~`end`는 걸친 범위일 뿐이고 실제 길이는 컷 길이의 합이다
   - `POST "/{project_id}/shorts/{short_id}/hook-title"` body `{hook_title}`(앞뒤 공백을 뗀 1~40자) → 200 `ProjectResponse`. done이 아니면 409, 없는 short_id면 422 `UnknownShort`
+  - `POST "/{project_id}/shorts/{short_id}/style"` body `{style: "full_subtitle" | "highlight"}` → 200 `ProjectResponse`. 그 숏폼만 다시 렌더한다. done이 아니거나 사진 프로젝트면 409, 없는 short_id면 422 `UnknownShort`, 남의·없는 프로젝트면 404. `highlight`는 자막에 `word_times`가 있어야 낱말을 칠한다(없으면 작업자가 풀자막처럼 그린다)
 - `api/v1/internal_jobs_router.py`: prefix `/api/v1/internal/jobs`, 모든 경로에 작업자 토큰 의존성, OpenAPI에서 숨긴다(`include_in_schema=False`)
   - `POST "/claim"` body `{worker_id, kinds?}`(kinds는 `JobKind` 값만, 아니면 422 `ValidationError`) → 200 작업 / 204 없음
   - `POST "/{job_id}/heartbeat"` body `{worker_id}` → 200 `{job_id, lease_expires_at, source_url}`
