@@ -91,7 +91,7 @@ export function ConfirmDialog({ shorts, blurEnabled, confirmLabel, onCancel, onC
                     aria-label={`${s.title} 첫 장면`}
                     className="aspect-[9/16] w-full rounded-sm bg-media object-cover"
                   />
-                  <span className="truncate text-xs text-fg-muted">{s.title}</span>
+                  <span className="truncate text-[13px] text-fg-muted">{s.title}</span>
                 </div>
               ))}
             </div>

@@ -5,14 +5,11 @@ import { ClipCard } from "@/components/landing/ClipCard";
 import { FaceStage } from "@/components/landing/FaceStage";
 import { HeroBackdrop } from "@/components/landing/HeroBackdrop";
 import { HeroReel } from "@/components/landing/HeroReel";
-import { HeroTilt } from "@/components/landing/HeroTilt";
 import { INTRO_INIT, IntroReplay, IntroSplash } from "@/components/landing/IntroPlayer";
 import { CREDITS, GALLERY, type Clip } from "@/components/landing/media";
-import { ParticlePill } from "@/components/landing/ParticlePill";
 import { PhotoReel } from "@/components/landing/PhotoReel";
-import { Reveal } from "@/components/landing/Reveal";
+import { PlayInView } from "@/components/landing/PlayInView";
 import { Steps } from "@/components/landing/Steps";
-import { Sticker } from "@/components/landing/Sticker";
 import { StickyCta } from "@/components/landing/StickyCta";
 import { SERVICE_DESCRIPTION, SERVICE_NAME } from "@/lib/brand";
 
@@ -90,15 +87,11 @@ export function LandingScreen() {
         <IntroSplash />
         <section className="scene relative isolate overflow-hidden bg-[linear-gradient(180deg,var(--color-cobalt-mist)_0%,#e5e9f2_100%)]">
           <HeroBackdrop />
-          <Sticker kind="burst" className="sticker-spin absolute -right-8 top-4 -z-[1] size-[120px] text-orange-hi md:right-[5%] md:top-8 md:size-[190px]" />
           <div className="mx-auto flex w-full max-w-[1320px] flex-col gap-8 px-5 pb-14 pt-8 md:px-10 md:pb-20 md:pt-10 lg:gap-6">
-            <h1 className="mega m-0 text-[clamp(44px,8.4vw,116px)] text-ink">
+            <h1 className="m-0 text-title-hero text-ink">
               영상 제작부터 편집까지,
               <br />
-              <span className="inline-flex flex-wrap items-center gap-x-[0.25em]">
-                <span className="text-cobalt">AI가 한 번에</span>
-                <ParticlePill />
-              </span>
+              AI가 한 번에
             </h1>
             <div className="flex flex-col gap-10 lg:grid lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:items-start lg:gap-14">
               <div className="flex flex-col gap-6 lg:pt-4">
@@ -110,7 +103,7 @@ export function LandingScreen() {
                   </span>
                   <div className="flex flex-col gap-1">
                     <p className="m-0 flex items-baseline gap-2.5">
-                      <span className="relative font-head text-[26px] font-bold leading-none tracking-[-0.04em] md:text-[30px]">
+                      <span className="relative font-head text-[26px] font-bold leading-none tracking-[-0.03em] md:text-[30px]">
                         <span className="brand-wipe inline-block">{SERVICE_NAME}</span>
                         <span aria-hidden="true" className="brand-head pointer-events-none absolute -inset-y-1.5 inset-x-0">
                           <span className="absolute inset-y-0 left-0 w-0.5 bg-brand-text" />
@@ -134,15 +127,15 @@ export function LandingScreen() {
                   </Link>
                 </div>
                 <ul aria-label="조건" className="m-0 flex list-none flex-wrap gap-x-4 gap-y-1 p-0 text-[14px] text-fg-subtle">
-                  {["숏폼 편집", "홍보 영상 제작", "자막·음악 자동"].map((t, i) => (
+                  {["숏폼 편집", "홍보 영상 제작", "자막·음악 자동"].map((t) => (
                     <li key={t} className="flex items-center gap-2">
-                      <span aria-hidden="true" className={`size-1.5 rounded-full ${["bg-cobalt", "bg-coral", "bg-teal"][i]}`} />
+                      <span aria-hidden="true" className="size-1 rounded-full bg-fg-subtle" />
                       {t}
                     </li>
                   ))}
                 </ul>
               </div>
-              <HeroTilt className="glass flex flex-col gap-3 rounded-[12px] p-3 md:gap-4 md:p-5">
+              <div className="glass flex flex-col gap-3 rounded-[12px] p-3 md:gap-4 md:p-5">
                 <div className="flex items-center justify-between gap-3">
                   <span className="flex items-center gap-2 text-[13px] font-semibold text-fg-muted">
                     <span aria-hidden="true" className="size-2 rounded-full bg-accent" />
@@ -151,7 +144,7 @@ export function LandingScreen() {
                   <IntroReplay />
                 </div>
                 <HeroReel />
-              </HeroTilt>
+              </div>
             </div>
           </div>
         </section>
@@ -159,10 +152,10 @@ export function LandingScreen() {
         <Steps />
 
         <section aria-labelledby="gallery-title" className="scene relative isolate overflow-hidden bg-stone">
-          <Sticker kind="burst" className="sticker-spin absolute -right-10 top-6 -z-[1] size-[130px] text-orange md:right-[4%] md:top-12 md:size-[220px]" />
+          <span aria-hidden="true" className="pointer-events-none absolute -right-[15%] -top-[30%] -z-[1] size-[55vmax] rounded-full bg-[radial-gradient(closest-side,color-mix(in_srgb,var(--color-orange)_22%,transparent),transparent)]" />
           <div className="mx-auto flex w-full max-w-[1320px] flex-col gap-10 px-5 py-16 md:px-10 md:py-24">
             <div className="flex flex-col gap-4">
-              <h2 id="gallery-title" className="mega m-0 max-w-[10em] text-[clamp(36px,6.6vw,92px)] text-ink">
+              <h2 id="gallery-title" className="m-0 text-title-page text-ink">
                 CutPick이 실제로 만든 영상
               </h2>
               <p className="m-0 max-w-[36em] leading-[1.7] text-fg-muted [text-wrap:pretty]">
@@ -203,12 +196,12 @@ export function LandingScreen() {
         </section>
 
         <section aria-label="할 수 있는 일" className="scene grid lg:grid-cols-2">
-          {FEATURES.map((f, i) =>
+          {FEATURES.map((f) =>
             f.tone === "cobalt" ? (
-              <Reveal key={f.id} delay={i * 80} className="flex flex-col">
+              <PlayInView key={f.id} className="flex flex-col">
                 {/* 흰 → 코발트 → 남색. 무대 카드 뒤에서 밝은 색이 코발트로 바뀐다. */}
                 <div className="flex flex-col gap-3 bg-[linear-gradient(180deg,var(--color-cobalt-mist),#d3ddf9)] px-5 pb-8 pt-14 md:px-10 md:pt-20">
-                  <h2 id={f.id} className="mega m-0 text-[clamp(30px,3.6vw,48px)] leading-[1.08] text-ink">
+                  <h2 id={f.id} className="m-0 text-title-sub text-ink">
                     {f.title}
                   </h2>
                   <p className="m-0 max-w-[36em] leading-[1.7] text-fg-muted [text-wrap:pretty]">{f.desc}</p>
@@ -222,17 +215,15 @@ export function LandingScreen() {
                     {f.cta}
                   </Link>
                 </div>
-              </Reveal>
+              </PlayInView>
             ) : (
-              <Reveal
+              <div
                 key={f.id}
-                delay={i * 80}
                 className="relative isolate flex flex-col gap-7 overflow-hidden bg-[linear-gradient(180deg,var(--color-blush),var(--color-blush-hi))] px-5 py-14 md:px-10 md:py-20"
               >
-                <Sticker kind="star" className="absolute right-6 top-8 -z-[1] size-14 text-bead md:right-10 md:size-20" />
                 <span aria-hidden="true" className="absolute -bottom-10 -left-8 -z-[1] size-40 rounded-full bg-coral/80" />
                 <div className="flex flex-col gap-3">
-                  <h2 id={f.id} className="mega m-0 max-w-[12em] text-[clamp(30px,3.6vw,48px)] leading-[1.08] text-ink">
+                  <h2 id={f.id} className="m-0 max-w-[16em] text-title-sub text-ink">
                     {f.title}
                   </h2>
                   <p className="m-0 max-w-[36em] leading-[1.7] text-fg-muted [text-wrap:pretty]">{f.desc}</p>
@@ -242,7 +233,7 @@ export function LandingScreen() {
                 <Link href={f.href} className={`${INK} self-start`} aria-describedby={f.id}>
                   {f.cta}
                 </Link>
-              </Reveal>
+              </div>
             ),
           )}
         </section>

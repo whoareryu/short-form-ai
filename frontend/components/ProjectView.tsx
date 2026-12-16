@@ -107,7 +107,7 @@ function LoadError({ onRetry }: { onRetry: () => void }) {
       <AppHeader light />
       <WorkScene tone="stone" className="flex flex-col items-start gap-5 px-5 py-16 md:px-16 md:py-24">
         <div role="alert" className="flex flex-col gap-3">
-          <h1 className="mega m-0 text-[clamp(34px,5vw,60px)] leading-[1.04] text-ink">프로젝트를 불러오지 못했어요</h1>
+          <h1 className="m-0 text-title-work text-ink">프로젝트를 불러오지 못했어요</h1>
           <p className="m-0 text-base leading-[1.6] text-fg-muted">네트워크 연결을 확인한 뒤 다시 시도해 주세요.</p>
         </div>
         <button type="button" onClick={onRetry} className="h-12 rounded-md bg-accent px-[26px] text-[15px] font-bold text-accent-ink transition-transform active:scale-[0.98]">

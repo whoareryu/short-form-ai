@@ -11,13 +11,13 @@ export function ClipCard({ clip, eager, compact = false }: { clip: Clip; eager?:
         {(compact ? badges.slice(0, 1) : badges).map((b, i) => (
           <span
             key={b}
-            className={`rounded-[3px] px-1.5 py-0.5 text-[11px] font-bold leading-none ${i === 0 ? "bg-accent text-accent-ink" : "bg-black/60 text-white"}`}
+            className={`rounded-[3px] px-1.5 py-0.5 text-xs font-bold leading-none ${i === 0 ? "bg-accent text-accent-ink" : "bg-black/60 text-white"}`}
           >
             {b}
           </span>
         ))}
       </span>
-      <span className="pointer-events-none absolute bottom-2 right-2 rounded-[3px] bg-black/60 px-1.5 py-0.5 font-mono text-[11px] leading-none text-white/85">
+      <span className="pointer-events-none absolute bottom-2 right-2 rounded-[3px] bg-black/60 px-1.5 py-0.5 font-mono text-xs leading-none text-white/85">
         {clip.length}
       </span>
     </span>

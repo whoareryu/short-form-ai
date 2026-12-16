@@ -4,7 +4,6 @@ import { useEffect, useRef, useState, type DragEvent, type ReactNode } from "rea
 import { useRouter } from "next/navigation";
 import { AppHeader } from "@/components/AppHeader";
 import { Logo } from "@/components/Logo";
-import { Sticker } from "@/components/landing/Sticker";
 import { HeroTimeline } from "@/components/upload/HeroTimeline";
 import { SERVICE_DESCRIPTION } from "@/lib/brand";
 import { ACCEPT, contentTypeOf, hintOf, issuesOf, readMeta, type Issue, type VideoMeta } from "@/components/upload/check";
@@ -210,14 +209,13 @@ export function UploadScreen() {
         {/* 코발트 컬러 섹션: 흰 → 옅은 코발트. 놓기 칸은 유리 카드 */}
         <div className="relative isolate overflow-hidden bg-[linear-gradient(180deg,var(--color-cobalt-mist)_0%,#d6e0fa_100%)]">
           <span aria-hidden="true" className="absolute -right-[12%] -top-[30%] -z-[1] size-[60vmax] rounded-full bg-[radial-gradient(closest-side,rgb(110_139_255/0.4),transparent)]" />
-          <Sticker kind="burst" className="sticker-spin absolute -right-10 top-4 -z-[1] size-[140px] text-cobalt-hi/70 md:right-[3%] md:top-8 md:size-[210px]" />
         <EntryCards active="video" />
         <section className="mx-auto flex w-full max-w-[1320px] flex-col gap-8 px-5 py-10 md:px-10 md:py-16 lg:grid lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:items-center lg:gap-14">
           <div className="flex flex-col gap-5">
-            <h1 className="mega m-0 text-[clamp(44px,6vw,84px)] text-ink">
+            <h1 className="m-0 text-title-page text-ink">
               영상 편집,
               <br />
-              <span className="text-cobalt">AI에게 맡기세요</span>
+              AI에게 맡기세요
             </h1>
             <p className="m-0 text-[16px] leading-[1.7] text-fg-muted [text-wrap:pretty] md:text-[17px]">
               긴 영상을 올리면 AI가 볼 만한 구간을 고르고, 주인공이 아닌 얼굴은 가리고, 세로 화면에 자막까지 입혀
@@ -267,7 +265,7 @@ export function UploadScreen() {
         <section aria-labelledby="how" className="scene-deep bg-[linear-gradient(180deg,var(--color-cobalt),var(--color-cobalt-deep))]">
           <div className="mx-auto flex max-w-[1320px] flex-col gap-6 px-5 py-10 md:px-10 md:py-14">
             <div className="flex flex-col gap-1.5 md:flex-row md:items-baseline md:justify-between md:gap-6">
-              <h2 id="how" className="mega m-0 text-[24px] leading-[1.15] md:text-[32px]">
+              <h2 id="how" className="m-0 text-title-sub">
                 고른 구간 하나가 세로 숏폼 하나가 돼요
               </h2>
               <p className="m-0 text-[15px] text-fg-muted">
@@ -279,7 +277,7 @@ export function UploadScreen() {
         </section>
 
         <section aria-labelledby="faq" className="mx-auto flex w-full max-w-[1320px] flex-col gap-5 px-5 py-14 md:grid md:grid-cols-[minmax(0,4fr)_minmax(0,7fr)] md:gap-10 md:px-10 md:py-20">
-          <h2 id="faq" className="mega m-0 text-[32px] text-ink md:text-[48px]">
+          <h2 id="faq" className="m-0 text-title-sub text-ink">
             자주 묻는 질문
           </h2>
           <div className="flex flex-col border-t border-line">

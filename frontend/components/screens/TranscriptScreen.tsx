@@ -115,8 +115,8 @@ export function TranscriptScreen({ project, onChange }: ScreenProps) {
     >
       <div className="flex min-w-0 flex-col gap-5 px-5 py-6 md:px-10 md:py-8 lg:overflow-auto lg:px-4 lg:py-2">
         <div className="flex flex-col gap-2">
-          <h1 className="mega m-0 text-[clamp(36px,4.2vw,56px)] leading-[1.04] text-ink">
-            자막 <span className="text-orange-ink">검토</span>
+          <h1 className="m-0 text-title-work text-ink">
+            자막 검토
           </h1>
           <span className="text-[15px] text-fg-muted">문장을 누르면 그 장면으로 이동해요. 잘못 들린 단어만 고쳐 주세요.</span>
         </div>
@@ -142,7 +142,7 @@ export function TranscriptScreen({ project, onChange }: ScreenProps) {
       <div className="glass mx-3 flex min-h-0 flex-col overflow-hidden rounded-[12px] md:mx-6 lg:mx-0">
         {segments === null ? (
           <>
-            <div className="border-b border-line p-5 text-[12px] text-fg-subtle">
+            <div className="border-b border-line p-5 text-[13px] text-fg-subtle">
               {loadError ? "불러오지 못함" : "불러오는 중…"}
             </div>
             {loadError ? (
@@ -191,7 +191,7 @@ export function TranscriptScreen({ project, onChange }: ScreenProps) {
                   ))}
                 </div>
               </div>
-              <span className="text-[12px] text-fg-subtle">시작 – 끝 시간은 읽기 전용</span>
+              <span className="text-[13px] text-fg-subtle">시작 – 끝 시간은 읽기 전용</span>
             </div>
 
             <div className="min-h-0 flex-1 overflow-auto">
@@ -277,7 +277,7 @@ export function TranscriptScreen({ project, onChange }: ScreenProps) {
                       className={`h-10 rounded-sm border bg-transparent px-3 text-[14px] text-fg ${invalidInput ? "border-danger" : "border-line-strong"}`}
                     />
                   </label>
-                  <span className="text-xs text-fg-subtle">비워 두면 &apos;전체 영상이 궁금하다면&apos;이 나와요</span>
+                  <span className="text-[13px] text-fg-subtle">비워 두면 &apos;전체 영상이 궁금하다면&apos;이 나와요</span>
                 </div>
               </details>
               <button
@@ -288,7 +288,7 @@ export function TranscriptScreen({ project, onChange }: ScreenProps) {
               >
                 {saving ? "확정하는 중…" : "자막 확정"}
               </button>
-              <span className="text-center text-xs text-fg-subtle">확정하면 숏폼 구성을 시작해요 · 약 5~15분</span>
+              <span className="text-center text-[13px] text-fg-subtle">확정하면 숏폼 구성을 시작해요 · 약 5~15분</span>
             </div>
           </>
         )}
@@ -317,7 +317,7 @@ const SegmentRow = memo(function SegmentRow({ segment: s, index: i, text, active
       onClick={() => onSeek(s.start)}
       className={`grid cursor-pointer grid-cols-[30px_minmax(0,1fr)] gap-2.5 border-b border-line px-5 py-3.5 [contain-intrinsic-size:auto_84px] [content-visibility:auto] focus-within:shadow-[inset_0_0_0_2px_var(--color-accent-text)] ${active ? "bg-orange/15" : ""}`}
     >
-      <span className={`pt-0.5 font-mono text-[11px] tabular-nums ${active ? "text-orange-ink" : "text-fg-subtle"}`}>{no(i)}</span>
+      <span className={`pt-0.5 font-mono text-xs tabular-nums ${active ? "text-orange-ink" : "text-fg-subtle"}`}>{no(i)}</span>
       <div className="flex min-w-0 flex-col gap-1.5">
         <div className="flex min-h-5 items-center justify-between gap-2">
           <span className={`font-mono text-xs tabular-nums ${active ? "text-orange-ink" : "text-fg-subtle"}`}>
@@ -325,7 +325,7 @@ const SegmentRow = memo(function SegmentRow({ segment: s, index: i, text, active
           </span>
           {edited && (
             <div className="flex items-center gap-2.5">
-              <span className="flex items-center gap-1.5 text-[11px] font-semibold text-accent-text">
+              <span className="flex items-center gap-1.5 text-[13px] font-semibold text-accent-text">
                 <span aria-hidden="true" className="size-1.5 rounded-full bg-accent-text" />
                 수정됨
               </span>
@@ -333,7 +333,7 @@ const SegmentRow = memo(function SegmentRow({ segment: s, index: i, text, active
                 type="button"
                 aria-label={`문장 ${no(i)} 원래 문장으로 되돌리기`}
                 onClick={() => onText(s.segment_id, s.text)}
-                className="text-xs text-fg-muted underline underline-offset-[3px]"
+                className="text-[13px] text-fg-muted underline underline-offset-[3px]"
               >
                 되돌리기
               </button>

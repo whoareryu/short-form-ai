@@ -1,12 +1,11 @@
-import { cueCss, play, type Cue } from "@/components/landing/cue";
+import { cueCss, pct, play, type Cue } from "@/components/landing/cue";
 
 /**
  * 소개 화면 첫 그림: 16:9 원본 → 재생 헤드가 타임라인을 훑으며 구간을 고르고 → 다른 얼굴은 흐리게 →
- * 주인공 둘레로 9:16 화면을 다시 잡고 → 자막이 한 단어씩 → 숏폼 카드가 쌓인다. 한 바퀴 6초.
+ * 주인공 둘레로 9:16 화면을 다시 잡고 → 자막이 한 단어씩 → 숏폼 카드가 쌓인다. 화면에 들어오면 약 5초 동안 한 번 재생하고 완성된 모습에 멈춘다.
  * 사람은 도형으로만 그린다. 설명용 그림이라 화면 읽기 도구에는 숨기고 옆 문장이 뜻을 전한다.
  */
-const LOOP = 6;
-const OUT: [number, number] = [5.45, 5.85];
+const LENGTH = 5.1;
 
 // 재생 헤드: 0.25초에 출발해 2.35초 동안 일정한 속도로 끝까지 간다. 구간 채우기를 헤드와 맞추려고 linear로 간다.
 const HEAD_AT = 0.25;
@@ -30,28 +29,27 @@ const CUES: Cue[] = [
     { name: `lpCutA${i}`, at: at(a), dur: 0.22, from: "scaleY(0.2)" },
     { name: `lpCutB${i}`, at: at(b), dur: 0.22, from: "scaleY(0.2)" },
   ]),
-  { name: "lpDetect", at: 1.0, dur: 0.25, from: "scale(1.15)" },
+  { name: "lpDetect", at: 1.0, dur: 0.25, from: "scale(1.06)" },
   { name: "lpBlur", at: 1.45, dur: 0.4, from: "none" },
   { name: "lpDim", at: 2.75, dur: 0.45, from: "none" },
-  { name: "lpCrop", at: 2.75, dur: 0.45, from: "scale(1.06)" },
-  { name: "lpWord0", at: 3.3, dur: 0.3, from: "translateY(40%) scale(0.96)" },
-  { name: "lpWord1", at: 3.55, dur: 0.3, from: "translateY(40%) scale(0.96)" },
-  { name: "lpWord2", at: 3.8, dur: 0.3, from: "translateY(40%) scale(0.96)" },
-  { name: "lpCard0", at: 4.05, dur: 0.5, from: "translate(-70%, 8%) scale(0.9)" },
-  { name: "lpCard1", at: 4.3, dur: 0.5, from: "translate(-70%, 8%) scale(0.9)" },
-  { name: "lpCard2", at: 4.55, dur: 0.5, from: "translate(-70%, 8%) scale(0.9)" },
+  { name: "lpCrop", at: 2.75, dur: 0.45, from: "scale(1.03)" },
+  { name: "lpWord0", at: 3.3, dur: 0.3, from: "translateY(30%)" },
+  { name: "lpWord1", at: 3.55, dur: 0.3, from: "translateY(30%)" },
+  { name: "lpWord2", at: 3.8, dur: 0.3, from: "translateY(30%)" },
+  { name: "lpCard0", at: 4.05, dur: 0.45, from: "translate(-24%, 3%)" },
+  { name: "lpCard1", at: 4.3, dur: 0.45, from: "translate(-24%, 3%)" },
+  { name: "lpCard2", at: 4.55, dur: 0.45, from: "translate(-24%, 3%)" },
 ];
 
-// 재생 헤드는 나타났다가 끝까지 훑고 오른쪽 끝에 멈춘 채로 있다가 함께 사라진다. 원래 자리는 오른쪽 끝(정지 화면).
+// 재생 헤드는 나타났다가 끝까지 훑고 오른쪽 끝에 멈춘다. 원래 자리는 오른쪽 끝(정지 화면).
 const HEAD_CSS =
   `@keyframes lpHead{` +
   `0%{opacity:0;transform:translateX(0)}` +
-  `${((HEAD_AT / LOOP) * 100).toFixed(2)}%{opacity:1;transform:translateX(0);animation-timing-function:linear}` +
-  `${(((HEAD_AT + HEAD_DUR) / LOOP) * 100).toFixed(2)}%,${((OUT[0] / LOOP) * 100).toFixed(2)}%{opacity:1;transform:translateX(100%)}` +
-  `${((OUT[1] / LOOP) * 100).toFixed(2)}%,100%{opacity:0;transform:translateX(100%)}}`;
+  `${pct(HEAD_AT, LENGTH)}{opacity:1;transform:translateX(0);animation-timing-function:linear}` +
+  `${pct(HEAD_AT + HEAD_DUR, LENGTH)},100%{opacity:1;transform:translateX(100%)}}`;
 
-const CSS = HEAD_CSS + CUES.map((c) => cueCss(c, LOOP, OUT)).join("");
-const p = (name: string) => play(name, LOOP);
+const CSS = HEAD_CSS + CUES.map((c) => cueCss(c, LENGTH)).join("");
+const p = (name: string) => play(name, LENGTH);
 
 const WORDS = ["여기가", "제일", "재밌어요"];
 const TICKS = ["00:00", "02:30", "05:00", "07:30", "10:00"];
@@ -122,7 +120,7 @@ export function IntroStage() {
             ))}
           </span>
 
-          <span className="absolute left-[3%] top-[5%] font-mono text-[max(9px,2cqw)] text-white/55">원본 16:9</span>
+          <span className="absolute left-[3%] top-[5%] text-[max(10px,2cqw)] font-medium text-white/60">원본 16:9</span>
         </div>
 
         {/* 숏폼 카드 더미: 다시 잡은 화면이 왼쪽에서 날아와 쌓인다 */}
@@ -156,7 +154,7 @@ export function IntroStage() {
             <span className="absolute -top-2.5 left-0 size-2.5 -translate-x-1/2 rotate-45 bg-brand-text" />
           </span>
         </div>
-        <div className="flex justify-between font-mono text-[11px] tabular-nums text-fg-subtle">
+        <div className="flex justify-between font-mono text-xs tabular-nums text-fg-subtle">
           {TICKS.map((t) => (
             <span key={t}>{t}</span>
           ))}

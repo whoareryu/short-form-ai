@@ -75,15 +75,15 @@ export function FailedScreen({ project, onChange }: ScreenProps) {
           <span aria-hidden="true" className="size-1.5 rounded-full bg-danger" />
           처리 실패{name && ` · ${name}`}
         </span>
-        <h1 className="mega m-0 text-[clamp(38px,4.8vw,64px)] leading-[1.04] text-ink">
+        <h1 className="m-0 text-title-work text-ink">
           {name ?? "처리"} 중에
           <br />
-          <span className="text-red-deep">멈췄어요</span>
+          멈췄어요
         </h1>
         <div className="glass flex flex-col gap-2 rounded-[12px] p-5">
-          <span className="text-[12px] font-semibold text-fg-subtle">사유</span>
+          <span className="text-[13px] font-semibold text-fg-subtle">사유</span>
           <span className="text-base leading-[1.6]">{reasonText(project.failure_code, name)}</span>
-          <span className="font-mono text-[11px] text-fg-subtle">{code}</span>
+          <span className="font-mono text-xs text-fg-subtle">{code}</span>
         </div>
 
         {error && (

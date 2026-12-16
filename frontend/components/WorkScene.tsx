@@ -1,5 +1,4 @@
 import type { ReactNode } from "react";
-import { Sticker } from "@/components/landing/Sticker";
 
 /**
  * 작업 화면의 단계 색(docs/design/frontend-visual.md 0.4). 처리 중·업로드 = 코발트, 인물 선택 = 청록, 자막 검토 = 오렌지,
@@ -10,29 +9,18 @@ export type SceneTone = "cobalt" | "teal" | "orange" | "blush" | "red" | "stone"
 const TONE: Record<SceneTone, { bg: string; deco: ReactNode }> = {
   cobalt: {
     bg: "bg-[linear-gradient(180deg,var(--color-cobalt-mist)_0%,#d6e0fa_100%)]",
-    deco: (
-      <>
-        <span className="absolute -right-[12%] -top-[30%] size-[60vmax] rounded-full bg-[radial-gradient(closest-side,rgb(110_139_255/0.4),transparent)]" />
-        <Sticker kind="burst" className="sticker-spin absolute -right-12 top-6 size-[130px] text-cobalt-hi/60 md:right-[2%] md:size-[190px]" />
-      </>
-    ),
+    deco: <span className="absolute -right-[12%] -top-[30%] size-[60vmax] rounded-full bg-[radial-gradient(closest-side,rgb(110_139_255/0.4),transparent)]" />,
   },
   teal: {
     bg: "bg-[linear-gradient(180deg,#f2f7f8_0%,color-mix(in_srgb,var(--color-teal-fog)_38%,white)_100%)]",
     deco: (
-      <>
-        <span className="absolute -left-[15%] bottom-[-35%] size-[60vmax] rounded-full bg-[radial-gradient(closest-side,color-mix(in_srgb,var(--color-teal-dot)_35%,transparent),transparent)]" />
-        <Sticker kind="star" className="absolute -right-10 bottom-10 size-[110px] text-teal-fog/70 md:bottom-12 md:right-[3%] md:size-[150px]" />
-      </>
+      <span className="absolute -left-[15%] bottom-[-35%] size-[60vmax] rounded-full bg-[radial-gradient(closest-side,color-mix(in_srgb,var(--color-teal-dot)_35%,transparent),transparent)]" />
     ),
   },
   orange: {
     bg: "bg-[linear-gradient(180deg,#fff8f0_0%,color-mix(in_srgb,var(--color-orange-hi)_30%,white)_100%)]",
     deco: (
-      <>
-        <span className="absolute -right-[15%] -top-[35%] size-[55vmax] rounded-full bg-[radial-gradient(closest-side,color-mix(in_srgb,var(--color-orange)_30%,transparent),transparent)]" />
-        <Sticker kind="burst" className="sticker-spin absolute -left-12 bottom-6 size-[120px] text-orange/55 md:size-[170px]" />
-      </>
+      <span className="absolute -right-[15%] -top-[35%] size-[55vmax] rounded-full bg-[radial-gradient(closest-side,color-mix(in_srgb,var(--color-orange)_30%,transparent),transparent)]" />
     ),
   },
   blush: {
@@ -47,12 +35,12 @@ const TONE: Record<SceneTone, { bg: string; deco: ReactNode }> = {
   },
   stone: {
     bg: "bg-[linear-gradient(180deg,var(--color-paper)_0%,var(--color-stone)_100%)]",
-    deco: <Sticker kind="star" className="absolute -right-8 top-6 size-[110px] text-cobalt-hi/45 md:right-[4%] md:size-[150px]" />,
+    deco: <span className="absolute -right-[12%] -top-[30%] size-[55vmax] rounded-full bg-[radial-gradient(closest-side,rgb(110_139_255/0.18),transparent)]" />,
   },
 };
 
 /**
- * 작업 화면 본문(<main>): 테마와 무관한 밝은 컬러 섹션(.scene) + 단계 색 그라데이션 + 장식 하나.
+ * 작업 화면 본문(<main>): 테마와 무관한 밝은 컬러 섹션(.scene) + 단계 색 그라데이션 + 장식 하나(빛 번짐이나 코랄 원, 움직이지 않는다).
  * 영상·썸네일 자리는 안에서 그대로 검은 판(bg-media)이다. 장식은 화면 읽기 도구에 숨긴다.
  * overflow-clip이라 안쪽 sticky(인물 선택 요약 패널)가 그대로 붙는다.
  */

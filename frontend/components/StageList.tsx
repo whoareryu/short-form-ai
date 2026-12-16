@@ -52,12 +52,12 @@ export function StageList({
             className={`flex flex-col gap-2.5 border-b border-line last:border-b-0 ${processing ? "py-3.5 md:py-4" : "py-3.5 md:py-[18px]"}`}
           >
             <div className="grid grid-cols-[28px_minmax(0,1fr)_auto] items-center gap-2.5 md:grid-cols-[36px_minmax(0,1fr)_auto] md:gap-3">
-              <span className={`font-mono text-[11px] tabular-nums md:text-xs ${numColor}`}>{String(i + 1).padStart(2, "0")}</span>
+              <span className={`font-mono text-xs tabular-nums ${numColor}`}>{String(i + 1).padStart(2, "0")}</span>
               <div className="flex flex-col gap-0.5">
                 <span className={`text-[15px] font-semibold md:text-base ${nameColor}`}>{name}</span>
                 <span className="hidden text-[13px] text-fg-subtle md:block">{desc}</span>
               </div>
-              <span className={`flex items-center gap-1.5 text-xs font-semibold md:gap-2 md:text-[13px] ${STATUS[k].color}`}>
+              <span className={`flex items-center gap-1.5 text-[13px] font-semibold md:gap-2 ${STATUS[k].color}`}>
                 {k === "cur" && <span aria-hidden="true" className="inline-block size-1.5 rounded-full bg-accent-text" />}
                 {k === "fail" && <span aria-hidden="true" className="inline-block size-1.5 rounded-full bg-danger" />}
                 {STATUS[k].text}

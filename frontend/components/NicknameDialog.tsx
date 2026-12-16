@@ -90,7 +90,7 @@ export function NicknameDialog({ current, required, onClose }: Props) {
           className="flex w-full max-w-[440px] scene flex-col gap-[22px] rounded-lg border border-line bg-white p-6 shadow-modal md:p-8"
         >
           <div className="flex flex-col gap-2.5">
-            <h2 id={titleId} className="m-0 font-head text-[26px] tracking-[-0.03em]">
+            <h2 id={titleId} className="m-0 font-head text-[24px] tracking-[-0.02em]">
               {required ? "닉네임을 정해 주세요" : "닉네임 바꾸기"}
             </h2>
             <p className="m-0 text-[15px] leading-[1.6] text-fg-muted">

@@ -28,7 +28,7 @@ export function TermsScreen() {
     <>
       <AppHeader />
       <main id="main" className="mx-auto flex w-full max-w-[760px] flex-col gap-8 px-5 py-10 md:px-10 md:py-16">
-        <h1 className="m-0 font-head text-[32px] leading-[1.12] tracking-[-0.04em] md:text-[44px]">CutPick 이용 약관</h1>
+        <h1 className="m-0 font-head text-title-work">CutPick 이용 약관</h1>
         <section className="flex flex-col gap-3">
           <h2 className={H2}>1. 서비스</h2>
           <p className={P}>CutPick은 긴 영상에서 숏폼을 골라 편집해 주고, 사진으로 홍보 영상을 만들어 주는 서비스예요.</p>

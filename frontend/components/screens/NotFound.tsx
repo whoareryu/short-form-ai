@@ -9,12 +9,12 @@ export function NotFound({ path }: { path?: string }) {
       <WorkScene tone="stone" className="grid content-center items-center gap-16 px-5 py-16 md:px-16 md:py-24 lg:grid-cols-2">
         <span
           aria-hidden="true"
-          className="font-mono text-[96px] font-medium leading-none tracking-[-0.04em] text-cobalt-hi/55 tabular-nums md:text-[176px]"
+          className="font-mono text-[72px] font-medium leading-none text-cobalt-hi/55 tabular-nums md:text-[120px]"
         >
           --:--
         </span>
         <div className="flex flex-col items-start gap-5">
-          <h1 className="mega m-0 text-[clamp(36px,5vw,64px)] leading-[1.04] text-ink">
+          <h1 className="m-0 text-title-work text-ink">
             프로젝트를
             <br />
             찾을 수 없어요

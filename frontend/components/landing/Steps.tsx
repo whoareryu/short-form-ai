@@ -2,6 +2,7 @@ import Image from "next/image";
 import type { ReactNode } from "react";
 import { ClipCard } from "@/components/landing/ClipCard";
 import { IntroStage } from "@/components/landing/IntroStage";
+import { PlayInView } from "@/components/landing/PlayInView";
 import { CLIPS } from "@/components/landing/media";
 
 /** 우리 화면 캡처(가짜 데이터로 자동 캡처한 390px 화면의 위쪽). 휴대폰 테두리 안에 넣는다. */
@@ -30,9 +31,9 @@ const STEPS: { title: string; desc: string; media: ReactNode }[] = [
     title: "AI가 볼 만한 구간을 골라요",
     desc: "이야기 흐름을 읽고 2~5개 구간을 고른 뒤, 주인공 둘레로 9:16 화면을 다시 잡아요. 다른 사람 얼굴은 흐리게 가려요.",
     media: (
-      <div className="w-full max-w-[520px]">
+      <PlayInView className="w-full max-w-[520px]">
         <IntroStage />
-      </div>
+      </PlayInView>
     ),
   },
   {
@@ -71,7 +72,7 @@ export function Steps() {
       </div>
       <div className="mx-auto flex w-full max-w-[1320px] flex-col gap-10 px-5 py-16 md:px-10 md:py-24">
         <div className="flex flex-col gap-4">
-          <h2 id="steps-title" className="mega m-0 max-w-[11em] text-[clamp(36px,6.6vw,92px)] text-ink">
+          <h2 id="steps-title" className="m-0 text-title-page text-ink">
             올리고 기다리면 편집이 끝나요
           </h2>
           <p className="m-0 max-w-[36em] leading-[1.7] text-fg-muted [text-wrap:pretty]">
@@ -84,12 +85,9 @@ export function Steps() {
               key={s.title}
               className="grid gap-6 border-t border-teal/30 py-10 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:items-center lg:gap-14"
             >
-              <div className="flex flex-col gap-4">
-                {/* 얇은 외곽선 대형 숫자(장식). 순서는 목록(ol)이 전한다. */}
-                <span
-                  className="mega text-[72px] leading-[0.9] text-transparent [-webkit-text-stroke:1.5px_var(--color-teal)] md:text-[104px]"
-                  aria-hidden="true"
-                >
+              <div className="flex flex-col gap-3">
+                {/* 단계 번호(장식). 순서는 목록(ol)이 전한다. */}
+                <span className="font-mono text-[15px] font-semibold tabular-nums text-teal-ink" aria-hidden="true">
                   {String(i + 1).padStart(2, "0")}
                 </span>
                 <div className="flex flex-col gap-2.5">

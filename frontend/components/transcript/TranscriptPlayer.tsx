@@ -58,7 +58,7 @@ export function TranscriptPlayer({ videoRef, src, currentTime, duration, playing
             onError={onError}
           />
         ) : (
-          <span className="absolute left-4 top-4 font-mono text-[11px] text-white/60">원본 영상 · 16:9</span>
+          <span className="absolute left-4 top-4 text-[13px] text-white/70">원본 영상 · 16:9</span>
         )}
         {caption && (
           <div className="pointer-events-none absolute inset-x-0 bottom-7 flex justify-center px-10">
@@ -106,7 +106,7 @@ export function TranscriptPlayer({ videoRef, src, currentTime, duration, playing
         >
           <TimelineTrack duration={duration} ranges={ranges} playhead={currentTime} className="h-8" />
         </div>
-        <div aria-hidden="true" className="flex justify-between font-mono text-[11px] tabular-nums text-fg-subtle">
+        <div aria-hidden="true" className="flex justify-between font-mono text-xs tabular-nums text-fg-subtle">
           {[0, 0.25, 0.5, 0.75, 1].map((f) => (
             <span key={f}>{clock2(duration * f)}</span>
           ))}
