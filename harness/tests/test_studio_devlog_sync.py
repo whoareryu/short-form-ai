@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from devlog import music as devlog_music
-from devlog import promoreel
+from devlog import promoreel, reelqueue
 from devlog.frames import YELLOW as DEVLOG_YELLOW
 from devlog.hashtags import CORE
 from devlog.publish import check_caption
@@ -48,3 +48,21 @@ def test_variant_tag_line_has_devlog_core_tags():
     lib = variants.load_library()
     for product in lib["product"]:
         check_caption(variants.caption(product, lib["background"][0], "calm"))  # 실패하면 PublishError
+
+
+def test_used_rows_reads_same_queue_and_posts_as_reelqueue(tmp_path: Path):
+    """studio.variants.used_rows(파일 직접 읽기)가 variantqueue가 건너뛰는 원본(queued | posted)과 같은 행을 본다."""
+    assert variants.VAR == reelqueue.VAR
+    (tmp_path / "queue" / reelqueue.FAILED / "var-f-1").mkdir(parents=True)
+    for folder, name, source in [("queue/var-a-1", "meta.json", "var-a"), ("queue/promo-x-1", "meta.json", "promo-x"),
+                                 (f"queue/{reelqueue.FAILED}/var-f-1", "meta.json", "var-f"),
+                                 (f"{reelqueue.POSTED}/2026-12-20", "published.json", "var-c")]:
+        (tmp_path / folder).mkdir(parents=True, exist_ok=True)
+        for f in ("reel.mp4", "caption.txt"):
+            (tmp_path / folder / f).write_text("x", encoding="utf-8")
+        (tmp_path / folder / name).write_text(
+            f'{{"source": "{source}", "short_id": "1", "made_at": "2026-12-16T00:00:00+09:00"}}', encoding="utf-8")
+    (tmp_path / reelqueue.POSTS).write_text('[{"source": "var-b"}, {"source": "ba-x"}]', encoding="utf-8")
+    theirs = reelqueue.queued_sources(tmp_path) | reelqueue.posted_sources(tmp_path)
+    assert {variants.VAR + r for r in variants.used_rows(tmp_path)} == {s for s in theirs if s.startswith(reelqueue.VAR)}
+    assert variants.used_rows(tmp_path) == {"a", "b", "c"}  # 실패해 옮긴 var-f는 둘 다 세지 않는다

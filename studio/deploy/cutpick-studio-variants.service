@@ -25,6 +25,7 @@ MemorySwapMax=0
 # 배치는 07:00까지(편마다 GPU 잠금을 잡고 놓는다), 검사는 편마다 40분 한도. 넉넉히 12시간
 TimeoutStartSec=12h
 # 운영 폴더 갱신은 scripts/deploy.sh로만 한다(여기서 git pull 하지 않는다)
+# 밤마다 2편(게시는 하루 1편, 1편은 검사 실패 대비). 이미 대기열·게시 기록에 있는 조합은 뽑지 않고, 남은 조합이 없으면 0으로 끝난다
 # 앞 줄이 실패하면(한 편도 못 만들거나 기획 파일 없음) 뒤 줄은 돌지 않는다
-ExecStart=/home/whoareryu/srv/short-form/worker/.venv/bin/python -m studio.variants run --plan next --until 07:00
+ExecStart=/home/whoareryu/srv/short-form/worker/.venv/bin/python -m studio.variants run --n 2 --plan next --until 07:00
 ExecStart=/home/whoareryu/srv/short-form/worker/.venv/bin/python -m devlog.variantqueue --no-scope

@@ -283,14 +283,69 @@ def _ready_run(tmp_path, monkeypatch, plans: Path) -> list:
 def test_run_plan_next_uses_picked_plan(tmp_path, monkeypatch):
     got = _ready_run(tmp_path, monkeypatch, tmp_path / "plans")
     pid = _plan_file(tmp_path / "plans")
-    assert variants.main(["run", "--n", "1", "--out", str(tmp_path), "--plan", "next"]) == 0
+    assert variants.main(["run", "--n", "1", "--out", str(tmp_path), "--plan", "next",
+                          "--devlog-out", str(tmp_path / "devlog")]) == 0
     assert [p.concept.id for p in got] == [pid]
 
 
 def test_run_plan_next_without_plans_stops(tmp_path, monkeypatch, capsys):
     got = _ready_run(tmp_path, monkeypatch, tmp_path / "plans")
-    assert variants.main(["run", "--n", "1", "--out", str(tmp_path), "--plan", "next"]) == 1
+    assert variants.main(["run", "--n", "1", "--out", str(tmp_path), "--plan", "next",
+                          "--devlog-out", str(tmp_path / "devlog")]) == 1
     assert got == [] and "기획 파일이 없다" in capsys.readouterr().err
+
+
+def _devlog_out(base: Path, queued=(), failed=(), posted=(), published=()) -> Path:
+    """가짜 devlog/out: 대기열 항목(meta.json), 실패 항목, posts.json, beforeafter/*/published.json."""
+    for folder, rid in [*((base / "queue" / f"var-{r}-b", r) for r in queued),
+                        *((base / "queue" / "failed" / f"var-{r}-b", r) for r in failed),
+                        *((base / "beforeafter" / f"2026-12-2{k}", r) for k, r in enumerate(published))]:
+        folder.mkdir(parents=True)
+        name = "published.json" if folder.parent.name == "beforeafter" else "meta.json"
+        (folder / name).write_text(json.dumps({"source": f"var-{rid}"}), encoding="utf-8")
+    base.mkdir(parents=True, exist_ok=True)
+    posts = [{"source": f"var-{r}"} for r in posted] + [{"source": "ba-x"}, {"kind": "devlog"}]
+    (base / "posts.json").write_text(json.dumps(posts), encoding="utf-8")
+    return base
+
+
+def test_used_rows_reads_queue_and_posts_like_variantqueue(tmp_path):
+    base = _devlog_out(tmp_path, queued=["p-a__bg-a"], failed=["p-f__bg-f"], posted=["p-b__bg-b"],
+                       published=["p-c__bg-c"])
+    (base / "queue" / "promo-x-1").mkdir()
+    (base / "queue" / "promo-x-1" / "meta.json").write_text('{"source": "promo-x"}', encoding="utf-8")
+    # 실패해 옮긴 항목은 variantqueue처럼 세지 않는다(다시 만들어 넣을 수 있다)
+    assert variants.used_rows(base) == {"p-a__bg-a", "p-b__bg-b", "p-c__bg-c"}
+    assert variants.used_rows(tmp_path / "none") == set()
+
+
+def test_new_rows_skips_used_and_keeps_order():
+    candidates = {k: [x["id"] for x in LIB[k]] for k in ("character", "product", "background")}
+    every = sample(candidates, 30, 0)
+    assert variants.new_rows(candidates, 2, 0, set()) == every[:2]
+    used = {variants.row_id(r) for r in every[:3]}
+    assert variants.new_rows(candidates, 2, 0, used) == every[3:5]
+    assert variants.new_rows(candidates, 2, 0, {variants.row_id(r) for r in every[:29]}) == every[29:]
+    assert variants.new_rows(candidates, 2, 0, {variants.row_id(r) for r in every}) == []
+
+
+def test_run_passes_only_new_rows(tmp_path, monkeypatch):
+    _ready_run(tmp_path, monkeypatch, tmp_path / "plans")
+    rows = []
+    monkeypatch.setattr(variants, "batch", lambda r, *a, **k: rows.extend(r) or {"done": 1})
+    candidates = {k: [x["id"] for x in LIB[k]] for k in ("character", "product", "background")}
+    every = sample(candidates, 30, 0)
+    base = _devlog_out(tmp_path / "devlog", queued=[variants.row_id(every[0])], posted=[variants.row_id(every[1])])
+    assert variants.main(["run", "--n", "2", "--out", str(tmp_path), "--devlog-out", str(base)]) == 0
+    assert rows == every[2:4]
+
+
+def test_run_without_new_rows_ends_zero_and_makes_nothing(tmp_path, monkeypatch, capsys):
+    got = _ready_run(tmp_path, monkeypatch, tmp_path / "plans")
+    candidates = {k: [x["id"] for x in LIB[k]] for k in ("character", "product", "background")}
+    base = _devlog_out(tmp_path / "devlog", posted=[variants.row_id(r) for r in sample(candidates, 30, 0)])
+    assert variants.main(["run", "--n", "2", "--out", str(tmp_path), "--plan", "next", "--devlog-out", str(base)]) == 0
+    assert got == [] and "새 조합 없음" in capsys.readouterr().out
 
 
 def test_voice_ready_needs_every_file(tmp_path):

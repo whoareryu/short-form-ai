@@ -3,6 +3,7 @@
 
     worker/.venv/bin/python -m studio.variants prepare [--library studio/library/variants.json] [--out DIR]
     worker/.venv/bin/python -m studio.variants run --n 30 [--seed 0] [--plan ID|next] [--start-at 01:00] [--until 07:00] [--out DIR]
+        [--devlog-out devlog/out]
 
 - prepare: 가상 상품 기준 사진(흰 배경)을 FLUX로 만들고 BiRefNet(2C)으로 잘라 둔다(<out>/products/). 기준 사진은
   studio/rights.json에 적은 뒤에 run을 돌린다(적지 않았으면 run이 멈춘다).
@@ -15,6 +16,8 @@
   plan_id(concept.id)와 tags(기획의 hook·format·cta)를 적는다(3B 성과 연결, docs/design/commerce-3a-posting.md).
   --plan next는 지금까지 배치(<out>/*/batch.json의 plan_id)에 가장 적게 쓰인 기획을 고른다(같으면 id 순 첫째, 3A D10).
   기획이 하나도 없으면 시작하지 않는다.
+- 이미 devlog 대기열(queue/, failed 제외)이나 게시 기록(posts.json, beforeafter/*/published.json)에 var-<행 id>가 있는
+  행은 뽑지 않는다(devlog.variantqueue가 건너뛰는 원본과 같은 규칙). 남은 조합이 없으면 "새 조합 없음"으로 0을 낸다.
 - 결과: <out>/<배치>/<행 id>/video.mp4, meta.json(구성표·표시·권리·시간), caption.txt, variant.json(2C variant_check
   목록), batch.json(편별 시간, 잠금 대기, variant_throughput). 결과 폴더는 git 밖이고 게시하지 않는다.
 - 표시(harness/checks/disclosure_check.py, `disclosure_present`): 영상 내내 왼쪽 위 배지와 캡션 첫 줄. 대가 없는 가상
@@ -29,6 +32,7 @@ import contextlib
 import hashlib
 import json
 import logging
+import math
 import os
 import shutil
 import subprocess
@@ -58,6 +62,8 @@ log = logging.getLogger(__name__)
 
 LIBRARY = ROOT / "studio" / "library" / "variants.json"
 OUT = ROOT / "studio" / "data" / "variants"  # git 무시
+DEVLOG_OUT = ROOT / "devlog" / "out"  # 대기열·게시 기록(devlog/reelqueue.py). devlog는 import하지 않고 파일만 읽는다
+VAR = "var-"  # 변형 대기열 앞머리(devlog/reelqueue.py VAR와 같다)
 PRODUCT_SEED = 20261216
 BADGE_PLACE = {"top": AI_BADGE_TOP, "left": 40, "size": 34}  # "AI 음성"(오른쪽)과 같은 높이 왼쪽
 VIRTUAL_CAPTION = f"※ {AI_BADGE} 영상 · {VIRTUAL_BADGE} 예시예요. 지어낸 브랜드이고 실제로 팔지 않아요."
@@ -192,6 +198,22 @@ def next_plan(folder: Path = PLANS, out: Path = OUT) -> str | None:
         except (OSError, ValueError, AttributeError):
             continue
     return min(sorted(p.stem for p in folder.glob("*.json")), key=lambda pid: used[pid], default=None)
+
+
+def used_rows(base: Path = DEVLOG_OUT) -> set[str]:
+    """대기열(queue/*/meta.json, failed는 빼고)이나 게시 기록(posts.json, beforeafter/*/published.json)에 이미 있는 변형
+    행 id. devlog.variantqueue가 건너뛰는 원본(reelqueue.queued_sources | posted_sources)과 같은 규칙."""
+    posts = base / "posts.json"
+    sources = [r.get("source") for r in json.loads(posts.read_text(encoding="utf-8"))] if posts.is_file() else []
+    for path in [*(base / "queue").glob("*/meta.json"), *(base / "beforeafter").glob("*/published.json")]:
+        sources.append(json.loads(path.read_text(encoding="utf-8")).get("source"))
+    return {s.removeprefix(VAR) for s in sources if isinstance(s, str) and s.startswith(VAR)}
+
+
+def new_rows(candidates: dict[str, list[str]], n: int, seed: int, used: set[str]) -> list[dict]:
+    """교체 행렬 전체 순서에서 used에 없는 행 앞 n개."""
+    total = math.prod(len(v) for v in candidates.values() if v)
+    return [r for r in sample(candidates, total, seed) if row_id(r) not in used][:n]
 
 
 def plan_link(plan: Plan) -> dict:
@@ -364,6 +386,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--start-at", default="")
     parser.add_argument("--until", default="07:00")
+    parser.add_argument("--devlog-out", type=Path, default=DEVLOG_OUT, help="이미 넣거나 올린 행을 읽을 devlog 결과 폴더")
     parser.add_argument("--plan", default="", help="기획 id(studio/library/plans/<id>.json), next면 가장 적게 쓰인 기획")
     args = parser.parse_args(argv)
     library = load_library(args.library)
@@ -379,13 +402,16 @@ def main(argv: list[str] | None = None) -> int:
         print(f"음성 모델이 없다({_rel(VOICE_DIR)}, worker/scripts/fetch_tts.sh). 음성 없이 만들면 길이가 20초를 넘는다"
               "(아무것도 만들지 않았다)", file=sys.stderr)
         return 1
+    candidates = {k: [x["id"] for x in library[k]] for k in ("character", "product", "background")}
+    rows = new_rows(candidates, args.n, args.seed, used_rows(args.devlog_out))
+    if not rows:
+        print("새 조합 없음: 모든 행이 대기열이나 게시 기록에 있다(아무것도 만들지 않았다)")
+        return 0
     plan_id = next_plan(PLANS, args.out) if args.plan == "next" else args.plan
     if args.plan == "next" and plan_id is None:
         print(f"기획 파일이 없다({_rel(PLANS)}/*.json, 아무것도 만들지 않았다)", file=sys.stderr)
         return 1
     plan = load_plan(plan_id, PLANS) if plan_id else None
-    candidates = {k: [x["id"] for x in library[k]] for k in ("character", "product", "background")}
-    rows = sample(candidates, args.n, args.seed)
     if args.start_at:
         start = _at(args.start_at, datetime.now().astimezone())
         log.info("%s까지 기다린다", start.isoformat(timespec="minutes"))
