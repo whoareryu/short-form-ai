@@ -1,12 +1,18 @@
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { Marker } from "@/components/landing/Marker";
+import { Reveal, Tilt } from "@/components/landing/Tilt";
 import { HERO } from "@/components/landing/media";
 
 /**
  * 숏폼이 만들어지는 순서. 앱의 네 단계(업로드 → 인물 선택 → 자막 검토 → 결과)와 같은 순서다.
  * 네 칸은 같은 카드 틀이다: 맨 위 색 막대, 번호·이름, 제목, 설명, 아래 미니 화면(높이 고정).
- * 미니 화면은 우리 앱 화면을 HTML·SVG로 줄여 그린 정지 그림이라 어느 화면에서도 선명하다. 뜻은 role="img"의 이름표가 전한다.
+ * 미니 화면은 우리 앱 화면을 HTML·SVG로 줄여 그린 그림이라 어느 화면에서도 선명하다. 뜻은 role="img"의 이름표가 전한다.
+ * 움직임(2026-12-17 지시서): 카드는 화면에 들어올 때 뒤로 누운 자세에서 차례로 일어서고(80ms 간격), 마우스를 올리면 8px 떠오르며
+ * 포인터 쪽으로 최대 7deg 기운다(Tilt card). 미니 화면은 들어올 때 한 번, 마우스를 올릴 때마다 다시 움직인다(Reveal):
+ * 올리기 진행 막대가 차고, AI 편집은 9:16 테두리가 미끄러져 와 바깥을 어둡게 덮고 구간이 깔리며 재생 헤드가 지나가고,
+ * 확인은 인물이 차례로 나타나 주인공에 체크가 튀어나오고, 받기는 겹쳐 있던 숏폼 셋이 부채처럼 펼쳐진다.
  */
+const v = (vars: Record<string, string>) => vars as CSSProperties;
 const STEPS: { title: string; desc: string; label: string; bar: string; mock: ReactNode; alt: string }[] = [
   {
     title: "긴 영상을 올려요",
@@ -61,7 +67,10 @@ export function Steps() {
         </div>
         <ol className="m-0 grid list-none gap-4 p-0 md:grid-cols-2 md:gap-5 lg:grid-cols-4">
           {STEPS.map((s, i) => (
-            <li key={s.title} className="flex flex-col overflow-hidden rounded-2xl border border-line bg-white">
+            <li key={s.title}>
+              <Reveal className="h-full">
+              <div className="rv-card h-full" style={v({ "--d": `${i * 80}ms` })}>
+              <Tilt className="h-full rounded-2xl" bodyClassName="flex h-full flex-col overflow-hidden border border-line bg-white shadow-[0_1px_2px_rgb(15_23_42/0.04),0_8px_24px_-16px_rgb(15_23_42/0.12)]">
               <span aria-hidden="true" className={`block h-1.5 ${s.bar}`} />
               <div className="flex flex-1 flex-col gap-5 p-5">
                 <div className="flex flex-1 flex-col gap-2.5">
@@ -76,6 +85,9 @@ export function Steps() {
                   {s.mock}
                 </div>
               </div>
+              </Tilt>
+              </div>
+              </Reveal>
             </li>
           ))}
         </ol>
@@ -112,12 +124,14 @@ function UploadMock() {
   return (
     <div className="flex h-full flex-col gap-2.5 p-3">
       <div className="flex flex-1 flex-col items-center justify-center gap-2 rounded-lg border-[1.5px] border-dashed border-line-strong/50 bg-white">
-        <span className="grid size-9 place-items-center rounded-full bg-accent-soft text-accent-text">
+        <span className="rv-bob grid size-9 place-items-center rounded-full bg-accent-soft text-accent-text" style={v({ "--d": "300ms" })}>
           <Glyph d={UPLOAD} />
         </span>
-        <span className="rounded-md bg-accent px-2.5 py-1 text-[11px] font-bold text-white">영상 선택</span>
+        <span className="rv-pop rounded-md bg-accent px-2.5 py-1 text-[11px] font-bold text-white" style={v({ "--d": "180ms" })}>
+          영상 선택
+        </span>
       </div>
-      <div className="flex flex-col gap-1.5 rounded-lg border border-line bg-white px-2.5 py-2">
+      <div className="rv-rise flex flex-col gap-1.5 rounded-lg border border-line bg-white px-2.5 py-2" style={v({ "--d": "260ms" })}>
         <div className="flex items-center gap-2 text-[11px]">
           <span className="text-fg-muted">
             <Glyph d={FILM} className="size-3.5" />
@@ -126,7 +140,7 @@ function UploadMock() {
           <span className="font-mono tabular-nums text-fg-muted">64%</span>
         </div>
         <span className="block h-1 overflow-hidden rounded-full bg-raised">
-          <span className="block h-full w-[64%] rounded-full bg-accent" />
+          <span className="rv-grow-x block h-full w-[64%] rounded-full bg-accent" style={v({ "--d": "420ms" })} />
         </span>
       </div>
     </div>
@@ -143,9 +157,9 @@ function EditMock() {
         <Person className="left-[44%] top-[22%] h-[78%] w-[22%]" />
         <Person className="left-[76%] top-[34%] h-[66%] w-[16%]" head="bg-[#64748b] blur-[3px]" body="bg-[#475569]" />
         {/* 9:16 다시 잡기: 바깥은 어둡게 */}
-        <span className="absolute inset-y-0 left-0 w-[39%] bg-black/55" />
-        <span className="absolute inset-y-0 right-0 w-[29%] bg-black/55" />
-        <span className="absolute inset-y-0 left-[39%] w-[32%] rounded-[2px] border-2 border-accent">
+        <span className="rv-grow-x absolute inset-y-0 left-0 w-[39%] bg-black/55" style={v({ "--d": "650ms" })} />
+        <span className="rv-grow-x-r absolute inset-y-0 right-0 w-[29%] bg-black/55" style={v({ "--d": "650ms" })} />
+        <span className="rv-slide absolute inset-y-0 left-[39%] w-[32%] rounded-[2px] border-2 border-accent" style={v({ "--d": "150ms", "--from": "-110%" })}>
           <span className="absolute left-1 top-1 rounded-[3px] bg-accent px-1 font-mono text-[9px] font-semibold leading-[1.5] text-white">9:16</span>
         </span>
       </div>
@@ -154,10 +168,16 @@ function EditMock() {
           [8, 22],
           [40, 53],
           [70, 86],
-        ].map(([a, b]) => (
-          <span key={a} className="absolute inset-y-0 rounded-[3px] bg-accent" style={{ left: `${a}%`, width: `${b - a}%` }} />
+        ].map(([a, b], j) => (
+          <span
+            key={a}
+            className="rv-grow-x absolute inset-y-0 rounded-[3px] bg-accent"
+            style={{ left: `${a}%`, width: `${b - a}%`, ...v({ "--d": `${600 + j * 140}ms` }) }}
+          />
         ))}
-        <span className="absolute -bottom-1 -top-1 left-[78%] w-0.5 -translate-x-1/2 bg-white" />
+        <span className="rv-sweep absolute -bottom-1 -top-1 left-0 right-0" style={v({ "--d": "500ms", "--from": "-78%" })}>
+          <span className="absolute inset-y-0 left-[78%] w-0.5 -translate-x-1/2 bg-white" />
+        </span>
       </div>
     </div>
   );
@@ -171,11 +191,12 @@ function CheckMock() {
         {[0, 1, 2, 3].map((i) => (
           <span
             key={i}
-            className={`relative aspect-square overflow-hidden rounded-md bg-media ${i === 1 ? "ring-2 ring-accent ring-offset-1 ring-offset-white" : ""}`}
+            className={`rv-rise relative aspect-square overflow-hidden rounded-md bg-media ${i === 1 ? "ring-2 ring-accent ring-offset-1 ring-offset-white" : ""}`}
+            style={v({ "--d": `${100 + i * 70}ms` })}
           >
             <Person className="inset-x-[18%] bottom-0 top-[18%]" head={i === 1 ? "bg-[#cbd5e1]" : "bg-[#94a3b8]"} />
             {i === 1 && (
-              <span className="absolute right-0.5 top-0.5 grid size-3.5 place-items-center rounded-full bg-accent text-white">
+              <span className="rv-pop absolute right-0.5 top-0.5 grid size-3.5 place-items-center rounded-full bg-accent text-white" style={v({ "--d": "520ms" })}>
                 <Glyph d={CHECK} className="size-2.5" />
               </span>
             )}
@@ -183,15 +204,18 @@ function CheckMock() {
         ))}
       </div>
       <div className="flex flex-1 flex-col justify-center gap-2 rounded-lg border border-line bg-white px-2.5 py-2 text-[11px] leading-[1.4]">
-        <div className="flex items-baseline gap-2">
+        <div className="rv-rise flex items-baseline gap-2" style={v({ "--d": "380ms" })}>
           <span className="font-mono tabular-nums text-fg-muted">00:03</span>
           <span className="text-fg">여기가 제일 재밌어요</span>
         </div>
-        <div className="flex items-baseline gap-2">
+        <div className="rv-rise flex items-baseline gap-2" style={v({ "--d": "520ms" })}>
           <span className="font-mono tabular-nums text-fg-muted">00:07</span>
           <span className="text-fg">
             정상까지{" "}
-            <span className="rounded-[3px] bg-accent-soft px-0.5 font-semibold text-accent-text underline decoration-accent decoration-[1.5px] underline-offset-2">
+            <span
+              className="rv-pop inline-block rounded-[3px] bg-accent-soft px-0.5 font-semibold text-accent-text underline decoration-accent decoration-[1.5px] underline-offset-2"
+              style={v({ "--d": "820ms" })}
+            >
               올라가요
             </span>
           </span>
@@ -207,7 +231,12 @@ function ResultMock() {
     <div className="flex h-full flex-col gap-2.5 p-3">
       <div className="grid min-h-0 flex-1 grid-cols-3 gap-1.5">
         {HERO.slice(0, 3).map((c, i) => (
-          <span key={c.name} className="relative min-h-0 overflow-hidden rounded-md bg-media">
+          <span
+            key={c.name}
+            className={`rv-fan relative min-h-0 overflow-hidden rounded-md bg-media ${i === 1 ? "z-[1]" : ""}`}
+            // 가운데 겹친 자리(--fx, 기하 값)에서 펼쳐진다. 회전 --fr은 기준값이고 rvFan에서 --motion을 곱한다(1.5면 ±10.5deg).
+            style={v({ "--d": "150ms", "--fx": ["104%", "0%", "-104%"][i], "--fr": ["-7deg", "0deg", "7deg"][i] })}
+          >
             <img src={`/landing/${c.name}.jpg`} alt="" width={540} height={960} loading="lazy" className="absolute inset-0 size-full object-cover" />
             <span className="absolute left-1 top-1 rounded-[3px] bg-black/60 px-1 font-mono text-[9px] leading-[1.5] tabular-nums text-white">
               {String(i + 1).padStart(2, "0")}
@@ -215,9 +244,9 @@ function ResultMock() {
           </span>
         ))}
       </div>
-      <div className="flex items-center justify-between gap-2 rounded-lg border border-line bg-white px-2.5 py-1.5">
+      <div className="rv-rise flex items-center justify-between gap-2 rounded-lg border border-line bg-white px-2.5 py-1.5" style={v({ "--d": "520ms" })}>
         <span className="text-[11px] font-semibold text-fg">숏폼 3개 준비됨</span>
-        <span className="inline-flex items-center gap-1 rounded-md bg-accent px-2 py-1 text-[10px] font-bold text-white">
+        <span style={v({ "--d": "760ms" })} className="rv-pop inline-flex items-center gap-1 rounded-md bg-accent px-2 py-1 text-[10px] font-bold text-white">
           <Glyph d={DOWNLOAD} className="size-3" />
           내려받기
         </span>

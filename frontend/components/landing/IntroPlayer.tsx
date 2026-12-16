@@ -92,7 +92,7 @@ export function IntroSplash() {
       role="dialog"
       aria-modal="true"
       aria-label="CutPick 소개 영상"
-      className="intro-splash fixed inset-0 z-[100] flex items-center justify-center bg-[#0B0F17]"
+      className="intro-splash fixed inset-0 z-[100] flex items-center justify-center bg-[#141518]"
     >
       <p className="sr-only">
         소개 영상: 긴 영상의 타임라인에서 재생 헤드가 볼 만한 구간 넷을 고르고, 고른 구간이 9:16 숏폼으로 바뀐 뒤 CutPick 로고로 끝나요.
