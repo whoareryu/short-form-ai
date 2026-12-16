@@ -90,7 +90,7 @@ export function ProjectView({ id }: { id: string }) {
   const props = { project, onChange: setProject };
   return (
     <WorkPage>
-      {screen !== "upload_incomplete" && <AppHeader light stepper={stepperOf(project)} project={shortId(project.id)} />}
+      {screen !== "upload_incomplete" && <AppHeader light stepper={stepperOf(project)} project={shortId(project.id)} tone={screen === "processing" ? 0 : undefined} />}
       {screen === "upload_incomplete" && <UploadIncomplete project={project} />}
       {screen === "processing" && <ProcessingScreen {...props} />}
       {screen === "protagonist" && <ProtagonistScreen {...props} />}
