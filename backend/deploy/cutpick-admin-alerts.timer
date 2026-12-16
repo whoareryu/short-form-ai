@@ -1,0 +1,10 @@
+# 켜진 지 5분 뒤부터, 15분마다 cutpick-admin-alerts.service를 부른다(알림은 마지막 줄이 30분 안인 감지만 본다).
+[Unit]
+Description=CutPick 관리자 접근 감지 슬랙 알림 15분마다
+
+[Timer]
+OnBootSec=5min
+OnUnitActiveSec=15min
+
+[Install]
+WantedBy=timers.target

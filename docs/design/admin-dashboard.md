@@ -252,6 +252,7 @@ API 요청 기록 미들웨어(`core/matrix/grid_..._access_log_manager.py`, 이
    - 구현(PR 4 백엔드, 2026-12-16): `GET /visits?range=`, `GET /security?hours=`(1~168, 기본 24), `GET /security/ip/{ip_hash}`(32자 16진). 규칙과 문턱값은 `admin/domain/value_objects/security_rules.py` 한곳, `access_logs`의 필요한 열만 창 안에서 읽어(`SqlAccessLogReader`) 열 때마다 판정한다. 키가 없는 줄은 `ip_prefix`로 묶는다. 같은 규칙의 (가)·(나) 조건은 따로 묶여 한 IP에 R3·R4가 두 줄일 수 있다. R4(가)는 internal 경로를 빼고((나)가 따로 센다), R6은 internal을 뺀다. R3(나)는 한 경로가 여러 패턴에 걸리면 모두 센다. 화면(`/admin/visits`, `/admin/security`, `/admin/security/ip/[hash]`)도 같은 PR. R3(나)는 비콘 줄(접속자가 보낸 화면 경로)을 세지 않는다.
 5. **LLM 비용**(선택): 계약에 `llm_cost_usd`, 작업자·백엔드·스키마 함께. 관리자 API `GET /llm-costs`(3.1 구현 메모). 화면 표시는 인사이트 화면(`/admin/insights`)에 붙였다(2026-12-16).
 6. **슬랙 알림**(선택): 높음 등급, 타이머.
+   - 구현(PR 6, 2026-12-16): `backend/scripts/send_admin_alerts.py`(유스케이스 `SendSecurityAlertsService`)를 `backend/deploy/cutpick-admin-alerts.timer`가 15분마다 운영 백엔드 컨테이너 안에서 부른다. 24시간 줄을 `detect`로 판정해 마지막 줄이 30분 안인 높음 감지만, 같은 규칙·키(`ip_hash`, 없으면 `ip_prefix`)는 6시간에 한 번, 한 실행의 여러 건은 한 메시지로 보낸다. 보낸 기록은 `admin_alerts_sent`(마이그레이션 `7657ff58e1cb`, 7일 뒤 같은 명령이 지움)에 성공한 것만 남기고, 보내기 실패는 종료 코드 1(`OnFailure` 실패 알림). 메시지는 규칙·등급·IP 대역·국가·횟수·처음/마지막(한국 시간)·예시 경로·관리자 화면 주소만 담고 `ip_hash`·원문 IP·이메일은 넣지 않는다. 설정 `ADMIN_ALERT_WEBHOOK`(비면 끔).
 
 PR 1·2는 3 없이도 쓸모가 있다. 3은 수집이 먼저 돌아야 4의 화면에 볼 것이 생긴다.
 
