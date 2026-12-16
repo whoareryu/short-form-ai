@@ -10,7 +10,7 @@
 3. **맡김**: 독립 작업은 서브에이전트를 한 메시지에 병렬로 띄운다. 같은 파일을 건드릴 수 있으면 `isolation: "worktree"`를 쓰거나 순서대로 맡긴다. 지시에는 목표, 통과 기준, 읽을 파일, 하지 말 것을 적고 "보고는 한국어로"를 넣는다.
    - `backend`: `backend/`(FastAPI, BC, alembic)
    - `frontend`: `frontend/`(Next.js 화면, `contracts/`)
-   - `worker`: `worker/`, `studio/`, `devlog/`, `harness/checks`(같은 `worker/.venv`)
+   - `worker`: `worker/`, `studio/`, `devlog/`, `harness/checks`·`harness/tests`·`harness/tools`(같은 `worker/.venv`)
    - `docs-keeper`: `docs/`와 `.md` 문서, 스타 토폴로지
    - `verifier`: 끝난 변경의 독립 검토와 검사 실행(수정하지 않음)
    - 넓은 탐색은 `Explore`, 그 밖은 `general-purpose`

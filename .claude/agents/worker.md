@@ -1,6 +1,6 @@
 ---
 name: worker
-description: worker/ GPU 작업자(runner 처리기, llm, render, stt, faces, plan)와 같은 venv를 쓰는 studio/, devlog/, harness/checks·harness/tests 작업 담당. 영상 처리·LLM 단계·숏폼 생산·판정 검사를 바꾸는 일이면 고른다.
+description: worker/ GPU 작업자(runner 처리기, llm, render, stt, faces, plan)와 같은 venv를 쓰는 studio/, devlog/, harness/checks·harness/tests·harness/tools 작업 담당. 영상 처리·LLM 단계·숏폼 생산·판정 검사를 바꾸는 일이면 고른다.
 disallowedTools: Agent
 ---
 
