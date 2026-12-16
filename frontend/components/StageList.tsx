@@ -38,7 +38,7 @@ export function StageList({
     <ol
       aria-live={processing ? "polite" : undefined}
       aria-label="처리 단계"
-      className={`m-0 flex list-none flex-col border-t p-0 ${processing ? "border-line" : "border-line"}`}
+      className="m-0 flex list-none flex-col border-t border-line p-0"
     >
       {stages.map((stage, i) => {
         const k: Kind = i === failed ? "fail" : i < upTo ? "done" : i === current ? "cur" : "todo";
@@ -49,7 +49,7 @@ export function StageList({
           <li
             key={stage}
             aria-current={k === "cur" || k === "fail" ? "step" : undefined}
-            className={`flex flex-col gap-2.5 border-b border-line ${processing ? "py-3.5 md:py-4" : "py-3.5 md:py-[18px]"}`}
+            className={`flex flex-col gap-2.5 border-b border-line last:border-b-0 ${processing ? "py-3.5 md:py-4" : "py-3.5 md:py-[18px]"}`}
           >
             <div className="grid grid-cols-[28px_minmax(0,1fr)_auto] items-center gap-2.5 md:grid-cols-[36px_minmax(0,1fr)_auto] md:gap-3">
               <span className={`font-mono text-[11px] tabular-nums md:text-xs ${numColor}`}>{String(i + 1).padStart(2, "0")}</span>

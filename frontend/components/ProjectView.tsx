@@ -11,6 +11,7 @@ import { ProtagonistScreen } from "@/components/screens/ProtagonistScreen";
 import { ResultScreen } from "@/components/screens/ResultScreen";
 import { TranscriptScreen } from "@/components/screens/TranscriptScreen";
 import { UploadIncomplete } from "@/components/screens/UploadIncomplete";
+import { WorkPage, WorkScene } from "@/components/WorkScene";
 import type { Project } from "@/contracts/editing";
 import { ApiError } from "@/lib/api";
 import { getProject } from "@/lib/editing";
@@ -88,31 +89,31 @@ export function ProjectView({ id }: { id: string }) {
 
   const props = { project, onChange: setProject };
   return (
-    <>
-      {screen !== "upload_incomplete" && <AppHeader stepper={stepperOf(project)} project={shortId(project.id)} />}
+    <WorkPage>
+      {screen !== "upload_incomplete" && <AppHeader light stepper={stepperOf(project)} project={shortId(project.id)} />}
       {screen === "upload_incomplete" && <UploadIncomplete project={project} />}
       {screen === "processing" && <ProcessingScreen {...props} />}
       {screen === "protagonist" && <ProtagonistScreen {...props} />}
       {screen === "transcript" && <TranscriptScreen {...props} />}
       {screen === "result" && <ResultScreen {...props} />}
       {screen === "failed" && <FailedScreen {...props} />}
-    </>
+    </WorkPage>
   );
 }
 
 function LoadError({ onRetry }: { onRetry: () => void }) {
   return (
-    <>
-      <AppHeader />
-      <main id="main" className="flex flex-col items-start gap-5 px-5 py-16 md:px-16 md:py-24">
-        <div role="alert" className="flex flex-col gap-2">
-          <h1 className="m-0 font-head text-[32px] leading-[1.12] tracking-[-0.04em] md:text-[44px]">프로젝트를 불러오지 못했어요</h1>
+    <WorkPage>
+      <AppHeader light />
+      <WorkScene tone="stone" className="flex flex-col items-start gap-5 px-5 py-16 md:px-16 md:py-24">
+        <div role="alert" className="flex flex-col gap-3">
+          <h1 className="mega m-0 text-[clamp(34px,5vw,60px)] leading-[1.04] text-ink">프로젝트를 불러오지 못했어요</h1>
           <p className="m-0 text-base leading-[1.6] text-fg-muted">네트워크 연결을 확인한 뒤 다시 시도해 주세요.</p>
         </div>
         <button type="button" onClick={onRetry} className="h-12 rounded-md bg-accent px-[26px] text-[15px] font-bold text-accent-ink transition-transform active:scale-[0.98]">
           다시 시도
         </button>
-      </main>
-    </>
+      </WorkScene>
+    </WorkPage>
   );
 }

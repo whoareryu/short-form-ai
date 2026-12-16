@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { ConfirmDialog } from "@/components/result/ConfirmDialog";
 import { ShortCard } from "@/components/result/ShortCard";
 import type { ScreenProps } from "@/components/screens/types";
+import { WorkScene } from "@/components/WorkScene";
 import type { Project, Short } from "@/contracts/editing";
 import { ApiError } from "@/lib/api";
 import { editHookTitle, getShorts } from "@/lib/editing";
@@ -80,17 +81,18 @@ export function ResultScreen({ project, onChange }: ScreenProps) {
   const accentBtn = "flex items-center justify-center rounded-md bg-accent font-bold text-accent-ink transition-transform active:scale-[0.98] disabled:opacity-40";
 
   return (
-    <main id="main" className="mx-auto flex w-full max-w-[1440px] flex-col gap-6 py-7 md:gap-12 md:px-16 md:pb-20 md:pt-16">
+    <WorkScene tone="blush" className="py-7 md:px-16 md:pb-20 md:pt-16">
+      <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-6 md:gap-12">
       <div className="flex flex-col gap-8 px-5 md:flex-row md:items-end md:justify-between md:px-0">
         <div className="flex flex-col gap-2 md:gap-3.5">
           <span className="flex items-center gap-2 text-[13px] font-semibold text-fg-muted">
-            <span aria-hidden="true" className="size-1.5 rounded-full bg-accent-text" />
+            <span aria-hidden="true" className="size-1.5 rounded-full bg-coral-ink" />
             완료 · <span className="hidden md:inline">처리 </span>
             {minutesKo(elapsed)}
           </span>
-          <h1 className="m-0 font-head text-[32px] leading-[1.12] tracking-[-0.04em] md:text-[48px] md:leading-[1.08] md:tracking-[-0.04em]">
+          <h1 className="mega m-0 text-[clamp(36px,5vw,68px)] leading-[1.04] text-ink">
             {photo ? "홍보 영상이" : shorts === null ? "숏폼이" : `숏폼 ${list.length}개가`}
-            <br className="md:hidden" /> 준비됐어요
+            <br className="md:hidden" /> <span className="text-coral-ink">준비됐어요</span>
           </h1>
           {!photo && <span className="hidden text-[15px] text-fg-muted md:inline">원본 {project.filename}</span>}
         </div>
@@ -103,7 +105,7 @@ export function ResultScreen({ project, onChange }: ScreenProps) {
 
       {project.rerender_failed_at && (
         <div className="px-5 md:px-0">
-          <p role="status" className="m-0 max-w-[560px] rounded-sm border border-danger bg-danger-soft px-4 py-3.5 text-sm font-semibold">
+          <p role="status" className="m-0 max-w-[560px] rounded-md border border-danger bg-white/80 px-4 py-3.5 text-sm font-semibold">
             제목 바꾸기에 실패했어요. 다시 시도해 주세요.
           </p>
         </div>
@@ -111,7 +113,7 @@ export function ResultScreen({ project, onChange }: ScreenProps) {
 
       {loadError ? (
         <div className="px-5 md:px-0">
-          <div role="alert" className="flex max-w-[560px] items-start gap-3 rounded-sm border border-danger bg-danger-soft px-4 py-3.5">
+          <div role="alert" className="flex max-w-[560px] items-start gap-3 rounded-md border border-danger bg-white/80 px-4 py-3.5">
             <span aria-hidden="true" className="font-bold text-danger">!</span>
             <div className="flex flex-1 flex-col gap-1">
               <span className="text-sm font-semibold">숏폼 목록을 불러오지 못했어요</span>
@@ -128,10 +130,10 @@ export function ResultScreen({ project, onChange }: ScreenProps) {
           <div
             aria-busy={shorts === null}
             onScroll={(e) => setSlide(Math.round(e.currentTarget.scrollLeft / CARD_STEP))}
-            className="flex snap-x snap-mandatory scroll-px-5 gap-3.5 overflow-x-auto border-y border-line bg-surface px-5 py-5 [scrollbar-width:none] md:snap-none md:gap-6 md:rounded-sm md:border md:p-6 md:[scrollbar-width:auto]"
+            className="glass flex snap-x snap-mandatory scroll-px-5 gap-3.5 overflow-x-auto border-x-0 px-5 py-5 [scrollbar-width:none] md:snap-none md:gap-6 md:rounded-[12px] md:border-x md:p-6 md:[scrollbar-width:auto]"
           >
             {shorts === null
-              ? [0, 1, 2].map((i) => <div key={i} className="aspect-[9/16] w-[272px] flex-none rounded-sm bg-raised md:w-[266px]" />)
+              ? [0, 1, 2].map((i) => <div key={i} className="aspect-[9/16] w-[272px] flex-none rounded-md bg-blush md:w-[266px]" />)
               : list.map((s) => (
                   <div key={s.short_id} className="flex w-[272px] flex-none snap-start flex-col gap-3 md:w-[266px] md:gap-4">
                     <ShortCard short={s} sourceDuration={sourceDuration} promo={photo} onDownload={() => ask({ kind: "one", short: s })} />
@@ -145,7 +147,7 @@ export function ResultScreen({ project, onChange }: ScreenProps) {
           {list.length > 1 && (
             <div aria-hidden="true" className="flex justify-center gap-1.5 md:hidden">
               {list.map((s, i) => (
-                <span key={s.short_id} className={`h-1 ${i === slide ? "w-[18px] bg-accent-text" : "w-1.5 bg-line-strong"}`} />
+                <span key={s.short_id} className={`h-1 ${i === slide ? "w-[18px] bg-coral-ink" : "w-1.5 bg-line-strong"}`} />
               ))}
             </div>
           )}
@@ -167,7 +169,8 @@ export function ResultScreen({ project, onChange }: ScreenProps) {
           onConfirm={() => run(pending)}
         />
       )}
-    </main>
+      </div>
+    </WorkScene>
   );
 }
 
@@ -213,7 +216,7 @@ function HookTitle({
 
   if (!editing) {
     return (
-      <div className="flex items-center justify-between gap-2.5 rounded-sm border border-line px-3.5 py-2.5">
+      <div className="flex items-center justify-between gap-2.5 rounded-md border border-line bg-white/60 px-3.5 py-2.5">
         <div className="flex min-w-0 flex-col gap-0.5">
           <span className="text-xs text-fg-muted">훅 제목</span>
           <span className="truncate text-[14px] font-semibold">{hookTitle}</span>
@@ -236,7 +239,7 @@ function HookTitle({
         e.preventDefault();
         void submit();
       }}
-      className="flex flex-col gap-2.5 rounded-sm border border-line px-3.5 py-3"
+      className="flex flex-col gap-2.5 rounded-md border border-line bg-white/60 px-3.5 py-3"
     >
       <label className="flex flex-col gap-1 text-xs text-fg-muted">
         훅 제목

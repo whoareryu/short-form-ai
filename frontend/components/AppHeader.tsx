@@ -7,10 +7,17 @@ import type { StepperState } from "@/lib/flow";
 const LABELS = ["업로드", "인물 선택", "자막 검토", "결과"];
 
 type Kind = "done" | "cur" | "todo" | "skip" | "fail";
-// 색은 토큰 클래스로만 정한다(어두운·밝은 화면 공용). 지금 단계는 코발트 밑줄, 실패는 danger 점.
+// 색은 토큰 클래스로만 정한다. 지금 단계는 그 단계 색 밑줄(업로드 코발트 · 인물 선택 청록 · 자막 검토 오렌지 · 결과 코랄), 실패는 danger 점.
+// 단계 색은 밝은 헤더(흰 바탕) 위에서 선 3:1 이상이다. 단계 표시는 밝은 헤더에서만 보인다.
+const TONE = [
+  { line: "border-accent-text", seg: "bg-accent-text", dot: "bg-accent-text" },
+  { line: "border-teal", seg: "bg-teal", dot: "bg-teal" },
+  { line: "border-orange-ink", seg: "bg-orange-ink", dot: "bg-orange-ink" },
+  { line: "border-coral-ink", seg: "bg-coral-ink", dot: "bg-coral-ink" },
+];
 const STYLE: Record<Kind, { text: string; seg: string; sr: string; sub?: string }> = {
-  done: { text: "text-fg-muted", seg: "bg-accent-text", sr: ", 완료" },
-  cur: { text: "text-fg border-accent-text", seg: "bg-accent-text", sr: ", 현재 단계" },
+  done: { text: "text-fg-muted", seg: "", sr: ", 완료" },
+  cur: { text: "text-fg", seg: "", sr: ", 현재 단계" },
   todo: { text: "text-fg-subtle", seg: "bg-line-strong", sr: ", 예정" },
   skip: { text: "text-fg-subtle", seg: "bg-line", sr: ", 건너뜀 (음성 없음)", sub: "건너뜀" },
   fail: { text: "text-danger border-danger", seg: "bg-danger", sr: ", 실패", sub: "실패" },
@@ -70,9 +77,10 @@ export function AppHeader({ stepper, project, light = false }: { stepper?: Stepp
                     )}
                     <span
                       aria-current={k === "cur" || k === "fail" ? "step" : undefined}
-                      className={`flex items-center gap-1.5 whitespace-nowrap border-b-2 py-2 font-semibold ${k === "cur" || k === "fail" ? "" : "border-transparent"} ${s.text}`}
+                      className={`flex items-center gap-1.5 whitespace-nowrap border-b-2 py-2 font-semibold ${k === "cur" ? TONE[i].line : k === "fail" ? "" : "border-transparent"} ${s.text}`}
                     >
                       {k === "fail" && <span aria-hidden="true" className="size-1.5 rounded-full bg-danger" />}
+                      {(k === "done" || k === "cur") && <span aria-hidden="true" className={`size-1.5 rounded-full ${TONE[i].dot}`} />}
                       <span className={k === "skip" ? "line-through" : ""}>{labels[i]}</span>
                       <span className={SR}>{s.sr}</span>
                       {s.sub && (
@@ -115,7 +123,7 @@ export function AppHeader({ stepper, project, light = false }: { stepper?: Stepp
             </div>
             <div aria-hidden="true" className="flex gap-1">
               {kinds.map((k, i) => (
-                <span key={i} className={`h-1 flex-1 ${STYLE[k].seg}`} />
+                <span key={i} className={`h-1 flex-1 ${k === "done" || k === "cur" ? TONE[i].seg : STYLE[k].seg}`} />
               ))}
             </div>
             {stepper.skipped && <span className="text-xs text-fg-muted">자막 검토는 음성이 없어 건너뛰었어요</span>}

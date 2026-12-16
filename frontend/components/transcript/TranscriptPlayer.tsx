@@ -41,9 +41,7 @@ export function TranscriptPlayer({ videoRef, src, currentTime, duration, playing
 
   return (
     <>
-      <div
-        className="relative aspect-video overflow-hidden rounded-sm bg-media"
-      >
+      <div className="relative aspect-video overflow-hidden rounded-[10px] bg-media shadow-[0_18px_40px_-24px_rgb(16_24_64/0.5)]">
         {src ? (
           <video
             ref={videoRef}
@@ -69,7 +67,7 @@ export function TranscriptPlayer({ videoRef, src, currentTime, duration, playing
         )}
       </div>
 
-      <div className="flex flex-col gap-3">
+      <div className="glass flex flex-col gap-3 rounded-[12px] p-4 md:p-5">
         <div className="flex items-center gap-4">
           <button
             type="button"

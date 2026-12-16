@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import type { ScreenProps } from "@/components/screens/types";
 import { STAGE_INFO, StageList } from "@/components/StageList";
 import { TimelineTrack } from "@/components/Timeline";
+import { WorkScene } from "@/components/WorkScene";
 import type { JobKind } from "@/contracts/editing";
 import { activeStage, stagesOf } from "@/lib/flow";
 import { clock2 } from "@/lib/format";
@@ -47,14 +48,14 @@ export function ProcessingScreen({ project }: ScreenProps) {
   const [meta, setMeta] = useState<{ duration: number; height: number } | null>(null);
 
   return (
-    <main
-      id="main"
+    <WorkScene
+      tone="cobalt"
       className="grid grid-cols-1 items-start gap-7 px-5 pb-8 pt-7 md:gap-12 md:px-16 md:pb-20 md:pt-[72px] lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:gap-16"
     >
       {photo ? (
         <PromptPanel prompt={project.prompt ?? ""} />
       ) : (
-        <div className="flex flex-col gap-4">
+        <div className="glass flex flex-col gap-4 rounded-[12px] p-3 md:p-4">
           <div
             role="img"
             aria-label="업로드한 원본 영상 미리보기"
@@ -91,7 +92,7 @@ export function ProcessingScreen({ project }: ScreenProps) {
             </span>
           )}
         </div>
-        <span className="hidden text-sm text-fg-muted md:block">{project.filename}</span>
+        <span className="hidden px-1 text-sm text-fg-muted md:block">{project.filename}</span>
       </div>
       )}
 
@@ -101,29 +102,31 @@ export function ProcessingScreen({ project }: ScreenProps) {
             <span aria-hidden="true" className="size-1.5 rounded-full bg-accent-text" />
             <span className="hidden md:inline">처리 중 · </span>경과 <span className="font-mono tabular-nums text-fg">{elapsed}</span>
           </span>
-          <h1 className="m-0 font-head text-[32px] leading-[1.15] tracking-[-0.04em] md:text-[44px] md:leading-[1.12]">
+          <h1 className="mega m-0 text-[clamp(36px,4.6vw,60px)] leading-[1.04] text-ink">
             {line1}
             <br />
-            {line2}
+            <span className="text-cobalt">{line2}</span>
           </h1>
         </div>
         {slow && (
-          <p role="status" className="m-0 rounded-sm border border-line-strong bg-raised px-4 py-3 text-sm leading-[1.6]">
+          <p role="status" className="glass m-0 rounded-[10px] px-4 py-3 text-sm leading-[1.6]">
             평소보다 오래 걸리고 있어요. 처리 서버가 바쁘거나 멈췄을 수 있어요. 이 창을 닫았다가 나중에 다시 들어와도 이어서 볼 수 있어요.
           </p>
         )}
-        <StageTrack stages={stages} current={stage} />
-        <StageList stages={stages} current={stage} />
+        <div className="glass flex flex-col gap-4 rounded-[12px] px-5 pb-2 pt-5 md:px-6">
+          <StageTrack stages={stages} current={stage} />
+          <StageList stages={stages} current={stage} />
+        </div>
         <CopyLinkBox text={photo ? "보통 몇 분이면 끝나요. 창을 닫아도 이 링크로 다시 들어오면 됩니다" : undefined} />
       </div>
-    </main>
+    </WorkScene>
   );
 }
 
 /** 사진 프로젝트의 왼쪽 칸: 올린 설명(prompt). 올린 사진의 주소는 응답에 없어 보여 주지 않는다. */
 function PromptPanel({ prompt }: { prompt: string }) {
   return (
-    <div className="flex flex-col gap-2 rounded-sm border border-line bg-surface p-5 md:p-6">
+    <div className="glass flex flex-col gap-2 rounded-[12px] p-5 md:p-6">
       <span className="text-[12px] font-semibold text-fg-subtle">홍보할 내용</span>
       <p className="m-0 whitespace-pre-wrap break-words text-base leading-[1.7]">{prompt}</p>
     </div>
@@ -172,10 +175,10 @@ function CopyLinkBox({ text = "약 5~15분 걸려요. 창을 닫아도 이 링�
   };
 
   return (
-    <div className="flex flex-col gap-3 rounded-sm border border-line bg-surface p-4 md:gap-3.5 md:p-5">
+    <div className="glass flex flex-col gap-3 rounded-[12px] p-4 md:gap-3.5 md:p-5">
       <span className="text-sm leading-[1.55] md:text-[15px]">{text}</span>
       <div className="flex gap-2">
-        <span className="hidden h-11 min-w-0 flex-1 items-center overflow-hidden whitespace-nowrap rounded-md border border-line bg-bg px-3.5 font-mono text-[13px] text-fg-muted md:flex">
+        <span className="hidden h-11 min-w-0 flex-1 items-center overflow-hidden whitespace-nowrap rounded-md border border-line bg-white px-3.5 font-mono text-[13px] text-fg-muted md:flex">
           {href.replace(/^https?:\/\//, "")}
         </span>
         <button

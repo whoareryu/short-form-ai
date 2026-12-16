@@ -63,7 +63,7 @@ export function ConfirmDialog({ shorts, blurEnabled, confirmLabel, onCancel, onC
           aria-modal="true"
           aria-labelledby={titleId}
           onKeyDown={onKeyDown}
-          className="flex w-full max-w-[560px] flex-col gap-[22px] rounded-lg border border-line bg-surface p-6 shadow-modal md:p-8"
+          className="flex w-full max-w-[560px] scene flex-col gap-[22px] rounded-lg border border-line bg-white p-6 shadow-modal md:p-8"
         >
           <div className="flex flex-col gap-2.5">
             <span className="text-[13px] font-semibold text-accent-text">다운로드 전 확인</span>

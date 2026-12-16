@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { AppHeader } from "@/components/AppHeader";
 import { LogoMark } from "@/components/Logo";
+import { WorkPage, WorkScene } from "@/components/WorkScene";
 import { LOGIN_ERRORS, loginUrl, type Provider } from "@/lib/auth";
 import { SERVICE_NAME } from "@/lib/brand";
 
@@ -55,16 +56,16 @@ export function LoginScreen({ error, next }: { error?: string; next: string }) {
   }
 
   return (
-    <>
-      <AppHeader />
-      <main id="main" className="flex min-h-[calc(100dvh-69px)] items-center justify-center px-5 py-16">
+    <WorkPage>
+      <AppHeader light />
+      <WorkScene tone="cobalt" className="flex items-center justify-center px-5 py-16">
         <section
           aria-labelledby="login-title"
-          className="flex w-full max-w-[420px] flex-col gap-7 rounded-sm border border-line bg-surface p-8 md:p-10"
+          className="glass flex w-full max-w-[420px] flex-col gap-7 rounded-[12px] p-8 md:p-10"
         >
           <div className="flex flex-col items-start gap-4">
             <LogoMark />
-            <h1 id="login-title" className="m-0 font-head text-[28px] leading-[1.15] tracking-[-0.04em]">
+            <h1 id="login-title" className="mega m-0 text-[34px] leading-[1.08] text-ink">
               {SERVICE_NAME}에 로그인
             </h1>
             <p className="m-0 text-[15px] leading-[1.6] text-fg-muted">
@@ -73,7 +74,7 @@ export function LoginScreen({ error, next }: { error?: string; next: string }) {
           </div>
 
           {message && (
-            <p role="alert" className="m-0 rounded-sm border border-danger bg-danger-soft px-4 py-3 text-sm font-medium text-danger">
+            <p role="alert" className="m-0 rounded-md border border-danger bg-white/80 px-4 py-3 text-sm font-medium text-danger">
               {message}
             </p>
           )}
@@ -101,7 +102,7 @@ export function LoginScreen({ error, next }: { error?: string; next: string }) {
             </Link>
           </p>
         </section>
-      </main>
-    </>
+      </WorkScene>
+    </WorkPage>
   );
 }
