@@ -5,9 +5,9 @@ import { ConfirmDialog } from "@/components/result/ConfirmDialog";
 import { ShortCard } from "@/components/result/ShortCard";
 import type { ScreenProps } from "@/components/screens/types";
 import { WorkScene } from "@/components/WorkScene";
-import type { Project, Short } from "@/contracts/editing";
+import type { Project, Short, SubtitleStyle } from "@/contracts/editing";
 import { ApiError } from "@/lib/api";
-import { editHookTitle, getShorts } from "@/lib/editing";
+import { editHookTitle, editSubtitleStyle, getShorts, projectLimitMessage } from "@/lib/editing";
 import { minutesKo } from "@/lib/format";
 import { useMediaDuration } from "@/lib/useMediaDuration";
 
@@ -106,7 +106,7 @@ export function ResultScreen({ project, onChange }: ScreenProps) {
       {project.rerender_failed_at && (
         <div className="px-5 md:px-0">
           <p role="status" className="m-0 max-w-[560px] scene rounded-xl border border-danger bg-white px-4 py-3.5 text-sm font-semibold">
-            제목 바꾸기에 실패했어요. 다시 시도해 주세요.
+            숏폼을 다시 만들지 못했어요. 예전 결과는 그대로예요. 다시 시도해 주세요.
           </p>
         </div>
       )}
@@ -137,6 +137,7 @@ export function ResultScreen({ project, onChange }: ScreenProps) {
               : list.map((s) => (
                   <div key={s.short_id} className="flex w-[272px] flex-none snap-start flex-col gap-3 md:w-[266px] md:gap-4">
                     <ShortCard short={s} sourceDuration={sourceDuration} promo={photo} onDownload={() => ask({ kind: "one", short: s })} />
+                    {!photo && <SubtitleStyleControl projectId={project.id} short={s} onChange={onChange} />}
                     {s.hook_title !== null && (
                       <HookTitle projectId={project.id} short={s} hookTitle={s.hook_title} onChange={onChange} />
                     )}
@@ -279,6 +280,113 @@ function HookTitle({
         </button>
       </div>
       <span className="text-[13px] text-fg-subtle">이 숏폼만 다시 만들어요</span>
+    </form>
+  );
+}
+
+const STYLES: { value: SubtitleStyle; label: string }[] = [
+  { value: "full_subtitle", label: "풀자막" },
+  { value: "highlight", label: "하이라이트" },
+];
+
+/**
+ * 숏폼 하나의 자막 스타일을 고르고 그 숏폼만 다시 만든다(영상 프로젝트만). 훅 제목처럼 고른 뒤 "다시 만들기"를 눌러야 보낸다.
+ * 숏폼 응답에 낱말 시각(word_times)이 없어 하이라이트가 칠해질지 미리 알 수 없다. 그래서 하이라이트를 막지 않는다.
+ */
+function SubtitleStyleControl({
+  projectId,
+  short,
+  onChange,
+}: {
+  projectId: string;
+  short: Short;
+  onChange: (project: Project) => void;
+}) {
+  const [value, setValue] = useState<SubtitleStyle>(short.style);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const errorId = `style-error-${short.short_id}`;
+  const changed = value !== short.style;
+
+  const submit = async () => {
+    setSaving(true);
+    setError(null);
+    try {
+      onChange(await editSubtitleStyle(projectId, short.short_id, { style: value }));
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 422) setError("고를 수 없는 스타일이에요. 화면을 새로고침해 주세요.");
+      else if (e instanceof ApiError && e.status === 409) setError("지금은 고칠 수 없어요. 화면을 새로고침해 주세요.");
+      else setError(projectLimitMessage(e) ?? "저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        void submit();
+      }}
+      className="flex flex-col gap-2.5 rounded-xl border border-line bg-white px-3.5 py-3"
+    >
+      <fieldset
+        aria-describedby={error ? errorId : undefined}
+        disabled={saving}
+        className="m-0 flex min-w-0 flex-col gap-1.5 border-0 p-0"
+      >
+        <legend className="mb-1.5 p-0 text-[13px] text-fg-muted">자막 스타일</legend>
+        <div className="grid grid-cols-2 gap-1 rounded-[10px] bg-raised p-1">
+          {STYLES.map((o) => (
+            <label
+              key={o.value}
+              className="flex h-10 cursor-pointer items-center justify-center rounded-lg text-[14px] font-semibold text-fg-muted has-[:checked]:bg-white has-[:checked]:text-fg has-[:checked]:shadow-[0_1px_2px_rgb(15_23_42/0.12)] has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-accent"
+            >
+              <input
+                type="radio"
+                name={`style-${short.short_id}`}
+                value={o.value}
+                checked={value === o.value}
+                onChange={() => {
+                  setValue(o.value);
+                  setError(null);
+                }}
+                className="sr-only"
+              />
+              {o.label}
+              {o.value === short.style && <span className="sr-only"> (지금 스타일)</span>}
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      {error && (
+        <span id={errorId} role="alert" className="text-[13px] text-danger">
+          {error}
+        </span>
+      )}
+      {changed && (
+        <div className="flex gap-2">
+          <button
+            type="submit"
+            disabled={saving}
+            className="flex h-11 flex-1 items-center justify-center rounded-[10px] bg-accent text-[14px] font-bold text-accent-ink transition-transform active:scale-[0.98] disabled:opacity-60"
+          >
+            {saving ? "보내는 중…" : "다시 만들기"}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setValue(short.style);
+              setError(null);
+            }}
+            disabled={saving}
+            className="h-11 rounded-[10px] border border-line-strong px-3.5 text-[14px] font-semibold hover:bg-raised"
+          >
+            취소
+          </button>
+        </div>
+      )}
+      {changed && <span className="text-[13px] text-fg-subtle">이 숏폼만 다시 만들어요</span>}
     </form>
   );
 }
