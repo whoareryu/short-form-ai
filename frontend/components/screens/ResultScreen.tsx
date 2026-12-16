@@ -144,7 +144,7 @@ export function ResultScreen({ project, onChange }: ScreenProps) {
                     {s.hook_title !== null && (
                       <HookTitle projectId={project.id} short={s} hookTitle={s.hook_title} onChange={onChange} />
                     )}
-                    <ShortFeedbackRow projectId={project.id} shortId={s.short_id} shortTitle={s.title} initial={s.feedback} />
+                    <ShortFeedbackRow projectId={project.id} shortId={s.short_id} shortTitle={s.title} initial={s.feedback} photo={photo} />
                   </div>
                 ))}
           </div>
