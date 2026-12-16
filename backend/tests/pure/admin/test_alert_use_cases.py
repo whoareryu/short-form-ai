@@ -7,6 +7,7 @@ import pytest
 from apps.admin.app.ports.output.alert_sender import AlertSender
 from apps.admin.app.ports.output.sent_alert_log import SentAlertLog
 from apps.admin.app.use_cases.alert_use_cases import SendSecurityAlertsService
+from apps.admin.app.use_cases.visit_use_cases import MAX_SECURITY_EVENTS
 from apps.admin.domain.errors import AlertSendFailed
 from apps.admin.domain.value_objects.security_rules import AccessEvent
 from tests.pure.admin.test_admin_use_cases import NOW, FixedClock
@@ -68,7 +69,7 @@ def run(events, sent=None, fail=False):
 def test_sends_only_high_findings_and_records_them():
     service, reader, log, sender = run([admin_denied(5), probe(3)])
     result = service.execute()
-    assert reader.calls == [("events", NOW - timedelta(hours=24))]  # 감지 창은 24시간을 읽는다
+    assert reader.calls == [("events", NOW - timedelta(hours=24), MAX_SECURITY_EVENTS)]  # 감지 창은 24시간, 상한은 화면과 같다
     assert result.sent == 1 and len(sender.texts) == 1
     assert "R5" in sender.texts[0] and "R3" not in sender.texts[0]
     assert log.rows == [("R5", IP, NOW)]
