@@ -108,6 +108,12 @@ def test_r3b_probe_patterns_once_and_escalation():
     assert f.level == Level.WARNING and f.count == 5 and len(f.sample_paths) == 3
 
 
+def test_r3b_ignores_beacon_paths():
+    # 비콘 줄의 path는 접속자가 보낸 화면 경로라 탐색 패턴으로 세지 않는다.
+    assert found([ev(1, path="/index.php", route="/api/v1/beacon", status=204)], "R3") == []
+    assert found([ev(1, path="/index.php", route=None, status=404)], "R3") != []
+
+
 # --- R4 인증 실패 반복 ---
 
 def test_r4a_unauthorized_threshold():

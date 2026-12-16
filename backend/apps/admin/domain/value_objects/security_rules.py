@@ -24,6 +24,7 @@ R3_PROBES = ("/wp-", "wp-login", "xmlrpc.php", ".env", ".git", "phpmyadmin", "/c
              "/server-status", "/.aws", "/vendor/")
 R3_PROBE_SUFFIX = ".php"
 R3_PROBES_WARNING = 5
+BEACON_ROUTE = "/api/v1/beacon"  # 비콘 줄의 route(path는 화면 경로로 바뀐다)
 R4_UNAUTHORIZED, R4_WINDOW = 10, timedelta(minutes=10)
 R4_EXCLUDED_PATH = "/api/v1/auth/me"
 R4_EVENTS = ("oauth_failed", "token_invalid")
@@ -188,7 +189,8 @@ def _key_findings(rows: list[AccessEvent]) -> list[Finding]:
 
     out += _windowed("R3", Level.WARNING, [e for e in rows if e.status == 404 and e.route is None],
                      R3_WINDOW, R3_NOT_FOUND)
-    probes = [e for e in rows if _probes(e.path)]
+    # 비콘 줄의 path는 접속자가 보낸 화면 경로라 탐색 패턴 판정에서 뺀다.
+    probes = [e for e in rows if e.route != BEACON_ROUTE and _probes(e.path)]
     if probes:
         kinds = set().union(*(_probes(e.path) for e in probes))
         out.append(_finding("R3", Level.WARNING if len(kinds) >= R3_PROBES_WARNING else Level.INFO, probes))

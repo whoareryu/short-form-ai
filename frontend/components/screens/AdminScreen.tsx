@@ -14,8 +14,6 @@ const SECTIONS = [
 /** /admin: 관리자 대시보드 첫 화면. 화면은 안내만 바꾸고, 실제 보호는 서버가 모든 관리자 API에서 한다. */
 export function AdminScreen() {
   const load = useAdminApi<AdminMe>("/api/v1/admin/me");
-  const security = useAdminApi<Security>("/api/v1/admin/security?hours=24");
-  const high = security.kind === "ok" ? security.data.counts.high : null;
   return (
     <AdminFrame current="/admin">
       <AdminStatus load={load} />
@@ -29,9 +27,7 @@ export function AdminScreen() {
                 <Link href={s.href} className="flex h-full flex-col gap-2 p-5 no-underline hover:bg-raised">
                   <span className={`${H2} text-fg`}>{s.title}</span>
                   <span className="text-sm leading-[1.6] text-fg-muted">{s.text}</span>
-                  {s.href === "/admin/security" && high !== null && (
-                    <span className={`text-sm font-semibold ${high > 0 ? "text-danger" : "text-fg-muted"}`}>지난 24시간 높음 {high}건</span>
-                  )}
+                  {s.href === "/admin/security" && <HighCount />}
                 </Link>
               </li>
             ))}
@@ -40,4 +36,12 @@ export function AdminScreen() {
       )}
     </AdminFrame>
   );
+}
+
+/** 관리자 판정(/me)이 통과한 뒤에만 그려져 감지를 부른다(관리자 아닌 접속이 거절 기록을 두 번 남기지 않게). */
+function HighCount() {
+  const security = useAdminApi<Security>("/api/v1/admin/security?hours=24");
+  if (security.kind !== "ok") return null;
+  const high = security.data.counts.high;
+  return <span className={`text-sm font-semibold ${high > 0 ? "text-danger" : "text-fg-muted"}`}>지난 24시간 높음 {high}건</span>;
 }
