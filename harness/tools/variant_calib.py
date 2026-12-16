@@ -3,8 +3,9 @@
     worker/.venv/bin/python -m harness.tools.variant_calib <out> --group 이름=사진,사진,... [--group ...]
         --backgrounds 사진,... [--holdout 이름]
 
-- 사진은 흰 배경 가상 상품 한 장씩(FLUX 생성). BiRefNet(ONNX, CPU)으로 배경을 지우고 제품 상자를 얻는다. 모델 파일은
-  studio/data/models/에 받아 두고(docs/design/third-party-assets.md) sha256을 여기서 확인한다.
+- 사진은 흰 배경 가상 상품 한 장씩(FLUX 생성). BiRefNet(ONNX, CPU)으로 배경을 지우고 제품 상자를 얻는다(자르기와 모델
+  sha256 확인은 studio/gen/matte.py, 2B 장면과 같은 것). 모델 파일은 studio/data/models/에 받아 둔다
+  (docs/design/third-party-assets.md).
 - "같은 제품 다른 사진": 잘라 낸 제품을 배경마다 크기·위치·기울기·밝기·색온도를 바꿔 붙이고 JPEG로 다시 저장한다
   (2B가 제품 사진을 잘라 배경에 합성하는 방식과 같다). 같은 원본 화소라 실제로 다시 찍은 사진보다 쉬운 쌍이다.
 - 같은 무리(범주) 안 다른 제품의 합성 샷은 다른 제품 쌍. 기준 사진 자르기·샷 자르기는 variant_check.square_crop과 같다.
@@ -22,21 +23,10 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageEnhance
 
-from harness.checks.variant_check import (box_crop, color_distance, color_hist, eer, load_birefnet, run_embed,
-                                          square_crop)
+from harness.checks.variant_check import box_crop, color_distance, color_hist, eer, run_embed, square_crop
+from studio.gen.matte import cutout, load_birefnet
 
 SEED = 20261215
-
-
-def cutout(path: Path, matte) -> tuple[Image.Image, list[float]]:
-    """배경을 지운 RGBA 제품과 원본 안 제품 상자(화면 비율, 알파 0.5 이상인 곳)."""
-    rgb = Image.open(path).convert("RGB")
-    alpha = matte(rgb)
-    w, h = rgb.size
-    x0, y0, x1, y1 = alpha.point(lambda v: 255 if v >= 128 else 0).getbbox()
-    product = rgb.copy()
-    product.putalpha(alpha)
-    return product.crop((x0, y0, x1, y1)), [x0 / w, y0 / h, (x1 - x0) / w, (y1 - y0) / h]
 
 
 def composite(product: Image.Image, bg: Image.Image, rng: random.Random) -> tuple[Image.Image, list[float]]:

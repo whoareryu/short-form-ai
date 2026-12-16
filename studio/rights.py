@@ -15,6 +15,7 @@ rights.json 한 건:
 
 import hashlib
 import json
+from collections import Counter
 from datetime import date
 from pathlib import Path
 
@@ -86,3 +87,95 @@ def problems(rec: dict, today: date, root: Path = ROOT) -> list[str]:
         if f.is_file() and _sha256(f) != rec["sha256"]:
             out.append("sha256 다름(기록 뒤 파일이 바뀜)")
     return out
+
+
+def _files(paths: list[Path]) -> list[Path]:
+    out = []
+    for p in paths:
+        if p.is_dir():
+            out += sorted(f for f in p.rglob("*") if f.is_file() and not any(s.startswith(".") for s in f.relative_to(p).parts))
+        else:
+            out.append(p)
+    return out
+
+
+IMAGES = (".png", ".jpg", ".jpeg", ".webp")
+
+
+def variant_folders(p: Path) -> list[Path]:
+    """편 폴더(meta.json 있음) 하나면 그것, 배치 폴더면 안의 편 폴더들, 아니면 빈 목록."""
+    if not p.is_dir():
+        return []
+    if (p / "meta.json").is_file():
+        return [p]
+    return sorted(d for d in p.iterdir() if (d / "meta.json").is_file())
+
+
+def _prompt_problems(folder: Path, ref: str | None) -> list[str]:
+    if not ref:
+        return ["prompt_ref 없음"]
+    name, _, idx = ref.partition("#")
+    spec = folder / name
+    if not spec.is_file():
+        return [f"prompt_ref {ref}: 파일 없음"]
+    try:
+        prompt = json.loads(spec.read_text(encoding="utf-8"))["prompts"][int(idx)]
+    except (ValueError, KeyError, IndexError, TypeError):
+        prompt = ""
+    return [] if isinstance(prompt, str) and prompt.strip() else [f"prompt_ref {ref}: 프롬프트 없음"]
+
+
+def check_variant(folder: Path, manifest: list[dict], today: date, root: Path = ROOT) -> dict[str, list[str]]:
+    """편 폴더 하나의 {자산 이름: 어긋난 까닭}."""
+    meta = json.loads((folder / "meta.json").read_text(encoding="utf-8"))
+    recs = meta.get("rights")
+    if not recs:
+        return {str(folder / "meta.json"): ["rights 칸 없음"]}
+    listed = {(r.get("path"), r.get("sha256")): r for r in manifest}
+    people_ok = bool((meta.get("row") or {}).get("character"))
+    report, shas = {}, set()
+    for rec in recs:
+        path = rec.get("path") or "?"
+        f = root / path
+        found = [] if f.is_file() else ["파일 없음"]
+        if f.is_file():
+            shas.add(_sha256(f))
+        found += problems({"id": path, "recorded_at": (meta.get("created_at") or "")[:10], **rec}, today, root)
+        found += [f"{k} 없음" for k in ("sha256",) if not rec.get(k)]
+        found += [f"{k} 칸 없음" for k in ("contains_person", "real_brand") if not isinstance(rec.get(k), bool)]
+        if rec.get("contains_person") and not people_ok:
+            found.append("사람 있음(캐릭터 없는 편)")
+        if rec.get("kind") == "product_photo":
+            m = listed.get((path, rec.get("sha256")))
+            found += (["rights.json에 같은 path·sha256 기록 없음"] if m is None
+                      else [f"rights.json: {p}" for p in problems(m, today, root)])
+        elif rec.get("license") == "ai_generated":
+            found += ([] if rec.get("model") else ["model(생성 모델) 없음"]) + _prompt_problems(folder, rec.get("prompt_ref"))
+        report[path] = found
+    for img in sorted(folder.rglob("*")):
+        if img.suffix.lower() in IMAGES and img.is_file() and _sha256(img) not in shas:
+            report[str(img)] = ["기록 없음"]
+    return report
+
+
+def asset_report(records: list[dict], assets: list[Path] | None, today: date, root: Path = ROOT) -> dict[str, list[str]]:
+    """{자산 이름: 어긋난 까닭}(비면 통과). 자산을 안 주면 기록 전부, 변형 폴더는 편별 meta.json의 rights 칸으로 본다.
+    harness/checks/rights_check.py가 이것으로 `rights_manifest`를 잰다."""
+    dup = {k for k, n in Counter(r.get("id") for r in records).items() if n > 1}
+    issues = {}
+    for r in records:
+        found = problems(r, today, root) + (["id 중복"] if r.get("id") in dup else [])
+        issues[r.get("id") or "?"] = found
+    if assets is None:
+        report = {rid: found for rid, found in issues.items()}
+    else:
+        by_path = {(root / r["path"]).resolve(): r for r in records if r.get("path")}
+        report = {}
+        for p in assets:
+            for folder in variant_folders(p):
+                report.update(check_variant(folder, records, today, root))
+        for f in _files([p for p in assets if not variant_folders(p)]):
+            rec = by_path.get(f.resolve())
+            name = str(f)
+            report[name] = ["기록 없음"] if rec is None else issues[rec.get("id") or "?"]
+    return report

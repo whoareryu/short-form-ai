@@ -22,7 +22,7 @@ from string import Template
 from typing import Annotated, Any
 
 from studio import ROOT
-from studio.rights import AI_CAPTION, load_manifest
+from studio.rights import AI_CAPTION, asset_report, load_manifest
 from studio.schema import load_prompt, taxonomy, taxonomy_version
 
 from llm.claude_cli import LlmError, LlmOutputError, Runner, run_claude  # noqa: E402
@@ -170,8 +170,8 @@ def _rel(path: Path) -> str:
 
 
 def rights_problems(photos: list[Path], today: date) -> dict[str, list[str]]:
-    from harness.checks.rights_check import check  # 늦게 불러 순환을 피한다
-    return check(load_manifest(), photos, today)["problems"]
+    found = asset_report(load_manifest(), photos, today)  # harness rights_check와 같은 판정
+    return {k: v for k, v in found.items() if v}
 
 
 def caption(info: MovieInfo, ai_images: bool) -> str:
