@@ -54,6 +54,8 @@ class Settings(BaseSettings):
     admin_emails: str = ""
     # devlog 주간 보고 폴더(weekly-*.json). 운영은 읽기 전용 볼륨 /data/devlog-reports. 비우면 관리자 화면에 "연결 안 됨"
     devlog_reports_dir: str = ""
+    # 방문 로그(access_logs)·관리자 감사 로그의 ip_hash = HMAC-SHA256(이 키, IP) 앞 32자. 비우면 ip_hash를 남기지 않는다
+    access_log_ip_key: SecretStr = SecretStr("")
 
     @field_validator("frontend_base_url")
     @classmethod

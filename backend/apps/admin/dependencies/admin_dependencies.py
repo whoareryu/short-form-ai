@@ -20,6 +20,7 @@ from apps.admin.app.use_cases.customer_use_cases import (
 from apps.admin.app.use_cases.insight_use_cases import GetServiceInsightsService, GetWeeklyReportsService
 from core.matrix.grid_keymaker_secret_manager import get_settings
 from core.matrix.grid_oracle_database_manager import SessionDep, get_session_factory
+from core.matrix.grid_operator_access_log_manager import request_ip_hash  # noqa: F401  감사 미들웨어가 쓴다
 from core.matrix.grid_zion_session_manager import (  # noqa: F401  inbound가 쓰도록 다시 내보낸다
     ADMIN_ACTOR_ID,
     ADMIN_DENIED,

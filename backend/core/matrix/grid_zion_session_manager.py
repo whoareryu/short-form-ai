@@ -22,6 +22,8 @@ SESSION_COOKIE = "cutpick_session"
 # 관리자 판정 결과를 request.state에 남기는 이름. 관리자 감사 기록(admin BC)이 읽는다
 ADMIN_ACTOR_ID = "admin_actor_id"
 ADMIN_DENIED = "admin_denied"
+# 세션이 확인된 사용자 ID를 request.state에 남기는 이름. 방문 로그(access_logs.user_id)가 읽는다
+SESSION_USER_ID = "session_user_id"
 logger = logging.getLogger(__name__)
 
 
@@ -104,6 +106,7 @@ def current_user_id(request: Request, db: SessionDep) -> UUID:
     user_id = user_id_for(db, token, datetime.now(UTC)) if token else None
     if user_id is None:
         raise Unauthenticated("로그인이 필요하다")
+    setattr(request.state, SESSION_USER_ID, user_id)
     allowed = get_settings().allowed_email_set
     if allowed:
         email = db.scalar(select(_users.c.email).where(_users.c.id == user_id))

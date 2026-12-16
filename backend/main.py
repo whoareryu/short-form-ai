@@ -12,6 +12,7 @@ from apps.editing.dependencies.editing_dependencies import get_worker_status
 from apps.identity.adapter.inbound.api.v1 import auth_router
 from apps.identity.adapter.inbound.api.v1.error_handlers import register_error_handlers as register_identity_errors
 from core.matrix.grid_keymaker_secret_manager import Settings, get_settings
+from core.matrix.grid_operator_access_log_manager import install_access_log
 from core.matrix.grid_sentinel_http_manager import install_http
 from core.matrix.grid_zion_session_manager import warn_admins_outside_allowlist
 
@@ -26,6 +27,7 @@ def create_app(settings: Settings) -> FastAPI:
     )
     install_admin_audit(app)  # install_http보다 먼저: 오류 처리(CatchAll) 안쪽에서 응답 상태를 본다
     install_http(app, settings)
+    install_access_log(app, settings)  # install_http 뒤: 가장 바깥에서 최종 응답 상태를 본다. 비콘 라우트도 등록한다
     warn_admins_outside_allowlist(settings)
 
     @app.get("/health")

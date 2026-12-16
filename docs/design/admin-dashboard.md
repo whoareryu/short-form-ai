@@ -158,8 +158,8 @@ API 요청 기록 미들웨어(`core/matrix/grid_..._access_log_manager.py`, 이
 ### 4.5 범위와 한계
 - 화면 도메인(`cutpick.co.kr`)에 온 스캐너(`/wp-admin` 등)는 Vercel이 받아 404를 내므로 우리 로그에 없다. 감지는 API 도메인만 본다. 화면 쪽 이상은 Vercel 로그·Cloudflare(도메인이 Cloudflare 프록시 뒤인지 **확인 필요**)에서 사람이 본다.
 
-### 4.6 개인정보처리방침(#27)에 더할 항목
-PR #27 은 닫혀 있다(머지 안 됨). 다시 열 때 아래를 넣는다.
+### 4.6 개인정보처리방침(PR #63)에 더할 항목
+처리방침(PR #63)에 아래를 넣는다.
 - 처리 항목: 서비스 이용 기록(접속 시각, 요청 경로, 응답 결과, 브라우저 정보(User-Agent), 국가, 접속 IP의 일부(앞 3자리 묶음)와 되돌릴 수 없게 바꾼 값). 로그인 거절 시 입력된 이메일의 가린 값과 바꾼 값.
 - 목적: 부정 이용 방지, 보안 사고 확인, 서비스 개선(방문 통계).
 - 보유 기간: 이용 기록 90일, 관리자 접속 기록 2년(2.4·4.4).
@@ -246,7 +246,8 @@ PR #27 은 닫혀 있다(머지 안 됨). 다시 열 때 아래를 넣는다.
 ### 6.6 작업 순서(PR 나누기)
 1. **관리자 판정**: `ADMIN_EMAILS`, `current_admin_id`, `AdminOnly` 403, admin BC 뼈대, `admin_audit_logs`, `GET /admin/me`, 화면 `/admin` 빈 틀. 검사 `admin_forbidden_all`·`admin_empty_closed`·`admin_denied_audited`.
 2. **고객 정보**: `/users`·상세·이메일 원문 보기, 화면. 검사 `email_masked`. 인사이트 `/insights`·`/insights/weekly-reports`와 주간 보고 볼륨도 여기서 했다(이미 있는 데이터만 써서 수집을 기다릴 필요가 없다).
-3. **방문 로그 수집**: core 미들웨어, `access_logs`, `CF-Connecting-IP`, 로그인 이벤트 표시, 비콘, 90일 정리, 처리방침 항목 메모. 검사 `access_log_fields`·`cf_ip`. 이 PR부터 데이터가 쌓이므로 처리방침(#27)과 순서를 맞춘다.
+3. **방문 로그 수집**: core 미들웨어, `access_logs`, `CF-Connecting-IP`, 로그인 이벤트 표시, 비콘, 90일 정리, 처리방침 항목 메모. 검사 `access_log_fields`·`cf_ip`. 이 PR부터 데이터가 쌓이므로 처리방침(PR #63)과 순서를 맞춘다.
+   - 구현(PR 3, 2026-12-16): `core/matrix/grid_operator_access_log_manager.py`(미들웨어·`access_logs` ORM·`POST /api/v1/beacon`), 마이그레이션 `593a14c6e0a3`, 설정 `ACCESS_LOG_IP_KEY`(비면 `ip_hash` NULL과 시작 경고), 정리 `backend/scripts/prune_access_logs.py`(백업 스크립트 끝에서). 4.1 열에 `detail`(JSONB, 로그인 거절의 `email_hash`·`email_masked`)과 `referrer_host`(비콘, 6.3 `/visits`용)를 더했다. CORS 사전 확인(OPTIONS)은 남기지 않는다. 비콘 분당 상한은 키가 없으면 `ip_prefix`로 센다. 감사 로그 `ip_hash`도 같은 값으로 채운다.
 4. **방문·감지 화면**: `/visits`, `/security`(인사이트와 주간 보고 볼륨은 PR 2로 옮겼다). 검사 `rules_synthetic`.
 5. **LLM 비용**(선택): 계약에 `llm_cost_usd`, 작업자·백엔드·스키마 함께. 관리자 API `GET /llm-costs`(3.1 구현 메모). 화면 표시는 인사이트 화면(`/admin/insights`)에 붙였다(2026-12-16).
 6. **슬랙 알림**(선택): 높음 등급, 타이머.

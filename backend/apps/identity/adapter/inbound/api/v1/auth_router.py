@@ -39,7 +39,7 @@ from apps.identity.dependencies.identity_dependencies import (
     session_token,
     set_session_cookie,
 )
-from apps.identity.domain.errors import AccessRestricted, IdentityError
+from apps.identity.domain.errors import AccessRestricted, IdentityError, InvalidProviderToken, OAuthFailed
 
 router = APIRouter(prefix="/api/v1/auth", tags=["auth"])
 
@@ -56,6 +56,22 @@ def safe_next(value: str | None) -> str:
             and value.isascii() and value.isprintable()):
         return value
     return "/"
+
+
+def _mark(request: Request, event: str, email: str | None = None) -> None:
+    """방문 로그(core 미들웨어)가 읽는 보안 이벤트. 웹 콜백은 302라 상태 코드로는 실패가 보이지 않는다."""
+    request.state.security_event = event
+    if event == "login_denied":
+        request.state.security_email = email  # 미들웨어가 해시와 가린 값으로 바꿔 남긴다
+
+
+def _mark_error(request: Request, exc: IdentityError) -> None:
+    if isinstance(exc, AccessRestricted):
+        _mark(request, "login_denied", exc.email)
+    elif isinstance(exc, InvalidProviderToken):
+        _mark(request, "token_invalid")
+    elif isinstance(exc, OAuthFailed):
+        _mark(request, "oauth_failed")
 
 
 def _login_error(frontend: str, code: str, next_path: str) -> RedirectResponse:
@@ -106,14 +122,18 @@ def callback(
     if error:  # 사용자가 동의 화면에서 취소했다(access_denied 등)
         return _login_error(frontend, "cancelled", next_path)
     if not expected or not state or not hmac.compare_digest(expected.encode(), state.encode()):
+        _mark(request, "oauth_expired")
         return _login_error(frontend, "expired", next_path)  # state 쿠키가 없거나(10분 지남) 다르다
     if not code:
+        _mark(request, "oauth_failed")
         return _login_error(frontend, "failed", next_path)
     try:
         token = use_case.execute(provider, code)
-    except AccessRestricted:  # 개발 중 허용 목록에 없는 계정. 세션을 만들지 않는다
+    except AccessRestricted as e:  # 개발 중 허용 목록에 없는 계정. 세션을 만들지 않는다
+        _mark_error(request, e)
         return _login_error(frontend, "access_restricted", next_path)
-    except IdentityError:
+    except IdentityError as e:
+        _mark_error(request, e)
         return _login_error(frontend, "failed", next_path)
     res = RedirectResponse(frontend + next_path, status.HTTP_302_FOUND)
     _clear_state(res)
@@ -129,12 +149,16 @@ def callback(
     503: {"model": ErrorBody, "description": "서버에 그 제공자의 앱 로그인 설정이 없음"},
 })
 def token_login(
-    provider: ProviderName, req: TokenLoginRequest, response: Response,
+    provider: ProviderName, req: TokenLoginRequest, request: Request, response: Response,
     use_case: Annotated[TokenLogin, Depends(get_token_login)],
 ) -> TokenLoginResponse:
     """앱 로그인. 쿠키는 굽지 않고 본문으로 세션 토큰을 준다."""
     response.headers["Cache-Control"] = "no-store"
-    return to_token_login_response(use_case.execute(provider, req.token))
+    try:
+        return to_token_login_response(use_case.execute(provider, req.token))
+    except IdentityError as e:  # 응답은 오류 처리기가 만든다. 여기서는 방문 로그 이벤트만 적는다
+        _mark_error(request, e)
+        raise
 
 
 @router.get("/me", responses={

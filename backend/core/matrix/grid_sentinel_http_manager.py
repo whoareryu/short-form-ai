@@ -20,6 +20,12 @@ INTERNAL_PREFIX = "/api/v1/internal/"
 logger = logging.getLogger(__name__)
 
 
+def is_worker(headers: Headers, worker_token: bytes) -> bool:
+    """X-Worker-Token이 설정된 작업자 토큰과 맞는지. 토큰이 비어 있으면 아무도 작업자가 아니다."""
+    token = headers.get("x-worker-token", "").encode()
+    return bool(worker_token) and hmac.compare_digest(token, worker_token)
+
+
 def error_response(status_code: int, error: str, detail: object, headers: Mapping[str, str] | None = None) -> JSONResponse:
     """모든 오류 응답의 본문은 {"error", "detail"}이다."""
     return JSONResponse(status_code=status_code, content={"error": error, "detail": detail}, headers=headers)
@@ -89,8 +95,7 @@ class BodyLimitMiddleware:
         self.worker_token = worker_token.encode()
 
     def _is_worker(self, headers: Headers) -> bool:
-        token = headers.get("x-worker-token", "").encode()
-        return bool(self.worker_token) and hmac.compare_digest(token, self.worker_token)
+        return is_worker(headers, self.worker_token)
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http":

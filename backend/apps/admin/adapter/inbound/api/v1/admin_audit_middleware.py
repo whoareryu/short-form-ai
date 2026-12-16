@@ -10,7 +10,12 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from apps.admin.adapter.inbound.api.v1.admin_router import ADMIN_PREFIX, REVEAL_REASON, REVEAL_TARGET
 from apps.admin.app.dtos.admin_dtos import AdminCall
-from apps.admin.dependencies.admin_dependencies import ADMIN_ACTOR_ID, ADMIN_DENIED, record_admin_call
+from apps.admin.dependencies.admin_dependencies import (
+    ADMIN_ACTOR_ID,
+    ADMIN_DENIED,
+    record_admin_call,
+    request_ip_hash,
+)
 
 
 class AdminAuditMiddleware:
@@ -31,6 +36,7 @@ class AdminAuditMiddleware:
                 call = AdminCall(
                     actor_user_id=actor, denied=state.get(ADMIN_DENIED, True), path=path, status=status,
                     reveal_target=state.get(REVEAL_TARGET), reason=state.get(REVEAL_REASON),
+                    ip_hash=request_ip_hash(scope),
                 )
                 await run_in_threadpool(record_admin_call, call)
 

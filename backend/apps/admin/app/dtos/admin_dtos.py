@@ -15,6 +15,7 @@ class AdminCall(BaseModel):
     status: int
     reveal_target: UUID | None = None  # 이메일 원문 보기면 대상 사용자
     reason: str | None = None  # 원문 보기 사유(선택)
+    ip_hash: str | None = None  # 방문 로그와 같은 HMAC. 키가 없으면 None
 
 
 class AdminMe(BaseModel):
