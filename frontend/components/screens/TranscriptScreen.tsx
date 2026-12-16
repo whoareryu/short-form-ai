@@ -111,7 +111,7 @@ export function TranscriptScreen({ project, onChange }: ScreenProps) {
   return (
     <WorkScene
       tone="orange"
-      className="flex flex-col pb-4 lg:grid lg:h-[max(640px,calc(100dvh-73px))] lg:grid-cols-[minmax(0,1fr)_480px] lg:grid-rows-[minmax(0,1fr)] lg:gap-6 lg:p-6"
+      className="flex flex-col pb-4 lg:grid lg:flex-none lg:h-[max(640px,calc(100dvh-73px))] lg:grid-cols-[minmax(0,1fr)_480px] lg:grid-rows-[minmax(0,1fr)] lg:gap-6 lg:p-6"
     >
       <div className="flex min-w-0 flex-col gap-5 px-5 py-6 md:px-10 md:py-8 lg:overflow-auto lg:px-4 lg:py-2">
         <div className="flex flex-col gap-2">

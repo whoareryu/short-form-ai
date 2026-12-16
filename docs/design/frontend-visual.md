@@ -107,7 +107,7 @@
 - 숫자: 타임코드, 길이, 진행률에만 JetBrains Mono와 `tabular-nums`를 쓴다(편집기에서 실제로 쓰는 데이터라서다). 정보 라벨("사유", "시작 – 끝 시간은 읽기 전용" 등)에는 고정폭 글꼴을 쓰지 않는다.
 
 ### 3.3 모양
-- 칸은 카드가 아니라 패널이다. 1px `line` 경계로 나누고 그림자를 쓰지 않는다. 그림자는 대화상자 하나에만 둔다.
+- 어두운 화면(관리자 등)의 칸은 카드가 아니라 패널이다. 1px `line` 경계로 나누고 그림자를 쓰지 않는다. 컬러 섹션 화면은 유리 판(`.glass`)과 그 안 영상 카드에 옅은 그림자·10~12px 모서리를 쓴다.
 - 모서리: 패널·영상 4px, 버튼·입력 6px, 대화상자 8px. 원형은 얼굴 썸네일과 테마·재생 아이콘 버튼만이다.
 - 없앤다: `hero-band`, 알약 모양 상태 뱃지, 카드 hover 떠오르기. 유리 카드와 그라데이션은 밝은 컬러 화면(0.3, 2026-12-16부터 작업 화면 0.4 포함)에 쓰고, 어두운 화면(관리자)은 선으로 나눈 패널이다.
 - 상태 표시는 뱃지 대신 앞에 작은 색 점과 글자로 한다(예: 코발트 점 + "처리 중 12:04").
@@ -130,8 +130,8 @@
 | 로그인 `screens/LoginScreen.tsx` | 그라데이션 띠와 유리 대신 `bg` 위 가운데 패널 하나. 카카오·구글 버튼은 각 브랜드 가이드 그대로 둔다 |
 | 처리 중 `screens/ProcessingScreen.tsx`, `StageList.tsx` | 4장 단계 트랙. 경과 시간은 타임코드 글꼴. 링크 복사 칸은 패널 |
 | 주인공 선택 `screens/ProtagonistScreen.tsx` | 얼굴 타일은 카드 대신 썸네일과 이름. 선택하면 코발트 테두리. 오른쪽 요약은 인스펙터 패널(선으로 구분) |
-| 자막 검토 `screens/TranscriptScreen.tsx`, `transcript/TranscriptPlayer.tsx` | 왼쪽 모니터 + 4장 타임라인, 오른쪽 문장 목록 패널. 선택 행은 `raised`, 포커스는 코발트 테두리 |
-| 결과 `screens/ResultScreen.tsx`, `result/ShortCard.tsx` | 9:16 프레임을 나란히 둔 "출력 빈(bin)". 카드 유리와 색 그라데이션 대신 검은 모니터와 4장의 구간 막대 |
+| 자막 검토 `screens/TranscriptScreen.tsx`, `transcript/TranscriptPlayer.tsx` | 왼쪽 모니터 + 4장 타임라인, 오른쪽 문장 목록 패널. 지금 문장 행은 오렌지 15% 바탕과 `orange-ink` 번호, 포커스는 코발트 테두리 |
+| 결과 `screens/ResultScreen.tsx`, `result/ShortCard.tsx` | 9:16 프레임을 나란히 둔 "출력 빈(bin)". 연분홍 컬러 섹션 위 유리 판 안에 검은 모니터(영상 자리)와 4장의 구간 막대 |
 | 실패·404·업로드 미완료 `FailedScreen.tsx`, `NotFound.tsx`, `UploadIncomplete.tsx` | 같은 패널 언어. 404의 큰 윤곽 숫자는 타임코드 모양 `--:--`로 바꾼다 |
 | 대화상자 `NicknameDialog.tsx`, `ConfirmDialog.tsx`, `LoginRequiredDialog.tsx` | 흰 판(`.scene` + `bg-white`, 테마와 무관), 8px 모서리, 그림자 하나 |
 | 테마 버튼 `ThemeToggle.tsx` | 그대로 둔다(6장) |
