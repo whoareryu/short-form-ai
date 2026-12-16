@@ -41,8 +41,9 @@ def test_speech_flow_reaches_done_with_download_urls(client, storage):
     })
     project = client.get(f"{PROJECTS}/{project_id}").json()
     assert project["status"] == "awaiting_protagonist"
-    assert project["persons"] == [{
-        "person_id": "p1", "thumbnail_url": f"https://fake/get/projects/{project_id}/artifacts/thumbs/p1.jpg",
+    thumb = f"https://fake/get/projects/{project_id}/artifacts/thumbs/p1.jpg"
+    assert project["persons"] == [{  # 합치지 않은 인물의 members는 자기 자신만
+        "person_id": "p1", "thumbnail_url": thumb, "members": [{"person_id": "p1", "thumbnail_url": thumb}],
     }]
 
     res = client.post(f"{PROJECTS}/{project_id}/protagonist", json={"person_ids": ["p1"]})
@@ -258,6 +259,9 @@ def test_merge_persons_then_select_covers_every_member(client, storage):
     project_id = to_awaiting_protagonist(client, storage, persons=("p1", "p2", "p3"))
     res = client.post(f"{PROJECTS}/{project_id}/persons/merge", json={"person_ids": ["p3", "p1"]})
     assert res.status_code == 200 and res.json()["status"] == "awaiting_protagonist" and _ids(res) == ["p1", "p2"]
+    assert [m["person_id"] for m in res.json()["persons"][0]["members"]] == ["p1", "p3"]
+    assert res.json()["persons"][0]["members"][1]["thumbnail_url"].endswith("/persons/p3.jpg")
+    assert [m["person_id"] for m in res.json()["persons"][1]["members"]] == ["p2"]
     assert _ids(client.get(f"{PROJECTS}/{project_id}")) == ["p1", "p2"]  # 저장된다
     assert client.post(f"{JOBS}/claim", json={"worker_id": "w1"}, headers=AUTH).status_code == 204  # 작업 없음
 
@@ -274,6 +278,15 @@ def test_reset_persons_restores_groups(client, storage):
     res = client.post(f"{PROJECTS}/{project_id}/persons/reset")
     assert res.status_code == 200 and _ids(res) == ["p1", "p2", "p3"]
     assert _ids(client.get(f"{PROJECTS}/{project_id}")) == ["p1", "p2", "p3"]
+
+
+def test_merge_over_protagonist_limit_is_422_with_reason(client, storage):
+    project_id = to_awaiting_protagonist(client, storage, persons=[f"p{i}" for i in range(1, 22)])
+    url = f"{PROJECTS}/{project_id}/persons/merge"
+    assert client.post(url, json={"person_ids": [f"p{i}" for i in range(1, 21)]}).status_code == 200
+    res = client.post(url, json={"person_ids": ["p1", "p21"]})
+    assert res.status_code == 422 and res.json()["error"] == "TooManyMergedPersons"
+    assert "20" in res.json()["detail"]
 
 
 def test_merge_persons_validation_and_state(client, storage, db_session):

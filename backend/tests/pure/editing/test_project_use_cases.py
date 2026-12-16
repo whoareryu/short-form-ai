@@ -383,6 +383,10 @@ def test_merge_persons_shows_one_person_and_creates_no_job(env):
     dto = merge(env, project.id, ["p3", "p1"])
     assert [p.person_id for p in dto.persons] == ["p1", "p2"]
     assert dto.persons[0].thumbnail_url == f"https://fake/get/projects/{project.id}/artifacts/persons/p1.jpg"
+    url = f"https://fake/get/projects/{project.id}/artifacts/persons"
+    assert [(m.person_id, m.thumbnail_url) for m in dto.persons[0].members] == [("p1", f"{url}/p1.jpg"),
+                                                                                 ("p3", f"{url}/p3.jpg")]
+    assert [(m.person_id, m.thumbnail_url) for m in dto.persons[1].members] == [("p2", f"{url}/p2.jpg")]
     assert dto.status == "awaiting_protagonist" and dto.updated_at == env.clock.now()
     assert env.projects.locked == {project.id} and len(env.jobs.for_project(project.id)) == jobs
 

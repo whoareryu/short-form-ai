@@ -12,6 +12,7 @@ from apps.editing.domain.errors import (
     InvalidUpload,
     InvalidValue,
     RetryLimitExceeded,
+    TooManyMergedPersons,
     UnknownPerson,
     UnknownSegment,
     UnknownShort,
@@ -291,6 +292,8 @@ class Project:
         groups = set(self._groups_of(person_ids))
         if len(groups) == 1:
             return False
+        if sum(p.group_id in groups for p in self._persons) > MAX_PROTAGONISTS:
+            raise TooManyMergedPersons(f"한 인물로 합칠 수 있는 원래 인물은 {MAX_PROTAGONISTS}명까지다")
         target = next(p.person_id for p in self._persons if p.person_id in groups)
         self._persons = tuple(replace(p, merged_into=target) if p.group_id in groups and p.person_id != target else p
                               for p in self._persons)
@@ -515,6 +518,10 @@ class Project:
     def persons(self) -> tuple[Person, ...]:
         """전처리가 묶은 인물 전부(합친 인물 포함)."""
         return self._persons
+
+    def members_of(self, person_id: str) -> tuple[Person, ...]:
+        """보이는 인물(대표) 묶음의 원래 인물들, 목록 순서. 합치지 않은 인물은 자기 자신만."""
+        return tuple(p for p in self._persons if p.group_id == person_id)
 
     @property
     def visible_persons(self) -> tuple[Person, ...]:

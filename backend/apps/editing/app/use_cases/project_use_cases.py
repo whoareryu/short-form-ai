@@ -15,6 +15,7 @@ from apps.editing.app.dtos.project_dtos import (
     EditSubtitleStyleCommand,
     MergePersonsCommand,
     PersonDto,
+    PersonMemberDto,
     PhotoUploadDto,
     ProjectDto,
     ProjectPageDto,
@@ -61,17 +62,22 @@ from apps.editing.app.use_cases._shared import (
 from apps.editing.domain.entities.project import Project
 from apps.editing.domain.errors import InvalidStateTransition, InvalidValue, JobNotFound
 from apps.editing.domain.value_objects.end_card import EndCard
+from apps.editing.domain.value_objects.person import Person
 from apps.editing.domain.value_objects.short import Short
 from apps.editing.domain.value_objects.statuses import JobKind, ProjectKind, ProjectStatus
 
 
 def _to_project_dto(project: Project, storage: ObjectStorage, settings: EditingSettings) -> ProjectDto:
+    def thumbnail_url(p: Person) -> str:
+        return storage.presign_get(project.artifact_key(p.thumbnail_name),
+                                   expires_seconds=settings.presign_expires_seconds)
+
     persons = [
         PersonDto(
             person_id=p.person_id,
-            thumbnail_url=storage.presign_get(
-                project.artifact_key(p.thumbnail_name), expires_seconds=settings.presign_expires_seconds
-            ),
+            thumbnail_url=thumbnail_url(p),
+            members=[PersonMemberDto(person_id=m.person_id, thumbnail_url=thumbnail_url(m))
+                     for m in project.members_of(p.person_id)],
         )
         for p in project.visible_persons
     ]

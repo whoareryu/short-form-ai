@@ -27,9 +27,15 @@ class CreatePhotoProjectCommand(BaseModel):
     photos: list[PhotoInput]
 
 
+class PersonMemberDto(BaseModel):
+    person_id: str
+    thumbnail_url: str
+
+
 class PersonDto(BaseModel):
     person_id: str
     thumbnail_url: str
+    members: list[PersonMemberDto]  # 묶음의 원래 인물(대표 포함, 목록 순서). 합치지 않은 인물은 자기 자신만
 
 
 class ProjectDto(BaseModel):

@@ -12,6 +12,7 @@ from apps.editing.domain.errors import (
     InvalidUpload,
     InvalidValue,
     RetryLimitExceeded,
+    TooManyMergedPersons,
     UnknownPerson,
     UnknownSegment,
     UnknownShort,
@@ -192,6 +193,13 @@ def visible(p: Project) -> list[str]:
     return [x.person_id for x in p.visible_persons]
 
 
+def test_members_of_lists_group_in_list_order():
+    p = choosing()
+    assert [x.person_id for x in p.members_of("p2")] == ["p2"]  # 합치지 않은 인물은 자기 자신만
+    p.merge_persons(["p4", "p1", "p2"], T1)
+    assert [x.person_id for x in p.members_of("p1")] == ["p1", "p2", "p4"]
+
+
 def test_merge_persons_keeps_first_listed_as_representative():
     p = choosing()
     assert p.merge_persons(["p3", "p1"], T1 + timedelta(minutes=1)) is True
@@ -254,6 +262,15 @@ def test_merged_persons_not_chosen_stay_blurred():
     p.merge_persons(["p2", "p4"], T1)
     p.select_protagonist(["p3"], True, T1)
     assert p.protagonist_person_ids == ("p3",)
+
+
+def test_merge_rejects_group_over_protagonist_limit():
+    """고를 때가 아니라 합칠 때 막는다: 펼친 원래 id가 20개를 넘는 묶음은 주인공으로 고를 수 없다."""
+    p = choosing(22)
+    p.merge_persons([f"p{i}" for i in range(1, 21)], T1)  # 20명 묶음은 된다
+    with pytest.raises(TooManyMergedPersons):
+        p.merge_persons(["p1", "p21"], T1)
+    assert visible(p) == ["p1", "p21", "p22"]  # 거절하면 바뀌지 않는다
 
 
 def test_protagonist_limit_counts_expanded_ids():

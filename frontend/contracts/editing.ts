@@ -22,7 +22,9 @@ export type SubtitleStyle = "full_subtitle" | "highlight";
 export type FailureCode = "job_failed" | "lease_expired" | "worker_unavailable" | "source_too_long";
 export type JobKind = "preprocess" | "analyze" | "plan" | "render" | "compose" | "promo_render";
 
-export type Person = { person_id: string; thumbnail_url: string };
+export type PersonMember = { person_id: string; thumbnail_url: string };
+// members: 합친 묶음의 원래 인물(대표 포함, 목록 순서). 합치지 않은 인물은 자기 자신만
+export type Person = { person_id: string; thumbnail_url: string; members: PersonMember[] };
 
 export type Project = {
   id: string;
