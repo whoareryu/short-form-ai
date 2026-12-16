@@ -249,6 +249,7 @@ API 요청 기록 미들웨어(`core/matrix/grid_..._access_log_manager.py`, 이
 3. **방문 로그 수집**: core 미들웨어, `access_logs`, `CF-Connecting-IP`, 로그인 이벤트 표시, 비콘, 90일 정리, 처리방침 항목 메모. 검사 `access_log_fields`·`cf_ip`. 이 PR부터 데이터가 쌓이므로 처리방침(PR #63)과 순서를 맞춘다.
    - 구현(PR 3, 2026-12-16): `core/matrix/grid_operator_access_log_manager.py`(미들웨어·`access_logs` ORM·`POST /api/v1/beacon`), 마이그레이션 `593a14c6e0a3`, 설정 `ACCESS_LOG_IP_KEY`(비면 `ip_hash` NULL과 시작 경고), 정리 `backend/scripts/prune_access_logs.py`(백업 스크립트 끝에서). 4.1 열에 `detail`(JSONB, 로그인 거절의 `email_hash`·`email_masked`)과 `referrer_host`(비콘, 6.3 `/visits`용)를 더했다. CORS 사전 확인(OPTIONS)은 남기지 않는다. 비콘 분당 상한은 키가 없으면 `ip_prefix`로 센다. 감사 로그 `ip_hash`도 같은 값으로 채운다.
 4. **방문·감지 화면**: `/visits`, `/security`(인사이트와 주간 보고 볼륨은 PR 2로 옮겼다). 검사 `rules_synthetic`.
+   - 구현(PR 4 백엔드, 2026-12-16): `GET /visits?range=`, `GET /security?hours=`(1~168, 기본 24), `GET /security/ip/{ip_hash}`(32자 16진). 규칙과 문턱값은 `admin/domain/value_objects/security_rules.py` 한곳, `access_logs`의 필요한 열만 창 안에서 읽어(`SqlAccessLogReader`) 열 때마다 판정한다. 키가 없는 줄은 `ip_prefix`로 묶는다. 같은 규칙의 (가)·(나) 조건은 따로 묶여 한 IP에 R3·R4가 두 줄일 수 있다. R4(가)는 internal 경로를 빼고((나)가 따로 센다), R6은 internal을 뺀다. R3(나)는 한 경로가 여러 패턴에 걸리면 모두 센다. 화면은 다음 PR.
 5. **LLM 비용**(선택): 계약에 `llm_cost_usd`, 작업자·백엔드·스키마 함께. 관리자 API `GET /llm-costs`(3.1 구현 메모). 화면 표시는 인사이트 화면(`/admin/insights`)에 붙였다(2026-12-16).
 6. **슬랙 알림**(선택): 높음 등급, 타이머.
 

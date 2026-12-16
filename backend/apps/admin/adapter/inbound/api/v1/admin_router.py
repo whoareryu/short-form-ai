@@ -3,7 +3,7 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, Response
 
 from apps.admin.adapter.inbound.api.schemas.admin_schemas import (
     AdminMeResponse,
@@ -13,33 +13,43 @@ from apps.admin.adapter.inbound.api.schemas.admin_schemas import (
     ErrorBody,
     InsightRange,
     InsightsResponse,
+    IpRequestsResponse,
     LlmCostsResponse,
     RevealedEmailResponse,
     RevealEmailRequest,
+    SecurityResponse,
+    VisitsResponse,
     WeeklyReportsResponse,
 )
 from apps.admin.adapter.inbound.mappers.admin_mappers import (
     to_customer_detail_response,
     to_customer_page_response,
     to_insights_response,
+    to_ip_requests_response,
     to_llm_costs_response,
     to_me_response,
     to_revealed_email_response,
+    to_security_response,
+    to_visits_response,
     to_weekly_reports_response,
 )
 from apps.admin.app.dtos.customer_dtos import RevealEmail
 from apps.admin.app.ports.input.admin_use_cases import GetAdminMe, GetLlmCosts
 from apps.admin.app.ports.input.customer_use_cases import GetCustomer, ListCustomers, RevealCustomerEmail
 from apps.admin.app.ports.input.insight_use_cases import GetServiceInsights, GetWeeklyReports
+from apps.admin.app.ports.input.visit_use_cases import GetIpRequests, GetSecurityReport, GetVisits
 from apps.admin.dependencies.admin_dependencies import (
     CurrentAdminIdDep,
     current_admin_id,
     get_get_admin_me,
     get_get_customer,
     get_get_llm_costs,
+    get_ip_requests,
     get_list_customers,
     get_reveal_customer_email,
+    get_security_report,
     get_service_insights,
+    get_visits,
     get_weekly_reports,
 )
 from apps.admin.domain.errors import CustomerNotFound, InvalidCursor
@@ -54,7 +64,7 @@ router = APIRouter(
     responses={
         401: {"model": ErrorBody, "description": "로그인 필요"},
         403: {"model": ErrorBody, "description": "관리자가 아님(admin_only) 또는 허용 목록 밖(access_restricted)"},
-        422: {"model": AdminValidationErrorResponse, "description": "요청 검증 실패(경로 UUID, 커서, 기간, 사유 1~100자)"},
+        422: {"model": AdminValidationErrorResponse, "description": "요청 검증 실패(경로 UUID·ip_hash, 커서, 기간, hours 1~168, 사유 1~100자)"},
     },
 )
 _NOT_FOUND: dict = {404: {"model": ErrorBody, "description": "사용자가 없음"}}
@@ -124,3 +134,30 @@ def llm_costs(
 ) -> LlmCostsResponse:
     """LLM 비용 합계(일별·작업 종류별, 한국 날짜). 기간은 today·7d·30d."""
     return to_llm_costs_response(use_case.execute(range_key))
+
+
+@router.get("/visits", response_model=VisitsResponse)
+def visits(
+    use_case: Annotated[GetVisits, Depends(get_visits)],
+    range_key: Annotated[InsightRange, Query(alias="range")] = "7d",
+) -> VisitsResponse:
+    """일별 화면 방문(비콘)·API 요청 수, 상위 경로 20, 상위 참조 도메인 10, 국가별 수. 한국 날짜."""
+    return to_visits_response(use_case.execute(range_key))
+
+
+@router.get("/security", response_model=SecurityResponse)
+def security(
+    use_case: Annotated[GetSecurityReport, Depends(get_security_report)],
+    hours: Annotated[int, Query(ge=1, le=168)] = 24,
+) -> SecurityResponse:
+    """지난 hours시간의 부적절한 접근 감지(R1~R6)와 등급별 수. 감지와 표시만 한다."""
+    return to_security_response(use_case.execute(hours))
+
+
+@router.get("/security/ip/{ip_hash}", response_model=IpRequestsResponse)
+def ip_requests(
+    use_case: Annotated[GetIpRequests, Depends(get_ip_requests)],
+    ip_hash: Annotated[str, Path(pattern=r"^[0-9a-f]{32}$")],
+) -> IpRequestsResponse:
+    """그 ip_hash(32자 16진)의 최근 요청 100건, 최근 것부터."""
+    return to_ip_requests_response(use_case.execute(ip_hash))

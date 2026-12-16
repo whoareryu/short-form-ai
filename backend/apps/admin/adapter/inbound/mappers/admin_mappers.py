@@ -5,14 +5,18 @@ from apps.admin.adapter.inbound.api.schemas.admin_schemas import (
     CustomerDetailResponse,
     CustomerPageResponse,
     InsightsResponse,
+    IpRequestsResponse,
     LlmCostRowResponse,
     LlmCostsResponse,
     RevealedEmailResponse,
+    SecurityResponse,
+    VisitsResponse,
     WeeklyReportsResponse,
 )
 from apps.admin.app.dtos.admin_dtos import AdminMe, LlmCostReport
 from apps.admin.app.dtos.customer_dtos import CustomerDetail, CustomerPage, RevealedEmail
 from apps.admin.app.dtos.insight_dtos import ServiceInsights, WeeklyReports
+from apps.admin.app.dtos.visit_dtos import IpRequests, SecurityReport, Visits
 
 
 def to_me_response(me: AdminMe) -> AdminMeResponse:
@@ -42,3 +46,15 @@ def to_insights_response(insights: ServiceInsights) -> InsightsResponse:
 
 def to_weekly_reports_response(reports: WeeklyReports) -> WeeklyReportsResponse:
     return WeeklyReportsResponse.model_validate(reports.model_dump())
+
+
+def to_visits_response(visits: Visits) -> VisitsResponse:
+    return VisitsResponse.model_validate(visits.model_dump())
+
+
+def to_security_response(report: SecurityReport) -> SecurityResponse:
+    return SecurityResponse.model_validate(report.model_dump())
+
+
+def to_ip_requests_response(requests: IpRequests) -> IpRequestsResponse:
+    return IpRequestsResponse.model_validate(requests.model_dump())
