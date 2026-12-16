@@ -8,7 +8,7 @@
 
 ## 공통 약속
 - 지표와 기준값(설계 3장 그대로): `line_match` 문장별 CER ≤ 0.15, `hook_voiced` 참(첫 2초), `max_gap` ≤ 0.8초, `sync_offset` ≤ 0.3초, `cta_brand` 참(devlog), `total_seconds` ≤ 20초, `cut_beat_offset` 중앙값 ≤ 0.12초.
-- 검사 도구: `harness/checks/promo_check.py`(PR #28, 브랜치 `feat/promo-check`). 이 계획을 시작할 때 그 PR이 머지돼 있어야 한다. 실행 명령: `worker/.venv/bin/python -m harness.checks.promo_check <reel.mp4> <storyboard|meta.json> [--threshold 이름=값]`. 기준선은 PR #28의 `docs/review-verification/promo-check.md`.
+- 검사 도구: `harness/checks/promo_check.py`(PR #28, 브랜치 `feat/promo-check`). 이 계획을 시작할 때 그 PR이 머지돼 있어야 한다. 실행 명령: `worker/.venv/bin/python -m harness.checks.promo_check <reel.mp4> <storyboard|meta.json> [--threshold 이름=값]`. 기준선은 PR #28 의 `docs/review-verification/promo-check.md`.
 - `cut_beat_offset`의 한계: 검사 도구는 지금 곡 파일에서 박자를 추정한다. 140BPM에서는 무작위 컷도 중앙값이 약 0.107이라 기준 0.12 통과가 우연 수준이다. 곡 목록에 BPM·첫 박이 들어간 뒤(5단계) 검사 도구가 그 값으로 판정하게 바꾸기 전까지는 이 지표 통과를 근거로 삼지 않는다(설계 Q9).
 - 통과율: 같은 입력으로 **5편**. 프로그램 지표(`hook_voiced`, `max_gap`, `sync_offset`, `total_seconds`, `cut_beat_offset`, devlog `cta_brand`)는 5편 모두, `line_match`는 5편 중 4편 이상에서 모든 문장 통과(설계 Q6).
 - 고정 입력:

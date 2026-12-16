@@ -29,12 +29,13 @@ next-env.d.ts
 *.sqlite3
 *.db
 
-# OS·편집기 (옵시디언은 그래프 설정만 공유)
+# OS·편집기 (옵시디언은 그래프 설정과 제외 파일 목록만 공유, workspace.json 등 개인 상태는 무시)
 .DS_Store
 .idea/
 .vscode/
 .obsidian/*
 !.obsidian/graph.json
+!.obsidian/app.json
 
 # Claude Code 개인 설정
 CLAUDE.local.md

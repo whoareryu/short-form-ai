@@ -1,0 +1,20 @@
+{
+  "userIgnoreFilters": [
+    "AGENTS.md",
+    "frontend/AGENTS.md",
+    "backend/CLAUDE.md",
+    "backend/core/CLAUDE.md",
+    "backend/apps/CLAUDE.md",
+    "backend/tests/CLAUDE.md",
+    "devlog/CLAUDE.md",
+    "frontend/CLAUDE.md",
+    "harness/CLAUDE.md",
+    "loop/CLAUDE.md",
+    "studio/CLAUDE.md",
+    "worker/CLAUDE.md",
+    "/(^|\\/)(node_modules|venv|out|dist|build)\\//",
+    "worker/samples/",
+    "studio/data/",
+    "devlog/state/"
+  ]
+}

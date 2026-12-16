@@ -1,6 +1,6 @@
 {
   "collapse-filter": true,
-  "search": "-path:node_modules -path:venv -path:frontend/AGENTS.md",
+  "search": "",
   "showTags": false,
   "showAttachments": false,
   "hideUnresolved": true,
@@ -15,49 +15,35 @@
       }
     },
     {
-      "query": "path:/^backend\\/core\\//",
-      "color": {
-        "a": 1,
-        "rgb": 3003583
-      }
-    },
-    {
-      "query": "path:/^backend\\/apps\\//",
-      "color": {
-        "a": 1,
-        "rgb": 3718648
-      }
-    },
-    {
-      "query": "path:/^backend\\/tests\\//",
-      "color": {
-        "a": 1,
-        "rgb": 2278750
-      }
-    },
-    {
-      "query": "path:/^backend\\//",
-      "color": {
-        "a": 1,
-        "rgb": 2450411
-      }
-    },
-    {
-      "query": "path:/^frontend\\//",
-      "color": {
-        "a": 1,
-        "rgb": 15485081
-      }
-    },
-    {
-      "query": "path:/^harness\\//",
+      "query": "path:/^docs\\/(backend\\/|[^/]*CLAUDE\\.md$)/",
       "color": {
         "a": 1,
         "rgb": 15680580
       }
     },
     {
-      "query": "path:/^loop\\//",
+      "query": "path:/^docs\\/design\\//",
+      "color": {
+        "a": 1,
+        "rgb": 2450411
+      }
+    },
+    {
+      "query": "path:/^docs\\/plans\\//",
+      "color": {
+        "a": 1,
+        "rgb": 3718648
+      }
+    },
+    {
+      "query": "path:/^docs\\/spec\\//",
+      "color": {
+        "a": 1,
+        "rgb": 3003583
+      }
+    },
+    {
+      "query": "path:/^docs\\/review-verification\\//",
       "color": {
         "a": 1,
         "rgb": 16347926
@@ -68,6 +54,20 @@
       "color": {
         "a": 1,
         "rgb": 10265519
+      }
+    },
+    {
+      "query": "path:/^frontend\\//",
+      "color": {
+        "a": 1,
+        "rgb": 15485081
+      }
+    },
+    {
+      "query": "path:/^(worker|studio|devlog|loop|harness|backend)\\//",
+      "color": {
+        "a": 1,
+        "rgb": 2278750
       }
     }
   ],
