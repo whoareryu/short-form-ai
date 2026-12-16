@@ -48,7 +48,7 @@
    - 어느 단계든 `LeaseLost`면 그 작업을 버리고 다음 claim으로 간다(이미 다른 작업자 몫).
 4. SIGINT·SIGTERM을 받으면 새 작업을 받지 않고, 처리 중인 작업은 끝내 보고한 뒤 종료한다.
 5. 한 번에 작업 하나만 처리한다(GPU 동시 실행 1, `docs/plans/planA.md` 6장).
-6. GPU 잠금: 처리기를 부르는 동안 `runner.gpu_lock.gpu_lock()`으로 잠금 파일에 `fcntl.flock` 배타 잠금을 잡는다. devlog·studio 생성도 같은 파일을 잡으므로, 한쪽이 쓰는 동안 다른 쪽은 기다린다(기다리는 동안 heartbeat는 돈다). devlog·studio는 같은 모듈의 `gpu_lock_wait(wait=30분, every=5초)`로 잡는다. 5초마다 다시 보고 30분 안에 못 잡으면 `GpuBusy`로 포기하며, `{"waited": 초}`를 준다. 재진입은 하지 않는다. 프로세스가 죽으면 커널이 잠금을 푼다. 같은 스레드에서 다시 잡으면 기다리지 않고 지나간다(재진입, 작업자 안의 로컬 LLM 호출이 다시 잡는다). 사용법: `from runner.gpu_lock import gpu_lock` → `with gpu_lock(): ...`.
+6. GPU 잠금: 처리기를 부르는 동안 `runner.gpu_lock.gpu_lock()`으로 잠금 파일에 `fcntl.flock` 배타 잠금을 잡는다. devlog·studio 생성도 같은 파일을 잡으므로, 한쪽이 쓰는 동안 다른 쪽은 기다린다(기다리는 동안 heartbeat는 돈다). 프로세스가 죽으면 커널이 잠금을 푼다. 같은 스레드에서 다시 잡으면 기다리지 않고 지나간다(재진입, 작업자 안의 로컬 LLM 호출이 다시 잡는다). 사용법: `from runner.gpu_lock import gpu_lock` → `with gpu_lock(): ...`. devlog·studio는 같은 모듈의 `gpu_lock_wait(wait=30분, every=5초)`로 잡는다. 5초마다 다시 보고 30분 안에 못 잡으면 `GpuBusy`로 포기하며, `{"waited": 초}`를 준다. 이쪽은 재진입하지 않는다.
 
 ## 4. `plan` 처리기
 
