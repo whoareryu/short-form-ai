@@ -5,26 +5,24 @@ devlog/imagegen/.venv에서 저장소 루트를 기준으로 돈다:
 결과: <폴더>/<시각>-<preset>-<초>s.mp4, 같은 이름의 -input.png·.json(측정값). 표준 출력 마지막 줄도 측정값 JSON.
 
 시스템 메모리가 23GB라 텍스트 인코더(UMT5)를 먼저 GPU에서 돌려 임베딩만 남기고 내린 뒤 영상 모델을 올린다.
-모델을 올리는 순간부터 끝까지 작업자·devlog와 같은 GPU 잠금(/tmp/cutpick-gpu.lock, CUTPICK_GPU_LOCK)을 잡는다.
+모델을 올리는 순간부터 끝까지 작업자·devlog와 같은 GPU 잠금(worker/runner/gpu_lock.py gpu_lock_wait)을 잡는다.
 잠금을 못 잡으면 every초마다 다시 보고, wait초가 지나면 GpuBusy로 멈춘다. 기다린 시간은 lock_wait_seconds로 따로 남긴다.
 torch·diffusers는 생성할 때만 불러온다(테스트는 worker/.venv에서 무거운 모델 없이 돈다).
 """
 
 import argparse
-import contextlib
-import fcntl
 import json
-import os
 import resource
 import subprocess
 import sys
 import threading
 import time
 import traceback
-from collections.abc import Iterator
 from datetime import datetime
 from pathlib import Path
 
+# 작업자와 같은 잠금 파일. {"waited": 초}를 주고 wait초 안에 못 잡으면 GpuBusy(i2v.GpuBusy로도 부른다)
+from runner.gpu_lock import GPU_WAIT, GpuBusy, gpu_lock_wait as gpu_lock  # noqa: F401
 from studio import ROOT
 
 MODEL = "Wan-AI/Wan2.2-TI2V-5B-Diffusers"
@@ -34,41 +32,14 @@ PRESETS = {"480p": (480, 832), "720p": (704, 1280)}  # 세로 (가로, 세로). 
 STEPS, GUIDANCE, SEED = 50, 5.0, 1
 NEGATIVE = ("low quality, blurry, distorted, deformed, text, watermark, logo, people, hands, "
             "static, jitter, flicker, morphing")
-GPU_LOCK = "/tmp/cutpick-gpu.lock"
-GPU_WAIT, GPU_EVERY = 30 * 60, 5.0
 VRAM_LIMIT_GIB = 15.0  # 로드맵 1E 통과 기준
 OUT = ROOT / "studio" / "data" / "i2v"  # git 무시
-
-
-class GpuBusy(RuntimeError):
-    pass
 
 
 def frames_for(seconds: float, fps: int = FPS) -> int:
     """seconds초에 가장 가까운 4k+1 프레임 수(Wan VAE 시간 압축 4)."""
     k = max(1, round(seconds * fps / 4))
     return 4 * k + 1
-
-
-@contextlib.contextmanager
-def gpu_lock(wait: float = GPU_WAIT, every: float = GPU_EVERY, sleep=time.sleep,
-             clock=time.monotonic) -> Iterator[dict]:
-    """GPU 잠금 파일에 flock 배타 잠금을 잡는다(devlog/promoreel.py와 같은 방식). {"waited": 초}를 준다."""
-    path = os.environ.get("CUTPICK_GPU_LOCK", GPU_LOCK)
-    start = clock()
-    with open(path, "a") as f:
-        while True:
-            try:
-                fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
-                break
-            except BlockingIOError:
-                if clock() - start >= wait:
-                    raise GpuBusy(f"GPU 잠금({path})을 {wait:.0f}초 안에 잡지 못했다") from None
-                sleep(every)
-        try:
-            yield {"waited": round(clock() - start, 1)}
-        finally:
-            fcntl.flock(f, fcntl.LOCK_UN)
 
 
 def smi_used_mib(run=subprocess.run) -> int | None:

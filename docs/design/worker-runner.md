@@ -11,7 +11,7 @@
 | `config.py` | 환경 변수 읽기(2장). 필수 값이 없으면 시작하지 않는다 |
 | `client.py` | 계약의 HTTP 다섯 개(claim, heartbeat, artifact-urls, complete, fail). `X-Worker-Token`을 붙이고, 409 `LeaseLost`는 `LeaseLost` 예외로 바꾼다 |
 | `loop.py` | 받기 → 처리 → 보고를 반복한다(3장) |
-| `gpu_lock.py` | GPU 잠금 `gpu_lock()`(3장 6). devlog도 import해서 쓴다 |
+| `gpu_lock.py` | GPU 잠금 `gpu_lock()`(3장 6)과 studio·devlog가 쓰는 `gpu_lock_wait()`·`GpuBusy` |
 | `handlers/__init__.py` | `{kind: 처리기}` 목록. 처리기는 `(job, ctx) -> result`이고 `ctx`로 산출물 URL과 원본 URL을 얻는다 |
 | `handlers/plan.py` | `plan` 처리기(4장) |
 | `handlers/compose.py` | `compose` 처리기: 사진과 프롬프트로 홍보 영상 장면 구성표를 쓴다(`docs/design/promo-video.md` 7장) |
@@ -48,7 +48,7 @@
    - 어느 단계든 `LeaseLost`면 그 작업을 버리고 다음 claim으로 간다(이미 다른 작업자 몫).
 4. SIGINT·SIGTERM을 받으면 새 작업을 받지 않고, 처리 중인 작업은 끝내 보고한 뒤 종료한다.
 5. 한 번에 작업 하나만 처리한다(GPU 동시 실행 1, `docs/plans/planA.md` 6장).
-6. GPU 잠금: 처리기를 부르는 동안 `runner.gpu_lock.gpu_lock()`으로 잠금 파일에 `fcntl.flock` 배타 잠금을 잡는다. devlog 사진 생성도 같은 파일을 같은 방식으로 잡으므로, 한쪽이 쓰는 동안 다른 쪽은 기다린다(기다리는 동안 heartbeat는 돈다). 프로세스가 죽으면 커널이 잠금을 푼다. 같은 스레드에서 다시 잡으면 기다리지 않고 지나간다(재진입, 작업자 안의 로컬 LLM 호출이 다시 잡는다). 사용법: `from runner.gpu_lock import gpu_lock` → `with gpu_lock(): ...`.
+6. GPU 잠금: 처리기를 부르는 동안 `runner.gpu_lock.gpu_lock()`으로 잠금 파일에 `fcntl.flock` 배타 잠금을 잡는다. devlog·studio 생성도 같은 파일을 잡으므로, 한쪽이 쓰는 동안 다른 쪽은 기다린다(기다리는 동안 heartbeat는 돈다). devlog·studio는 같은 모듈의 `gpu_lock_wait(wait=30분, every=5초)`로 잡는다. 5초마다 다시 보고 30분 안에 못 잡으면 `GpuBusy`로 포기하며, `{"waited": 초}`를 준다. 재진입은 하지 않는다. 프로세스가 죽으면 커널이 잠금을 푼다. 같은 스레드에서 다시 잡으면 기다리지 않고 지나간다(재진입, 작업자 안의 로컬 LLM 호출이 다시 잡는다). 사용법: `from runner.gpu_lock import gpu_lock` → `with gpu_lock(): ...`.
 
 ## 4. `plan` 처리기
 
@@ -63,7 +63,7 @@
 ## 5. 테스트
 
 - `worker/tests/test_runner.py`: `httpx.MockTransport`로 가짜 서버를 두고 204 대기, 성공 complete, 처리기 예외 → fail(retryable 구분), CUDA 메모리 부족 → fail(retryable=true), 422 → fail, complete 5xx·연결 오류 끝까지 → fail(retryable=true), 그 밖의 4xx → fail(retryable=false), `LeaseLost` → 버림, heartbeat의 `source_url` 교체, 종료 신호, 기한 초과 → fail과 끝내기(가짜 함수 주입), 자식·손자 프로세스 정리, 처리기가 잠금 안에서 도는지를 시험한다.
-- `worker/tests/test_gpu_lock.py`: 실제 두 프로세스로 잠금을 기다리는지, 잡은 쪽이 죽으면 풀리는지 시험한다. 테스트는 `conftest.py`가 잠금 경로를 임시 파일로 바꿔 운영 잠금을 건드리지 않는다.
+- `worker/tests/test_gpu_lock.py`: 실제 두 프로세스로 잠금을 기다리는지, 잡은 쪽이 죽으면 풀리는지 시험한다. `gpu_lock_wait`는 바로 잡음, 기다린 뒤 잡고 기다린 시간을 줌, 기한이 지나면 `GpuBusy`, 끝나면 놓음, 작업자 잠금과 서로 막음(작업자가 잡으면 포기, 이쪽이 잡으면 작업자가 기다림)을 본다. 테스트는 `conftest.py`가 잠금 경로를 임시 파일로 바꿔 운영 잠금을 건드리지 않는다.
 - `worker/tests/test_plan_handler.py`: 가짜 LLM 실행기로 EDL·시각 계산, 빈 자막 제외, 무음 거부를 시험한다.
 - `scripts/check.sh`가 이미 `worker/tests`를 돌린다.
 

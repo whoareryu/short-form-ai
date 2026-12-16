@@ -27,7 +27,7 @@ CutPick의 구성 요소, 배포, 작업 흐름, 코드 계층을 한곳에 모�
 - **큐는 Postgres `jobs` 테이블이다.** 작업자는 `FOR UPDATE SKIP LOCKED`로 작업을 받고, 리스를 heartbeat로 연장한다. 리스가 끝나고 시도가 소진되거나, 대기 기한(기본 2시간) 안에 아무도 받지 않으면 claim·조회 때 실패로 정리한다.
 - **작업자는 DB에 직접 붙지 않는다.** 백엔드 내부 API(`/api/v1/internal/jobs`)와 R2로만 만난다. 그래서 작업자 PC에 포트를 열 필요가 없다.
 - **LLM 단계**는 작업자가 단계마다 이 PC의 로컬 LLM(Ollama, 기본) 또는 `claude -p --bare`(API 키, MCP·도구 없음)로 부른다. 고르는 법은 `docs/design/worker-local-llm.md`, `claude -p` 단계는 `docs/design/worker-llm.md`.
-- **서비스 밖의 생산 도구**: `studio/`(커머스 숏폼 생산)와 `devlog/`(개발 일지·홍보 릴스, 인스타 게시·인사이트 보고)는 백엔드·화면과 연결되지 않고 같은 PC에서 손이나 systemd 타이머로 돈다. 둘 다 `worker/.venv`와 worker 모듈을 다시 쓰고 GPU 잠금을 함께 잡는다. 결과 판정은 `harness/checks/`가 하고, 의존 방향은 harness → studio·devlog 한쪽이고, studio는 devlog를 import하지 않는다.
+- **서비스 밖의 생산 도구**: `studio/`(커머스 숏폼 생산)와 `devlog/`(개발 일지·홍보 릴스, 인스타 게시·인사이트 보고)는 백엔드·화면과 연결되지 않고 같은 PC에서 손이나 systemd 타이머로 돈다. 둘 다 `worker/.venv`와 worker 모듈을 다시 쓰고 GPU 잠금(`worker/runner/gpu_lock.py`)을 함께 잡는다. 결과 판정은 `harness/checks/`가 하고, 의존 방향은 harness → studio·devlog 한쪽이고, studio는 devlog를 import하지 않는다.
 
 ## 2. 배포
 

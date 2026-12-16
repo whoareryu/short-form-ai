@@ -1,4 +1,4 @@
-"""GPU 잠금: 작업자와 devlog 사진 생성이 GPU를 동시에 쓰지 않게 한다(docs/design/worker-runner.md 3장).
+"""GPU 잠금: 작업자와 devlog·studio 생성이 GPU를 동시에 쓰지 않게 한다(docs/design/worker-runner.md 3장).
 
 잠금 파일에 fcntl.flock 배타 잠금을 건다. 다른 쪽이 잡고 있으면 놓을 때까지 기다린다.
 프로세스가 죽으면 커널이 잠금을 풀어 준다. 같은 스레드에서 다시 잡으면(작업자 안의 로컬 LLM 호출) 기다리지 않고
@@ -7,12 +7,16 @@
     from runner.gpu_lock import gpu_lock
     with gpu_lock():
         ...  # GPU를 쓰는 일
+
+devlog·studio는 같은 파일을 gpu_lock_wait로 잡는다. 못 잡으면 every초마다 다시 보고 wait초가 지나면 GpuBusy로
+포기한다(작업자가 GPU를 쓰는 동안 끝없이 기다리지 않는다). 재진입은 하지 않는다.
 """
 
 import fcntl
 import logging
 import os
 import threading
+import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 
@@ -20,6 +24,7 @@ log = logging.getLogger("runner")
 
 LOCK_ENV = "CUTPICK_GPU_LOCK"
 DEFAULT_PATH = "/tmp/cutpick-gpu.lock"
+GPU_WAIT, GPU_EVERY = 30 * 60, 5.0  # gpu_lock_wait: 작업자가 GPU를 쓰는 동안 최대 30분, 5초마다 다시 본다
 
 _held = threading.local()  # 이 스레드가 잡고 있는 잠금 경로(held: set)
 
@@ -51,3 +56,28 @@ def gpu_lock(path: str | None = None) -> Iterator[None]:
             held.discard(path)
     finally:
         os.close(fd)  # 닫으면 잠금도 풀린다
+
+
+class GpuBusy(RuntimeError):
+    pass
+
+
+@contextmanager
+def gpu_lock_wait(wait: float = GPU_WAIT, every: float = GPU_EVERY, sleep=time.sleep,
+                  clock=time.monotonic) -> Iterator[dict]:
+    """GPU 잠금을 잡고 with 블록이 끝나면 놓는다. wait초 안에 못 잡으면 GpuBusy. {"waited": 초}를 준다."""
+    path = lock_path()
+    start = clock()
+    with open(path, "a") as f:
+        while True:
+            try:
+                fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except BlockingIOError:
+                if clock() - start >= wait:
+                    raise GpuBusy(f"GPU 잠금({path})을 {wait:.0f}초 안에 잡지 못했다") from None
+                sleep(every)
+        try:
+            yield {"waited": round(clock() - start, 1)}
+        finally:
+            fcntl.flock(f, fcntl.LOCK_UN)

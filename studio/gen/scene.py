@@ -1,7 +1,7 @@
 """변형 장면 사진(로드맵 2B, 4장 4단계): FLUX 배경 위에 잘라 낸 제품 사진을 붙인다.
 
 - 사진 생성은 devlog 가상 상품 릴스와 같은 FLUX.1-schnell 스크립트(devlog/imagegen/gen.py, 별도 venv)를 경로로 부른다.
-  도는 동안 작업자·devlog와 같은 GPU 잠금(studio.gen.i2v.gpu_lock, /tmp/cutpick-gpu.lock)을 잡고, 끝나면 프로세스와
+  도는 동안 작업자·devlog와 같은 GPU 잠금(runner.gpu_lock.gpu_lock_wait)을 잡고, 끝나면 프로세스와
   함께 VRAM이 돌아간다.
 - 제품 배경 제거는 2C 검사·보정과 같은 BiRefNet(ONNX, CPU)을 쓴다(studio.gen.matte.load_birefnet, cutout).
   제품은 생성하지 않고 기준 사진 화소를 그대로 붙여 모양·색이 바뀌지 않는다.
