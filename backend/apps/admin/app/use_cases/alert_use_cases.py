@@ -12,6 +12,7 @@ from apps.admin.app.ports.output.access_log_reader import AccessLogReader
 from apps.admin.app.ports.output.alert_sender import AlertSender
 from apps.admin.app.ports.output.clock import Clock
 from apps.admin.app.ports.output.sent_alert_log import SentAlertLog
+from apps.admin.app.use_cases.visit_use_cases import MAX_SECURITY_EVENTS
 from apps.admin.domain.value_objects.report_range import SERVICE_TZ
 from apps.admin.domain.value_objects.security_rules import RULES, Finding, Level, detect
 
@@ -62,7 +63,7 @@ class SendSecurityAlertsService(SendSecurityAlerts):
         now = self._clock.now()
         pruned = self._sent_log.delete_before(now - KEEP_SENT)
         since = now - READ_WINDOW
-        recent = [f for f in detect(self._reader.events_since(since), since)
+        recent = [f for f in detect(self._reader.events_since(since, MAX_SECURITY_EVENTS), since)
                   if f.level == Level.HIGH and f.last_at >= now - RECENT and _key(f)]
         already = self._sent_log.sent_since(now - REPEAT)
         to_send: list[Finding] = []
