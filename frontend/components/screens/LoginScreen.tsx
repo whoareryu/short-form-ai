@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { AppHeader } from "@/components/AppHeader";
 import { LogoMark } from "@/components/Logo";
 import { LOGIN_ERRORS, loginUrl, type Provider } from "@/lib/auth";
@@ -94,7 +95,10 @@ export function LoginScreen({ error, next }: { error?: string; next: string }) {
           </div>
 
           <p className="m-0 text-xs leading-[1.6] text-fg-subtle">
-            처음 로그인하면 계정이 자동으로 만들어져요. 이름과 이메일만 받고, 영상은 14일 뒤 자동으로 지워져요.
+            처음 로그인하면 계정이 자동으로 만들어져요. 계정의 이름과 이메일을 받고, 올린 영상·사진은 14일 뒤 자동으로 지워져요.{" "}
+            <Link href="/privacy" className="underline underline-offset-[3px]">
+              개인정보처리방침
+            </Link>
           </p>
         </section>
       </main>

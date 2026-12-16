@@ -228,6 +228,9 @@ export function LandingScreen() {
               {SERVICE_DESCRIPTION}{" "}
               <Link href="/terms" className="text-fg-muted underline underline-offset-[3px]">
                 이용 약관
+              </Link>{" "}
+              <Link href="/privacy" className="font-semibold text-fg-muted underline underline-offset-[3px]">
+                개인정보처리방침
               </Link>
             </p>
           </div>

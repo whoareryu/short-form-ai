@@ -1,4 +1,6 @@
+import Link from "next/link";
 import { AppHeader } from "@/components/AppHeader";
+import { CONTACT_EMAIL, OPERATOR } from "@/lib/brand";
 
 const BANS = [
   "어느 나라든, 어느 단계의 법이나 규정이든 어기는 방식으로 쓰는 것",
@@ -30,6 +32,16 @@ export function TermsScreen() {
         <section className="flex flex-col gap-3">
           <h2 className={H2}>1. 서비스</h2>
           <p className={P}>CutPick은 긴 영상에서 숏폼을 골라 편집해 주고, 사진으로 홍보 영상을 만들어 주는 서비스예요.</p>
+          <p className={P}>
+            개인정보는{" "}
+            <Link href="/privacy" className="text-fg underline underline-offset-[3px]">
+              개인정보처리방침
+            </Link>
+            에 따라 처리해요. 문의: {OPERATOR},{" "}
+            <a href={`mailto:${CONTACT_EMAIL}`} className="text-fg underline underline-offset-[3px]">
+              {CONTACT_EMAIL}
+            </a>
+          </p>
         </section>
         <section className="flex flex-col gap-3">
           <h2 className={H2}>2. AI 음성 안내</h2>
