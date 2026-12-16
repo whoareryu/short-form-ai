@@ -1,0 +1,182 @@
+{
+  "concept": {
+    "id": "c-20261216-50000002-08",
+    "taxonomy_version": 4,
+    "brand": {
+      "kind": "virtual",
+      "name": "모아봄"
+    },
+    "product": {
+      "name": "데일리 메이크업 기초 3종",
+      "category": "화장품/미용",
+      "asset_ids": []
+    },
+    "target": "부담 없는 가격대의 데일리 화장품을 찾는 20~30대",
+    "angle": "장바구니에 자주 담기는 조합이라는 흐름으로 세 가지를 순서대로 짧게 평가",
+    "hook": "social_proof",
+    "format": "review_list",
+    "cta": "search",
+    "evidence": [
+      "yt:gcXz3ly1SdU",
+      "yt:nrtMYQMTCaQ",
+      "yt:-tTM1z9V7t4",
+      "naver:50000002:화장품/미용"
+    ],
+    "disclosure": {
+      "ai": true,
+      "ad": false,
+      "affiliate": false
+    }
+  },
+  "script": {
+    "concept_id": "c-20261216-50000002-08",
+    "prompt_ref": "plan@v1",
+    "lines": [
+      {
+        "beat": "hook",
+        "text": "장바구니에 자꾸 담긴다는 3종",
+        "seconds": 2.0
+      },
+      {
+        "beat": "product_reveal",
+        "text": "모아봄 데일리 3종, 하나씩 볼게요",
+        "seconds": 2.5
+      },
+      {
+        "beat": "demo",
+        "text": "하나, 선 베이스. 얇게 펴지는 제형",
+        "seconds": 3.0
+      },
+      {
+        "beat": "demo",
+        "text": "둘, 브로우 펜슬. 가는 심이라 섬세해요",
+        "seconds": 3.0
+      },
+      {
+        "beat": "demo",
+        "text": "셋, 립밤. 은은한 색에 촉촉한 질감",
+        "seconds": 3.0
+      },
+      {
+        "beat": "proof",
+        "text": "파우치 하나에 셋 다 쏙 들어가요",
+        "seconds": 2.5
+      },
+      {
+        "beat": "cta",
+        "text": "궁금하면 모아봄, 검색해 보세요",
+        "seconds": 2.2
+      }
+    ]
+  },
+  "storyboard": {
+    "concept_id": "c-20261216-50000002-08",
+    "reference_id": null,
+    "shots": [
+      {
+        "n": 1,
+        "beat": "hook",
+        "seconds": 2.0,
+        "camera": "push_in",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-vanity-shelf"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 2,
+        "beat": "product_reveal",
+        "seconds": 2.5,
+        "camera": "pan_right",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-vanity-shelf"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 3,
+        "beat": "demo",
+        "seconds": 3.0,
+        "camera": "push_in",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-cream-texture"
+        },
+        "render": "i2v",
+        "prompt_ref": null
+      },
+      {
+        "n": 4,
+        "beat": "demo",
+        "seconds": 3.0,
+        "camera": "pan_left",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-marble-top"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 5,
+        "beat": "demo",
+        "seconds": 3.0,
+        "camera": "tilt_down",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-pink-fabric"
+        },
+        "render": "i2v",
+        "prompt_ref": null
+      },
+      {
+        "n": 6,
+        "beat": "proof",
+        "seconds": 2.5,
+        "camera": "pull_out",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-open-pouch"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 7,
+        "beat": "cta",
+        "seconds": 2.2,
+        "camera": "static",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-vanity-shelf"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      }
+    ]
+  },
+  "meta": {
+    "prompt_ref": "plan@v1",
+    "attempts": 1,
+    "created_at": "2026-12-16T19:41:38+09:00",
+    "inputs": [
+      "yt:nrtMYQMTCaQ",
+      "yt:-tTM1z9V7t4",
+      "yt:gcXz3ly1SdU",
+      "yt:4JXtTMumR4M",
+      "yt:9hSpulqmivY",
+      "naver:50000002:화장품/미용"
+    ]
+  }
+}

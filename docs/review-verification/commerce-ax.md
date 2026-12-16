@@ -394,3 +394,43 @@ WebSearch(표준 모드)에 브랜드 이름만 넣었다(이름 하나, 그리�
 - `worker/.venv/bin/python -m pytest -q studio/tests`: 149 통과, 1 건너뜀(기획 파일 없음)
 - `... harness/tests`: 155 통과(태그 대조, 의존 방향 포함), `... devlog/tests`: 223 통과
 - `python3 harness/checks/check_star.py`: 통과
+
+## 1C 기획 생성(뷰티·패션 20건)
+
+> 실행일: 2026-12-16 19:24~19:42 KST(태깅 19:24~19:27, 기획 19:39~19:42) · 실행 승인: 사용자 2026-12-16(쇼핑 분야는 뷰티와 패션) · 코드: `studio/tag.py`, `studio/plan.py`, 검사 `harness/checks/plan_check.py`
+
+### 1. 입력
+- 네이버 수집 없음. 개발 체크아웃 `studio/.env`에 `NAVER_API_HUB_KEY_ID`·`NAVER_API_HUB_KEY`가 없어 `studio.trends --naver --dry-run`이 "키 없음"으로 끝났다. 사용자 결정(2026-12-16)으로 수집 없이 분야 이름을 키워드로 썼다: `naver:50000002:화장품/미용`, `naver:50000000:패션의류`. 쇼핑인사이트 API는 분야별 추세만 주고 키워드 목록은 주지 않아, 수집했어도 키워드 글자는 분야 이름이었을 것이다. 근거 ID의 `naver:` 항목은 받은 데이터가 아니라 분야 코드다.
+- YouTube 트렌드: 운영 `studio/data/youtube_trends.jsonl`(2026-12-15 19:35 수집, 1,625편)을 읽기만 했고, 그중 YouTube 분류 26(Howto & Style) 383편을 개발 체크아웃 `studio/data/youtube_trends-cat26.jsonl`(git 밖)로 옮겼다. 뷰티·패션과 가장 가까운 분류라 골랐고 전체 태깅 비용(약 4달러 예상)을 줄이려는 뜻도 있다. 분류 26에도 주방·생활·가전·간식 영상이 섞여 있다.
+
+### 2. 1B 태깅
+- `worker/.venv/bin/python -m studio.tag run studio/data/youtube_trends-cat26.jsonl studio/data/tagged-cat26.jsonl`(기본 묶음 20편, 프롬프트 `tag-trend@v2`): 383편 모두 태깅, 실패 0건. `claude -p` 20회, 봉투 `total_cost_usd` 합 $1.0095(구독 로그인이라 참고값).
+- 훅은 `unclear` 115, `number_list` 92, `curiosity_gap` 50 순, 포맷은 `review_list` 151, `product_showcase` 91, `haul` 38 순. 트렌드 3편 이상인 훅·포맷 조합 22개.
+
+### 3. 1C 생성
+- `worker/.venv/bin/python -m studio.plan studio/data/tagged-cat26.jsonl --keyword naver:50000002:화장품/미용 --keyword naver:50000000:패션의류 --count 20 --out studio/library/plans`: 20/20건, 화장품/미용 10(`c-20261216-50000002-01`~`10`)·패션의류 10(`c-20261216-50000000-01`~`10`). 다시 묻기 0회. `claude -p` 20회, `total_cost_usd` 합 $0.4553. 1B와 합쳐 40회, $1.4648.
+- 호출 수와 비용은 `studio.plan`·`studio.tag`의 `main`에 실행기 감싸개를 넘겨 봉투마다 셌다(누계 3달러에서 멈추게 둠, 코드는 바꾸지 않음).
+
+### 4. 판정
+`worker/.venv/bin/python -m harness.checks.plan_check studio/library/plans --trends studio/data/tagged-cat26.jsonl` → 종료 0.
+
+| 지표 | 값 | 기준 | 판정 |
+| --- | --- | --- | --- |
+| `plan_schema_pass_first` | 1.0 | ≥ 0.90 | 통과 |
+| `plan_schema_pass` | 1.0 | = 1.0 | 통과 |
+| `plan_grounded` | 1.0(yt 근거를 트렌드 파일과 대조) | = 1.0 | 통과 |
+| `plan_samples` | 20 | 20 | 통과 |
+
+### 5. 내용 점검(사람 눈으로, 고치지 않음)
+- 실존 브랜드·인물: 브랜드는 모두 지어낸 이름(결고운, 포근결, 온결담, 모노결, 모레결, 모아결, 몽글담, 결이담, 모아봄, 몽글결)이고 대사에 실존 브랜드·인물은 없다. 상표 검색은 하지 않았다. 패션 10건 중 8건이 같은 이름 `포근결`이다.
+- 표시: 20건 모두 `disclosure` = AI 참, 광고·제휴 거짓(코드가 고정). 영상의 `AI 생성 · 가상 상품` 배지·캡션은 변형 렌더가 넣는다. 샷은 모두 `subject.character` = null.
+- 의학적 효능·최고 표현: 찾지 못했다. `c-20261216-50000002-06`(실리콘 목 패치)은 효능을 말하지 않지만 상품 자체가 주름 관리로 읽힐 수 있다.
+- 지어낸 사용 경험·인기: 가상 상품인데 산 경험이나 인기를 말하는 대사가 있다. `50000000-03`("요즘 다들 담아 둔다는"), `50000000-06`("그러다 산 게"), `50000000-07`("한 달 동안 출근길에 자주 입었고요"), `50000002-08`("장바구니에 자꾸 담긴다는"), `50000002-09`("우리 팀 파우치에 다 이게", "한 달 써 보니"). 후기·인기 표현 기준은 사람이 정한다.
+- 지어낸 비교 결과: `50000002-02`(젤크림 vs 일반 크림), `50000002-05`(일반 파우더는 "뭉치고" vs 가상 상품은 "고르게")는 실제로 하지 않은 비교를 결과처럼 말한다.
+- 손이 필요한 장면: `50000000-02`(보드로 니트 접기), `50000000-04`(머플러 매는 법)는 대사가 손동작인데 사람이 나오는 샷을 만들지 않는 규칙이라 정지 사진으로는 보여 주기 어렵다.
+- 근거 영상: 조합(훅·포맷)으로 고르므로 주제가 분야와 다른 영상이 많다(예: 패션 기획의 근거가 설거지·김치냉장고·주방 정리 영상). 근거는 형식 참고이고 상품 분야 근거는 `naver:` 한 줄뿐이다.
+
+### 6. 실행한 검사
+- `worker/.venv/bin/python -m pytest -q -p no:cacheprovider studio/tests`: 169 통과(`test_committed_plans_pass_schema` 20건 포함)
+- `... harness/tests`: 189 통과
+- `python3 harness/checks/check_star.py`: 통과

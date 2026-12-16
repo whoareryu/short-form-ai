@@ -1,0 +1,180 @@
+{
+  "concept": {
+    "id": "c-20261216-50000000-04",
+    "taxonomy_version": 4,
+    "brand": {
+      "kind": "virtual",
+      "name": "포근결"
+    },
+    "product": {
+      "name": "소프트 케이블 니트 머플러",
+      "category": "패션의류",
+      "asset_ids": []
+    },
+    "target": "겨울 코디에 포인트를 쉽게 더하고 싶은 사람",
+    "angle": "완성된 머플러 연출을 먼저 보여 주고 매는 법을 세 단계로 알려 준다",
+    "hook": "result_first",
+    "format": "how_to",
+    "cta": "search",
+    "evidence": [
+      "yt:EBKyr1hVPCI",
+      "yt:AfLvrxqBHVQ",
+      "yt:lYJ65eaT4ZM",
+      "naver:50000000:패션의류"
+    ],
+    "disclosure": {
+      "ai": true,
+      "ad": false,
+      "affiliate": false
+    }
+  },
+  "script": {
+    "concept_id": "c-20261216-50000000-04",
+    "prompt_ref": "plan@v1",
+    "lines": [
+      {
+        "beat": "hook",
+        "text": "이 볼륨 매듭, 세 단계면 완성",
+        "seconds": 2.0
+      },
+      {
+        "beat": "product_reveal",
+        "text": "준비물은 포근결 케이블 머플러 하나",
+        "seconds": 2.5
+      },
+      {
+        "beat": "demo",
+        "text": "첫째, 길게 반으로 접어 고리를 만들고",
+        "seconds": 3.0
+      },
+      {
+        "beat": "demo",
+        "text": "둘째, 두 끝을 고리 안으로 통과시켜요",
+        "seconds": 3.0
+      },
+      {
+        "beat": "demo",
+        "text": "셋째, 매듭을 살짝 부풀려 모양 잡기",
+        "seconds": 2.8
+      },
+      {
+        "beat": "result",
+        "text": "밋밋한 코트에 포인트가 생겨요",
+        "seconds": 2.5
+      },
+      {
+        "beat": "cta",
+        "text": "포근결 머플러, 검색해 보세요",
+        "seconds": 2.2
+      }
+    ]
+  },
+  "storyboard": {
+    "concept_id": "c-20261216-50000000-04",
+    "reference_id": null,
+    "shots": [
+      {
+        "n": 1,
+        "beat": "hook",
+        "seconds": 2.0,
+        "camera": "push_in",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-coat-hanger"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 2,
+        "beat": "product_reveal",
+        "seconds": 2.5,
+        "camera": "tilt_down",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-wood-table"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 3,
+        "beat": "demo",
+        "seconds": 3.0,
+        "camera": "static",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-wood-table"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 4,
+        "beat": "demo",
+        "seconds": 3.0,
+        "camera": "pan_right",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-wood-table"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 5,
+        "beat": "demo",
+        "seconds": 2.8,
+        "camera": "push_in",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-wood-table"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 6,
+        "beat": "result",
+        "seconds": 2.5,
+        "camera": "pull_out",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-coat-hanger"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 7,
+        "beat": "cta",
+        "seconds": 2.2,
+        "camera": "static",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-coat-hanger"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      }
+    ]
+  },
+  "meta": {
+    "prompt_ref": "plan@v1",
+    "attempts": 1,
+    "created_at": "2026-12-16T19:40:48+09:00",
+    "inputs": [
+      "yt:EBKyr1hVPCI",
+      "yt:lYJ65eaT4ZM",
+      "yt:AfLvrxqBHVQ",
+      "naver:50000000:패션의류"
+    ]
+  }
+}

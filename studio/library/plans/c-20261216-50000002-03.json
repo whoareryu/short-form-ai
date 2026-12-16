@@ -1,0 +1,183 @@
+{
+  "concept": {
+    "id": "c-20261216-50000002-03",
+    "taxonomy_version": 4,
+    "brand": {
+      "kind": "virtual",
+      "name": "모아결"
+    },
+    "product": {
+      "name": "모아결 겨울 파우치 3종",
+      "category": "화장품/미용",
+      "asset_ids": []
+    },
+    "target": "건조한 겨울에 가볍게 챙길 화장품을 찾는 2030",
+    "angle": "겨울 파우치에 넣을 세 가지를 순서대로 짧게 평가",
+    "hook": "number_list",
+    "format": "review_list",
+    "cta": "search",
+    "evidence": [
+      "yt:i1cLvxjc2q0",
+      "yt:d6gvQ0069bw",
+      "yt:040jkDUTBP0",
+      "naver:50000002:화장품/미용"
+    ],
+    "disclosure": {
+      "ai": true,
+      "ad": false,
+      "affiliate": false
+    }
+  },
+  "script": {
+    "concept_id": "c-20261216-50000002-03",
+    "prompt_ref": "plan@v1",
+    "lines": [
+      {
+        "beat": "hook",
+        "text": "겨울 파우치 꿀템 3가지, 3번 주목",
+        "seconds": 2.2
+      },
+      {
+        "beat": "product_reveal",
+        "text": "모아결 파우치 세트, 순서대로 볼게요",
+        "seconds": 2.5
+      },
+      {
+        "beat": "demo",
+        "text": "하나, 미스트. 작아서 주머니에 쏙",
+        "seconds": 3.0
+      },
+      {
+        "beat": "demo",
+        "text": "둘, 핸드크림. 산뜻한 질감이에요",
+        "seconds": 3.0
+      },
+      {
+        "beat": "proof",
+        "text": "셋, 밤 스틱. 돌려 쓰는 방식이라 간편",
+        "seconds": 3.2
+      },
+      {
+        "beat": "result",
+        "text": "세 개 다 넣어도 파우치에 여유 있어요",
+        "seconds": 2.8
+      },
+      {
+        "beat": "cta",
+        "text": "모아결, 검색해 보세요",
+        "seconds": 2.0
+      }
+    ]
+  },
+  "storyboard": {
+    "concept_id": "c-20261216-50000002-03",
+    "reference_id": null,
+    "shots": [
+      {
+        "n": 1,
+        "beat": "hook",
+        "seconds": 2.2,
+        "camera": "push_in",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-winter-vanity"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 2,
+        "beat": "product_reveal",
+        "seconds": 2.5,
+        "camera": "pull_out",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-winter-vanity"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 3,
+        "beat": "demo",
+        "seconds": 3.0,
+        "camera": "pan_right",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-window-frost"
+        },
+        "render": "i2v",
+        "prompt_ref": null
+      },
+      {
+        "n": 4,
+        "beat": "demo",
+        "seconds": 3.0,
+        "camera": "push_in",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-cream-texture"
+        },
+        "render": "i2v",
+        "prompt_ref": null
+      },
+      {
+        "n": 5,
+        "beat": "proof",
+        "seconds": 3.2,
+        "camera": "tilt_up",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-beige-fabric"
+        },
+        "render": "i2v",
+        "prompt_ref": null
+      },
+      {
+        "n": 6,
+        "beat": "result",
+        "seconds": 2.8,
+        "camera": "pan_left",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-open-pouch"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 7,
+        "beat": "cta",
+        "seconds": 2.0,
+        "camera": "static",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-winter-vanity"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      }
+    ]
+  },
+  "meta": {
+    "prompt_ref": "plan@v1",
+    "attempts": 1,
+    "created_at": "2026-12-16T19:40:23+09:00",
+    "inputs": [
+      "yt:i1cLvxjc2q0",
+      "yt:q5bNvPQ5RVc",
+      "yt:MvATe0shOqY",
+      "yt:d6gvQ0069bw",
+      "yt:QXoij_61VqA",
+      "yt:040jkDUTBP0",
+      "naver:50000002:화장품/미용"
+    ]
+  }
+}

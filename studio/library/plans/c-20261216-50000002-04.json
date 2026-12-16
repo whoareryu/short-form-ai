@@ -1,0 +1,182 @@
+{
+  "concept": {
+    "id": "c-20261216-50000002-04",
+    "taxonomy_version": 4,
+    "brand": {
+      "kind": "virtual",
+      "name": "몽글담"
+    },
+    "product": {
+      "name": "겨울 파우치 뷰티 5종 세트",
+      "category": "화장품/미용",
+      "asset_ids": []
+    },
+    "target": "연말에 파우치 속 화장품을 한 번에 바꾸고 싶은 사람",
+    "angle": "다섯 개를 차례로 늘어놓되 마지막 하나는 끝까지 감춰 궁금하게 만드는 하울",
+    "hook": "curiosity_gap",
+    "format": "haul",
+    "cta": "search",
+    "evidence": [
+      "yt:eGk5ceOxm6M",
+      "yt:IqkO7FNFoxA",
+      "yt:INDMMXq0qzk",
+      "naver:50000002:화장품/미용"
+    ],
+    "disclosure": {
+      "ai": true,
+      "ad": false,
+      "affiliate": false
+    }
+  },
+  "script": {
+    "concept_id": "c-20261216-50000002-04",
+    "prompt_ref": "plan@v1",
+    "lines": [
+      {
+        "beat": "hook",
+        "text": "이 중 하나 때문에 다 산 거예요",
+        "seconds": 2.0
+      },
+      {
+        "beat": "context",
+        "text": "겨울 파우치 채우려고 담은 다섯 개",
+        "seconds": 2.5
+      },
+      {
+        "beat": "product_reveal",
+        "text": "몽글담 립밤, 틴트, 블러셔 먼저",
+        "seconds": 2.8
+      },
+      {
+        "beat": "demo",
+        "text": "틴트는 말린 장미 같은 차분한 색",
+        "seconds": 2.7
+      },
+      {
+        "beat": "demo",
+        "text": "미니 크림은 파우치에 쏙 들어가요",
+        "seconds": 2.6
+      },
+      {
+        "beat": "twist",
+        "text": "다 산 이유는 마지막, 눈송이 거울",
+        "seconds": 3.0
+      },
+      {
+        "beat": "cta",
+        "text": "몽글담, 검색해 보세요",
+        "seconds": 2.0
+      }
+    ]
+  },
+  "storyboard": {
+    "concept_id": "c-20261216-50000002-04",
+    "reference_id": null,
+    "shots": [
+      {
+        "n": 1,
+        "beat": "hook",
+        "seconds": 2.0,
+        "camera": "push_in",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-closed-pouch-knit"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 2,
+        "beat": "context",
+        "seconds": 2.5,
+        "camera": "pan_right",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-winter-vanity-top"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 3,
+        "beat": "product_reveal",
+        "seconds": 2.8,
+        "camera": "tilt_down",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-cream-flatlay"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 4,
+        "beat": "demo",
+        "seconds": 2.7,
+        "camera": "push_in",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-rose-swatch-paper"
+        },
+        "render": "i2v",
+        "prompt_ref": null
+      },
+      {
+        "n": 5,
+        "beat": "demo",
+        "seconds": 2.6,
+        "camera": "pan_left",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-open-pouch-knit"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 6,
+        "beat": "twist",
+        "seconds": 3.0,
+        "camera": "pull_out",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-snowlight-window"
+        },
+        "render": "i2v",
+        "prompt_ref": null
+      },
+      {
+        "n": 7,
+        "beat": "cta",
+        "seconds": 2.0,
+        "camera": "static",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-winter-vanity-top"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      }
+    ]
+  },
+  "meta": {
+    "prompt_ref": "plan@v1",
+    "attempts": 1,
+    "created_at": "2026-12-16T19:40:39+09:00",
+    "inputs": [
+      "yt:IqkO7FNFoxA",
+      "yt:TsGHcDOdIFs",
+      "yt:eGk5ceOxm6M",
+      "yt:INDMMXq0qzk",
+      "yt:rDOmb641Rps",
+      "naver:50000002:화장품/미용"
+    ]
+  }
+}

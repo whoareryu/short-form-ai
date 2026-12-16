@@ -1,0 +1,183 @@
+{
+  "concept": {
+    "id": "c-20261216-50000002-01",
+    "taxonomy_version": 4,
+    "brand": {
+      "kind": "virtual",
+      "name": "모노결"
+    },
+    "product": {
+      "name": "겹겹 윈터 립밤 3종 세트",
+      "category": "화장품/미용",
+      "asset_ids": []
+    },
+    "target": "연말 선물이나 나를 위한 작은 뷰티템을 찾는 2030",
+    "angle": "열어도 또 상자, 마지막 칸에서 나오는 립밤 세 개의 겹겹 언박싱",
+    "hook": "unboxing_open",
+    "format": "unboxing",
+    "cta": "search",
+    "evidence": [
+      "yt:c_P4gAlXBzg",
+      "yt:VwgqIyNvAaY",
+      "yt:vRHkHhbo230",
+      "naver:50000002:화장품/미용"
+    ],
+    "disclosure": {
+      "ai": true,
+      "ad": false,
+      "affiliate": false
+    }
+  },
+  "script": {
+    "concept_id": "c-20261216-50000002-01",
+    "prompt_ref": "plan@v1",
+    "lines": [
+      {
+        "beat": "hook",
+        "text": "리본 풀린 상자, 뚜껑 열어 볼게요",
+        "seconds": 2.0
+      },
+      {
+        "beat": "context",
+        "text": "어? 상자 안에 또 상자가 있어요",
+        "seconds": 2.5
+      },
+      {
+        "beat": "twist",
+        "text": "한 겹 더 열었는데 또 상자라니",
+        "seconds": 2.5
+      },
+      {
+        "beat": "product_reveal",
+        "text": "마지막 칸에서 나온 건 립밤 세 개",
+        "seconds": 3.0
+      },
+      {
+        "beat": "demo",
+        "text": "뚜껑을 열면 은은한 세 가지 색",
+        "seconds": 3.0
+      },
+      {
+        "beat": "result",
+        "text": "열어 보는 재미까지 담긴 연말 선물",
+        "seconds": 2.5
+      },
+      {
+        "beat": "cta",
+        "text": "모노결 립밤, 검색해 보세요",
+        "seconds": 2.0
+      }
+    ]
+  },
+  "storyboard": {
+    "concept_id": "c-20261216-50000002-01",
+    "reference_id": null,
+    "shots": [
+      {
+        "n": 1,
+        "beat": "hook",
+        "seconds": 2.0,
+        "camera": "push_in",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-gift-box-table"
+        },
+        "render": "i2v",
+        "prompt_ref": null
+      },
+      {
+        "n": 2,
+        "beat": "context",
+        "seconds": 2.5,
+        "camera": "tilt_down",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-gift-box-table"
+        },
+        "render": "i2v",
+        "prompt_ref": null
+      },
+      {
+        "n": 3,
+        "beat": "twist",
+        "seconds": 2.5,
+        "camera": "push_in",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-nested-boxes"
+        },
+        "render": "i2v",
+        "prompt_ref": null
+      },
+      {
+        "n": 4,
+        "beat": "product_reveal",
+        "seconds": 3.0,
+        "camera": "pull_out",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-nested-boxes"
+        },
+        "render": "i2v",
+        "prompt_ref": null
+      },
+      {
+        "n": 5,
+        "beat": "demo",
+        "seconds": 3.0,
+        "camera": "pan_right",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-warm-linen"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 6,
+        "beat": "result",
+        "seconds": 2.5,
+        "camera": "pan_left",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-winter-lights"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 7,
+        "beat": "cta",
+        "seconds": 2.0,
+        "camera": "static",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-winter-lights"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      }
+    ]
+  },
+  "meta": {
+    "prompt_ref": "plan@v1",
+    "attempts": 1,
+    "created_at": "2026-12-16T19:39:53+09:00",
+    "inputs": [
+      "yt:c_P4gAlXBzg",
+      "yt:Tj-fltJZBfA",
+      "yt:lZ21O-gyyx0",
+      "yt:1Qbd83Go8vg",
+      "yt:vRHkHhbo230",
+      "yt:VwgqIyNvAaY",
+      "naver:50000002:화장품/미용"
+    ]
+  }
+}

@@ -1,0 +1,165 @@
+{
+  "concept": {
+    "id": "c-20261216-50000002-06",
+    "taxonomy_version": 4,
+    "brand": {
+      "kind": "virtual",
+      "name": "결이담"
+    },
+    "product": {
+      "name": "밤사이 실리콘 목 패치",
+      "category": "화장품/미용",
+      "asset_ids": []
+    },
+    "target": "자기 전 간단한 목 관리 루틴을 찾는 사람",
+    "angle": "용도를 감춘 투명한 조각의 정체를 끝에 가서 보여 주는 상품 소개",
+    "hook": "curiosity_gap",
+    "format": "product_showcase",
+    "cta": "search",
+    "evidence": [
+      "yt:3C2nQXRLVy0",
+      "yt:CiUG8MsE35E",
+      "yt:KOYsHW3e1dA",
+      "naver:50000002:화장품/미용"
+    ],
+    "disclosure": {
+      "ai": true,
+      "ad": false,
+      "affiliate": false
+    }
+  },
+  "script": {
+    "concept_id": "c-20261216-50000002-06",
+    "prompt_ref": "plan@v1",
+    "lines": [
+      {
+        "beat": "hook",
+        "text": "이 투명한 조각, 붙는 곳이 의외예요",
+        "seconds": 2.2
+      },
+      {
+        "beat": "context",
+        "text": "자기 전 화장대에 하나 두는 물건",
+        "seconds": 2.5
+      },
+      {
+        "beat": "product_reveal",
+        "text": "정체는 결이담 실리콘 목 패치",
+        "seconds": 2.5
+      },
+      {
+        "beat": "demo",
+        "text": "말랑하게 휘어서 목선 모양에 맞고",
+        "seconds": 2.8
+      },
+      {
+        "beat": "proof",
+        "text": "씻어 말리면 다시 꺼내 쓰는 방식",
+        "seconds": 2.8
+      },
+      {
+        "beat": "cta",
+        "text": "궁금하면 결이담, 검색해 보세요",
+        "seconds": 2.4
+      }
+    ]
+  },
+  "storyboard": {
+    "concept_id": "c-20261216-50000002-06",
+    "reference_id": null,
+    "shots": [
+      {
+        "n": 1,
+        "beat": "hook",
+        "seconds": 2.2,
+        "camera": "push_in",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-marble-closeup"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 2,
+        "beat": "context",
+        "seconds": 2.5,
+        "camera": "pan_right",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-night-vanity"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 3,
+        "beat": "product_reveal",
+        "seconds": 2.5,
+        "camera": "pull_out",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-night-vanity"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 4,
+        "beat": "demo",
+        "seconds": 2.8,
+        "camera": "tilt_down",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-curved-glass-stand"
+        },
+        "render": "i2v",
+        "prompt_ref": null
+      },
+      {
+        "n": 5,
+        "beat": "proof",
+        "seconds": 2.8,
+        "camera": "static",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-bathroom-drying-tray"
+        },
+        "render": "i2v",
+        "prompt_ref": null
+      },
+      {
+        "n": 6,
+        "beat": "cta",
+        "seconds": 2.4,
+        "camera": "push_in",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-night-vanity"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      }
+    ]
+  },
+  "meta": {
+    "prompt_ref": "plan@v1",
+    "attempts": 1,
+    "created_at": "2026-12-16T19:41:09+09:00",
+    "inputs": [
+      "yt:3C2nQXRLVy0",
+      "yt:DucLM0qH_eQ",
+      "yt:CiUG8MsE35E",
+      "yt:jB-eyGncnNM",
+      "yt:KOYsHW3e1dA",
+      "yt:uKUabJmcbn8",
+      "naver:50000002:화장품/미용"
+    ]
+  }
+}

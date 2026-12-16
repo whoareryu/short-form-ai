@@ -1,0 +1,182 @@
+{
+  "concept": {
+    "id": "c-20261216-50000002-10",
+    "taxonomy_version": 4,
+    "brand": {
+      "kind": "virtual",
+      "name": "모노결"
+    },
+    "product": {
+      "name": "모노결 데일리 기초 3종",
+      "category": "화장품/미용",
+      "asset_ids": []
+    },
+    "target": "기초 화장품을 많이 사 두고도 손이 안 가는 사람",
+    "angle": "기대한 순서와 반대로, 가장 평범해 보이던 제품에 제일 손이 갔다는 3종 짧은 평가",
+    "hook": "reversal",
+    "format": "review_list",
+    "cta": "search",
+    "evidence": [
+      "yt:ILBxMTBS-z4",
+      "yt:6KvFq2Nhuak",
+      "yt:GoAzKtrJXFg",
+      "naver:50000002:화장품/미용"
+    ],
+    "disclosure": {
+      "ai": true,
+      "ad": false,
+      "affiliate": false
+    }
+  },
+  "script": {
+    "concept_id": "c-20261216-50000002-10",
+    "prompt_ref": "plan@v1",
+    "lines": [
+      {
+        "beat": "hook",
+        "text": "제일 평범한 게 제일 먼저 비었어요",
+        "seconds": 2.2
+      },
+      {
+        "beat": "product_reveal",
+        "text": "모노결 기초 세 개, 순서대로 볼게요",
+        "seconds": 2.5
+      },
+      {
+        "beat": "demo",
+        "text": "3위 미스트, 가볍지만 금방 말라요",
+        "seconds": 3.0
+      },
+      {
+        "beat": "demo",
+        "text": "2위 세럼, 촉촉한데 살짝 끈적해요",
+        "seconds": 3.0
+      },
+      {
+        "beat": "twist",
+        "text": "1위는 기대 안 했던 무향 로션",
+        "seconds": 2.8
+      },
+      {
+        "beat": "proof",
+        "text": "묽게 펴지고 덧발라도 안 무거워요",
+        "seconds": 2.8
+      },
+      {
+        "beat": "cta",
+        "text": "모노결, 검색해 보세요",
+        "seconds": 2.0
+      }
+    ]
+  },
+  "storyboard": {
+    "concept_id": "c-20261216-50000002-10",
+    "reference_id": null,
+    "shots": [
+      {
+        "n": 1,
+        "beat": "hook",
+        "seconds": 2.2,
+        "camera": "push_in",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-bathroom-shelf"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 2,
+        "beat": "product_reveal",
+        "seconds": 2.5,
+        "camera": "pan_right",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-bathroom-shelf"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 3,
+        "beat": "demo",
+        "seconds": 3.0,
+        "camera": "static",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-glass-mist"
+        },
+        "render": "i2v",
+        "prompt_ref": null
+      },
+      {
+        "n": 4,
+        "beat": "demo",
+        "seconds": 3.0,
+        "camera": "tilt_down",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-marble-drops"
+        },
+        "render": "i2v",
+        "prompt_ref": null
+      },
+      {
+        "n": 5,
+        "beat": "twist",
+        "seconds": 2.8,
+        "camera": "pull_out",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-linen-window"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 6,
+        "beat": "proof",
+        "seconds": 2.8,
+        "camera": "push_in",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-ceramic-dish"
+        },
+        "render": "i2v",
+        "prompt_ref": null
+      },
+      {
+        "n": 7,
+        "beat": "cta",
+        "seconds": 2.0,
+        "camera": "static",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-bathroom-shelf"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      }
+    ]
+  },
+  "meta": {
+    "prompt_ref": "plan@v1",
+    "attempts": 1,
+    "created_at": "2026-12-16T19:42:08+09:00",
+    "inputs": [
+      "yt:ILBxMTBS-z4",
+      "yt:GoAzKtrJXFg",
+      "yt:6KvFq2Nhuak",
+      "yt:ukzoSSncRiI",
+      "yt:ka_W3E0nGEQ",
+      "naver:50000002:화장품/미용"
+    ]
+  }
+}
