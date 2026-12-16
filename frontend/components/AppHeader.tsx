@@ -41,9 +41,10 @@ function ProjectChip({ project, className = "" }: { project: string; className?:
 
 /**
  * 공통 헤더. stepper가 없으면(404 등) 단계 표시를 숨긴다. project는 헤더 칩에 보일 짧은 번호.
+ * tone은 지금 단계의 색을 다른 단계 색(TONE 번호)으로 바꾼다. 처리 중 화면은 늘 코발트라 헤더도 맞춘다.
  * light면 밝은 컬러 화면(첫 화면, 업로드)용으로 테마와 무관하게 밝은 유리 막대가 된다.
  */
-export function AppHeader({ stepper, project, light = false }: { stepper?: StepperState; project?: string; light?: boolean }) {
+export function AppHeader({ stepper, project, light = false, tone }: { stepper?: StepperState; project?: string; light?: boolean; tone?: number }) {
   const labels = stepper?.labels ?? LABELS;
   const kinds = stepper ? labels.map((_, i) => kindOf(i, stepper)) : [];
   const failed = stepper && stepper.failedAt >= 0;
@@ -77,10 +78,10 @@ export function AppHeader({ stepper, project, light = false }: { stepper?: Stepp
                     )}
                     <span
                       aria-current={k === "cur" || k === "fail" ? "step" : undefined}
-                      className={`flex items-center gap-1.5 whitespace-nowrap border-b-2 py-2 font-semibold ${k === "cur" ? TONE[i].line : k === "fail" ? "" : "border-transparent"} ${s.text}`}
+                      className={`flex items-center gap-1.5 whitespace-nowrap border-b-2 py-2 font-semibold ${k === "cur" ? TONE[tone ?? i].line : k === "fail" ? "" : "border-transparent"} ${s.text}`}
                     >
                       {k === "fail" && <span aria-hidden="true" className="size-1.5 rounded-full bg-danger" />}
-                      {(k === "done" || k === "cur") && <span aria-hidden="true" className={`size-1.5 rounded-full ${TONE[i].dot}`} />}
+                      {(k === "done" || k === "cur") && <span aria-hidden="true" className={`size-1.5 rounded-full ${TONE[k === "cur" ? (tone ?? i) : i].dot}`} />}
                       <span className={k === "skip" ? "line-through" : ""}>{labels[i]}</span>
                       <span className={SR}>{s.sr}</span>
                       {s.sub && (
@@ -123,7 +124,7 @@ export function AppHeader({ stepper, project, light = false }: { stepper?: Stepp
             </div>
             <div aria-hidden="true" className="flex gap-1">
               {kinds.map((k, i) => (
-                <span key={i} className={`h-1 flex-1 ${k === "done" || k === "cur" ? TONE[i].seg : STYLE[k].seg}`} />
+                <span key={i} className={`h-1 flex-1 ${k === "cur" ? TONE[tone ?? i].seg : k === "done" ? TONE[i].seg : STYLE[k].seg}`} />
               ))}
             </div>
             {stepper.skipped && <span className="text-xs text-fg-muted">자막 검토는 음성이 없어 건너뛰었어요</span>}
