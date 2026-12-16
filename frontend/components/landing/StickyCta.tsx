@@ -33,13 +33,13 @@ export function StickyCta() {
           href="/video"
           className="inline-flex h-11 flex-1 items-center justify-center whitespace-nowrap rounded-full bg-accent px-5 text-[15px] font-bold text-accent-ink no-underline transition-transform duration-150 active:scale-[0.97] md:flex-none"
         >
-          숏폼 만들기
+          영상으로 숏폼
         </Link>
         <Link
           href="/photo"
           className="inline-flex h-11 flex-1 items-center justify-center whitespace-nowrap rounded-full border border-line-strong px-5 text-[15px] font-bold text-fg no-underline transition-transform duration-150 active:scale-[0.97] md:flex-none [@media(hover:hover)]:hover:bg-raised"
         >
-          홍보 영상 만들기
+          사진으로 홍보 영상
         </Link>
       </nav>
     </div>

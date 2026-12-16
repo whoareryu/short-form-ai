@@ -4,6 +4,8 @@ export type VideoMeta = { duration: number; width: number; height: number };
 export type Issue = { label: string; reason: string };
 
 const MAX_SEC = 600;
+/** 올릴 수 있는 영상 길이(분). 실패 안내도 이 값을 쓴다(작업자 상한 60분보다 작다). */
+export const MAX_MINUTES = MAX_SEC / 60;
 const MAX_SIDE = 1080;
 const TYPES: Record<string, string> = { mp4: "video/mp4", mov: "video/quicktime", webm: "video/webm" };
 export const ACCEPT = "video/mp4,video/quicktime,video/webm,.mp4,.mov,.webm";
