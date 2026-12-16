@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from devlog import music as devlog_music
-from devlog import promoreel, reelqueue
+from devlog import promoreel, reelqueue, variantqueue
 from devlog.frames import YELLOW as DEVLOG_YELLOW
 from devlog.hashtags import CORE
 from devlog.publish import check_caption
@@ -51,7 +51,8 @@ def test_variant_tag_line_has_devlog_core_tags():
 
 
 def test_used_rows_reads_same_queue_and_posts_as_reelqueue(tmp_path: Path):
-    """studio.variants.used_rows(파일 직접 읽기)가 variantqueue가 건너뛰는 원본(queued | posted)과 같은 행을 본다."""
+    """studio.variants.used_rows(파일 직접 읽기)가 variantqueue가 건너뛰는 원본(queued | posted)과 gate.jsonl 검사
+    실패 행(variantqueue.judged의 pass 거짓)을 같게 본다."""
     assert variants.VAR == reelqueue.VAR
     (tmp_path / "queue" / reelqueue.FAILED / "var-f-1").mkdir(parents=True)
     for folder, name, source in [("queue/var-a-1", "meta.json", "var-a"), ("queue/promo-x-1", "meta.json", "promo-x"),
@@ -63,6 +64,10 @@ def test_used_rows_reads_same_queue_and_posts_as_reelqueue(tmp_path: Path):
         (tmp_path / folder / name).write_text(
             f'{{"source": "{source}", "short_id": "1", "made_at": "2026-12-16T00:00:00+09:00"}}', encoding="utf-8")
     (tmp_path / reelqueue.POSTS).write_text('[{"source": "var-b"}, {"source": "ba-x"}]', encoding="utf-8")
-    theirs = reelqueue.queued_sources(tmp_path) | reelqueue.posted_sources(tmp_path)
+    (tmp_path / variantqueue.GATE_LOG).write_text(
+        '{"batch": "1", "row": "g", "source": "var-g", "pass": false}\n'
+        '{"batch": "1", "row": "a", "source": "var-a", "pass": true}\nnot json\n', encoding="utf-8")
+    failed = {x["source"] for x in variantqueue.judged(tmp_path).values() if x.get("pass") is not True}
+    theirs = reelqueue.queued_sources(tmp_path) | reelqueue.posted_sources(tmp_path) | failed
     assert {variants.VAR + r for r in variants.used_rows(tmp_path)} == {s for s in theirs if s.startswith(reelqueue.VAR)}
-    assert variants.used_rows(tmp_path) == {"a", "b", "c"}  # 실패해 옮긴 var-f는 둘 다 세지 않는다
+    assert variants.used_rows(tmp_path) == {"a", "b", "c", "g"}  # 실패해 옮긴 var-f는 둘 다 세지 않는다

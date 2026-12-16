@@ -42,6 +42,6 @@
 - 캡션 해시태그는 고정 `#CutPick #개발일지` + 묶음 3개(`hashtags.SETS`, 그날 `hashtags.json`에 기록). 게시 3일 뒤 조회수를 모아 낮은 묶음을 바꾼다(설계 9절). 인사이트 실패는 경고만 하고 게시는 계속한다. 인사이트를 모을 때 토큰을 `GET /me`로 확인하고, 실패하면 경고와 함께 `scripts/notify.sh`(없으면 건너뜀)로 알린다(토큰은 넣지 않는다). 쓴 원본은 캡션에 출처를 붙인다.
 - 그날 커밋은 운영 폴더(`~/srv/short-form`) git 기록으로 센다. 운영 단위는 `git pull`을 하지 않고 운영 폴더 갱신은 `scripts/deploy.sh`로만 하므로, 배포하지 않은 커밋은 세지 않는다.
 - 게시는 사람 확인 없이 자동이다(사용자 결정 2026-12-10). 캡션에 `#CutPick #개발일지`가 없으면 올리지 않는다.
-- 변형(`var-`)은 게시 전 검사를 통과한 편만 넣는다. 통과·실패 모두 `out/gate.jsonl`에 한 줄(`at, batch, row, source, pass, failed, metrics, video_sha256, caption_sha256`, `harness/checks/post_check.py`가 읽는다), 실패는 `scripts/notify.sh`로 알리고 편 폴더는 그대로 둔다. 항목 폴더의 `gate.json`과 sha256이 다르거나 없으면 `post.py`가 올리지 않고 `queue/failed/`로 옮긴 뒤 알린다. 넣을 때 캡션 바이트를 바꾸지 않는다. `out/queue/PAUSE-var` 파일이 있으면 넣지도 고르지도 않는다(다른 항목은 그대로, 지우면 다시 돈다). 3A 기간에는 `reelqueue.pick`이 `var-`를 먼저 고른다(하루 게시 수는 그대로)
+- 변형(`var-`)은 게시 전 검사를 통과한 편만 넣는다. 통과·실패 모두 `out/gate.jsonl`에 한 줄(`at, batch, row, source, pass, failed, metrics, video_sha256, caption_sha256`, `harness/checks/post_check.py`가 읽는다), 실패는 `scripts/notify.sh`로 알리고 편 폴더는 그대로 둔다. 같은 배치의 같은 편이 `gate.jsonl`에 이미 있으면 다시 검사·알리지 않는다(다시 보려면 그 줄을 지운다). 항목 폴더의 `gate.json`과 sha256이 다르거나 없으면 `post.py`가 올리지 않고 `queue/failed/`로 옮긴 뒤 알린다. 넣을 때 캡션 바이트를 바꾸지 않는다. `out/queue/PAUSE-var` 파일이 있으면 넣지도 고르지도 않는다(다른 항목은 그대로, 지우면 다시 돈다). 3A 기간에는 `reelqueue.pick`이 `var-`를 먼저 고른다(하루 게시 수는 그대로)
 - 배경음악은 CC0 곡만 넣는다. 다른 곡을 넣을 때는 곡 페이지의 라이선스를 직접 확인해 `music/LICENSES.txt`에 적는다.
 - 테스트는 가짜 git·가짜 claude 실행기와 실제 FFmpeg로 돈다.

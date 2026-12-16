@@ -17,7 +17,8 @@
   --plan next는 지금까지 배치(<out>/*/batch.json의 plan_id)에 가장 적게 쓰인 기획을 고른다(같으면 id 순 첫째, 3A D10).
   기획이 하나도 없으면 시작하지 않는다.
 - 이미 devlog 대기열(queue/, failed 제외)이나 게시 기록(posts.json, beforeafter/*/published.json)에 var-<행 id>가 있는
-  행은 뽑지 않는다(devlog.variantqueue가 건너뛰는 원본과 같은 규칙). 남은 조합이 없으면 "새 조합 없음"으로 0을 낸다.
+  행, 게시 전 검사 기록(gate.jsonl)에 실패로 남은 행은 뽑지 않는다(같은 실패를 밤마다 되풀이하지 않는다). 남은 조합이
+  없으면 "새 조합 없음"으로 0을 낸다.
 - 결과: <out>/<배치>/<행 id>/video.mp4, meta.json(구성표·표시·권리·시간), caption.txt, variant.json(2C variant_check
   목록), batch.json(편별 시간, 잠금 대기, variant_throughput). 결과 폴더는 git 밖이고 게시하지 않는다.
 - 표시(harness/checks/disclosure_check.py, `disclosure_present`): 영상 내내 왼쪽 위 배지와 캡션 첫 줄. 대가 없는 가상
@@ -202,11 +203,20 @@ def next_plan(folder: Path = PLANS, out: Path = OUT) -> str | None:
 
 def used_rows(base: Path = DEVLOG_OUT) -> set[str]:
     """대기열(queue/*/meta.json, failed는 빼고)이나 게시 기록(posts.json, beforeafter/*/published.json)에 이미 있는 변형
-    행 id. devlog.variantqueue가 건너뛰는 원본(reelqueue.queued_sources | posted_sources)과 같은 규칙."""
+    행 id(devlog.variantqueue가 건너뛰는 원본, reelqueue.queued_sources | posted_sources)와 게시 전 검사 기록
+    (gate.jsonl)에 실패로 남은 행 id. 읽지 못하는 gate.jsonl 줄은 건너뛴다(variantqueue.judged와 같다)."""
     posts = base / "posts.json"
     sources = [r.get("source") for r in json.loads(posts.read_text(encoding="utf-8"))] if posts.is_file() else []
     for path in [*(base / "queue").glob("*/meta.json"), *(base / "beforeafter").glob("*/published.json")]:
         sources.append(json.loads(path.read_text(encoding="utf-8")).get("source"))
+    gate = base / "gate.jsonl"
+    for text in gate.read_text(encoding="utf-8").splitlines() if gate.is_file() else []:
+        try:
+            line = json.loads(text)
+        except ValueError:
+            continue
+        if isinstance(line, dict) and line.get("pass") is not True:
+            sources.append(line.get("source"))
     return {s.removeprefix(VAR) for s in sources if isinstance(s, str) and s.startswith(VAR)}
 
 

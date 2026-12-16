@@ -132,6 +132,42 @@ def test_duplicate_source_skipped(setup, tmp_path):
     assert [x["row"] for x in gate_lines(base)] == ["r-new"]
 
 
+def test_judged_piece_not_rechecked_until_line_removed(setup):
+    """검사 실패 편은 다음 밤에 다시 검사·알리지 않는다. gate.jsonl에서 그 줄을 지우면 다시 본다."""
+    base, batch = setup
+    piece(batch, "r-bad")
+    first = []
+    run(base, batch, Checker(fail={"r-bad"}), notes=first)
+    assert len(first) == 1
+    piece(batch, "r-new")
+    check, notes = Checker(fail={"r-bad", "r-new"}), []
+    run(base, batch, check, notes=notes)
+    assert check.calls == ["r-new"]  # 새로 실패한 편만 검사하고 알린다
+    [(_, body)] = notes
+    assert "r-new" in body and "r-bad" not in body
+    other = batch.parent / "20261218-0100"  # 다른 배치의 같은 행은 다시 검사한다
+    piece(other, "r-bad")
+    check = Checker()
+    run(base, other, check)
+    assert check.calls == ["r-bad"]
+    path = base / vq.GATE_LOG
+    keep = [x for x in path.read_text(encoding="utf-8").splitlines()
+            if not (json.loads(x)["batch"] == batch.name and json.loads(x)["row"] == "r-new")]
+    path.write_text("\n".join(keep) + "\nnot json\n", encoding="utf-8")
+    check = Checker()
+    run(base, batch, check)
+    assert check.calls == ["r-new"]
+
+
+def test_judged_reads_last_line_per_piece(setup):
+    base, _ = setup
+    base.mkdir(parents=True)
+    (base / vq.GATE_LOG).write_text('{"batch": "b", "row": "r", "pass": false}\n{}\n[1]\n'
+                                    '{"batch": "b", "row": "r", "pass": true}\n', encoding="utf-8")
+    assert vq.judged(base) == {("b", "r"): {"batch": "b", "row": "r", "pass": True}}
+    assert vq.judged(base / "none") == {}
+
+
 def test_dry_run_touches_nothing(setup, capsys):
     base, batch = setup
     piece(batch, "r-bad")

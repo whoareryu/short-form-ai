@@ -295,8 +295,8 @@ def test_run_plan_next_without_plans_stops(tmp_path, monkeypatch, capsys):
     assert got == [] and "기획 파일이 없다" in capsys.readouterr().err
 
 
-def _devlog_out(base: Path, queued=(), failed=(), posted=(), published=()) -> Path:
-    """가짜 devlog/out: 대기열 항목(meta.json), 실패 항목, posts.json, beforeafter/*/published.json."""
+def _devlog_out(base: Path, queued=(), failed=(), posted=(), published=(), gate_failed=()) -> Path:
+    """가짜 devlog/out: 대기열 항목(meta.json), 실패 항목, posts.json, beforeafter/*/published.json, gate.jsonl."""
     for folder, rid in [*((base / "queue" / f"var-{r}-b", r) for r in queued),
                         *((base / "queue" / "failed" / f"var-{r}-b", r) for r in failed),
                         *((base / "beforeafter" / f"2026-12-2{k}", r) for k, r in enumerate(published))]:
@@ -306,16 +306,20 @@ def _devlog_out(base: Path, queued=(), failed=(), posted=(), published=()) -> Pa
     base.mkdir(parents=True, exist_ok=True)
     posts = [{"source": f"var-{r}"} for r in posted] + [{"source": "ba-x"}, {"kind": "devlog"}]
     (base / "posts.json").write_text(json.dumps(posts), encoding="utf-8")
+    gate = [{"batch": "b", "row": r, "source": f"var-{r}", "pass": False} for r in gate_failed]
+    gate.append({"batch": "b", "row": "p-ok__bg-ok", "source": "var-p-ok__bg-ok", "pass": True})
+    (base / "gate.jsonl").write_text("".join(json.dumps(g) + "\n" for g in gate) + "not json\n", encoding="utf-8")
     return base
 
 
 def test_used_rows_reads_queue_and_posts_like_variantqueue(tmp_path):
     base = _devlog_out(tmp_path, queued=["p-a__bg-a"], failed=["p-f__bg-f"], posted=["p-b__bg-b"],
-                       published=["p-c__bg-c"])
+                       published=["p-c__bg-c"], gate_failed=["p-g__bg-g"])
     (base / "queue" / "promo-x-1").mkdir()
     (base / "queue" / "promo-x-1" / "meta.json").write_text('{"source": "promo-x"}', encoding="utf-8")
     # 실패해 옮긴 항목은 variantqueue처럼 세지 않는다(다시 만들어 넣을 수 있다)
-    assert variants.used_rows(base) == {"p-a__bg-a", "p-b__bg-b", "p-c__bg-c"}
+    # 검사 실패 기록(gate.jsonl pass 거짓)은 센다. 통과 기록만 있는 행은 대기열·게시 기록으로만 판단한다
+    assert variants.used_rows(base) == {"p-a__bg-a", "p-b__bg-b", "p-c__bg-c", "p-g__bg-g"}
     assert variants.used_rows(tmp_path / "none") == set()
 
 
@@ -335,9 +339,10 @@ def test_run_passes_only_new_rows(tmp_path, monkeypatch):
     monkeypatch.setattr(variants, "batch", lambda r, *a, **k: rows.extend(r) or {"done": 1})
     candidates = {k: [x["id"] for x in LIB[k]] for k in ("character", "product", "background")}
     every = sample(candidates, 30, 0)
-    base = _devlog_out(tmp_path / "devlog", queued=[variants.row_id(every[0])], posted=[variants.row_id(every[1])])
+    base = _devlog_out(tmp_path / "devlog", queued=[variants.row_id(every[0])], posted=[variants.row_id(every[1])],
+                       gate_failed=[variants.row_id(every[2])])
     assert variants.main(["run", "--n", "2", "--out", str(tmp_path), "--devlog-out", str(base)]) == 0
-    assert rows == every[2:4]
+    assert rows == every[3:5]
 
 
 def test_run_without_new_rows_ends_zero_and_makes_nothing(tmp_path, monkeypatch, capsys):
