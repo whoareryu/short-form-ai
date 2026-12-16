@@ -54,10 +54,10 @@
 6. 개인정보 보호책임자 실명 기재 여부(제30조 제1항 6호는 성명 또는 부서명과 연락처. 지금은 "컷픽"과 문의 메일)
 7. 도커 로그 상한(`max-size`·`max-file`) 설정 필요(`docs/plans/ops-readiness-2026-12.md` P2, sudo)
 8. 자동 삭제 기능: 만료된 로그인 세션 기록, 관리자 열람 기록(2년 뒤)은 해결(이 PR): `backend/scripts/prune_expired_records.py`가 매일 백업 뒤 방문 로그(90일)와 함께 지운다(세션은 `expires_at`이 지난 행, 열람 기록은 `at`이 730일 넘은 행). 회원 정보·프로젝트 기록(탈퇴 기능)은 남았다. 화면 문장은 7절에서 고쳤다
-12. 서버 접속 기록(uvicorn 접근 로그)에 OAuth 콜백의 일회용 `code`·`state`가 쿼리째 남던 문제: 해결(이 PR). 운영 시작 명령(`backend/scripts/start.sh`, `backend/Dockerfile`)에 `--no-access-log`를 붙여 uvicorn 접근 로그를 껐다. 요청 기록은 `access_logs`(쿼리 제외)가 맡고, 오류 로그(`uvicorn.error`, 앱 `logger`)는 그대로 남는다. 화면 문장은 7절에서 고쳤다
 9. 관리자 기록의 `ip_hash`: 관리자 PR 3(방문 기록)에서 채운다(아래 6절). 같은 PR에서 구현했다(`admin_audit_middleware.py`)
 10. 법령 문구 law.go.kr 대조
 11. 위탁 계약(각사 약관·DPA) 체결 여부 확인
+12. 서버 접속 기록(uvicorn 접근 로그)에 OAuth 콜백의 일회용 `code`·`state`가 쿼리째 남던 문제: 해결(이 PR). 운영 시작 명령(`backend/scripts/start.sh`, `backend/Dockerfile`)에 `--no-access-log`를 붙여 uvicorn 접근 로그를 껐다. 요청 기록은 `access_logs`(쿼리 제외)가 맡고, 오류 로그(`uvicorn.error`, 앱 `logger`)는 그대로 남는다. 화면 문장은 7절에서 고쳤다
 
 정한 것(2026-12-16, 사용자):
 - 회원 정보·프로젝트 기록은 삭제를 요청할 때까지 보관하고, 요청하면 지체 없이 지운다. 탈퇴 기능은 나중에 만든다
@@ -84,7 +84,7 @@
 시행일 문장은 바꾸지 않았다(사용자가 따로 정한다).
 
 ## 7. 자동 삭제와 서버 접근 로그 끄기 반영
-2026-12-16. 백엔드 커밋 `1897c57`(`backend/scripts/prune_expired_records.py`, `backend/scripts/start.sh`, `backend/Dockerfile`)을 근거로 화면 문장을 고쳤다. 시행일 문장은 바꾸지 않았다.
+2026-12-16. 같은 PR의 백엔드 변경(`backend/scripts/prune_expired_records.py`, `backend/scripts/start.sh`, `backend/Dockerfile`)을 근거로 화면 문장을 고쳤다. 시행일 문장은 바꾸지 않았다.
 
 | 화면 문장 | 근거 |
 |---|---|
