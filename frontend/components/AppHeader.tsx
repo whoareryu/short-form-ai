@@ -6,14 +6,7 @@ import type { StepperState } from "@/lib/flow";
 const LABELS = ["업로드", "인물 선택", "자막 검토", "결과"];
 
 type Kind = "done" | "cur" | "todo" | "skip" | "fail";
-// 색은 토큰 클래스로만 정한다. 지금 단계는 그 단계 색 밑줄(업로드 코발트 · 인물 선택 청록 · 자막 검토 오렌지 · 결과 코랄), 실패는 danger 점.
-// 단계 색은 밝은 헤더(흰 바탕) 위에서 선 3:1 이상이다. 단계 표시는 밝은 헤더에서만 보인다.
-const TONE = [
-  { line: "border-accent-text", seg: "bg-accent-text", dot: "bg-accent-text" },
-  { line: "border-teal", seg: "bg-teal", dot: "bg-teal" },
-  { line: "border-orange-ink", seg: "bg-orange-ink", dot: "bg-orange-ink" },
-  { line: "border-coral-ink", seg: "bg-coral-ink", dot: "bg-coral-ink" },
-];
+// 색은 토큰 클래스로만 정한다. 지금 단계는 코발트 밑줄과 점, 지난 단계는 먹색 점, 실패는 danger 점(2026-12-17부터 단계마다 색을 나누지 않는다).
 const STYLE: Record<Kind, { text: string; seg: string; sr: string; sub?: string }> = {
   done: { text: "text-fg-muted", seg: "", sr: ", 완료" },
   cur: { text: "text-fg", seg: "", sr: ", 현재 단계" },
@@ -40,10 +33,9 @@ function ProjectChip({ project, className = "" }: { project: string; className?:
 
 /**
  * 공통 헤더. stepper가 없으면(404 등) 단계 표시를 숨긴다. project는 헤더 칩에 보일 짧은 번호.
- * tone은 지금 단계의 색을 다른 단계 색(TONE 번호)으로 바꾼다. 처리 중 화면은 늘 코발트라 헤더도 맞춘다.
- * light면 밝은 컬러 화면(첫 화면, 업로드)용으로 테마와 무관하게 밝은 유리 막대가 된다.
+ * light면 밝은 화면(첫 화면, 업로드, 작업 화면)용으로 테마와 무관하게 흰 막대가 된다.
  */
-export function AppHeader({ stepper, project, light = false, tone }: { stepper?: StepperState; project?: string; light?: boolean; tone?: number }) {
+export function AppHeader({ stepper, project, light = false }: { stepper?: StepperState; project?: string; light?: boolean }) {
   const labels = stepper?.labels ?? LABELS;
   const kinds = stepper ? labels.map((_, i) => kindOf(i, stepper)) : [];
   const failed = stepper && stepper.failedAt >= 0;
@@ -51,7 +43,7 @@ export function AppHeader({ stepper, project, light = false, tone }: { stepper?:
 
   return (
     <header
-      className={`sticky top-0 z-10 flex flex-col border-b border-line ${light ? "scene bg-white/95 backdrop-blur-xl [--color-surface:#ffffff]" : "bg-surface"}`}
+      className={`sticky top-0 z-10 flex flex-col border-b border-line ${light ? "scene bg-white" : "bg-surface"}`}
     >
       <a
         href="#main"
@@ -77,10 +69,10 @@ export function AppHeader({ stepper, project, light = false, tone }: { stepper?:
                     )}
                     <span
                       aria-current={k === "cur" || k === "fail" ? "step" : undefined}
-                      className={`flex items-center gap-1.5 whitespace-nowrap border-b-2 py-2 font-semibold ${k === "cur" ? TONE[tone ?? i].line : k === "fail" ? "" : "border-transparent"} ${s.text}`}
+                      className={`flex items-center gap-1.5 whitespace-nowrap border-b-2 py-2 font-semibold ${k === "cur" ? "border-accent-text" : k === "fail" ? "" : "border-transparent"} ${s.text}`}
                     >
                       {k === "fail" && <span aria-hidden="true" className="size-1.5 rounded-full bg-danger" />}
-                      {(k === "done" || k === "cur") && <span aria-hidden="true" className={`size-1.5 rounded-full ${TONE[k === "cur" ? (tone ?? i) : i].dot}`} />}
+                      {(k === "done" || k === "cur") && <span aria-hidden="true" className={`size-1.5 rounded-full ${k === "cur" ? "bg-accent-text" : "bg-fg-muted"}`} />}
                       <span className={k === "skip" ? "line-through" : ""}>{labels[i]}</span>
                       <span className={SR}>{s.sr}</span>
                       {s.sub && (
@@ -121,7 +113,7 @@ export function AppHeader({ stepper, project, light = false, tone }: { stepper?:
             </div>
             <div aria-hidden="true" className="flex gap-1">
               {kinds.map((k, i) => (
-                <span key={i} className={`h-1 flex-1 ${k === "cur" ? TONE[tone ?? i].seg : k === "done" ? TONE[i].seg : STYLE[k].seg}`} />
+                <span key={i} className={`h-1 flex-1 ${k === "cur" ? "bg-accent-text" : k === "done" ? "bg-fg-muted" : STYLE[k].seg}`} />
               ))}
             </div>
             {stepper.skipped && <span className="text-[13px] text-fg-muted">자막 검토는 음성이 없어 건너뛰었어요</span>}

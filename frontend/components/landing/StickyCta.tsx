@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 
 /**
- * 아래에 떠 있는 알약 모양 입구. 첫 화면 버튼(#hero-cta)이 화면 밖으로 나가면 올라오고, 다시 보이면 내려간다.
+ * 아래에 떠 있는 입구: 편집기 도구 막대처럼 먹색 판(.deck) 위 버튼 둘. 첫 화면 버튼(#hero-cta)이 화면 밖으로 나가면 올라오고, 다시 보이면 내려간다.
  * 숨은 동안은 inert라 탭 순서와 화면 읽기 도구에서 빠진다.
  */
 export function StickyCta() {
@@ -26,18 +26,18 @@ export function StickyCta() {
     >
       <nav
         aria-label="바로 만들기"
-        className="flex w-full max-w-[520px] items-center gap-1.5 rounded-full border border-line-strong bg-surface/90 p-1.5 shadow-modal backdrop-blur-md md:w-auto md:gap-2 md:pl-5"
+        className="deck flex w-full max-w-[520px] items-center gap-1.5 rounded-[12px] border border-line p-1.5 shadow-[0_18px_40px_-16px_rgb(22_23_26/0.5)] md:w-auto md:gap-2 md:pl-5"
       >
         <span className="hidden whitespace-nowrap pr-2 text-[15px] font-semibold text-fg md:inline">영상 제작·편집, 지금 시작해 보세요</span>
         <Link
           href="/video"
-          className="inline-flex h-11 flex-1 items-center justify-center whitespace-nowrap rounded-full bg-accent px-5 text-[15px] font-bold text-accent-ink no-underline transition-transform duration-150 active:scale-[0.97] md:flex-none"
+          className="inline-flex h-11 flex-1 items-center justify-center whitespace-nowrap rounded-md bg-accent px-5 text-[15px] font-bold text-accent-ink no-underline transition-[transform,background-color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97] md:flex-none [@media(hover:hover)]:hover:bg-accent-hover"
         >
           숏폼 편집하기
         </Link>
         <Link
           href="/photo"
-          className="inline-flex h-11 flex-1 items-center justify-center whitespace-nowrap rounded-full border border-line-strong px-5 text-[15px] font-bold text-fg no-underline transition-transform duration-150 active:scale-[0.97] md:flex-none [@media(hover:hover)]:hover:bg-raised"
+          className="inline-flex h-11 flex-1 items-center justify-center whitespace-nowrap rounded-md border border-line-strong px-5 text-[15px] font-bold text-fg no-underline transition-[transform,background-color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97] md:flex-none [@media(hover:hover)]:hover:bg-raised"
         >
           홍보 영상 만들기
         </Link>

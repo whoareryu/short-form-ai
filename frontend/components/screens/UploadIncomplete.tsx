@@ -10,7 +10,7 @@ export function UploadIncomplete({ project }: { project: Project }) {
   return (
     <WorkPage>
       <AppHeader light stepper={stepperOf(project)} project={shortId(project.id)} />
-      <WorkScene tone="cobalt" className="px-5 py-16 md:px-16 md:py-24">
+      <WorkScene className="px-5 py-16 md:px-16 md:py-24">
         <div className="flex max-w-[720px] flex-col items-start gap-5">
         <h1 className="m-0 text-title-work text-ink">
           업로드가 끝나지 않았어요
