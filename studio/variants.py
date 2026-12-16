@@ -2,7 +2,7 @@
 붙인 장면 사진을 만들고, 사진 홍보 영상 렌더(worker/render/promo.py, still_motion)로 한 편씩 만든다.
 
     worker/.venv/bin/python -m studio.variants prepare [--library studio/library/variants.json] [--out DIR]
-    worker/.venv/bin/python -m studio.variants run --n 30 [--seed 0] [--plan ID] [--start-at 01:00] [--until 07:00] [--out DIR]
+    worker/.venv/bin/python -m studio.variants run --n 30 [--seed 0] [--plan ID|next] [--start-at 01:00] [--until 07:00] [--out DIR]
 
 - prepare: 가상 상품 기준 사진(흰 배경)을 FLUX로 만들고 BiRefNet(2C)으로 잘라 둔다(<out>/products/). 기준 사진은
   studio/rights.json에 적은 뒤에 run을 돌린다(적지 않았으면 run이 멈춘다).
@@ -13,6 +13,8 @@
   supertonic, git 무시)이 없으면 시작하지 않는다: 음성이 없으면 장면 길이를 음성에 맞추지 못해 20초를 넘는다(3A D8).
 - --plan ID: 기획(studio/library/plans/<ID>.json, 1C)을 읽어 기획의 angle과 훅 대사를 구성표 입력에 넣고, 편 meta.json에
   plan_id(concept.id)와 tags(기획의 hook·format·cta)를 적는다(3B 성과 연결, docs/design/commerce-3a-posting.md).
+  --plan next는 지금까지 배치(<out>/*/batch.json의 plan_id)에 가장 적게 쓰인 기획을 고른다(같으면 id 순 첫째, 3A D10).
+  기획이 하나도 없으면 시작하지 않는다.
 - 결과: <out>/<배치>/<행 id>/video.mp4, meta.json(구성표·표시·권리·시간), caption.txt, variant.json(2C variant_check
   목록), batch.json(편별 시간, 잠금 대기, variant_throughput). 결과 폴더는 git 밖이고 게시하지 않는다.
 - 표시(harness/checks/disclosure_check.py, `disclosure_present`): 영상 내내 왼쪽 위 배지와 캡션 첫 줄. 대가 없는 가상
@@ -33,6 +35,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from collections import Counter
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -178,6 +181,17 @@ def load_plan(plan_id: str, folder: Path = PLANS) -> Plan:
     if plan.concept.id != plan_id:
         raise ValueError(f"기획 파일 이름({plan_id})과 concept.id({plan.concept.id})가 다르다")
     return plan
+
+
+def next_plan(folder: Path = PLANS, out: Path = OUT) -> str | None:
+    """--plan next(3A D10): 배치(<out>/<배치>/batch.json)에 가장 적게 쓰인 기획 id, 같으면 id 순 첫째. 없으면 None."""
+    used = Counter()
+    for path in out.glob("*/batch.json"):
+        try:
+            used[json.loads(path.read_text(encoding="utf-8")).get("plan_id")] += 1
+        except (OSError, ValueError, AttributeError):
+            continue
+    return min(sorted(p.stem for p in folder.glob("*.json")), key=lambda pid: used[pid], default=None)
 
 
 def plan_link(plan: Plan) -> dict:
@@ -350,7 +364,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--start-at", default="")
     parser.add_argument("--until", default="07:00")
-    parser.add_argument("--plan", default="", help="기획 id(studio/library/plans/<id>.json)")
+    parser.add_argument("--plan", default="", help="기획 id(studio/library/plans/<id>.json), next면 가장 적게 쓰인 기획")
     args = parser.parse_args(argv)
     library = load_library(args.library)
     if args.cmd == "prepare":
@@ -365,7 +379,11 @@ def main(argv: list[str] | None = None) -> int:
         print(f"음성 모델이 없다({_rel(VOICE_DIR)}, worker/scripts/fetch_tts.sh). 음성 없이 만들면 길이가 20초를 넘는다"
               "(아무것도 만들지 않았다)", file=sys.stderr)
         return 1
-    plan = load_plan(args.plan) if args.plan else None
+    plan_id = next_plan(PLANS, args.out) if args.plan == "next" else args.plan
+    if args.plan == "next" and plan_id is None:
+        print(f"기획 파일이 없다({_rel(PLANS)}/*.json, 아무것도 만들지 않았다)", file=sys.stderr)
+        return 1
+    plan = load_plan(plan_id, PLANS) if plan_id else None
     candidates = {k: [x["id"] for x in library[k]] for k in ("character", "product", "background")}
     rows = sample(candidates, args.n, args.seed)
     if args.start_at:

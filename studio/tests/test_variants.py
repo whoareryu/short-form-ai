@@ -246,6 +246,53 @@ def test_run_stops_without_voice_model(tmp_path, monkeypatch, capsys):
     assert "음성 모델" in capsys.readouterr().err
 
 
+def test_next_plan_picks_least_used_then_id(tmp_path):
+    plans, out = tmp_path / "plans", tmp_path / "out"
+    for pid in ("c-b", "c-a", "c-c"):
+        _plan_file(plans, name=pid)
+    (plans / "runs.jsonl").write_text("{}\n", encoding="utf-8")  # 기획이 아닌 파일은 세지 않는다
+    assert variants.next_plan(plans, out) == "c-a"  # 배치가 없으면 id 순 첫째
+    for name, pid in (("20261217-0100", "c-a"), ("20261218-0100", "c-b"), ("20261219-0100", "c-a"),
+                      ("20261220-0100", None)):
+        (out / name).mkdir(parents=True)
+        (out / name / "batch.json").write_text(json.dumps({"plan_id": pid} if pid else {}), encoding="utf-8")
+    (out / "products").mkdir()  # 배치가 아닌 폴더
+    assert variants.next_plan(plans, out) == "c-c"
+    (out / "20261221-0100").mkdir()
+    (out / "20261221-0100" / "batch.json").write_text(json.dumps({"plan_id": "c-c"}), encoding="utf-8")
+    assert variants.next_plan(plans, out) == "c-b"  # c-b·c-c 한 번씩, id 순
+    assert variants.next_plan(tmp_path / "none", out) is None
+
+
+def _ready_run(tmp_path, monkeypatch, plans: Path) -> list:
+    """rights·음성 확인을 지나게 하고 batch를 가짜로 바꿔 받은 기획을 모은다."""
+    (tmp_path / "products").mkdir()
+    (tmp_path / "products" / "products.json").write_text('{"products": {}}', encoding="utf-8")
+    monkeypatch.setattr(variants, "voice_ready", lambda: True)
+    monkeypatch.setattr(variants, "PLANS", plans)
+    got = []
+
+    def fake_batch(rows, library, products, dest, until, **kw):
+        got.append(kw.get("plan"))
+        return {"done": 1}
+
+    monkeypatch.setattr(variants, "batch", fake_batch)
+    return got
+
+
+def test_run_plan_next_uses_picked_plan(tmp_path, monkeypatch):
+    got = _ready_run(tmp_path, monkeypatch, tmp_path / "plans")
+    pid = _plan_file(tmp_path / "plans")
+    assert variants.main(["run", "--n", "1", "--out", str(tmp_path), "--plan", "next"]) == 0
+    assert [p.concept.id for p in got] == [pid]
+
+
+def test_run_plan_next_without_plans_stops(tmp_path, monkeypatch, capsys):
+    got = _ready_run(tmp_path, monkeypatch, tmp_path / "plans")
+    assert variants.main(["run", "--n", "1", "--out", str(tmp_path), "--plan", "next"]) == 1
+    assert got == [] and "기획 파일이 없다" in capsys.readouterr().err
+
+
 def test_voice_ready_needs_every_file(tmp_path):
     from tts.voice import MODEL_FILES
 
