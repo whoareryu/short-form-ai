@@ -41,7 +41,7 @@ export function ProtagonistScreen({ project, onChange }: ScreenProps) {
   };
 
   const errorBox = error && (
-    <div role="alert" className="flex flex-col gap-1 rounded-md border border-danger bg-white/80 px-4 py-3.5 text-sm leading-[1.55]">
+    <div role="alert" className="flex flex-col gap-1 scene rounded-md border border-danger bg-white px-4 py-3.5 text-sm leading-[1.55]">
       <strong className="font-bold text-danger">주인공을 저장하지 못했어요</strong>
       <span className="text-fg-muted">네트워크 연결을 확인한 뒤 다시 눌러 주세요. 고른 얼굴은 그대로 남아 있어요.</span>
     </div>
@@ -53,7 +53,7 @@ export function ProtagonistScreen({ project, onChange }: ScreenProps) {
         <div className="flex max-w-[600px] flex-col items-start gap-5">
         <div aria-hidden="true" className="flex gap-2.5">
           {[0.42, 0.12, 0.06].map((a) => (
-            <span key={a} className="size-14 rounded-full border-[1.5px] border-dashed border-teal-ink" style={{ opacity: a / 0.42 }} />
+            <span key={a} className="size-14 rounded-full border-[1.5px] border-dashed border-white" style={{ opacity: a / 0.42 }} />
           ))}
         </div>
         <h1 className="m-0 text-title-work text-ink">영상에서 얼굴을 찾지 못했어요</h1>

@@ -9,7 +9,7 @@ export function NotFound({ path }: { path?: string }) {
       <WorkScene tone="stone" className="grid content-center items-center gap-16 px-5 py-16 md:px-16 md:py-24 lg:grid-cols-2">
         <span
           aria-hidden="true"
-          className="font-mono text-[72px] font-medium leading-none text-cobalt-hi/55 tabular-nums md:text-[120px]"
+          className="font-mono text-[72px] font-medium leading-none text-white/40 tabular-nums md:text-[120px]"
         >
           --:--
         </span>

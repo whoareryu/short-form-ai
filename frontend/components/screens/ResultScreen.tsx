@@ -86,7 +86,7 @@ export function ResultScreen({ project, onChange }: ScreenProps) {
       <div className="flex flex-col gap-8 px-5 md:flex-row md:items-end md:justify-between md:px-0">
         <div className="flex flex-col gap-2 md:gap-3.5">
           <span className="flex items-center gap-2 text-[13px] font-semibold text-fg-muted">
-            <span aria-hidden="true" className="size-1.5 rounded-full bg-coral-ink" />
+            <span aria-hidden="true" className="size-1.5 rounded-full bg-white" />
             완료 · <span className="hidden md:inline">처리 </span>
             {minutesKo(elapsed)}
           </span>
@@ -105,7 +105,7 @@ export function ResultScreen({ project, onChange }: ScreenProps) {
 
       {project.rerender_failed_at && (
         <div className="px-5 md:px-0">
-          <p role="status" className="m-0 max-w-[560px] rounded-md border border-danger bg-white/80 px-4 py-3.5 text-sm font-semibold">
+          <p role="status" className="m-0 max-w-[560px] scene rounded-md border border-danger bg-white px-4 py-3.5 text-sm font-semibold">
             제목 바꾸기에 실패했어요. 다시 시도해 주세요.
           </p>
         </div>
@@ -113,7 +113,7 @@ export function ResultScreen({ project, onChange }: ScreenProps) {
 
       {loadError ? (
         <div className="px-5 md:px-0">
-          <div role="alert" className="flex max-w-[560px] items-start gap-3 rounded-md border border-danger bg-white/80 px-4 py-3.5">
+          <div role="alert" className="flex max-w-[560px] items-start gap-3 scene rounded-md border border-danger bg-white px-4 py-3.5">
             <span aria-hidden="true" className="font-bold text-danger">!</span>
             <div className="flex flex-1 flex-col gap-1">
               <span className="text-sm font-semibold">숏폼 목록을 불러오지 못했어요</span>
@@ -147,7 +147,7 @@ export function ResultScreen({ project, onChange }: ScreenProps) {
           {list.length > 1 && (
             <div aria-hidden="true" className="flex justify-center gap-1.5 md:hidden">
               {list.map((s, i) => (
-                <span key={s.short_id} className={`h-1 ${i === slide ? "w-[18px] bg-coral-ink" : "w-1.5 bg-line-strong"}`} />
+                <span key={s.short_id} className={`h-1 ${i === slide ? "w-[18px] bg-white" : "w-1.5 bg-line-strong"}`} />
               ))}
             </div>
           )}

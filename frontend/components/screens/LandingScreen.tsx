@@ -13,12 +13,12 @@ import { Steps } from "@/components/landing/Steps";
 import { StickyCta } from "@/components/landing/StickyCta";
 import { SERVICE_DESCRIPTION, SERVICE_NAME } from "@/lib/brand";
 
-// 누르면 살짝 눌린다(160ms). 코발트 채움은 주 버튼에만, 검정 채움은 홍보 영상(코랄 칸) 입구에 쓴다.
+// 누르면 살짝 눌린다(160ms). 진한 원색 섹션(.scene-deep) 위 주 버튼은 흰 채움 + 섹션 색 글자(bg-accent가 흰색이 된다), 보조 버튼은 흰 테두리.
+// 검정 채움은 갤러리 마지막 오렌지 칸에 쓴다.
 const BTN = "inline-flex h-12 items-center justify-center rounded-md px-6 text-base font-bold no-underline transition-[transform,background-color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97]";
 const PRIMARY = `${BTN} bg-accent text-accent-ink hover:bg-accent-hover`;
-const SECONDARY = `${BTN} border border-ink/80 bg-white/60 text-ink hover:bg-white`;
+const SECONDARY = `${BTN} border-2 border-white text-white hover:bg-white/15`;
 const INK = `${BTN} bg-bead text-white hover:bg-ink`;
-const ON_DEEP = `${BTN} bg-white text-cobalt hover:bg-cobalt-mist`;
 
 const FEATURES = [
   {
@@ -30,7 +30,7 @@ const FEATURES = [
     href: "/video",
     cta: "숏폼 편집하기",
     stage: <FaceStage />,
-    tone: "cobalt",
+    tone: "bg-cobalt [--tone:var(--color-cobalt)]",
   },
   {
     id: "promo",
@@ -41,14 +41,14 @@ const FEATURES = [
     href: "/photo",
     cta: "홍보 영상 만들기",
     stage: <PhotoReel />,
-    tone: "coral",
+    tone: "bg-orange-deep [--tone:var(--color-orange-deep)]",
   },
 ] as const;
 
 /** 갤러리 카드 아래 한 줄: 남의 영상이면 원작자, 홍보 영상이면 가상 상품 표시. */
 const origin = (c: Clip) => (c.source ? `원본 ${CREDITS[c.source].author}` : "가상 상품 · AI 예시");
 
-/** 기능 칸 아래 진행 순서와 조건 줄. 색은 둘레 섹션(scene·scene-deep)의 토큰을 따른다. */
+/** 기능 칸 아래 진행 순서와 조건 줄. 색은 둘레 진한 섹션(scene-deep)의 토큰을 따른다(흰 글자). */
 function FeatureFacts({ f }: { f: (typeof FEATURES)[number] }) {
   return (
     <>
@@ -85,10 +85,11 @@ export function LandingScreen() {
         {/* 첫 그리기 전에 인트로를 틀지 정한다(IntroPlayer). */}
         <script dangerouslySetInnerHTML={{ __html: INTRO_INIT }} />
         <IntroSplash />
-        <section className="scene relative isolate overflow-hidden bg-[linear-gradient(180deg,var(--color-cobalt-mist)_0%,#e5e9f2_100%)]">
+        {/* 히어로: 진한 코발트. 로고 판은 흰 판, 3D 캐러셀은 코발트 위에 바로 떠 있다. */}
+        <section className="scene scene-deep relative isolate overflow-hidden bg-cobalt [--tone:var(--color-cobalt)]">
           <HeroBackdrop />
-          <div className="mx-auto flex w-full max-w-[1320px] flex-col gap-8 px-5 pb-14 pt-8 md:px-10 md:pb-20 md:pt-10 lg:gap-6">
-            <h1 className="m-0 text-title-hero text-ink">
+          <div className="mx-auto flex w-full max-w-[1320px] flex-col gap-8 px-5 pb-14 pt-10 md:px-10 md:pb-20 md:pt-16 lg:gap-10">
+            <h1 className="m-0 text-title-hero text-ink lg:text-[104px] lg:leading-[1.08]">
               영상 제작부터 편집까지,
               <br />
               AI가 한 번에
@@ -135,10 +136,10 @@ export function LandingScreen() {
                   ))}
                 </ul>
               </div>
-              <div className="glass flex flex-col gap-3 rounded-[12px] p-3 md:gap-4 md:p-5">
+              <div className="flex flex-col gap-3 md:gap-4">
                 <div className="flex items-center justify-between gap-3">
                   <span className="flex items-center gap-2 text-[13px] font-semibold text-fg-muted">
-                    <span aria-hidden="true" className="size-2 rounded-full bg-accent" />
+                    <span aria-hidden="true" className="size-2 rounded-full bg-white" />
                     미리보기
                   </span>
                   <IntroReplay />
@@ -151,8 +152,8 @@ export function LandingScreen() {
 
         <Steps />
 
-        <section aria-labelledby="gallery-title" className="scene relative isolate overflow-hidden bg-stone">
-          <span aria-hidden="true" className="pointer-events-none absolute -right-[15%] -top-[30%] -z-[1] size-[55vmax] rounded-full bg-[radial-gradient(closest-side,color-mix(in_srgb,var(--color-orange)_22%,transparent),transparent)]" />
+        {/* 갤러리: 진한 청록. 카드 아래 글자는 흰색, 마지막 오렌지 칸만 밝은 판(scene)이라 검은 글자다. */}
+        <section aria-labelledby="gallery-title" className="scene scene-deep relative isolate overflow-hidden bg-teal-deep [--tone:var(--color-teal-deep)]">
           <div className="mx-auto flex w-full max-w-[1320px] flex-col gap-10 px-5 py-16 md:px-10 md:py-24">
             <div className="flex flex-col gap-4">
               <h2 id="gallery-title" className="m-0 text-title-page text-ink">
@@ -165,7 +166,7 @@ export function LandingScreen() {
             <ul className="m-0 grid list-none grid-cols-2 gap-x-3 gap-y-6 p-0 md:grid-cols-3 lg:grid-cols-4 lg:gap-x-5">
               {GALLERY.map((c, i) => (
                 <li key={c.name} className={`flex flex-col gap-2.5 ${i % 2 ? "lg:translate-y-8" : ""}`}>
-                  <span className="block rounded-[10px] shadow-[0_22px_40px_-22px_rgb(10_10_10/0.55)]">
+                  <span className="block rounded-[10px] shadow-[0_22px_40px_-20px_rgb(0_0_0/0.6)]">
                     <ClipCard clip={c} />
                   </span>
                   <div className="flex flex-col gap-0.5">
@@ -175,7 +176,7 @@ export function LandingScreen() {
                 </li>
               ))}
               <li className={`flex ${GALLERY.length % 2 ? "lg:translate-y-8" : ""}`}>
-                <div className="flex aspect-[9/16] w-full flex-col justify-between gap-3 rounded-[10px] bg-orange-hi p-4 text-ink">
+                <div className="scene flex aspect-[9/16] w-full flex-col justify-between gap-3 rounded-[10px] bg-orange-hi p-4 text-ink">
                   <span aria-hidden="true" className="text-[34px] font-bold leading-none md:text-[44px]">
                     &gt;
                   </span>
@@ -195,33 +196,11 @@ export function LandingScreen() {
           </div>
         </section>
 
+        {/* 할 수 있는 일: 두 색 분할(왼쪽 코발트 · 오른쪽 짙은 오렌지). 그림은 흰 판 위에 둔다. */}
         <section aria-label="할 수 있는 일" className="scene grid lg:grid-cols-2">
-          {FEATURES.map((f) =>
-            f.tone === "cobalt" ? (
-              <PlayInView key={f.id} className="flex flex-col">
-                {/* 흰 → 코발트 → 남색. 무대 카드 뒤에서 밝은 색이 코발트로 바뀐다. */}
-                <div className="flex flex-col gap-3 bg-[linear-gradient(180deg,var(--color-cobalt-mist),#d3ddf9)] px-5 pb-8 pt-14 md:px-10 md:pt-20">
-                  <h2 id={f.id} className="m-0 text-title-sub text-ink">
-                    {f.title}
-                  </h2>
-                  <p className="m-0 max-w-[36em] leading-[1.7] text-fg-muted [text-wrap:pretty]">{f.desc}</p>
-                </div>
-                <div className="bg-[linear-gradient(180deg,#d3ddf9,var(--color-cobalt))] px-5 md:px-10">
-                  <div className="glass flex min-h-[220px] items-center justify-center rounded-[12px] bg-white/80 px-5 py-8">{f.stage}</div>
-                </div>
-                <div className="scene-deep flex flex-1 flex-col gap-7 bg-[linear-gradient(180deg,var(--color-cobalt),var(--color-cobalt-deep))] px-5 pb-16 pt-8 md:px-10 md:pb-20">
-                  <FeatureFacts f={f} />
-                  <Link href={f.href} className={`${ON_DEEP} self-start`} aria-describedby={f.id}>
-                    {f.cta}
-                  </Link>
-                </div>
-              </PlayInView>
-            ) : (
-              <div
-                key={f.id}
-                className="relative isolate flex flex-col gap-7 overflow-hidden bg-[linear-gradient(180deg,var(--color-blush),var(--color-blush-hi))] px-5 py-14 md:px-10 md:py-20"
-              >
-                <span aria-hidden="true" className="absolute -bottom-10 -left-8 -z-[1] size-40 rounded-full bg-coral/80" />
+          {FEATURES.map((f) => {
+            const body = (
+              <>
                 <div className="flex flex-col gap-3">
                   <h2 id={f.id} className="m-0 max-w-[16em] text-title-sub text-ink">
                     {f.title}
@@ -230,17 +209,29 @@ export function LandingScreen() {
                 </div>
                 <div className="glass flex min-h-[220px] items-center justify-center rounded-[12px] px-5 py-8">{f.stage}</div>
                 <FeatureFacts f={f} />
-                <Link href={f.href} className={`${INK} self-start`} aria-describedby={f.id}>
+                <Link href={f.href} className={`${PRIMARY} self-start`} aria-describedby={f.id}>
                   {f.cta}
                 </Link>
+              </>
+            );
+            const cls = `scene-deep flex flex-col gap-7 px-5 py-14 md:px-10 md:py-20 ${f.tone}`;
+            // 영상 편집 칸의 설명 그림(FaceStage)은 화면에 들어오면 한 번 재생한다.
+            return f.id === "shorts" ? (
+              <PlayInView key={f.id} className={cls}>
+                {body}
+              </PlayInView>
+            ) : (
+              <div key={f.id} className={cls}>
+                {body}
               </div>
-            ),
-          )}
+            );
+          })}
         </section>
       </main>
 
-      <footer className="border-t border-line">
-        <div className="mx-auto flex max-w-[1200px] flex-col gap-6 px-5 pb-28 pt-10 md:px-10">
+      {/* 꼬리: 짙은 먹색. 글자는 흰색(흐린 글자 90%도 14:1 이상). */}
+      <footer className="scene scene-deep bg-[#16171a]">
+        <div className="mx-auto flex max-w-[1200px] flex-col gap-6 px-5 pb-28 pt-12 md:px-10">
           <div className="flex flex-col gap-2 text-[13px] leading-[1.6] text-fg-subtle">
             <h2 className="m-0 text-[13px] font-semibold text-fg-muted">영상 출처</h2>
             <p className="m-0 max-w-[60em]">

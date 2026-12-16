@@ -167,9 +167,9 @@ export function PhotoPromoScreen() {
   return (
     <>
       <AppHeader light stepper={{ step: 0, skipped: false, failedAt: -1, labels: PHOTO_STEPS }} />
-      {/* 연분홍 + 코랄 컬러 섹션. 폼은 유리 카드 */}
-      <main id="main" className="scene relative isolate flex flex-col overflow-hidden bg-[linear-gradient(180deg,var(--color-blush)_0%,var(--color-blush-hi)_100%)]">
-        <span aria-hidden="true" className="absolute -bottom-24 -right-20 -z-[1] size-72 rounded-full bg-coral/85 md:size-[28rem]" />
+      {/* 진한 코랄 섹션(흰 제목·글자). 입구 카드와 폼은 흰 판 */}
+      <main id="main" className="scene scene-deep relative isolate flex flex-col overflow-hidden bg-coral-deep [--tone:var(--color-coral-deep)]">
+        <span aria-hidden="true" className="absolute -bottom-24 -right-20 -z-[1] size-72 rounded-full bg-coral-ink md:size-[28rem]" />
         <EntryCards active="photo" />
         <section className="mx-auto flex w-full max-w-[1320px] flex-col gap-8 px-5 py-10 md:px-10 md:py-16 lg:grid lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:items-start lg:gap-14">
           <div className="flex flex-col gap-5">
