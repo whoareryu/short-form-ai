@@ -7,7 +7,7 @@
 - prepare: 가상 상품 기준 사진(흰 배경)을 FLUX로 만들고 BiRefNet(2C)으로 잘라 둔다(<out>/products/). 기준 사진은
   studio/rights.json에 적은 뒤에 run을 돌린다(적지 않았으면 run이 멈춘다).
 - run: 후보(캐릭터는 2D 전까지 없음)로 studio.matrix 행 N개를 뽑아 한 편씩 만든다. 편마다 GPU 잠금
-  (devlog.promoreel.gpu_lock, /tmp/cutpick-gpu.lock)을 잡고 끝나면 놓는다(운영 작업자가 편 사이에 끼어든다).
+  (studio.gen.i2v.gpu_lock, /tmp/cutpick-gpu.lock)을 잡고 끝나면 놓는다(운영 작업자가 편 사이에 끼어든다).
   --until 시각까지 끝내지 못할 편은 시작하지 않는다(가장 오래 걸린 편 기준). 장면 구성표는 claude -p(구독 로그인,
   devlog 가상 상품 릴스와 같은 compose_storyboard)가 쓰고 호출 수·비용을 남긴다.
 - 결과: <out>/<배치>/<행 id>/video.mp4, meta.json(구성표·표시·권리·시간), caption.txt, variant.json(2C variant_check
@@ -33,10 +33,8 @@ import time
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
-from PIL import Image
+from PIL import Image, ImageDraw
 
-from devlog import music as devlog_music
-from devlog.promoreel import END_CTA, _pill
 from studio import ROOT
 from studio.gen import scene
 from studio.matrix import sample
@@ -44,7 +42,7 @@ from studio.rights import AD_BADGE, AD_CAPTION, AI_BADGE, NEEDS_REVIEW, VIRTUAL_
 
 from llm.compose import compose_storyboard  # noqa: E402
 from render.music import _TRACKS, track_for  # noqa: E402
-from render.overlays import AI_BADGE_TOP  # noqa: E402
+from render.overlays import AI_BADGE_TOP, W, _canvas, _font  # noqa: E402
 from render.promo import build_promo_command, narration_plan, promo_overlays, scene_frame, total_seconds  # noqa: E402
 from tts.fit import fit_storyboard  # noqa: E402
 from tts.voice import load_voice  # noqa: E402
@@ -60,6 +58,14 @@ AD_CAPTION_FIRST = f"{AD_CAPTION} AI로 만든 장면이 들어 있습니다."  
 TAGS = "#가상상품 #AI생성 #CutPick"
 IMAGE_MODEL = "FLUX.1-schnell(devlog/imagegen/gen.py)"
 DEFAULT_ESTIMATE = 15 * 60.0  # 첫 편 전에는 한 편을 15분으로 어림한다
+END_CTA = "실제로 팔지 않는 가상 상품이에요"  # devlog 가상 상품 릴스와 같은 끝 문구
+YELLOW = (0xF2, 0xC1, 0x4E)  # 배지 글자 색(devlog/frames.py와 같다)
+# worker 곡(render.music._TRACKS 파일 이름) -> 캡션 출처. 곡·라이선스는 worker/assets/music/LICENSES.txt
+MUSIC_CREDITS = {
+    "doodles.mp3": "음악: Doodles - HoliznaCC0 (CC0, Free Music Archive)",
+    "projector-screen.mp3": "음악: Projector Screen - HoliznaCC0 (CC0, Free Music Archive)",
+    "pop-city.mp3": "음악: Pop City - Komiku (CC0, Free Music Archive)",
+}
 
 
 def disclosure(product: dict) -> tuple[bool, bool, str, str]:
@@ -72,6 +78,21 @@ def disclosure(product: dict) -> tuple[bool, bool, str, str]:
 
 
 BADGE = {"text": disclosure({})[2], **BADGE_PLACE}  # 대가 없는 가상 상품(기본)
+
+
+def _pill(text: str, top: int, dest: Path, left: int | None = None, size: int = 34) -> Path:
+    """반투명 어두운 둥근 바탕의 한 줄 글자(서비스 "AI 음성" 표시, devlog/promoreel.py와 같은 모양). left가 없으면 가운데."""
+    img = _canvas()
+    draw = ImageDraw.Draw(img)
+    font = _font(size)
+    l, t, r, b = draw.textbbox((0, 0), text, font=font)
+    pad_x, pad_y = 22, 12
+    box_w, box_h = r - l + 2 * pad_x, b - t + 2 * pad_y
+    x0 = (W - box_w) // 2 if left is None else left
+    draw.rounded_rectangle((x0, top, x0 + box_w, top + box_h), radius=box_h // 2, fill=(0, 0, 0, 170))
+    draw.text((x0 + pad_x - l, top + pad_y - t), text, font=font, fill=YELLOW)
+    img.save(dest)
+    return dest
 
 
 def badge_png(dest: Path, spec: dict = BADGE) -> Path:
@@ -150,11 +171,10 @@ def describe(product: dict, background: dict) -> str:
 
 
 def caption(product: dict, background: dict, mood: str) -> str:
-    song = next(t for t in devlog_music.TRACKS if t.file == _TRACKS[mood][0])
     ad, _, _, first = disclosure(product)
     return "\n".join([first, "", f"{product['brand']} '{product['name']}' · {background['ko']}",
                       "가상 브랜드·가상 상품으로 만든 변형 영상 예시예요.", "", "#광고 " * ad + TAGS, "",
-                      f"🎵 {song.credit()}"]) + "\n"
+                      f"🎵 {MUSIC_CREDITS[_TRACKS[mood][0]]}"]) + "\n"
 
 
 def make_variant(row: dict, library: dict, products: dict, folder: Path, *, lock=scene.gpu_lock, **kw) -> dict:

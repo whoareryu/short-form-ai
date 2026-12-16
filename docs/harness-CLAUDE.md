@@ -11,7 +11,7 @@
   - `movie_check.py`: 영화 홍보 쇼츠 결과 폴더 판정(`movie_variants`, `movie_hooks_distinct`, `movie_first_distinct`, `movie_facts`, `total_seconds`, `rights_manifest`). 기준값은 파일 안 `THRESHOLDS`. 설계 `docs/design/movie-promo.md` 5장
   - `variant_check.py`: 커머스 변형 한 편의 목록(JSON) 판정(`product_fidelity`, `face_consistency`, `unknown_faces`, 보조 기록 `clip_i`). 샷은 DINOv2 ≥ τ(`product_tau`)이면서 제품 마스크(BiRefNet) 안 Lab 색 거리 ≤ `color_tau`여야 통과. `worker/.venv`로 돌고 DINOv2·SigLIP은 `devlog/imagegen/.venv`를 불러 CPU로 잰다(한 편 약 90초, BiRefNet 최대 6.8GB, 배경 제거 코드는 `studio/gen/matte.py`). 두 문턱은 `tools/variant_calib.py` 보정 세트의 동일 오류율 지점. 기록 `docs/review-verification/commerce-ax.md` 2C
   - `disclosure_check.py`: 변형 영상 표시 판정(`disclosure_present` = 1.0). 메타(`disclosure.ai`·`ad`, 배지 문구·0초~끝 구간), 캡션 첫 줄("AI"·"광고"), 배지 영역 화소(같은 함수로 다시 그린 배지의 글자 안쪽 노랑·어두운 바탕을 초당 2장 전 구간 비교). 문구의 법적 충분성은 사람이 정한다
-- `tests/`: 하네스 테스트(`worker/.venv`로 돈다, `scripts/check.sh`가 돌린다). 받아쓰기는 가짜로 넣고 길이·박자는 실제 FFmpeg로 본다. `test_import_direction.py`는 의존 방향(harness → studio·devlog만)을 지킨다.
+- `tests/`: 하네스 테스트(`worker/.venv`로 돈다, `scripts/check.sh`가 돌린다). 받아쓰기는 가짜로 넣고 길이·박자는 실제 FFmpeg로 본다. `test_import_direction.py`는 의존 방향(harness → studio·devlog만, studio는 devlog를 부르지 않는다)을 지킨다.
 - `tools/`: 에이전트가 호출하는 도구.
 
 규칙
