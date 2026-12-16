@@ -206,9 +206,9 @@ export function UploadScreen() {
     <>
       <AppHeader light stepper={{ step: 0, skipped: false, failedAt: -1 }} />
       <main id="main" className="scene flex flex-col bg-cobalt-mist">
-        {/* 코발트 컬러 섹션: 흰 → 옅은 코발트. 놓기 칸은 유리 카드 */}
-        <div className="relative isolate overflow-hidden bg-[linear-gradient(180deg,var(--color-cobalt-mist)_0%,#d6e0fa_100%)]">
-          <span aria-hidden="true" className="absolute -right-[12%] -top-[30%] -z-[1] size-[60vmax] rounded-full bg-[radial-gradient(closest-side,rgb(110_139_255/0.4),transparent)]" />
+        {/* 진한 코발트 섹션(흰 제목·글자). 입구 카드와 놓기 칸은 흰 판 */}
+        <div className="scene-deep relative isolate overflow-hidden bg-cobalt [--tone:var(--color-cobalt)]">
+          <span aria-hidden="true" className="absolute -right-[18%] -top-[40%] -z-[1] size-[60vmax] rounded-full bg-[#2449c4]" />
         <EntryCards active="video" />
         <section className="mx-auto flex w-full max-w-[1320px] flex-col gap-8 px-5 py-10 md:px-10 md:py-16 lg:grid lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:items-center lg:gap-14">
           <div className="flex flex-col gap-5">
@@ -252,7 +252,7 @@ export function UploadScreen() {
               }}
             />
             {offline && (
-              <p role="alert" className="m-0 mb-3 rounded-sm border border-danger bg-danger-soft px-4 py-3 text-sm font-medium text-danger">
+              <p role="alert" className="scene m-0 mb-3 rounded-sm border border-danger bg-white px-4 py-3 text-sm font-medium text-danger">
                 서버에 연결할 수 없어요. 잠시 뒤 다시 영상을 골라 주세요.
               </p>
             )}
@@ -261,8 +261,8 @@ export function UploadScreen() {
         </section>
         </div>
 
-        {/* 타임라인 띠: 이 서비스가 하는 일(긴 영상에서 구간 고르기)을 그림으로. 코발트 → 남색 바탕 */}
-        <section aria-labelledby="how" className="scene-deep bg-[linear-gradient(180deg,var(--color-cobalt),var(--color-cobalt-deep))]">
+        {/* 타임라인 띠: 이 서비스가 하는 일(긴 영상에서 구간 고르기)을 그림으로. 위 코발트와 구분되는 짙은 남색 바탕 */}
+        <section aria-labelledby="how" className="scene-deep bg-cobalt-deep">
           <div className="mx-auto flex max-w-[1320px] flex-col gap-6 px-5 py-10 md:px-10 md:py-14">
             <div className="flex flex-col gap-1.5 md:flex-row md:items-baseline md:justify-between md:gap-6">
               <h2 id="how" className="m-0 text-title-sub">
@@ -312,11 +312,11 @@ const ENTRIES = [
   { key: "photo", href: "/photo", title: "영상 제작", desc: "사진 1~5장 → 홍보 영상" },
 ] as const;
 
-/** 첫 화면 입구 두 개(유리 카드). 지금 화면의 입구는 선택된 모양(코발트 테두리)으로, 다른 입구는 그 화면으로 가는 링크다. 밝은 컬러 섹션(.scene) 안에 둔다. */
+/** 첫 화면 입구 두 개(흰 판). 지금 화면의 입구는 선택된 모양(코발트 테두리)으로, 다른 입구는 그 화면으로 가는 링크다. 진한 원색 섹션(.scene-deep) 안에 둔다. */
 export function EntryCards({ active }: { active: "video" | "photo" }) {
   return (
     <nav aria-labelledby="new-project" className="mx-auto flex w-full max-w-[1320px] flex-col gap-3 px-5 pt-8 md:px-10 md:pt-10">
-      <h2 id="new-project" className="m-0 text-[13px] font-semibold text-fg-muted">
+      <h2 id="new-project" className="m-0 text-[14px] font-semibold text-fg-muted">
         무엇을 만들까요?
       </h2>
       <ul className="m-0 grid list-none grid-cols-2 gap-2.5 p-0 md:max-w-[640px] md:gap-3">

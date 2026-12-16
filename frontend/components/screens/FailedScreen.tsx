@@ -63,7 +63,7 @@ export function FailedScreen({ project, onChange }: ScreenProps) {
   };
 
   const code = [project.failure_code?.toUpperCase(), stamp(project.updated_at)].filter(Boolean).join(" · ");
-  const outline = "flex h-12 items-center rounded-md border border-line-strong bg-white/80 px-6 text-base font-semibold text-fg no-underline hover:bg-white";
+  const outline = "scene flex h-12 items-center rounded-md border border-white bg-white/90 px-6 text-base font-semibold text-fg no-underline hover:bg-white";
 
   return (
     <WorkScene
@@ -87,14 +87,14 @@ export function FailedScreen({ project, onChange }: ScreenProps) {
         </div>
 
         {error && (
-          <div role="alert" className="flex flex-col gap-1 rounded-md border border-danger bg-white/80 px-4 py-3.5 text-sm leading-[1.55]">
+          <div role="alert" className="flex flex-col gap-1 scene rounded-md border border-danger bg-white px-4 py-3.5 text-sm leading-[1.55]">
             <strong className="font-bold text-danger">다시 시도하지 못했어요</strong>
             <span className="text-fg-muted">네트워크 연결을 확인한 뒤 다시 눌러 주세요.</span>
           </div>
         )}
 
         {limitMessage && (
-          <div role="alert" className="flex flex-col gap-1 rounded-md border border-danger bg-white/80 px-4 py-3.5 text-sm leading-[1.55]">
+          <div role="alert" className="flex flex-col gap-1 scene rounded-md border border-danger bg-white px-4 py-3.5 text-sm leading-[1.55]">
             <strong className="font-bold text-danger">더 이상 다시 시도할 수 없어요</strong>
             <span className="text-fg-muted">{limitMessage}</span>
           </div>

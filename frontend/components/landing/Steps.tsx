@@ -60,16 +60,10 @@ const STEPS: { title: string; desc: string; media: ReactNode }[] = [
   },
 ];
 
-/** 숏폼이 만들어지는 순서. 앱의 네 단계(업로드 → 인물 선택 → 자막 검토 → 결과)와 같은 순서다. 청록 안개 컬러 섹션. */
+/** 숏폼이 만들어지는 순서. 앱의 네 단계(업로드 → 인물 선택 → 자막 검토 → 결과)와 같은 순서다. 진한 코랄 섹션(흰 글자), 그림은 흰 판. */
 export function Steps() {
   return (
-    <section aria-labelledby="steps-title" className="scene relative isolate overflow-hidden bg-teal-mist">
-      {/* 안개: 흐린 청록 덩어리 둘과 작은 입자 */}
-      <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-[1]">
-        <span className="absolute -left-[10%] top-[8%] size-[60vmax] rounded-full bg-[radial-gradient(closest-side,rgb(95_169_181/0.45),transparent)]" />
-        <span className="absolute -right-[15%] top-[45%] size-[55vmax] rounded-full bg-[radial-gradient(closest-side,rgb(46_127_140/0.28),transparent)]" />
-        <span className="absolute inset-0 bg-[radial-gradient(circle,rgb(79_179_192/0.55)_1.5px,transparent_2px)] [background-size:46px_46px] [mask-image:linear-gradient(180deg,black,transparent_60%)]" />
-      </div>
+    <section aria-labelledby="steps-title" className="scene scene-deep relative isolate overflow-hidden bg-coral-deep [--tone:var(--color-coral-deep)]">
       <div className="mx-auto flex w-full max-w-[1320px] flex-col gap-10 px-5 py-16 md:px-10 md:py-24">
         <div className="flex flex-col gap-4">
           <h2 id="steps-title" className="m-0 text-title-page text-ink">
@@ -83,11 +77,11 @@ export function Steps() {
           {STEPS.map((s, i) => (
             <li
               key={s.title}
-              className="grid gap-6 border-t border-teal/30 py-10 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:items-center lg:gap-14"
+              className="grid gap-6 border-t border-white/35 py-10 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:items-center lg:gap-14"
             >
               <div className="flex flex-col gap-3">
                 {/* 단계 번호(장식). 순서는 목록(ol)이 전한다. */}
-                <span className="font-mono text-[15px] font-semibold tabular-nums text-teal-ink" aria-hidden="true">
+                <span className="font-mono text-[15px] font-semibold tabular-nums text-white" aria-hidden="true">
                   {String(i + 1).padStart(2, "0")}
                 </span>
                 <div className="flex flex-col gap-2.5">

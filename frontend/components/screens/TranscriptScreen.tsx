@@ -147,7 +147,7 @@ export function TranscriptScreen({ project, onChange }: ScreenProps) {
             </div>
             {loadError ? (
               <div className="p-5">
-                <div role="alert" className="flex items-start gap-3 rounded-md border border-danger bg-white/80 px-4 py-3.5">
+                <div role="alert" className="flex items-start gap-3 scene rounded-md border border-danger bg-white px-4 py-3.5">
                   <span aria-hidden="true" className="font-bold text-danger">!</span>
                   <div className="flex flex-1 flex-col gap-1">
                     <span className="text-sm font-semibold">자막을 불러오지 못했어요</span>
@@ -213,7 +213,7 @@ export function TranscriptScreen({ project, onChange }: ScreenProps) {
 
             <div className="flex flex-col gap-2.5 border-t border-line px-5 pb-5 pt-4">
               {invalidInput && (
-                <div role="alert" className="flex items-start gap-3 rounded-md border border-danger bg-white/80 px-4 py-3.5">
+                <div role="alert" className="flex items-start gap-3 scene rounded-md border border-danger bg-white px-4 py-3.5">
                   <span aria-hidden="true" className="font-bold text-danger">!</span>
                   <div className="flex flex-1 flex-col gap-1">
                     <span className="text-sm font-semibold">마지막 안내 화면 입력을 확인해 주세요</span>
@@ -224,7 +224,7 @@ export function TranscriptScreen({ project, onChange }: ScreenProps) {
                 </div>
               )}
               {saveError && (
-                <div role="alert" className="flex items-start gap-3 rounded-md border border-danger bg-white/80 px-4 py-3.5">
+                <div role="alert" className="flex items-start gap-3 scene rounded-md border border-danger bg-white px-4 py-3.5">
                   <span aria-hidden="true" className="font-bold text-danger">!</span>
                   <div className="flex flex-1 flex-col gap-1">
                     <span className="text-sm font-semibold">수정 내용을 저장하지 못했어요</span>
