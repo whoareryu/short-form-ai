@@ -88,7 +88,8 @@ export function ProtagonistScreen({ project, onChange }: ScreenProps) {
     );
   }
 
-  // 합치거나 되돌리면 인물 목록이 바뀐다. 고른 주인공 id는 지금 그 id를 품은 묶음의 대표로 맞추고, 없어진 id는 버린다.
+  // 합치거나 되돌리면 인물 목록이 바뀐다. 묶음 대표는 목록 앞쪽 인물이라 낯선 얼굴일 수 있으므로, 바뀐 묶음에 걸린 주인공 선택은
+  // merge·reset에서 비우고 다시 고르게 한다. 아래 repOf는 다른 창에서 목록이 바뀐 경우 없는 id를 버리는 용도다.
   const repOf = (id: string) => project.persons.find((p) => p.person_id === id || p.members.some((m) => m.person_id === id));
   const selected = [...new Set(sel.map((id) => repOf(id)?.person_id).filter((id): id is string => !!id))];
   const picked = [...new Set(mergeSel.map((id) => repOf(id)?.person_id).filter((id): id is string => !!id))];
@@ -111,6 +112,8 @@ export function ProtagonistScreen({ project, onChange }: ScreenProps) {
 
   const merge = async () => {
     if (picked.length < 2) return;
+    // 합칠 묶음에 걸린 주인공 선택: 합친 뒤에는 대표(낯선 얼굴일 수 있다)로 바뀌므로 비운다.
+    const touched = sel.filter((id) => picked.includes(repOf(id)?.person_id ?? ""));
     const ok = await run(
       () => mergePersons(project.id, { person_ids: picked }),
       (e) => ({ title: "인물을 합치지 못했어요", body: mergeErrorText(e) }),
@@ -118,7 +121,12 @@ export function ProtagonistScreen({ project, onChange }: ScreenProps) {
     if (ok) {
       setMergeMode(false);
       setMergeSel([]);
-      setNotice(`${picked.length}명을 한 사람으로 합쳤어요. 이제 주인공을 골라 주세요.`);
+      setSel((s) => s.filter((id) => !touched.includes(id)));
+      setNotice(
+        touched.length
+          ? `${picked.length}명을 한 사람으로 합쳤어요. 합친 인물이 바뀌었으니 주인공을 다시 골라 주세요.`
+          : `${picked.length}명을 한 사람으로 합쳤어요. 이제 주인공을 골라 주세요.`,
+      );
     }
   };
 
@@ -129,12 +137,15 @@ export function ProtagonistScreen({ project, onChange }: ScreenProps) {
     );
     if (ok) {
       setMergeSel([]);
-      setNotice("합친 인물을 처음 찾은 그대로 되돌렸어요.");
+      setSel([]);
+      setNotice("합친 인물을 처음 찾은 그대로 되돌렸어요. 주인공을 다시 골라 주세요.");
     }
   };
 
   const n = selected.length;
   const m = picked.length;
+  // 고른 주인공 가운데 합친 묶음: 보내기 전에 구성원 얼굴을 모두 확인하게 한다.
+  const groups = project.persons.flatMap((p, i) => (selected.includes(p.person_id) && p.members.length > 1 ? [{ p, i }] : []));
   const ready = n > 0;
   const mergeText = n === 0 ? "선택한 얼굴이 없어요" : n === 1 ? "이 사람을 주인공으로 지정해요" : `얼굴 ${n}개를 같은 인물로 합쳐 주인공 A로 지정해요`;
 
@@ -319,6 +330,24 @@ export function ProtagonistScreen({ project, onChange }: ScreenProps) {
               </div>
             )}
             <span className="text-sm leading-[1.5] text-fg">{mergeText}</span>
+            {groups.map(({ p, i }) => (
+              <div key={p.person_id} className="flex flex-col gap-1.5 border-t border-line pt-3">
+                <span className="text-[13px] font-semibold text-fg">
+                  {label(i)} · {p.members.length}명을 합친 인물
+                </span>
+                <span className="flex flex-wrap pl-2">
+                  {p.members.map((mb, j) => (
+                    <img
+                      key={mb.person_id}
+                      src={mb.thumbnail_url}
+                      alt={`${label(i)}에 합친 얼굴 ${j + 1}`}
+                      className="-ml-2 size-9 max-w-none rounded-full border-2 border-white bg-media object-cover"
+                    />
+                  ))}
+                </span>
+                <span className="text-[13px] leading-[1.5] text-fg-muted">이 얼굴들은 모두 블러되지 않아요. 다른 사람이 섞였다면 합친 것을 되돌려 주세요.</span>
+              </div>
+            ))}
           </div>
 
           <div className="flex flex-col gap-2.5 border-t border-line pt-1">
