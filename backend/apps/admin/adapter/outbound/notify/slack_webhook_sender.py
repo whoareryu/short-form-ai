@@ -16,7 +16,7 @@ class SlackWebhookSender(AlertSender):
     def send(self, text: str) -> None:
         try:
             response = self._client.post(self._url, json={"text": text})
-        except httpx.HTTPError as e:
+        except (httpx.HTTPError, httpx.InvalidURL) as e:  # 주소 형식 오류 메시지에도 주소가 담길 수 있다
             raise AlertSendFailed(f"웹훅 연결 실패({type(e).__name__})") from None
         if response.status_code != 200:
             raise AlertSendFailed(f"웹훅 응답 {response.status_code}")
