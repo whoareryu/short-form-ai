@@ -106,7 +106,7 @@
   - 작업자: `run_claude`가 봉투의 `total_cost_usd`를 프로세스 안 합계에 더하고(실패 응답 봉투 포함), 루프가 작업을 받을 때 비우고 complete 때 `llm_cost_usd`(소수 6자리)로 보낸다. 로컬 Ollama와 LLM을 부르지 않는 작업은 0이다. 작업자는 한 번에 작업 하나만 처리해서 합계가 섞이지 않는다.
   - 계약: `job-results.schema.json`의 다섯 결과 모두에 선택 속성 `llm_cost_usd`(`$defs/llm_cost_usd`, 0~1000), 백엔드는 공통 부모 `JobResult`에 같은 필드. 자세한 규칙은 `docs/spec/editing-worker-contract.md` 4장.
   - 백엔드: `editing_jobs.llm_cost_usd`(`Numeric(10,4)`, NULL 허용) 열과 마이그레이션 `a1d2ecaf74fd`(열 추가만, 데이터 이전 없음). complete가 `Job.succeed`에 넘겨 저장한다. 키가 없으면 NULL이다.
-  - 관리자 API: `GET /api/v1/admin/llm-costs?range=today|7d|30d`(기본 7d). 성공한 작업을 (한국 날짜, 작업 종류)로 묶어 `{range, since, total_usd, rows: [{day, kind, cost_usd, jobs, unreported_jobs}]}`를 준다. 날짜는 완료 시각(`updated_at`)의 Asia/Seoul 날짜이고, `unreported_jobs`는 비용을 알리지 않은(옛 작업자) 성공 작업 수다. 화면은 PR 2가 만든 인사이트 화면(`/admin/insights`)에 붙일 일로 남아 있다.
+  - 관리자 API: `GET /api/v1/admin/llm-costs?range=today|7d|30d`(기본 7d). 성공한 작업을 (한국 날짜, 작업 종류)로 묶어 `{range, since, total_usd, rows: [{day, kind, cost_usd, jobs, unreported_jobs}]}`를 준다. 날짜는 완료 시각(`updated_at`)의 Asia/Seoul 날짜이고, `unreported_jobs`는 비용을 알리지 않은(옛 작업자) 성공 작업 수다. 화면은 인사이트 화면(`/admin/insights`)의 "LLM 비용(claude)" 절: 같은 기간 버튼을 따르고, 합계·비용 모름 건수·날짜×단계 표와 청구서와 다를 수 있다는 안내를 둔다(2026-12-16).
   - 빠지는 비용: 실패한 시도(fail·리스 만료)의 호출 비용은 보내지 않아 합계에 없다. devlog의 로그인 호출은 작업자 작업이 아니라 처음부터 들어오지 않는다.
   - 배포 순서: **백엔드 먼저**. 결과 객체가 정의 밖 키를 거부해서, 옛 백엔드는 새 작업자의 complete를 422로 거절하고 작업자는 그 작업을 다시 시도하지 않는 실패로 보고한다(사용자 프로젝트가 실패). `scripts/deploy.sh`는 백엔드 컨테이너를 먼저 올린 뒤 작업자를 다시 띄우므로 같은 커밋의 자동 배포는 이 순서를 지킨다. `BACKEND_TAG`로 백엔드를 옛 이미지에 고정해 둔 동안에는 작업자를 다시 띄우지 않는다.
 
@@ -248,7 +248,7 @@ PR #27은 닫혀 있다(머지 안 됨). 다시 열 때 아래를 넣는다.
 2. **고객 정보**: `/users`·상세·이메일 원문 보기, 화면. 검사 `email_masked`. 인사이트 `/insights`·`/insights/weekly-reports`와 주간 보고 볼륨도 여기서 했다(이미 있는 데이터만 써서 수집을 기다릴 필요가 없다).
 3. **방문 로그 수집**: core 미들웨어, `access_logs`, `CF-Connecting-IP`, 로그인 이벤트 표시, 비콘, 90일 정리, 처리방침 항목 메모. 검사 `access_log_fields`·`cf_ip`. 이 PR부터 데이터가 쌓이므로 처리방침(#27)과 순서를 맞춘다.
 4. **방문·감지 화면**: `/visits`, `/security`(인사이트와 주간 보고 볼륨은 PR 2로 옮겼다). 검사 `rules_synthetic`.
-5. **LLM 비용**(선택): 계약에 `llm_cost_usd`, 작업자·백엔드·스키마 함께. 관리자 API `GET /llm-costs`(3.1 구현 메모). 화면 표시는 PR 2가 만든 인사이트 화면(`/admin/insights`)에 더할 일로 남아 있다.
+5. **LLM 비용**(선택): 계약에 `llm_cost_usd`, 작업자·백엔드·스키마 함께. 관리자 API `GET /llm-costs`(3.1 구현 메모). 화면 표시는 인사이트 화면(`/admin/insights`)에 붙였다(2026-12-16).
 6. **슬랙 알림**(선택): 높음 등급, 타이머.
 
 PR 1·2는 3 없이도 쓸모가 있다. 3은 수집이 먼저 돌아야 4의 화면에 볼 것이 생긴다.

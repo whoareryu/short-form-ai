@@ -104,3 +104,14 @@ export type WeeklyReport = {
 
 /** GET /admin/insights/weekly-reports. connected=false면 서버에 보고 폴더가 붙어 있지 않다. */
 export type WeeklyReports = { connected: boolean; reports: WeeklyReport[] };
+
+export type LlmCostRow = {
+  day: string; // 한국 날짜
+  kind: string; // 작업 종류
+  cost_usd: number;
+  jobs: number;
+  unreported_jobs: number; // 비용을 알리지 않은 옛 작업자의 성공 작업 수
+};
+
+/** GET /admin/llm-costs. 작업자가 complete로 알린 claude 비용(봉투 total_cost_usd) 합. 청구서와 다를 수 있다. */
+export type LlmCosts = { range: InsightRange; since: string; total_usd: number; rows: LlmCostRow[] };

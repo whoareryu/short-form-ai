@@ -17,7 +17,7 @@ import {
   TH,
   useAdminApi,
 } from "@/components/admin/AdminFrame";
-import type { DailyCount, InsightRange, Insights, WeeklyReports } from "@/contracts/admin";
+import type { DailyCount, InsightRange, Insights, LlmCosts, WeeklyReports } from "@/contracts/admin";
 
 const RANGES: { key: InsightRange; label: string }[] = [
   { key: "today", label: "오늘" },
@@ -37,6 +37,7 @@ const JOB_KIND: Record<string, string> = {
 export function InsightsScreen() {
   const [range, setRange] = useState<InsightRange>("7d");
   const load = useAdminApi<Insights>(`/api/v1/admin/insights?range=${range}`);
+  const costs = useAdminApi<LlmCosts>(`/api/v1/admin/llm-costs?range=${range}`);
   const weekly = useAdminApi<WeeklyReports>("/api/v1/admin/insights/weekly-reports");
   if (load.kind === "denied" || load.kind === "error")
     return (
@@ -64,6 +65,10 @@ export function InsightsScreen() {
         </div>
       </div>
       {load.kind !== "ok" ? <AdminStatus load={load} /> : <Metrics data={load.data} />}
+      <section className="flex flex-col gap-3">
+        <h2 className={H2}>LLM 비용(claude)</h2>
+        <Costs load={costs} />
+      </section>
       <section className="flex flex-col gap-3">
         <h2 className={H2}>주간 성과 보고(devlog)</h2>
         <Weekly load={weekly} />
@@ -193,9 +198,19 @@ function DailyTable({ daily }: { daily: DailyCount[] }) {
   );
 }
 
-/** 숫자 칸은 오른쪽 정렬·고정폭 숫자, 글자 칸은 왼쪽 정렬(첫 행의 값 종류로 정한다). */
-function SimpleTable({ caption, head, rows }: { caption: string; head: string[]; rows: (string | number)[][] }) {
-  const numeric = head.map((_, i) => typeof rows[0]?.[i] === "number");
+/** 숫자 칸은 오른쪽 정렬·고정폭 숫자, 글자 칸은 왼쪽 정렬(첫 행의 값 종류로 정한다). 금액처럼 글자로 꾸민 숫자는 numericCols로 준다. */
+function SimpleTable({
+  caption,
+  head,
+  rows,
+  numericCols = [],
+}: {
+  caption: string;
+  head: string[];
+  rows: (string | number)[][];
+  numericCols?: number[];
+}) {
+  const numeric = head.map((_, i) => typeof rows[0]?.[i] === "number" || numericCols.includes(i));
   return (
     <div className={`${TABLE_BOX} max-h-[360px] overflow-y-auto`}>
       <table className={TABLE}>
@@ -218,6 +233,45 @@ function SimpleTable({ caption, head, rows }: { caption: string; head: string[];
         </tbody>
       </table>
     </div>
+  );
+}
+
+const usd = (v: number) => `$${v.toFixed(v < 1 ? 4 : 2)}`;
+
+/** 작업자가 알린 claude 비용(설계 3.1 구현 메모). 로컬 LLM이나 LLM을 부르지 않는 작업은 0달러로 센다. */
+function Costs({ load }: { load: AdminLoad<LlmCosts> }) {
+  if (load.kind !== "ok") return <AdminStatus load={load} />;
+  const { total_usd, rows } = load.data;
+  const unreported = rows.reduce((n, r) => n + r.unreported_jobs, 0);
+  return (
+    <>
+      <p className="m-0 text-sm text-fg-muted">
+        성공한 작업이 알린 claude 호출 비용 합이에요. 청구서와 다를 수 있어요: 실패한 시도의 비용은 빠지고, 내 Claude 로그인으로 도는 호출은
+        실제로 청구되지 않아요. 날짜는 완료 시각(한국) 기준이에요.
+      </p>
+      <dl className="m-0 grid grid-cols-2 gap-px overflow-hidden rounded-sm border border-line bg-line md:max-w-[480px]">
+        <div className="flex flex-col gap-1 bg-surface px-4 py-3">
+          <dt className="text-xs font-semibold text-fg-subtle">합계</dt>
+          <dd className="m-0 font-mono text-[22px] tabular-nums">{usd(total_usd)}</dd>
+        </div>
+        <div className="flex flex-col gap-1 bg-surface px-4 py-3">
+          <dt className="text-xs font-semibold text-fg-subtle">비용 모름(옛 작업자)</dt>
+          <dd className="m-0 font-mono text-[22px] tabular-nums">{unreported}건</dd>
+        </div>
+      </dl>
+      {rows.length === 0 ? (
+        <p className={P}>기간 안에 성공한 작업이 없어요.</p>
+      ) : (
+        <SimpleTable
+          caption="날짜·단계별 LLM 비용"
+          head={["날짜", "단계", "비용(USD)", "작업", "비용 모름"]}
+          numericCols={[2]}
+          rows={[...rows]
+            .sort((a, b) => b.day.localeCompare(a.day) || a.kind.localeCompare(b.kind))
+            .map((r) => [r.day, JOB_KIND[r.kind] ?? r.kind, usd(r.cost_usd), r.jobs, r.unreported_jobs])}
+        />
+      )}
+    </>
   );
 }
 
