@@ -137,12 +137,17 @@ def _inputs(src: Path, cuts: list[dict]) -> list[str]:
 
 
 def _cuts(cuts: list[dict], info: MediaInfo, video: int | None, audio: int | None) -> list[str]:
-    """컷을 이어 [vc](HDR이면 SDR로 바꾼 뒤)와 [ac]를 만든다. video·audio는 첫 컷 입력 번호(컷 i는 그 번호+i, 없으면 None)."""
+    """컷을 이어 [vc](HDR이면 SDR로 바꾼 뒤)와 [ac]를 만든다. video·audio는 첫 컷 입력 번호(컷 i는 그 번호+i, 없으면 None).
+
+    영상은 자르기 전에 원본 시각 k/fps 격자(평균 프레임 수)로 맞춘다(round=up: 각 시각에 떠 있는 프레임). 가변 프레임레이트
+    원본에서도 출력 n번째 프레임이 faces.timeline.source_time과 같은 원본 시각이 된다. 일정한 원본은 그대로다
+    (합성 VFR로 흐림 상자 대응 오차 최대 766ms → 8ms, docs/review-verification/worker-vfr.md). fps 뒤 시간 단위는
+    1/fps라 trim이 시작·끝을 프레임 단위로 반올림하므로 마이크로초(AVTB)로 되돌린다."""
     graph = []
     for i, cut in enumerate(cuts):
         a, b = _num(cut["start"]), _num(cut["end"])
         if video is not None:
-            graph.append(f"[{video + i}:v]trim=start={a}:end={b},setpts=PTS-STARTPTS[v{i}]")
+            graph.append(f"[{video + i}:v]fps={rate(info.fps)}:round=up,settb=AVTB,trim=start={a}:end={b},setpts=PTS-STARTPTS[v{i}]")
         if audio is not None:
             graph.append(f"[{audio + i}:a]atrim=start={a}:end={b},asetpts=PTS-STARTPTS[a{i}]")
     pads = "".join((f"[v{i}]" if video is not None else "") + (f"[a{i}]" if audio is not None else "")
