@@ -1,4 +1,5 @@
 import Link from "next/link";
+import type { CSSProperties } from "react";
 import { AppHeader } from "@/components/AppHeader";
 import { Logo } from "@/components/Logo";
 import { FaceStage } from "@/components/landing/FaceStage";
@@ -10,6 +11,7 @@ import { CREDITS, GALLERY, type Clip } from "@/components/landing/media";
 import { PhotoReel } from "@/components/landing/PhotoReel";
 import { Steps } from "@/components/landing/Steps";
 import { StickyCta } from "@/components/landing/StickyCta";
+import { Reveal, Tilt } from "@/components/landing/Tilt";
 import { SERVICE_DESCRIPTION, SERVICE_NAME } from "@/lib/brand";
 
 // 첫 화면 본문 폭: 헤더(AppHeader contained)와 모든 섹션이 같은 왼쪽·오른쪽 가장자리를 쓴다.
@@ -21,9 +23,9 @@ const PRIMARY = `${BTN} bg-accent text-accent-ink shadow-[0_1px_2px_rgb(15_23_42
 const SECONDARY = `${BTN} border border-line-strong/50 bg-white text-fg [@media(hover:hover)]:hover:border-line-strong [@media(hover:hover)]:hover:bg-paper`;
 
 /** 버튼 앞 작은 아이콘(16px, 선 1.6). 장식이라 화면 읽기 도구에는 숨긴다. */
-function Icon({ d }: { d: string }) {
+function Icon({ d, className = "" }: { d: string; className?: string }) {
   return (
-    <svg aria-hidden="true" viewBox="0 0 16 16" className="size-4 flex-none" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+    <svg aria-hidden="true" viewBox="0 0 16 16" className={`size-4 flex-none ${className}`} fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
       <path d={d} />
     </svg>
   );
@@ -34,6 +36,7 @@ const PHOTO = "M2.5 3.5h11v9h-11zM2.5 10.5l3-3 3 3 2-2 3 3M10.5 6.25a.75.75 0 1 
 const CHECK = "M3.5 8.5 6.5 11.5 12.5 4.5";
 const UPLOAD = "M8 11V3M4.5 6.5 8 3l3.5 3.5M3 11.5V13h10v-1.5";
 const CHEVRON = "M6 3.5 10.5 8 6 12.5";
+const ARROW = "M3 8h10M9 4l4 4-4 4";
 
 const FEATURES = [
   {
@@ -99,7 +102,7 @@ export function LandingScreen() {
         <script dangerouslySetInnerHTML={{ __html: INTRO_INIT }} />
         <IntroSplash />
         {/* 히어로: 흰 캔버스 왼쪽에 뱃지·제목·부제·입구 둘·키워드, 오른쪽에 어두운 스튜디오 창(HeroDeck). */}
-        <section className="scene bg-white">
+        <section className="scene overflow-x-clip bg-white">
           <div className={`${WRAP} grid gap-12 pb-16 pt-10 md:pb-24 md:pt-16 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:items-center lg:gap-14 lg:pb-28 lg:pt-20`}>
             <div className="hero-enter flex flex-col items-start">
               <p className="m-0 inline-flex min-h-8 flex-wrap items-center gap-x-2.5 gap-y-1 rounded-full border border-line bg-paper px-3.5 py-1.5 text-[13px] leading-none">
@@ -146,7 +149,7 @@ export function LandingScreen() {
         <Steps />
 
         {/* 실제로 만든 영상: 흰 캔버스 위 어두운 9:16 카드 일곱 장과 "내 영상으로" 카드 한 장. 넓은 화면 4열 2행, 좁은 화면 2열. */}
-        <section aria-labelledby="gallery-title" className="scene bg-white">
+        <section aria-labelledby="gallery-title" className="scene overflow-x-clip bg-white">
           <div className={`${WRAP} flex flex-col gap-10 py-20 md:gap-12 md:py-28`}>
             <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between md:gap-10">
               <div className="flex flex-col gap-4">
@@ -161,17 +164,19 @@ export function LandingScreen() {
                 손대지 않은 결과물에서 몇 초씩 잘라 소리 없이 보여 드려요. 숏폼의 원본 영상은 페이지 아래에 출처를 적었어요.
               </p>
             </div>
-            <ul className="m-0 grid list-none grid-cols-2 gap-3 p-0 md:grid-cols-4 md:gap-5">
-              {GALLERY.map((c) => (
-                <li key={c.name}>
+            {/* 화면에 들어올 때 카드가 뒤로 누운 자세에서 60ms 간격으로 일어선다(한 번). */}
+            <Reveal as="ul" replay={false} threshold={0.1} className="m-0 grid list-none grid-cols-2 gap-3 p-0 md:grid-cols-4 md:gap-5">
+              {GALLERY.map((c, i) => (
+                <li key={c.name} className="rv-card" style={{ "--d": `${i * 60}ms` } as CSSProperties}>
                   <GalleryCard clip={c} origin={origin(c)} />
                 </li>
               ))}
-              <li>
-                <div className="flex h-full min-h-[18rem] flex-col gap-4 rounded-2xl border border-accent/15 bg-accent-soft p-3 md:p-4">
+              <li className="rv-card" style={{ "--d": `${GALLERY.length * 60}ms` } as CSSProperties}>
+                {/* 내 영상 카드: 호버·포커스하면 떠오르며 기울고, 업로드 아이콘이 한 번 튀고, 버튼 화살표가 앞으로 민다. */}
+                <Tilt className="h-full rounded-2xl" bodyClassName="flex h-full min-h-[18rem] flex-col gap-4 border border-accent/15 bg-[#e9effd] p-3 md:p-4">
                   {/* 업로드 칸 모양(장식): 이 카드가 "영상 올리기"로 이어진다는 표시 */}
                   <div className="flex flex-1 flex-col items-center justify-center gap-3 rounded-xl border-[1.5px] border-dashed border-accent/35 bg-white/70 px-3 py-6 text-center">
-                    <span aria-hidden="true" className="grid size-11 place-items-center rounded-full bg-accent-soft text-accent-text">
+                    <span aria-hidden="true" className="hot-bob grid size-11 place-items-center rounded-full bg-accent-soft text-accent-text">
                       <Icon d={UPLOAD} />
                     </span>
                     <span className="flex flex-col gap-1">
@@ -187,16 +192,17 @@ export function LandingScreen() {
                     </p>
                     <Link href="/video" className={`${PRIMARY} h-11 w-full whitespace-nowrap px-3 text-[14px]`}>
                       숏폼 편집하기
+                      <Icon d={ARROW} className="hot-nudge" />
                     </Link>
                   </div>
-                </div>
+                </Tilt>
               </li>
-            </ul>
+            </Reveal>
           </div>
         </section>
 
         {/* 할 수 있는 일: 흰 카드 둘을 나란히. 그림은 같은 높이의 어두운 스튜디오 프레임에, 진행 순서·조건·버튼은 두 카드 모두 아래에 맞춘다. */}
-        <section aria-label="할 수 있는 일" className="scene bg-paper">
+        <section aria-label="할 수 있는 일" className="scene overflow-x-clip bg-paper">
           <div className={`${WRAP} flex flex-col gap-10 py-20 md:gap-12 md:py-28`}>
             <Marker n="04" tc="00:00:34:06">
               할 수 있는 일
@@ -210,10 +216,13 @@ export function LandingScreen() {
                     </h2>
                     <p className="m-0 max-w-[36em] leading-[1.7] text-fg-muted [text-wrap:pretty]">{f.desc}</p>
                   </div>
-                  <div className="deck flex h-[340px] items-center justify-center overflow-hidden rounded-xl border border-white/10 px-5 py-6">{f.stage}</div>
+                  {/* 그림 판: 마우스를 따라 최대 4deg 기울고 10px 앞으로 나온다. 그림은 들어올 때 한 번, 올릴 때마다 다시 움직인다. */}
+                  <Tilt kind="stage" className="rounded-xl" bodyClassName="deck flex h-[340px] items-center justify-center overflow-hidden border border-white/10 px-5 py-6">
+                    {f.stage}
+                  </Tilt>
                   <div className="mt-auto flex flex-col gap-5 border-t border-line pt-6">
                     <FeatureFacts f={f} />
-                    <Link href={f.href} className={`${PRIMARY} self-start`} aria-describedby={f.id}>
+                    <Link href={f.href} data-cta-hide="" className={`${PRIMARY} self-start`} aria-describedby={f.id}>
                       {f.cta}
                     </Link>
                   </div>
@@ -241,8 +250,9 @@ export function LandingScreen() {
                     <a href={c.url} target="_blank" rel="noopener noreferrer" className="min-w-0 font-medium text-fg underline decoration-line-strong/60 underline-offset-[3px] [@media(hover:hover)]:hover:decoration-fg">
                       {c.title}
                     </a>
-                    <span className="flex-none text-fg-muted">
-                      {c.author} · {c.license}
+                    <span className="flex flex-none items-center gap-2 text-fg-muted">
+                      {c.author}
+                      <span className="rounded-full border border-line bg-white px-2 py-0.5 text-[12px] font-medium leading-none text-fg-muted">{c.license}</span>
                     </span>
                   </li>
                 ))}
@@ -252,7 +262,7 @@ export function LandingScreen() {
               </p>
             </div>
           </section>
-          <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between md:gap-10">
+          <div className="flex flex-col gap-4 border-t border-line pt-8 md:flex-row md:items-center md:justify-between md:gap-10">
             <div className="flex flex-col gap-2">
               <Logo small />
               <p className="m-0 text-sm text-fg-muted">{SERVICE_DESCRIPTION}</p>

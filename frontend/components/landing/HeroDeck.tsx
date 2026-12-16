@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { IntroReplay } from "@/components/landing/IntroPlayer";
+import { Tilt } from "@/components/landing/Tilt";
 import { HERO, type Clip } from "@/components/landing/media";
 
 // 모니터 아래 재생 조작 단추(아이콘 + 글자). 터치 대상 44px.
@@ -15,6 +16,9 @@ const CONTROL =
  * 구간 위치는 "긴 원본에서 볼 만한 구간을 고른다"는 설명용 그림이다(카드들의 실제 원본은 여럿이다).
  * 미디어 빈을 누르면 그 숏폼으로 바뀐다. 움직임 줄이기 설정이면 영상을 틀지 않고 포스터와 구간 시작에 선 재생 헤드를 보인다.
  * 반복 재생이라 멈춤 단추를 둔다(누르면 저절로 다시 틀지 않는다. 움직임 줄이기 설정에서도 재생을 누르면 튼다).
+ * 3D(2026-12-17 지시서): 창 전체가 비스듬히(rotateX 4deg, rotateY -8deg) 떠 있고 히어로 섹션 위 마우스를 따라 돈다(Tilt hero).
+ * 안쪽은 translateZ로 층을 나눈다: 미디어 빈·타임라인(--depth-1) < 재생 조작·제목(--depth-2) < 9:16 모니터(--depth-3, 파란 빛 테두리).
+ * 재생하는 동안 A1 파형이 박자처럼 오르내리고, 재생한 만큼 파형에 옅은 파랑이 차며, 제목 아래 자막 진행 막대가 찬다.
  */
 const SOURCE = 600; // 10분 원본
 const FPS = 30;
@@ -50,6 +54,8 @@ export function HeroDeck() {
   const video = useRef<HTMLVideoElement>(null);
   const head = useRef<HTMLSpanElement>(null);
   const time = useRef<HTMLSpanElement>(null);
+  const fill = useRef<HTMLSpanElement>(null);
+  const cap = useRef<HTMLSpanElement>(null);
   // auto: 보일 때 저절로 재생(움직임 줄이기면 멈춤), stop·play: 사람이 고른 상태
   const [mode, setMode] = useState<"auto" | "stop" | "play">("auto");
   const [playing, setPlaying] = useState(false);
@@ -67,6 +73,8 @@ export function HeroDeck() {
     const draw = () => {
       const p = v.duration ? v.currentTime / v.duration : 0;
       if (head.current) head.current.style.transform = `translateX(${(p * 100).toFixed(2)}%)`;
+      if (fill.current) fill.current.style.transform = `scaleX(${p.toFixed(4)})`;
+      if (cap.current) cap.current.style.transform = `scaleX(${p.toFixed(4)})`;
       if (time.current) time.current.textContent = tc(range.start + p * (range.end - range.start));
     };
     const loop = () => {
@@ -108,13 +116,16 @@ export function HeroDeck() {
   }, [cur, mode, range.start, range.end]);
 
   return (
-    <div
-      role="group"
-      aria-label="편집 화면 예시: 긴 원본에서 고른 구간이 숏폼이 돼요"
-      className="hero-deck deck flex select-none flex-col overflow-hidden rounded-2xl border border-white/10 shadow-[0_1px_2px_rgb(15_23_42/0.08),0_32px_64px_-32px_rgb(15_23_42/0.45)]"
-    >
+    <div role="group" aria-label="편집 화면 예시: 긴 원본에서 고른 구간이 숏폼이 돼요" className="hero-deck">
+      <Tilt
+        kind="hero"
+        area="section"
+        scroll
+        className="rounded-2xl"
+        bodyClassName="deck flex select-none flex-col border border-white/10 shadow-[0_1px_2px_rgb(15_23_42/0.08),0_32px_64px_-32px_rgb(15_23_42/0.45),inset_0_1px_0_rgb(255_255_255/0.08)]"
+      >
       {/* 창 막대: 창 단추 점(장식), 제목, 지금 고른 숏폼 번호 */}
-      <div className="grid h-11 grid-cols-[1fr_auto_1fr] items-center gap-3 border-b border-line bg-sunken px-4">
+      <div className="grid h-11 grid-cols-[1fr_auto_1fr] items-center gap-3 rounded-t-2xl border-b border-line bg-sunken px-4">
         <span aria-hidden="true" className="flex gap-1.5">
           <span className="size-2.5 rounded-full bg-white/20" />
           <span className="size-2.5 rounded-full bg-white/20" />
@@ -126,9 +137,9 @@ export function HeroDeck() {
         </span>
       </div>
 
-      <div className="grid md:grid-cols-[minmax(0,13rem)_minmax(0,1fr)]">
+      <div className="p3d grid md:grid-cols-[minmax(0,13rem)_minmax(0,1fr)]">
         {/* 미디어 빈: 좁은 화면에서는 모니터 아래 썸네일 한 줄 */}
-        <div className="order-2 flex flex-col gap-2 border-t border-line p-3 md:order-none md:border-r md:border-t-0">
+        <div className="z-d1 order-2 flex flex-col gap-2 border-t border-line p-3 md:order-none md:border-r md:border-t-0">
           <span aria-hidden="true" className="hidden items-baseline justify-between px-1.5 pb-1 pt-0.5 text-[12px] md:flex">
             <span className="font-semibold text-fg-muted">미디어 빈</span>
             <span className="font-mono tabular-nums text-fg-subtle">{pad(HERO.length)}</span>
@@ -143,15 +154,16 @@ export function HeroDeck() {
         </div>
 
         {/* 프로그램 모니터 */}
-        <div className="flex flex-col items-center gap-3 bg-sunken/60 px-4 pb-4 pt-3">
-          <div aria-hidden="true" className="flex w-full items-center justify-between text-[12px]">
+        <div className="p3d flex flex-col items-center gap-3 bg-sunken/60 px-4 pb-4 pt-3">
+          <div aria-hidden="true" className="z-d1 flex w-full items-center justify-between text-[12px]">
             <span className="font-semibold text-fg-muted">프로그램</span>
             <span className="flex items-center gap-1.5">
               <span className="rounded-md border border-line-strong px-1.5 py-0.5 font-mono leading-none tabular-nums text-fg-muted">9:16</span>
               <span className="rounded-md border border-line-strong px-1.5 py-0.5 leading-none text-fg-muted">자막</span>
             </span>
           </div>
-          <div className="relative aspect-[9/16] w-[min(60%,15rem)] overflow-hidden rounded-xl bg-media ring-1 ring-white/10">
+          {/* 9:16 모니터: 가장 앞 층. 파란 빛 테두리와 아래 번짐으로 판에서 떠 보인다. */}
+          <div className="z-d3 relative aspect-[9/16] w-[min(60%,15rem)] overflow-hidden rounded-xl bg-media shadow-[0_0_0_1px_rgb(96_165_250/0.35),0_18px_40px_-12px_rgb(37_99_235/0.55),0_30px_60px_-20px_rgb(0_0_0/0.6)]">
             <video
               key={clip.name}
               ref={video}
@@ -164,7 +176,7 @@ export function HeroDeck() {
               poster={`/landing/${clip.name}.jpg`}
               width={540}
               height={960}
-              className="absolute inset-0 size-full object-cover"
+              className="screen-in absolute inset-0 size-full object-cover"
             >
               <source src={`/landing/${clip.name}.webm`} type="video/webm" />
               <source src={`/landing/${clip.name}.mp4`} type="video/mp4" />
@@ -176,9 +188,22 @@ export function HeroDeck() {
               {clip.length}
             </span>
           </div>
-          <p className="m-0 max-w-full truncate text-[14px] font-semibold text-fg">{clip.title}</p>
+          {/* 제목(자막처럼 단어가 차례로 올라온다)과 그 아래 자막 진행 막대 */}
+          <div className="z-d2 flex max-w-full flex-col items-center gap-1.5">
+            <p key={clip.name} className="m-0 max-w-full truncate text-[14px] font-semibold text-fg">
+              {clip.title.split(" ").map((w, i, all) => (
+                <span key={i} className="cap-word" style={{ "--i": i } as CSSProperties}>
+                  {w}
+                  {i < all.length - 1 && "\u00a0"}
+                </span>
+              ))}
+            </p>
+            <span aria-hidden="true" className="block h-0.5 w-24 overflow-hidden rounded-full bg-white/10">
+              <span ref={cap} className="block h-full w-full origin-left rounded-full bg-accent-text" style={{ transform: "scaleX(0)" }} />
+            </span>
+          </div>
           {/* 재생 조작: 재생·일시정지, 지금 타임코드, 인트로 다시 보기 */}
-          <div className="flex w-full items-center justify-between gap-2">
+          <div className="z-d2 flex w-full items-center justify-between gap-2">
             <button type="button" onClick={() => setMode(playing ? "stop" : "play")} className={CONTROL}>
               <svg aria-hidden="true" viewBox="0 0 16 16" className="size-4 fill-current">
                 {playing ? (
@@ -198,12 +223,12 @@ export function HeroDeck() {
       </div>
 
       {/* 타임라인 */}
-      <div aria-hidden="true" className="flex flex-col gap-2 border-t border-line px-3 pb-4 pt-3 md:px-4">
+      <div aria-hidden="true" data-playing={playing || undefined} className="p3d flex flex-col gap-2 rounded-b-2xl border-t border-line px-3 pb-4 pt-3 md:px-4">
         <div className="flex items-center justify-between text-[12px]">
           <span className="font-semibold text-fg-muted">타임라인</span>
           <span className="font-mono tabular-nums text-fg-subtle">원본 10:00</span>
         </div>
-        <div className="grid grid-cols-[1.75rem_minmax(0,1fr)] gap-x-2">
+        <div className="z-d1 grid grid-cols-[1.75rem_minmax(0,1fr)] gap-x-2">
           <div className="flex flex-col gap-1 pt-[18px] font-mono text-[11px] font-semibold text-fg-subtle">
             <span className="flex h-9 items-center">V1</span>
             <span className="flex h-7 items-center">A1</span>
@@ -250,13 +275,16 @@ export function HeroDeck() {
                     width={0.6}
                     y={14 - h * 12}
                     height={h * 24}
-                    className={inside ? "fill-fg-muted" : "fill-white/15"}
+                    className={inside ? "wave-live fill-fg-muted" : "fill-white/15"}
+                    style={inside ? ({ "--i": i } as CSSProperties) : undefined}
                   />
                 );
               })}
             </svg>
             {/* 재생 헤드(흰색): 고른 구간 안을 미리보기 재생에 맞춰 지나간다 */}
             <span className="pointer-events-none absolute inset-y-0" style={{ left: pct(range.start), width: span(range) }}>
+              {/* 재생한 만큼 A1에 옅은 파랑이 찬다 */}
+              <span ref={fill} className="absolute bottom-0 left-0 h-7 w-full origin-left rounded-[3px] bg-accent-text/25" style={{ transform: "scaleX(0)" }} />
               <span ref={head} className="absolute inset-0 block">
                 <span className="absolute -bottom-0.5 top-[16px] left-0 w-0.5 -translate-x-1/2 bg-white" />
                 <span className="absolute left-0 top-[11px] size-2.5 -translate-x-1/2 rotate-45 rounded-[2px] bg-white" />
@@ -265,6 +293,7 @@ export function HeroDeck() {
           </div>
         </div>
       </div>
+      </Tilt>
     </div>
   );
 }
@@ -284,7 +313,7 @@ function BinItem({ clip, n, on, onPick }: { clip: Clip; n: number; on: boolean; 
         alt=""
         width={540}
         height={960}
-        className={`block aspect-[9/16] w-11 flex-none rounded-md bg-media object-cover md:w-8 ${on ? "" : "opacity-80"}`}
+        className={`block aspect-[9/16] w-11 flex-none rounded-md bg-media object-cover transition-[transform,opacity] duration-300 ease-[var(--ease-pop)] md:w-8 ${on ? "scale-110" : "opacity-80"}`}
       />
       <span className="hidden min-w-0 flex-1 flex-col gap-0.5 md:flex">
         <span className="truncate text-[13px] font-semibold leading-[1.35] text-fg">{clip.title}</span>

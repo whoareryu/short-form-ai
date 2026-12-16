@@ -152,6 +152,8 @@
     font-family: var(--font-sans);
     word-break: keep-all;
     overflow-wrap: break-word;
+    /* 3D로 기운 판이 옆으로 삐져나와도 가로 스크롤이 생기지 않게 자른다(clip은 스크롤 상자를 만들지 않아 sticky를 깨지 않는다). */
+    overflow-x: clip;
     /* 붙어 있는 헤더(위)와 첫 화면의 떠 있는 입구(아래)가 키보드 포커스를 가리지 않게 스크롤 여백을 둔다. */
     scroll-padding-top: 5.5rem;
     scroll-padding-bottom: 6.5rem;
@@ -177,19 +179,218 @@
   from { opacity: 0; transform: translateY(4px); }
 }
 
-/* 움직임 원칙: 등장은 200~600ms, ease-out(cubic-bezier(0.23, 1, 0.32, 1)), transform·opacity만. 끝없이 반복하는 장식 움직임은 두지 않는다(영상 미리보기 재생만 반복한다).
-   움직임 줄이기 설정이면 위 @media가 모두 끈다. */
+/* 움직임 원칙(2026-12-17 사용자 지시서로 갱신): 과하지 않게, transform·opacity만, 60fps, 움직임 줄이기 설정이면 모두 끈다(위 @media + 아래 정지 규칙).
+   첫 화면은 CSS 3D로 깊이를 준다: 히어로 스튜디오 창은 비스듬히 떠 있고 마우스·스크롤을 따라 돌며, 카드는 호버하면 떠오르며 기운다.
+   설명 그림과 미니 위젯은 화면에 들어올 때 한 번 움직이고, 마우스를 올리면 다시 움직인다(components/landing/Tilt.tsx). */
 
-/* 첫 화면 등장: 처음 열 때(인트로가 있으면 끝난 뒤) 카피(.hero-enter)와 스튜디오 창(.hero-deck)이 8px 아래에서 한 번 나타난다.
-   페이지에서 저절로 움직이는 등장은 이것 하나다. */
+/* ── 움직임 토큰: 각도·이동량·깊이·그림자를 여기 한곳에 둔다. 강도는 --motion 하나로 조절한다(1.5면 모두 1.5배). ── */
+:root {
+  --motion: 1.5; /* 2026-12-17 후속 지시: 1 → 1.5 */
+  --perspective: 1400px;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-pop: cubic-bezier(0.34, 1.56, 0.64, 1); /* 살짝 튀었다 자리 잡는 등장(번호·체크·칩) */
+  /* 히어로 스튜디오 창 */
+  /* 가만히 있을 때 자세는 작게(기운 판의 작은 글자가 덜 흐리게), 마우스 반응은 크게 둔다. 실효값은 여기에 --motion을 곱한 값. */
+  --hero-rest-x: 3deg; /* 실효 4.5deg */
+  --hero-rest-y: -6deg; /* 실효 -9deg */
+  --hero-range: 7deg; /* 마우스로 더해지는 최대 각, 실효 10.5deg */
+  --hero-scroll: 8deg; /* 히어로를 지나 스크롤하면 뒤로 눕는 각 */
+  --depth-1: 16px; /* 레이어 분리(translateZ): 미디어 빈·타임라인 */
+  --depth-2: 32px; /* 재생 조작 */
+  --depth-3: 52px; /* 9:16 모니터 */
+  /* 카드(만드는 순서, 결과물, 내 영상 카드) */
+  --card-tilt: 7deg;
+  --card-lift: 8px;
+  --card-pop: 18px;
+  /* 설명 그림 판(할 수 있는 일) */
+  --stage-tilt: 4deg;
+  --stage-pop: 10px;
+  /* 그림자·빛 반사 */
+  --shadow-shift: 16px; /* 포인터 반대쪽으로 밀리는 그림자 이동 */
+  --shadow-lift: 0.35; /* 떠올랐을 때 그림자 진하기 */
+  --glare: 0.14; /* 포인터 쪽 빛 반사 진하기 */
+  /* 등장 */
+  --enter-rise: 28px;
+  --enter-tilt: 14deg;
+}
+/* 좁은 화면: 3D 각도와 깊이를 줄인다(옆이 잘리거나 가로 스크롤이 생기지 않게). */
+@media (max-width: 640px) {
+  :root {
+    --motion: 1; /* 좁은 화면은 키우지 않고 아래 줄인 값을 그대로 쓴다 */
+    --hero-rest-x: 2deg;
+    --hero-rest-y: -3deg;
+    --hero-range: 0deg;
+    --depth-1: 6px;
+    --depth-2: 10px;
+    --depth-3: 16px;
+    --card-tilt: 4deg;
+    --enter-tilt: 8deg;
+  }
+}
+
+/* ── 기울기 틀(Tilt): 바깥 .tilt가 원근을 갖고, 안 .tilt-body만 돈다. JS는 --px·--py·--h·--sy만 쓴다.
+   components 층에 두어 Tailwind 유틸리티(높이·모서리 등)가 덮어쓸 수 있게 한다. ── */
+@layer components {
+.tilt {
+  position: relative;
+  perspective: var(--perspective);
+}
+.tilt--card { --rx0: 0deg; --ry0: 0deg; --rng: var(--card-tilt); --lift: var(--card-lift); --pop: var(--card-pop); --sx: 0deg; }
+.tilt--stage { --rx0: 0deg; --ry0: 0deg; --rng: var(--stage-tilt); --lift: 0px; --pop: var(--stage-pop); --sx: 0deg; }
+.tilt--hero { --rx0: var(--hero-rest-x); --ry0: var(--hero-rest-y); --rng: var(--hero-range); --lift: 0px; --pop: 0px; --sx: var(--hero-scroll); }
+.tilt:hover, .tilt:has(:focus-visible) { z-index: 1; }
+.tilt-body {
+  position: relative;
+  border-radius: inherit;
+  transform-style: preserve-3d;
+  transform:
+    translate3d(0, calc(var(--h, 0) * var(--lift) * -1 * var(--motion)), calc(var(--h, 0) * var(--pop) * var(--motion)))
+    rotateX(calc((var(--rx0) + var(--sy, 0) * var(--sx) - var(--py, 0) * var(--rng)) * var(--motion)))
+    rotateY(calc((var(--ry0) + var(--px, 0) * var(--rng)) * var(--motion)));
+}
+/* 움직이는 동안만 합성 층을 둔다. */
+.tilt[data-tilting] > :is(.tilt-body, .tilt-shadow) { will-change: transform; }
+/* 포인터 쪽 빛 반사: 큰 원형 빛이 포인터를 따라 옮겨 간다(transform), 세기는 --h(opacity). */
+.tilt-glare {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  overflow: hidden;
+  pointer-events: none;
+  opacity: calc(var(--h, 0) * var(--glare) * var(--motion));
+}
+.tilt-glare::before {
+  content: "";
+  position: absolute;
+  inset: -50%;
+  background: radial-gradient(circle at center, #ffffff 0%, rgb(255 255 255 / 0) 38%);
+  transform: translate3d(calc(var(--px, 0) * 25%), calc(var(--py, 0) * 25%), 0);
+}
+/* 바닥 그림자: 정지된 흐림 판을 포인터 반대쪽으로 옮기고(transform), 떠오를수록 진하게(opacity). */
+.tilt-shadow {
+  position: absolute;
+  inset: 10% 8% -3%;
+  border-radius: 24px;
+  background: rgb(15 23 42 / 0.55);
+  filter: blur(26px);
+  pointer-events: none;
+  opacity: calc(var(--h, 0) * var(--shadow-lift) * var(--motion));
+  transform: translate3d(
+    calc(var(--px, 0) * var(--shadow-shift) * -1 * var(--motion)),
+    calc((var(--h, 0) * 14px - var(--py, 0) * var(--shadow-shift) * 0.5) * var(--motion)),
+    0
+  );
+}
+.tilt--hero > .tilt-shadow {
+  inset: 14% 4% -4% 12%;
+  opacity: calc(0.42 + var(--h, 0) * 0.12);
+  filter: blur(40px);
+}
+/* 3D 레이어: 부모마다 preserve-3d를 이어야 앞으로 나온다(overflow·opacity·filter가 있으면 납작해진다). */
+.p3d { transform-style: preserve-3d; }
+/* 기운 판과 앞으로 나온 층의 뒷면을 숨긴다(Chrome에서 기운 판 글자 흐림이 줄어든다). */
+.tilt--hero .tilt-body, .z-d1, .z-d2, .z-d3 { backface-visibility: hidden; }
+.z-d1 { transform: translateZ(calc(var(--depth-1) * var(--motion))); }
+.z-d2 { transform: translateZ(calc(var(--depth-2) * var(--motion))); }
+.z-d3 { transform: translateZ(calc(var(--depth-3) * var(--motion))); }
+}
+
+/* 호버·키보드 포커스 반응(카드 안 작은 요소) */
+.hot-pop { transition: transform 0.35s var(--ease-pop), background-color 0.2s var(--ease-out); }
+.hot-nudge { transition: transform 0.3s var(--ease-out); }
+.hot-zoom { transition: transform 0.6s var(--ease-out); }
+@media (hover: hover) and (pointer: fine) {
+  .tilt:hover .hot-pop { transform: scale(1.14); }
+  .tilt:hover .hot-accent { background-color: var(--color-accent); }
+  .tilt:hover .hot-zoom { transform: scale(1.05); }
+  .tilt:hover .hot-nudge, a:hover > .hot-nudge { transform: translateX(3px); }
+  .tilt:hover .hot-bob { animation: hotBob 0.7s var(--ease-out); }
+}
+.tilt:has(:focus-visible) .hot-pop { transform: scale(1.14); }
+.tilt:has(:focus-visible) .hot-accent { background-color: var(--color-accent); }
+:focus-visible > .hot-nudge, .tilt:has(:focus-visible) .hot-nudge { transform: translateX(3px); }
+@keyframes hotBob {
+  40% { transform: translateY(-5px); }
+}
+
+/* ── 첫 화면 등장: 처음 열 때(인트로가 있으면 끝난 뒤) 카피가 아래에서, 스튜디오 창이 뒤로 누운 자세에서 한 번 일어선다. ── */
 .hero-enter {
-  animation: heroRise 0.5s cubic-bezier(0.23, 1, 0.32, 1) both;
+  animation: heroRise 0.6s var(--ease-out) both;
 }
 .hero-deck {
-  animation: heroRise 0.6s cubic-bezier(0.23, 1, 0.32, 1) 0.12s both;
+  animation: heroDeckIn 1s var(--ease-out) 0.12s both;
 }
 @keyframes heroRise {
-  from { opacity: 0; transform: translateY(8px); }
+  from { opacity: 0; transform: translateY(12px); }
+}
+@keyframes heroDeckIn {
+  from {
+    opacity: 0;
+    transform: perspective(var(--perspective)) translateY(calc(var(--enter-rise) * var(--motion))) rotateX(calc(var(--enter-tilt) * var(--motion))) scale(0.95);
+  }
+}
+
+/* 히어로 모니터: 숏폼을 고르면 화면이 살짝 돌며 들어오고(0.45초), 제목 단어가 차례로 올라온다(단어마다 45ms). */
+.screen-in { animation: screenIn 0.45s var(--ease-pop) both; }
+@keyframes screenIn {
+  from { opacity: 0.2; transform: scale(0.9) rotateY(calc(-14deg * var(--motion))); }
+}
+.cap-word { display: inline-block; animation: capWord 0.36s var(--ease-out) calc(var(--i, 0) * 45ms + 0.1s) both; }
+@keyframes capWord {
+  from { opacity: 0; transform: translateY(7px); }
+}
+/* A1 파형: 재생 중일 때 고른 구간의 막대가 박자처럼 오르내린다(보이는 동안만 재생되므로 화면 밖에서는 멈춘다). */
+.wave-live { transform-box: fill-box; transform-origin: center; }
+[data-playing] .wave-live { animation: waveBeat 0.52s ease-in-out calc(var(--i, 0) * -90ms) infinite alternate; }
+@keyframes waveBeat {
+  to { transform: scaleY(0.45); }
+}
+
+/* ── 화면에 들어올 때 한 번(Reveal): armed면 시작 자세로 멈춰 있고, in이면 한 번 재생, done·속성 없음이면 끝 모습. ── */
+[data-reveal="armed"] * { animation-play-state: paused !important; }
+:is([data-reveal="armed"], [data-reveal="in"]) {
+  & .rv-rise { animation: rvRise 0.7s var(--ease-out) var(--d, 0ms) both; }
+  & .rv-card { animation: rvCard 0.8s var(--ease-out) var(--d, 0ms) both; }
+  & .rv-fade { animation: rvFade 0.5s var(--ease-out) var(--d, 0ms) both; }
+  & .rv-pop { animation: rvPop 0.5s var(--ease-pop) var(--d, 0ms) both; }
+  & .rv-grow-x { transform-origin: left center; animation: rvGrowX 0.9s var(--ease-out) var(--d, 0ms) both; }
+  & .rv-grow-x-r { transform-origin: right center; animation: rvGrowX 0.6s var(--ease-out) var(--d, 0ms) both; }
+  & .rv-sweep { animation: rvSweep 1.2s var(--ease-out) var(--d, 0ms) both; }
+  & .rv-slide { animation: rvSlide 0.8s var(--ease-out) var(--d, 0ms) both; }
+  & .rv-fan { animation: rvFan 0.75s var(--ease-pop) var(--d, 0ms) both; }
+  & .rv-bob { animation: hotBob 0.7s var(--ease-out) var(--d, 0ms) both; }
+  & .rv-zoom { animation: rvZoom 0.9s var(--ease-out) var(--d, 0ms) both; }
+  & .rv-fly { animation: rvFly 0.75s var(--ease-out) var(--d, 0ms) both; }
+  & .rv-assemble { animation: rvAssemble 0.85s var(--ease-out) var(--d, 0ms) both; }
+}
+@keyframes rvRise { from { opacity: 0; transform: translateY(10px); } }
+@keyframes rvCard {
+  from { opacity: 0; transform: perspective(var(--perspective)) translateY(calc(var(--enter-rise) * var(--motion))) rotateX(calc(var(--enter-tilt) * var(--motion))); }
+}
+@keyframes rvFade { from { opacity: 0; } }
+@keyframes rvPop { from { opacity: 0; transform: scale(0.55); } }
+@keyframes rvGrowX { from { transform: scaleX(0); } }
+@keyframes rvSweep { from { transform: translateX(var(--from, -100%)); } }
+@keyframes rvSlide { from { opacity: 0; transform: translateX(var(--from, -60%)); } }
+/* rvFan: --fx는 가운데로 겹치는 자리(기하 값)라 배수를 곱하지 않고, 회전 --fr만 --motion을 따른다. */
+@keyframes rvFan { from { transform: translateX(var(--fx, 0%)) rotate(calc(var(--fr, 0deg) * var(--motion))) scale(0.92); } }
+@keyframes rvZoom { from { transform: scale(1); } }
+@keyframes rvFly {
+  from {
+    opacity: 0;
+    transform: translate3d(calc(var(--fx, 0px) * var(--motion)), calc(var(--fy, 0px) * var(--motion)), 0) rotate(calc(var(--fr, 0deg) * var(--motion))) scale(1.25);
+  }
+}
+@keyframes rvAssemble {
+  from { opacity: 0; transform: perspective(800px) translateX(-24%) rotateY(calc(-38deg * var(--motion))) scale(0.86); }
+}
+
+/* 움직임 줄이기: 기울기·깊이·그림자 이동도 없앤 정지 자세. 애니메이션은 위 @media가 모두 끈다. */
+@media (prefers-reduced-motion: reduce) {
+  .tilt-body, .z-d1, .z-d2, .z-d3 { transform: none !important; }
+  .tilt-glare { display: none; }
+  .tilt-shadow { opacity: 0.25 !important; transform: none !important; }
+  .tilt:not(.tilt--hero) > .tilt-shadow { display: none; }
 }
 
 /* 인트로 스플래시(components/landing/IntroPlayer.tsx): <html data-intro="play">일 때만 화면 전체를 덮고, 끝나면 0.6초에 사라진다.
