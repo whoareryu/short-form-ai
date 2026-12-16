@@ -1,7 +1,6 @@
 import { AuthMenu } from "@/components/AuthMenu";
 import { Logo } from "@/components/Logo";
 import { NicknameGate } from "@/components/NicknameGate";
-import { ThemeToggle } from "@/components/ThemeToggle";
 import type { StepperState } from "@/lib/flow";
 
 const LABELS = ["업로드", "인물 선택", "자막 검토", "결과"];
@@ -99,7 +98,6 @@ export function AppHeader({ stepper, project, light = false, tone }: { stepper?:
         <div className="flex items-center justify-end gap-2">
           {project && <ProjectChip project={project} className="hidden lg:inline" />}
           <AuthMenu />
-          <ThemeToggle />
         </div>
       </div>
 
@@ -111,7 +109,6 @@ export function AppHeader({ stepper, project, light = false, tone }: { stepper?:
             {/* 아주 좁은 화면(< 400px)에서는 프로젝트 번호를 빼서 넘치지 않게 한다 */}
             {project && <ProjectChip project={project} className="hidden min-[400px]:inline" />}
             <AuthMenu />
-            <ThemeToggle />
           </div>
         </div>
         {stepper && (

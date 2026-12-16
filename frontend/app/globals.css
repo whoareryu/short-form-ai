@@ -2,40 +2,37 @@
 /* CLAUDE.md는 frontend 밖(docs/)을 가리키는 심볼릭 링크라 Turbopack이 읽지 못한다. 스캔에서 뺀다. */
 @source not "../CLAUDE.md";
 
-/* dark: 변형은 기기 설정이 아니라 <html data-theme="dark">를 따른다(그림자처럼 토큰으로 못 바꾸는 값에 쓴다). */
-@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
-
-/* 디자인 토큰: "컬러 편집실"(docs/design/frontend-visual.md). 작업 화면은 어두운 바탕이 기본이고 밝은 화면([data-theme="light"])이 덮어쓴다.
+/* 디자인 토큰: "컬러 편집실"(docs/design/frontend-visual.md). 사이트는 밝은 화면 하나다(나이트 모드 없음).
    주색은 코발트다. 채움(주 버튼, 선택 구간)은 accent·accent-soft·accent-ink(흰 글자), 글자와 선(링크, 포커스, 선택 테두리, 진행 막대)은 accent-text.
-   노란색(brand)은 로고와 재생 헤드에만 쓴다. 첫 화면·업로드 화면·작업 화면의 컬러 섹션은 .scene이 테마와 무관하게 밝은 값으로 덮어쓴다.
+   노란색(brand)은 로고와 재생 헤드에만 쓴다. 첫 화면·업로드 화면·작업 화면의 컬러 섹션은 .scene이 섹션에 맞는 밝은 값으로 덮어쓴다.
    작업 화면 칸은 1px line으로 나눈 패널이다. 그림자는 대화상자(shadow-modal)에만 쓴다. */
 @theme {
-  --color-bg: #1b1c1f;
-  --color-surface: #232529;
-  --color-raised: #2c2f34;
-  --color-sunken: #151619;
-  --color-line: #34373c;
-  --color-line-strong: #4a4e55;
-  --color-fg: #ecebe7;
-  --color-fg-muted: #a6a9af;
-  --color-fg-subtle: #989ca3;
+  --color-bg: #eceef1;
+  --color-surface: #f8f9fa;
+  --color-raised: #e2e5e9;
+  --color-sunken: #dfe2e6;
+  --color-line: #d3d7dc;
+  --color-line-strong: #a9afb7;
+  --color-fg: #15171a;
+  --color-fg-muted: #4d535c;
+  --color-fg-subtle: #5f6670;
   --color-accent: #2d5be3;
   --color-accent-hover: #2149c2;
-  --color-accent-soft: rgb(110 139 255 / 0.18);
+  --color-accent-soft: rgb(45 91 227 / 0.14);
   --color-accent-ink: #ffffff;
-  --color-accent-text: #7d97ff;
+  --color-accent-text: #2449c4;
   /* 노란색: 로고와 재생 헤드(편집기 상징) 전용. 밝은 바탕 위 선·글자는 brand-text(짙은 황토)를 쓴다. */
   --color-brand: #f2c14e;
-  --color-brand-text: #f2c14e;
+  --color-brand-text: #8a5a00;
   /* 경고 상태(관리자 보안 화면). 노란 계열이지만 브랜드와 따로 둔다. */
-  --color-warn: #f2c14e;
-  --color-warn-soft: rgb(242 193 78 / 0.14);
-  --color-danger: #ff7a6b;
-  --color-danger-soft: rgb(255 122 107 / 0.1);
-  --color-off: #5a5e65;
+  --color-warn: #8a5a00;
+  --color-warn-soft: rgb(242 193 78 / 0.22);
+  --color-danger: #b3261e;
+  --color-danger-soft: rgb(179 38 30 / 0.08);
+  --color-off: #a9afb7;
   --color-media: #101113; /* 영상·썸네일 자리(편집기 모니터처럼 늘 검다) */
 
-  /* 컬러 섹션 팔레트(테마와 무관). 첫 화면·업로드 화면·작업 화면(components/WorkScene.tsx)의 섹션 바탕과 장식에 쓴다. */
+  /* 컬러 섹션 팔레트. 첫 화면·업로드 화면·작업 화면(components/WorkScene.tsx)의 섹션 바탕과 장식에 쓴다. */
   --color-ink: #16171a; /* 밝은 섹션 위 본문 */
   --color-cobalt: #2d5be3;
   --color-cobalt-hi: #6e8bff;
@@ -95,34 +92,12 @@
 }
 
 :root {
-  color-scheme: dark;
-}
-
-/* 밝은 화면. ThemeToggle이 <html data-theme>를 바꾼다. */
-[data-theme="light"] {
-  --color-bg: #eceef1;
-  --color-surface: #f8f9fa;
-  --color-raised: #e2e5e9;
-  --color-sunken: #dfe2e6;
-  --color-line: #d3d7dc;
-  --color-line-strong: #a9afb7;
-  --color-fg: #15171a;
-  --color-fg-muted: #4d535c;
-  --color-fg-subtle: #5f6670;
-  --color-accent-soft: rgb(45 91 227 / 0.14);
-  --color-accent-text: #2449c4;
-  --color-brand-text: #8a5a00;
-  --color-warn: #8a5a00;
-  --color-warn-soft: rgb(242 193 78 / 0.22);
-  --color-danger: #b3261e;
-  --color-danger-soft: rgb(179 38 30 / 0.08);
-  --color-off: #a9afb7;
   color-scheme: light;
 }
 
 /* 컬러 섹션·유리 카드는 components 층에 두어 Tailwind 유틸리티가 덮어쓸 수 있게 한다. */
 @layer components {
-/* 밝은 컬러 섹션(첫 화면, /video, /photo, 프로젝트 작업 화면, 로그인, 404). 테마와 무관하게 밝은 값으로 덮어써서 안의 토큰 클래스가 그대로 읽히게 한다.
+/* 밝은 컬러 섹션(첫 화면, /video, /photo, 프로젝트 작업 화면, 로그인, 404). 기본 토큰을 섹션에 맞는 밝은 값으로 덮어써서 안의 토큰 클래스가 그대로 읽히게 한다.
    섹션 바탕색은 쓰는 쪽이 팔레트 토큰으로 정한다. */
 .scene {
   --color-bg: #ffffff;
@@ -276,12 +251,9 @@
   inset: 0;
   transform: rotateY(180deg);
 }
-/* 바닥 그림자: 원 아래 타원 */
+/* 바닥 그림자: 밝은 컬러 섹션 위 원 아래 타원 */
 .hero-floor {
-  background: radial-gradient(closest-side, rgb(0 0 0 / 0.45), transparent);
-}
-[data-theme="light"] .hero-floor {
-  background: radial-gradient(closest-side, rgb(21 23 26 / 0.18), transparent);
+  background: radial-gradient(closest-side, rgb(7 26 92 / 0.22), transparent);
 }
 
 /* 인트로 스플래시(components/landing/IntroPlayer.tsx): <html data-intro="play">일 때만 화면 전체를 덮고, 끝나면 0.6초에 사라진다.
@@ -303,9 +275,4 @@ html[data-intro="play"] {
 }
 html[data-intro="play"] :is(.brand-wipe, .brand-head, .hero-carousel) {
   animation-play-state: paused;
-}
-
-/* 밝은 컬러 섹션 위 3D 캐러셀 바닥 그림자 */
-.scene .hero-floor {
-  background: radial-gradient(closest-side, rgb(7 26 92 / 0.22), transparent);
 }
