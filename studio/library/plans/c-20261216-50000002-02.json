@@ -12,7 +12,7 @@
       "asset_ids": []
     },
     "target": "크림을 고를 때 제형과 발림 차이가 궁금한 사람",
-    "angle": "젤크림과 일반 크림을 같은 양, 같은 유리판 위에서 펴 보고 질감 차이를 나란히 비교",
+    "angle": "크림 제형과 젤 제형이 어떻게 다른지 모레결 수분 젤크림의 제형 특징으로 설명",
     "hook": "question",
     "format": "comparison_test",
     "cta": "comment",
@@ -34,22 +34,22 @@
     "lines": [
       {
         "beat": "hook",
-        "text": "같은 크림인데 왜 느낌이 다를까?",
+        "text": "젤크림과 크림, 제형이 어떻게 다를까?",
         "seconds": 2.0
       },
       {
         "beat": "context",
-        "text": "같은 양, 같은 유리판에 올려 봤어요",
+        "text": "크림 제형은 도톰하게 감싸는 타입",
         "seconds": 2.5
       },
       {
         "beat": "product_reveal",
-        "text": "왼쪽은 일반 크림, 오른쪽은 모레결",
+        "text": "젤 제형은 모레결 수분 젤크림",
         "seconds": 2.5
       },
       {
         "beat": "demo",
-        "text": "똑같이 한 번씩 넓게 펴 볼게요",
+        "text": "투명한 젤 질감의 수분 크림이에요",
         "seconds": 3.0
       },
       {

@@ -12,7 +12,7 @@
       "asset_ids": []
     },
     "target": "건조한 겨울에 가볍게 챙길 화장품을 찾는 2030",
-    "angle": "겨울 파우치에 넣을 세 가지를 순서대로 짧게 평가",
+    "angle": "겨울 파우치에 넣을 세 가지를 순서대로 짧게 소개",
     "hook": "number_list",
     "format": "review_list",
     "cta": "search",
@@ -34,7 +34,7 @@
     "lines": [
       {
         "beat": "hook",
-        "text": "겨울 파우치 꿀템 3가지, 3번 주목",
+        "text": "겨울 파우치 3가지 구성, 3번 주목",
         "seconds": 2.2
       },
       {

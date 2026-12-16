@@ -12,7 +12,7 @@
       "asset_ids": []
     },
     "target": "번들거림이 신경 쓰여 파우더를 고르는 사람",
-    "angle": "같은 조명, 같은 양으로 일반 파우더와 나란히 발라 질감 차이를 눈으로 비교",
+    "angle": "루스 파우더와 블러 파우더가 어떻게 다른지 모아결 소프트 블러 파우더의 입자 특징으로 설명",
     "hook": "comparison",
     "format": "comparison_test",
     "cta": "comment",
@@ -34,37 +34,37 @@
     "lines": [
       {
         "beat": "hook",
-        "text": "파우더 A와 B, 뭐가 더 고울까요?",
+        "text": "루스 파우더와 블러 파우더, 뭐가 다를까요?",
         "seconds": 2.0
       },
       {
         "beat": "context",
-        "text": "조명도 양도 똑같이 맞췄어요",
+        "text": "번들거림이 신경 쓰일 때 찾는 파우더",
         "seconds": 2.2
       },
       {
         "beat": "demo",
-        "text": "오일 묻힌 판에 둘 다 뿌려 볼게요",
+        "text": "루스 파우더는 가루 그대로 쓰는 타입",
         "seconds": 2.8
       },
       {
         "beat": "proof",
-        "text": "A는 흔히 쓰는 루스 파우더예요",
+        "text": "블러 파우더는 고운 입자로 결을 덮는 타입",
         "seconds": 2.6
       },
       {
         "beat": "proof",
-        "text": "B는 고운 입자로 만든 블러 파우더",
+        "text": "얇고 가볍게 올리는 제형이에요",
         "seconds": 2.8
       },
       {
         "beat": "product_reveal",
-        "text": "B는 모아결 소프트 블러 파우더",
+        "text": "이름은 모아결 소프트 블러 파우더",
         "seconds": 2.6
       },
       {
         "beat": "cta",
-        "text": "여러분 눈엔 어느 쪽? 댓글로 알려줘요",
+        "text": "여러분은 어떤 제형이 좋아요? 댓글로 알려줘요",
         "seconds": 2.8
       }
     ]
