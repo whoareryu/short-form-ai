@@ -87,3 +87,15 @@ BC(bounded context)마다 `domain → app → adapter` 계층을 두고, `depend
 - **화면**(`frontend/`)은 백엔드와 HTTP와 `frontend/contracts/` 타입으로만 만난다. 화면은 프로젝트 `status`로 보여 줄 화면을 고른다(`frontend/lib/flow.ts`의 `screenOf`).
 - **작업자**(`worker/`)는 `backend/` 코드를 import하지 않는다. 의존성·가상환경·테스트를 따로 둔다.
 - **계약은 손으로 맞춘다.** `docs/spec/`의 스키마가 원본이고, 백엔드 pydantic, `frontend/contracts/`, 작업자가 각각 맞춘다. 바꿀 때는 세 곳을 함께 고친다.
+
+## 6. 구조도 그림
+
+- 런타임 구조도는 `docs/architecture/runtime.html`(브라우저로 연다, 밝은·어두운 테마, 확대, 이미지·SVG 내보내기)이고 원본 데이터는 `docs/architecture/runtime.architecture.json`이다. 노드마다 근거 코드 경로·줄이 붙어 있다. 그린 시점의 커밋은 `meta.repository.revision`.
+- 도구는 아키파이(`https://github.com/tt-a1i/archify`, Apache-2.0)다. 저장소에 넣지 않고 PC마다 `scripts/install-archify.sh`로 고정한 커밋을 `.claude/skills/archify/`에 설치한다(git 무시). 원본 페이지 제안 기능은 `.claude/rules/archify.md`로 끈다(요청할 때만 만든다).
+- 구조가 바뀌면 원본 데이터를 고치고 다시 만든다(저장소 루트에서, Chrome 필요). 네 가지 검사(형식, 결과물, 엄격 검사, 실제 브라우저)를 모두 통과해야 한다. 노드가 많아 `standard` 품질로 그린다.
+
+```bash
+export ARCHIFY_UPDATE_CHECK_DISABLED=1 ARCHIFY_CHROME=~/.cache/ms-playwright/chromium-1259/chrome-linux64/chrome
+node .claude/skills/archify/bin/archify.mjs finalize architecture docs/architecture/runtime.architecture.json \
+  docs/architecture/runtime.html --repo-root . --quality standard --out-dir .archify/review --json
+```
