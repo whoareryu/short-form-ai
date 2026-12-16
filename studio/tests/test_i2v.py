@@ -37,46 +37,6 @@ def test_presets_are_vertical_multiples_of_32():
         assert h > w and w % 32 == 0 and h % 32 == 0
 
 
-def test_lock_waits_and_reports_wait(lock_file):
-    """다른 프로세스(여기서는 다른 열린 파일)가 잡고 있으면 기다리고, 놓으면 잡은 뒤 기다린 시간을 준다."""
-    other = open(lock_file, "a")
-    fcntl.flock(other, fcntl.LOCK_EX)
-    now = [0.0]
-    sleeps = []
-
-    def sleep(s):
-        sleeps.append(s)
-        now[0] += s
-        if len(sleeps) == 3:
-            fcntl.flock(other, fcntl.LOCK_UN)
-
-    with i2v.gpu_lock(wait=60, every=5, sleep=sleep, clock=lambda: now[0]) as held:
-        assert held["waited"] == 15.0
-    assert sleeps == [5, 5, 5]
-    other.close()
-
-
-def test_lock_gives_up_after_limit(lock_file):
-    other = open(lock_file, "a")
-    fcntl.flock(other, fcntl.LOCK_EX)
-    now = [0.0]
-
-    def sleep(s):
-        now[0] += s
-
-    with pytest.raises(i2v.GpuBusy):
-        with i2v.gpu_lock(wait=20, every=5, sleep=sleep, clock=lambda: now[0]):
-            pass
-    other.close()
-
-
-def test_lock_is_released_after_block(lock_file):
-    with i2v.gpu_lock(wait=1, every=0.1):
-        pass
-    with open(lock_file, "a") as f:
-        fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)  # 놓였으면 바로 잡힌다
-
-
 def test_parse_rejects_bad_args(photo, tmp_path):
     with pytest.raises(SystemExit):
         i2v.parse([str(photo), "--preset", "1080p"])

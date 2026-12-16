@@ -5,16 +5,12 @@
 """
 
 import argparse
-import contextlib
-import fcntl
 import hashlib
 import json
 import os
 import shutil
 import subprocess
 import sys
-import time
-from collections.abc import Iterator
 from datetime import datetime
 from pathlib import Path
 from typing import Annotated, Any
@@ -32,6 +28,8 @@ from llm.compose import compose_storyboard
 from render.music import _TRACKS, track_for
 from render.overlays import AI_BADGE_TOP, W, H, _canvas, _font
 from render.promo import build_promo_command, narration_plan, promo_overlays, scene_frame, total_seconds
+# 작업자와 같은 잠금 파일. 30분 안에 못 잡으면 GpuBusy(promoreel.GpuBusy로도 부른다)
+from runner.gpu_lock import GpuBusy, gpu_lock_wait as gpu_lock  # noqa: F401
 from tts.fit import fit_storyboard
 from tts.voice import load_voice
 
@@ -47,8 +45,6 @@ DISCLOSURE = "※ AI로 만든 가상 브랜드 예시 광고입니다. 실제�
 BADGE = "가상 상품 · AI 예시"
 EXTRA_TAGS = "#가상상품 #AI광고 #홍보영상"
 END_CTA = "실제로 팔지 않는 가상 상품이에요"  # 서비스의 "지금 확인해 보세요"는 가상 상품에 맞지 않는다
-GPU_LOCK = "/tmp/cutpick-gpu.lock"  # 환경 변수 CUTPICK_GPU_LOCK으로 바꾼다. 작업자도 같은 파일을 잡는다
-GPU_WAIT, GPU_EVERY = 30 * 60, 5.0  # 작업자가 GPU를 쓰는 동안 최대 30분 기다린다
 
 Short = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=20)]
 
@@ -110,33 +106,6 @@ def concept(category: str, avoid: list[str], run=subprocess.run) -> Concept:
 
 def seed(brand: str) -> int:
     return int(hashlib.sha256(brand.encode()).hexdigest()[:8], 16)
-
-
-class GpuBusy(RuntimeError):
-    pass
-
-
-@contextlib.contextmanager
-def gpu_lock(wait: float = GPU_WAIT, every: float = GPU_EVERY, sleep=time.sleep) -> Iterator[None]:
-    """GPU 잠금 파일에 flock 배타 잠금을 잡는다. wait초 안에 못 잡으면 GpuBusy.
-
-    작업자도 같은 파일을 같은 방식으로 잡는다. 작업자 쪽 모듈이 생기면 그것으로 합칠 수 있다.
-    """
-    path = os.environ.get("CUTPICK_GPU_LOCK", GPU_LOCK)
-    deadline = time.monotonic() + wait
-    with open(path, "a") as f:
-        while True:
-            try:
-                fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
-                break
-            except BlockingIOError:
-                if time.monotonic() >= deadline:
-                    raise GpuBusy(f"GPU 잠금({path})을 {wait:.0f}초 안에 잡지 못했다") from None
-                sleep(every)
-        try:
-            yield
-        finally:
-            fcntl.flock(f, fcntl.LOCK_UN)
 
 
 def make_photos(c: Concept, folder: Path, run=subprocess.run, lock=gpu_lock) -> list[Path]:

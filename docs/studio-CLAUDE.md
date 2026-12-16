@@ -30,7 +30,7 @@
 - 분류 체계·태깅(1B), 기획 스키마·생성(1C, `schema.py`·`plan.py`·`library/`)은 따로 들어온다
 
 ## 규칙
-- `harness`와 `devlog`를 import하지 않는다(함수 안 늦은 import 포함, `harness/tests/test_import_direction.py`). 검사와 같은 판정이 필요하면 그 코드를 studio로 옮기고 harness가 가져다 쓴다. devlog와 같은 것(GPU 잠금, 배지 그림, 끝 문구, 곡 출처)은 studio 안에 두고(`gen/i2v.py` `gpu_lock`, `variants.py`), FLUX 스크립트 `devlog/imagegen/`은 경로로만 부른다.
+- `harness`와 `devlog`를 import하지 않는다(함수 안 늦은 import 포함, `harness/tests/test_import_direction.py`). 검사와 같은 판정이 필요하면 그 코드를 studio로 옮기고 harness가 가져다 쓴다. devlog와 같은 것(배지 그림, 끝 문구, 곡 출처)은 studio 안에 두고(`variants.py`), GPU 잠금은 devlog와 함께 worker의 `runner.gpu_lock.gpu_lock_wait`를 쓴다(`gen/i2v.py`가 `gpu_lock`·`GpuBusy`로 다시 내보낸다). FLUX 스크립트 `devlog/imagegen/`은 경로로만 부른다.
 - devlog처럼 `worker/.venv`를 쓰고 worker 모듈을 import해 재사용한다(`studio/__init__.py`가 경로를 넣는다). worker 파일은 여기서 고치지 않는다.
 - 외부 데이터는 공식 API로만 받는다. 스크래핑, 남의 영상 내려받기는 하지 않는다. 쇼핑인사이트 비율은 관심 추세이고 판매량이 아니다.
 - 키는 `studio/.env`(git 무시)에서만 읽고 출력·오류·기록 파일에 넣지 않는다.
