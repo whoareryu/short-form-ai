@@ -302,7 +302,10 @@ def _devlog_out(base: Path, queued=(), failed=(), posted=(), published=(), gate_
                         *((base / "beforeafter" / f"2026-12-2{k}", r) for k, r in enumerate(published))]:
         folder.mkdir(parents=True)
         name = "published.json" if folder.parent.name == "beforeafter" else "meta.json"
-        (folder / name).write_text(json.dumps({"source": f"var-{rid}"}), encoding="utf-8")
+        (folder / name).write_text(json.dumps({"source": f"var-{rid}", "short_id": "b", "made_at": "t"}), encoding="utf-8")
+        if name == "meta.json":
+            (folder / "reel.mp4").write_bytes(b"x")
+            (folder / "caption.txt").write_text("c", encoding="utf-8")
     base.mkdir(parents=True, exist_ok=True)
     posts = [{"source": f"var-{r}"} for r in posted] + [{"source": "ba-x"}, {"kind": "devlog"}]
     (base / "posts.json").write_text(json.dumps(posts), encoding="utf-8")
@@ -315,8 +318,14 @@ def _devlog_out(base: Path, queued=(), failed=(), posted=(), published=(), gate_
 def test_used_rows_reads_queue_and_posts_like_variantqueue(tmp_path):
     base = _devlog_out(tmp_path, queued=["p-a__bg-a"], failed=["p-f__bg-f"], posted=["p-b__bg-b"],
                        published=["p-c__bg-c"], gate_failed=["p-g__bg-g"])
-    (base / "queue" / "promo-x-1").mkdir()
-    (base / "queue" / "promo-x-1" / "meta.json").write_text('{"source": "promo-x"}', encoding="utf-8")
+    for name, meta in [("promo-x-1", '{"source": "promo-x", "short_id": "1", "made_at": "t"}'),
+                       ("var-broken-1", "{not json"), ("var-list-1", '["var-l"]'), ("var-nokey-1", '{"source": "var-k"}')]:
+        (base / "queue" / name).mkdir()
+        for f, text in (("reel.mp4", "x"), ("caption.txt", "c"), ("meta.json", meta)):
+            (base / "queue" / name / f).write_text(text, encoding="utf-8")
+    (base / "queue" / "var-half-1").mkdir()  # 덜 쓴 항목(meta.json만)
+    (base / "queue" / "var-half-1" / "meta.json").write_text('{"source": "var-h", "short_id": "1", "made_at": "t"}',
+                                                            encoding="utf-8")
     # 실패해 옮긴 항목은 variantqueue처럼 세지 않는다(다시 만들어 넣을 수 있다)
     # 검사 실패 기록(gate.jsonl pass 거짓)은 센다. 통과 기록만 있는 행은 대기열·게시 기록으로만 판단한다
     assert variants.used_rows(base) == {"p-a__bg-a", "p-b__bg-b", "p-c__bg-c", "p-g__bg-g"}

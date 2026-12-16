@@ -261,5 +261,8 @@ def test_run_prepost_reads_json_and_times_out(tmp_path):
 def test_latest_batch(tmp_path):
     for name in ("20261216-0416", "20261216-1902", "20261215-0100"):
         (tmp_path / name).mkdir()
+        (tmp_path / name / "batch.json").write_text("{}", encoding="utf-8")
+    for name in ("products", "products-v1", "20261217-0100"):  # 배치가 아닌 폴더, batch.json을 아직 안 쓴 배치
+        (tmp_path / name).mkdir()
     assert vq.latest_batch(tmp_path).name == "20261216-1902"
     assert vq.latest_batch(tmp_path / "none") is None

@@ -65,6 +65,8 @@ LIBRARY = ROOT / "studio" / "library" / "variants.json"
 OUT = ROOT / "studio" / "data" / "variants"  # git 무시
 DEVLOG_OUT = ROOT / "devlog" / "out"  # 대기열·게시 기록(devlog/reelqueue.py). devlog는 import하지 않고 파일만 읽는다
 VAR = "var-"  # 변형 대기열 앞머리(devlog/reelqueue.py VAR와 같다)
+QUEUE_FILES = ("reel.mp4", "caption.txt", "meta.json")  # 다 쓴 대기열 항목(devlog/reelqueue.py _FILES와 같다)
+QUEUE_KEYS = ("source", "short_id", "made_at")  # 대기열 meta 필수 키(devlog/reelqueue.py _KEYS와 같다)
 PRODUCT_SEED = 20261216
 BADGE_PLACE = {"top": AI_BADGE_TOP, "left": 40, "size": 34}  # "AI 음성"(오른쪽)과 같은 높이 왼쪽
 VIRTUAL_CAPTION = f"※ {AI_BADGE} 영상 · {VIRTUAL_BADGE} 예시예요. 지어낸 브랜드이고 실제로 팔지 않아요."
@@ -207,8 +209,17 @@ def used_rows(base: Path = DEVLOG_OUT) -> set[str]:
     (gate.jsonl)에 실패로 남은 행 id. 읽지 못하는 gate.jsonl 줄은 건너뛴다(variantqueue.judged와 같다)."""
     posts = base / "posts.json"
     sources = [r.get("source") for r in json.loads(posts.read_text(encoding="utf-8"))] if posts.is_file() else []
-    for path in [*(base / "queue").glob("*/meta.json"), *(base / "beforeafter").glob("*/published.json")]:
+    for path in (base / "beforeafter").glob("*/published.json"):
         sources.append(json.loads(path.read_text(encoding="utf-8")).get("source"))
+    for item in (base / "queue").glob("*/"):  # reelqueue.queued_sources: 다 쓴 항목, 깨진 meta는 건너뛴다
+        if item.name == "failed" or not all((item / f).exists() for f in QUEUE_FILES):
+            continue
+        try:
+            meta = json.loads((item / "meta.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if isinstance(meta, dict) and all(k in meta for k in QUEUE_KEYS):
+            sources.append(meta["source"])
     gate = base / "gate.jsonl"
     for text in gate.read_text(encoding="utf-8").splitlines() if gate.is_file() else []:
         try:

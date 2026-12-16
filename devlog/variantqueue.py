@@ -2,7 +2,7 @@
 
     worker/.venv/bin/python -m devlog.variantqueue [배치 폴더] [--dry-run] [--no-scope] [--no-lock] [--timeout 초]
 
-- 배치 폴더(없으면 studio/data/variants/ 안 이름이 가장 늦은 배치)의 편(meta.json이 있는 하위 폴더)마다
+- 배치 폴더(없으면 studio/data/variants/ 안 batch.json이 있는 폴더 가운데 이름이 가장 늦은 배치)의 편(meta.json이 있는 하위 폴더)마다
   harness.checks.prepost_check를 하위 프로세스로 부른다(devlog는 harness를 import하지 않는다, 설계 D1).
   variant_check가 무거워 systemd-run --user --scope 메모리 한도 안에서(--no-scope로 끈다), GPU 잠금을 잡고
   (--no-lock으로 끈다), 편마다 시간 제한을 두고 돈다.
@@ -96,7 +96,8 @@ def gate_problem(folder: Path) -> str | None:
 
 
 def latest_batch(root: Path = VARIANTS) -> Path | None:
-    found = sorted(d for d in root.glob("*") if d.is_dir()) if root.is_dir() else []
+    """이름이 가장 늦은 배치. batch.json이 있는 폴더만 본다(products/ 같은 배치가 아닌 폴더를 고르지 않는다)."""
+    found = sorted(d.parent for d in root.glob("*/batch.json")) if root.is_dir() else []
     return found[-1] if found else None
 
 
@@ -194,7 +195,7 @@ def run(base: Path, batch: Path, check: Checker, *, dry_run: bool = False,
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="변형 편을 게시 전 검사하고 통과한 편만 12:00 대기열에 넣는다")
-    parser.add_argument("batch", nargs="?", type=Path, help="배치 폴더(기본 studio/data/variants/의 가장 늦은 배치)")
+    parser.add_argument("batch", nargs="?", type=Path, help="배치 폴더(기본 studio/data/variants/에서 batch.json이 있는 가장 늦은 배치)")
     parser.add_argument("--dry-run", action="store_true", help="넣지 않고 판정만 출력한다")
     parser.add_argument("--no-scope", action="store_true", help="systemd-run 메모리 한도 없이 부른다(개발용)")
     parser.add_argument("--no-lock", action="store_true", help="GPU 잠금을 잡지 않는다(개발용)")
