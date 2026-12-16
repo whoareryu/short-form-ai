@@ -26,7 +26,7 @@ CutPick은 긴 영상에서 '원본이 궁금해지는' 장면을 골라
 🎥 원본 영상: Andrei Lazăr, Silent Camping & Sunrise Hike (YouTube, CC BY)
 youtu.be/W59wcBSNHRU · 원본 14분 중 앞 10분을 CutPick으로 잘라 편집
 
-#CutPick #영상편집자동화 #숏폼편집 #모자이크편집 #개발일지
+`#CutPick #영상편집자동화 #숏폼편집 #모자이크편집 #개발일지`
 
 ### 캠핑 데모 릴스에 실제로 쓴 캡션 (인물 없는 영상)
 
@@ -49,7 +49,7 @@ CutPick은 영상 속 장면을 직접 보고
 🎥 원본 영상: Andrei Lazăr, Silent Camping & Sunrise Hike (YouTube, CC BY)
 youtu.be/W59wcBSNHRU · 원본 14분 중 앞 10분을 CutPick으로 잘라 편집
 
-#CutPick #영상편집자동화 #숏폼편집 #모자이크편집 #개발일지
+`#CutPick #영상편집자동화 #숏폼편집 #모자이크편집 #개발일지`
 
 ### 인터뷰 데모 릴스 캡션 (말이 있는 영상)
 
@@ -72,7 +72,7 @@ CutPick은 영상 속 말을 받아 적고 읽어서
 🎥 원본 영상: 퇴사말고강사, CS강사 인터뷰 촬영 브이로그 (YouTube, CC BY)
 youtu.be/6eSgPriznPQ · CutPick으로 잘라 편집하고 얼굴을 흐리게 함
 
-#CutPick #영상편집자동화 #숏폼편집 #모자이크편집 #개발일지
+`#CutPick #영상편집자동화 #숏폼편집 #모자이크편집 #개발일지`
 
 ### 짧은 버전 (릴스 첫 줄만 보일 때)
 
@@ -122,7 +122,7 @@ youtu.be/6eSgPriznPQ · CutPick으로 잘라 편집하고 얼굴을 흐리게 �
 긴 영상에서 볼만한 장면을 골라 자막·훅 제목까지 붙인 세로 숏폼으로 만들어 줘요.
 앞으로 이 계정에 하루하루 개발 과정을 숏츠로 올릴게요.
 
-#CutPick #영상편집자동화 #숏폼편집 #모자이크편집 #개발일지
+`#CutPick #영상편집자동화 #숏폼편집 #모자이크편집 #개발일지`
 
 ## 쓸 때 주의
 - 해시태그는 모든 게시물에서 `#CutPick #영상편집자동화 #숏폼편집 #모자이크편집 #개발일지`로 고정한다(사용자 결정, 2026-12-10).

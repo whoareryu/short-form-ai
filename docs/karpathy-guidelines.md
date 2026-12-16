@@ -4,7 +4,7 @@
 
 > 출처: Andrej Karpathy의 관찰에서 파생된 제3자 정리, MIT — https://github.com/forrestchang/andrej-karpathy-skills
 
-루트 `AGENTS.md`의 "일하는 방식"은 이 원문의 요약이다.
+루트 `CLAUDE.md`의 "일하는 방식"은 이 원문의 요약이다.
 
 Behavioral guidelines to reduce common LLM coding mistakes. Merge with project-specific instructions as needed.
 
