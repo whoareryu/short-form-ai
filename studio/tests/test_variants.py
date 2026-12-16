@@ -13,6 +13,8 @@ from studio import variants
 from studio.gen import scene
 from studio.matrix import sample
 from studio.rights import AD_BADGE, AI_BADGE, VIRTUAL_BADGE
+from studio.schema import PLANS, Plan, plan_values
+from studio.tests.test_schema import PLAN
 
 LIB = variants.load_library()
 
@@ -156,3 +158,109 @@ def test_unrecorded():
     products = {"a": {"photo": "x.png", "sha256": "1"}, "b": {"photo": "y.png", "sha256": "2"}}
     manifest = [{"path": "x.png", "sha256": "1"}, {"path": "y.png", "sha256": "9"}]
     assert variants.unrecorded(products, manifest) == ["y.png"]
+
+
+def _plan_file(folder: Path, data: dict = PLAN, name: str | None = None) -> str:
+    folder.mkdir(parents=True, exist_ok=True)
+    pid = name or data["concept"]["id"]
+    (folder / f"{pid}.json").write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    return pid
+
+
+def _one_variant(tmp_path, monkeypatch, **kw) -> tuple[dict, dict]:
+    """가짜 FLUX·FFmpeg·구성표로 한 편을 만들고 (구성표 입력, meta)를 돌려준다."""
+    root = tmp_path / "root"
+    monkeypatch.setattr(variants, "ROOT", root)
+    (root / "p").mkdir(parents=True)
+    Image.new("RGB", (768, 1024), "white").save(root / "p" / "p-mug.png")
+    Image.new("RGBA", (100, 200), (200, 180, 150, 255)).save(root / "p" / "p-mug-cut.png")
+    products = {"p-mug": {"photo": "p/p-mug.png", "cut": "p/p-mug-cut.png", "box": [0.3, 0.2, 0.4, 0.6], "sha256": "x"}}
+    sb = {"hook_title": "아침 한 잔", "music": "calm", "end_card": {"title": "포근담", "cta": "지금"},
+          "scenes": [{"photo": n, "seconds": 2.0, "caption": f"장면 {n}", "caption_at": "bottom", "motion": "zoom_in"}
+                     for n in (1, 2, 3, 4)]}
+    seen = {}
+
+    def compose(prompt, photos, **_):
+        seen["prompt"] = prompt
+        return json.loads(json.dumps(sb))
+
+    monkeypatch.setattr(variants, "compose_storyboard", compose)
+    folder = tmp_path / "out" / "p-mug__bg-cafe"
+    variants.make_variant({"product": "p-mug", "background": "bg-cafe"}, LIB, products, folder, run=fake_run([]),
+                          lock=nolock, voice_loader=lambda: None, **kw)
+    return seen, json.loads((folder / "meta.json").read_text(encoding="utf-8"))
+
+
+def test_plan_links_meta_and_feeds_compose(tmp_path, monkeypatch):
+    plan = variants.load_plan(_plan_file(tmp_path / "plans"), tmp_path / "plans")
+    seen, meta = _one_variant(tmp_path, monkeypatch, plan=plan)
+    c = PLAN["concept"]
+    assert meta["plan_id"] == c["id"]
+    assert meta["tags"] == {"hook": c["hook"], "format": c["format"], "cta": c["cta"]}
+    assert all(meta["tags"][k] in plan_values(k) for k in meta["tags"])  # loop_check 분자 조건(나)와 같은 값 범위
+    assert c["angle"] in seen["prompt"] and "이 초록색, 진짜 말차야?" in seen["prompt"]  # 훅 대사(beat hook)
+    assert "가상 상품" in seen["prompt"]
+
+
+def test_no_plan_keeps_meta_without_link(tmp_path, monkeypatch):
+    seen, meta = _one_variant(tmp_path, monkeypatch)
+    assert "plan_id" not in meta and "tags" not in meta
+    assert "기획" not in seen["prompt"]
+
+
+def test_hook_line_falls_back_to_first_line():
+    data = json.loads(json.dumps(PLAN))
+    data["script"]["lines"][0]["beat"] = "context"
+    assert variants.hook_line(Plan.model_validate(data)) == data["script"]["lines"][0]["text"]
+
+
+def test_load_plan_rejects_name_mismatch_and_bad_schema(tmp_path):
+    _plan_file(tmp_path, name="c-other")
+    with pytest.raises(ValueError, match="concept.id"):
+        variants.load_plan("c-other", tmp_path)
+    bad = json.loads(json.dumps(PLAN))
+    bad["concept"]["hook"] = "unclear"  # 태깅 전용 값은 기획에 못 쓴다
+    _plan_file(tmp_path, bad)
+    with pytest.raises(ValueError):
+        variants.load_plan(PLAN["concept"]["id"], tmp_path)
+    with pytest.raises(ValueError):
+        variants.load_plan("../x", tmp_path)
+
+
+def test_batch_records_plan_id(tmp_path):
+    plan = Plan.model_validate(PLAN)
+    got = []
+    s = variants.batch([{"product": "p0", "background": "b"}], LIB, {}, tmp_path / "b",
+                       datetime(2026, 12, 17, 6, 0).astimezone(), now=lambda: datetime(2026, 12, 17, 1, 0).astimezone(),
+                       maker=lambda row, *a, **kw: got.append(kw["plan"]) or {"total_seconds": 1.0}, plan=plan)
+    assert got == [plan] and s["plan_id"] == PLAN["concept"]["id"]
+
+
+def test_run_stops_without_voice_model(tmp_path, monkeypatch, capsys):
+    """음성 없이 만든 편은 장면 길이를 음성에 맞추지 못해 20초를 넘었다(20261216-0416 3편, 3A D8)."""
+    (tmp_path / "products").mkdir()
+    (tmp_path / "products" / "products.json").write_text('{"products": {}}', encoding="utf-8")
+    monkeypatch.setattr(variants, "voice_ready", lambda: False)
+    monkeypatch.setattr(variants, "batch", lambda *a, **k: pytest.fail("만들면 안 된다"))
+    assert variants.main(["run", "--n", "1", "--out", str(tmp_path)]) == 1
+    assert "음성 모델" in capsys.readouterr().err
+
+
+def test_voice_ready_needs_every_file(tmp_path):
+    from tts.voice import MODEL_FILES
+
+    assert not variants.voice_ready(tmp_path)
+    for name in MODEL_FILES:
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / name).write_bytes(b"")
+    assert variants.voice_ready(tmp_path)
+
+
+def test_tag_line_keeps_virtual_and_ai_tags():
+    assert variants.TAGS.split()[:2] == ["#가상상품", "#AI생성"]
+
+
+@pytest.mark.parametrize("path", sorted(PLANS.glob("*.json")), ids=lambda p: p.stem)
+def test_committed_plans_pass_schema(path):
+    """studio/library/plans/에 커밋한 기획은 모두 스키마를 통과하고 파일 이름이 concept.id다."""
+    assert variants.load_plan(path.stem).concept.id == path.stem
