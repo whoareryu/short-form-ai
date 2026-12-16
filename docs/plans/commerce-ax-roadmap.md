@@ -190,7 +190,7 @@ NAVER 보류(사용자 결정 2026-12-15): 당분간 YouTube만 모은다(`studi
 ### 3주차(12-30 ~ 2027-01-05): 운영·성과 루프·포트폴리오
 | 묶음 | 만들 것 | 통과 지표(이름 = 기준) | 검증 방법 |
 | --- | --- | --- | --- |
-| 3A 게시 | 변형 대기열을 인하우스(@cutpick.devlog) 12:00 자리에 연결(지금 `promo-` 앞머리 방식), 표시 자동 삽입 | `posts_published` ≥ 7(하루 추가 1편 이하), 게시 전 검사 미통과 편 게시 0 | `posts.json`과 검사 기록 대조 |
+| 3A 게시 | 변형 대기열을 인하우스(@cutpick.devlog) 12:00 자리에 연결(지금 `promo-` 앞머리 방식), 표시 자동 삽입 | `posts_published` ≥ 7 / `posts_ungated` = 0(게시 전 검사 `pass` 참 기록이 없거나 게시 파일 sha256이 그 기록과 다른 변형 게시 수) / `daily_extra` ≤ 1(날짜마다 변형 게시 수와 12:00 자리 게시 수의 최댓값) | `harness/checks/post_check.py`: `posts.json`과 검사 기록(`gate.jsonl`) 대조 |
 | 3B 성과 연결 | 게시물 ↔ 기획 ID ↔ 태그 연결, `insights_report` 주간 보고에 태그별 성과와 다음 기획 제안(숫자 규칙, LLM 안 씀) 추가 | `insights_coverage` ≥ 0.95, `loop_report` = 참(주간 보고에 태그별 표와 제안이 자동으로 나옴), `suggestion_hit`은 기록(n ≥ 6이면 ≥ 0.5, 미만이면 판정 보류로 적는다) | `harness/checks/loop_check.py`, 실제 월요일 보고 |
 | 3C 포트폴리오 | 사례 문서(`docs/review-verification/commerce-ax.md`), 지표 대시보드(정적 HTML, `studio/dashboard.py`), AX 과제 목록과 절감 시간(6장) | `ax_tasks_measured` = 6장 과제 수(모두 수작업·자동 분 기록), `portfolio_artifacts` = 3 | 파일 존재·필드 검사 |
 
@@ -212,7 +212,7 @@ NAVER 보류(사용자 결정 2026-12-15): 당분간 YouTube만 모은다(`studi
 - **프롬프트 라이브러리**: `studio/library/prompts/<이름>@v<N>.json`(`{id, version, text, variables, model, passed_metrics}`). 바꾸면 새 버전 파일, 옛 파일은 지우지 않는다. 기획·샷이 `prompt_ref`로 버전을 가리켜 성과와 프롬프트를 이을 수 있다. md가 아니라 JSON인 까닭: 문서 그래프 규칙 밖에 둔다.
 - **워크플로우**: 4장 파이프라인의 명령 순서를 `studio/README` 대신 이 문서와 `studio/` 폴더 문서(만들 때 `docs/studio-CLAUDE.md` + 심볼릭 링크)에.
 - **품질 체크리스트**(검사로 못 재는 것만 사람이): 손·글자 깨짐, 제품이 물리적으로 말이 되는가, 캐릭터 말투가 바이블과 맞는가, 과장 표현. 나머지는 검사 지표.
-- **검사 도구**: `trend_check`, `tag_check`, `plan_check`, `rights_check`, `shot_check`, `variant_check`, `disclosure_check`, `loop_check` + 기존 `promo_check`. 이름·기준값은 이 문서 5장.
+- **검사 도구**: `trend_check`, `tag_check`, `plan_check`, `rights_check`, `shot_check`, `variant_check`, `disclosure_check`, `loop_check`, `prepost_check`, `post_check` + 기존 `promo_check`. 이름·기준값은 이 문서 5장.
 
 ## 8. 계정 운영과 성과 루프
 - 인하우스 = 지금 @cutpick.devlog. 개발 일지(19:00)·전후 비교와 가상 상품(12:00)은 그대로 두고, 변형 영상과 AI 캐릭터 시리즈(Q3 결정)는 12:00 대기열에 섞는다. 하루 게시 수는 늘리지 않는다(스팸 판정 위험).
