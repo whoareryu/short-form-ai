@@ -3,6 +3,7 @@
 default_transcriber가 장비에 맞는 받아쓰기를 고른다(맥 mlx, 리눅스 faster-whisper GPU·CPU, docs/design/worker-linux-gpu.md 2.3).
 """
 
+import importlib.metadata
 import importlib.util
 import os
 import re
@@ -38,6 +39,14 @@ MADE_UP_PHRASES = frozenset({"다음영상에서만나요", "이시각세계였�
                              "시청해주셔서감사합니다", "구독과좋아요부탁드립니다"})
 
 
+def dist_version(name: str) -> str:
+    """설치된 패키지 버전(없으면 "none"). 분석 캐시 키에 넣는다."""
+    try:
+        return importlib.metadata.version(name)
+    except importlib.metadata.PackageNotFoundError:
+        return "none"
+
+
 def _normalize(text: str) -> str:
     return re.sub(r"[\W_]+", "", text).lower()
 
@@ -63,6 +72,8 @@ def mlx_transcriber(model: str = DEFAULT_MODEL) -> Transcriber:
             segs.append(SttSegment(f"s{i}", float(s["start"]), float(s["end"]), s["text"].strip(), words))
         return segs
 
+    # 분석 캐시 키에 들어가는 받아쓰기 버전(runner/analysis_cache.py). 모델 이름·라이브러리 버전이 바뀌면 달라진다
+    transcribe.cache_id = f"mlx:{model}:mlx-whisper={dist_version('mlx-whisper')}"
     return transcribe
 
 

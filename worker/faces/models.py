@@ -139,6 +139,11 @@ def load_models() -> tuple[Detect, Embed] | None:
     cv2.setNumThreads(CV_THREADS)
     find = _gpu_find(MODEL_DIR / YUNET_DYN)
     log.info("얼굴 검출: %s", "GPU(onnxruntime CUDA)" if find else "cv2")
+    used = "cv2"
+    if find:
+        import onnxruntime as ort
+
+        used = f"gpu:ort={ort.__version__}"
     find = find or _cv2_find(cv2, yunet)
     recognizer = cv2.FaceRecognizerSF.create(str(sface), "")
 
@@ -152,4 +157,6 @@ def load_models() -> tuple[Detect, Embed] | None:
         vec = recognizer.feature(aligned).ravel().astype(np.float32)
         return vec / (np.linalg.norm(vec) or 1.0)  # 길이 1(평균을 낼 때 얼굴마다 같은 무게)
 
+    # 분석 캐시 키에 들어가는 검출 경로·라이브러리 버전(가중치 sha는 preprocess가 더한다, runner/analysis_cache.py)
+    detect.cache_id = f"{used}:cv2={cv2.__version__}"
     return detect, embed
