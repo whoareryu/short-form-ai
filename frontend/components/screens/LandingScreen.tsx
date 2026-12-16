@@ -5,7 +5,8 @@ import { ClipCard } from "@/components/landing/ClipCard";
 import { FaceStage } from "@/components/landing/FaceStage";
 import { HeroBackdrop } from "@/components/landing/HeroBackdrop";
 import { HeroReel } from "@/components/landing/HeroReel";
-import { INTRO_INIT, IntroControls, IntroVideo } from "@/components/landing/IntroPlayer";
+import { HeroTilt } from "@/components/landing/HeroTilt";
+import { INTRO_INIT, IntroReplay, IntroSplash } from "@/components/landing/IntroPlayer";
 import { CREDITS, GALLERY, type Clip } from "@/components/landing/media";
 import { PhotoReel } from "@/components/landing/PhotoReel";
 import { Reveal } from "@/components/landing/Reveal";
@@ -52,6 +53,7 @@ export function LandingScreen() {
       <main id="main" className="flex flex-col">
         {/* 첫 그리기 전에 인트로를 틀지 정한다(IntroPlayer). */}
         <script dangerouslySetInnerHTML={{ __html: INTRO_INIT }} />
+        <IntroSplash />
         <section className="relative isolate overflow-hidden">
           <HeroBackdrop />
           <div className="mx-auto flex w-full max-w-[1200px] flex-col gap-10 px-5 pb-14 pt-8 md:px-10 md:pb-20 md:pt-12 lg:grid lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:min-h-[calc(100svh-65px)] lg:items-center lg:gap-14 lg:py-12">
@@ -72,28 +74,28 @@ export function LandingScreen() {
                     </span>
                     <span className="text-[15px] font-bold text-accent-text md:text-[17px]">컷픽</span>
                   </p>
-                  <p className="m-0 text-[14px] leading-[1.5] text-fg-muted md:text-[15px]">긴 영상에서 숏폼을 골라 편집해 주는 서비스</p>
+                  <p className="m-0 text-[14px] leading-[1.5] text-fg-muted md:text-[15px]">AI 영상 제작·편집 서비스</p>
                 </div>
               </div>
               <h1 className="m-0 font-head text-[38px] leading-[1.12] tracking-[-0.04em] md:text-[56px] md:leading-[1.06]">
-                긴 영상에서
+                영상 제작부터 편집까지,
                 <br />
-                <span className="text-accent-text">숏폼만</span> 골라 잘라요
+                <span className="text-accent-text">AI가 한 번에</span>
               </h1>
               <p className="m-0 max-w-[34em] text-[16px] leading-[1.7] text-fg-muted [text-wrap:pretty] md:text-[17px]">
-                영상을 올리면 AI가 볼 만한 구간을 고르고, 다른 사람 얼굴은 가리고, 세로 화면에 자막까지 입혀 드려요. 사진 몇 장으로
-                홍보 영상도 만들 수 있어요.
+                긴 영상은 볼 만한 숏폼으로 다듬고, 사진 몇 장은 홍보 영상으로 만들어요. 구간 고르기, 얼굴 가리기, 자막과 음악까지 AI가
+                알아서 해 드려요.
               </p>
               <div id="hero-cta" className="flex flex-col gap-2.5 min-[420px]:flex-row">
-                <Link href="/video" className={PRIMARY}>
-                  숏폼 만들러 가기
+                <Link href="/video" className={`${PRIMARY} min-[420px]:min-w-[11.5rem]`}>
+                  숏폼 편집하기
                 </Link>
-                <Link href="/photo" className={SECONDARY}>
-                  홍보 영상 만들러 가기
+                <Link href="/photo" className={`${SECONDARY} min-[420px]:min-w-[11.5rem]`}>
+                  홍보 영상 만들기
                 </Link>
               </div>
               <ul aria-label="조건" className="m-0 flex list-none flex-wrap gap-x-4 gap-y-1 p-0 text-[14px] text-fg-subtle">
-                {["10분 이하 영상", "숏폼 2~5개", "처리 약 5~15분"].map((t) => (
+                {["숏폼 편집", "홍보 영상 제작", "자막·음악 자동"].map((t) => (
                   <li key={t} className="flex items-center gap-2">
                     <span aria-hidden="true" className="size-1 rounded-full bg-fg-subtle" />
                     {t}
@@ -101,21 +103,16 @@ export function LandingScreen() {
                 ))}
               </ul>
             </div>
-            <div className="glass-panel flex flex-col gap-3 rounded-lg p-3 md:gap-4 md:p-5">
+            <HeroTilt className="glass-panel flex flex-col gap-3 rounded-lg p-3 md:gap-4 md:p-5">
               <div className="flex items-center justify-between gap-3">
                 <span className="flex items-center gap-2 text-[13px] font-semibold text-fg-muted">
                   <span aria-hidden="true" className="size-2 rounded-full bg-accent" />
                   미리보기
                 </span>
-                <IntroControls />
+                <IntroReplay />
               </div>
-              <p className="sr-only">
-                소개 영상: 긴 영상의 타임라인에서 재생 헤드가 볼 만한 구간 넷을 고르고, 고른 구간이 9:16 숏폼으로 바뀐 뒤 CutPick 로고로 끝나요.
-              </p>
-              <HeroReel>
-                <IntroVideo />
-              </HeroReel>
-            </div>
+              <HeroReel />
+            </HeroTilt>
           </div>
         </section>
 
