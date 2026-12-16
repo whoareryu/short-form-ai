@@ -46,7 +46,7 @@ const STEPS: { title: string; desc: string; media: ReactNode }[] = [
     ),
   },
   {
-    title: "숏폼을 받아요",
+    title: "완성된 영상을 받아요",
     desc: "보통 5~15분이면 끝나요. 숏폼마다 미리 보고 바로 내려받을 수 있어요.",
     media: (
       <div className="flex items-end justify-center gap-4">
@@ -66,10 +66,10 @@ export function Steps() {
       <div className="mx-auto flex w-full max-w-[1200px] flex-col gap-10 px-5 py-14 md:px-10 md:py-20">
         <div className="flex flex-col gap-3">
           <h2 id="steps-title" className="m-0 font-head text-[28px] leading-[1.2] tracking-[-0.03em] md:text-[40px]">
-            올리고 기다리면 숏폼이 나와요
+            올리고 기다리면 편집이 끝나요
           </h2>
           <p className="m-0 max-w-[36em] leading-[1.7] text-fg-muted [text-wrap:pretty]">
-            사람이 하는 일은 영상 올리기와 확인 두 번이에요. 자르고, 세로로 다시 잡고, 자막을 입히는 건 CutPick이 해요.
+            사람이 하는 일은 영상 올리기와 확인 두 번이에요. 구간 고르기, 세로 화면 다시 잡기, 자막 입히기 같은 편집은 CutPick이 다 해요.
           </p>
         </div>
         <ol className="m-0 flex list-none flex-col p-0">
