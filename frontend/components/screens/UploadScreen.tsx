@@ -329,7 +329,7 @@ export function EntryCards({ active }: { active: "video" | "photo" }) {
               <a
                 href={e.href}
                 aria-current={on ? "page" : undefined}
-                className={`glass flex flex-1 flex-col gap-1 rounded-[10px] px-4 py-3.5 text-fg no-underline md:px-5 md:py-4 ${on ? "outline-2 -outline-offset-2 outline-accent-text" : "hover:bg-white/90"}`}
+                className={`glass flex flex-1 flex-col gap-1 rounded-[10px] px-4 py-3.5 text-fg no-underline md:px-5 md:py-4 border-2 ${on ? "border-accent-text" : "border-transparent hover:bg-white/90"}`}
               >
                 <strong className="text-[15px] font-bold md:text-base">{e.title}</strong>
                 <span className="text-[13px] text-fg-muted md:text-[14px]">{e.desc}</span>

@@ -178,7 +178,7 @@ export function PhotoPromoScreen() {
             <h1 className="mega m-0 text-[clamp(44px,6vw,84px)] text-ink">
               영상 제작,
               <br />
-              <span className="text-coral">사진 몇 장이면 돼요</span>
+              <span className="text-coral-ink">사진 몇 장이면 돼요</span>
             </h1>
             <p className="m-0 text-[16px] leading-[1.7] text-fg-muted [text-wrap:pretty] md:text-[17px]">
               홍보할 상품이나 가게 사진과 한두 줄 설명을 주면, AI가 장면을 짜서 문구와 배경음악을 넣은 15~30초 세로 영상을
