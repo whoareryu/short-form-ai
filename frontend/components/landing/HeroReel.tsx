@@ -2,18 +2,16 @@ import { ClipCard } from "@/components/landing/ClipCard";
 import { HERO } from "@/components/landing/media";
 
 /**
- * 첫 화면 오른쪽: 실제 결과물 다섯 장을 부채꼴로 펼친다. 처음 열 때 가운데에 겹쳐 있다가 한 번 펼쳐지고(globals.css의 heroDeal),
+ * 첫 화면 오른쪽: 실제 결과물 다섯 장을 Y축 원 위에 세운 3D 회전 캐러셀(globals.css의 hero-ring·hero-shade·hero-fly).
+ * 원이 천천히 돌고, 앞쪽 카드는 원근으로 크고 밝게, 뒤쪽은 작고 어둡게 보인다(뒤로 돈 카드는 영상 대신 어둡게 깐 포스터를 보여 준다).
+ * 처음 열 때(인트로가 있으면 끝난 뒤) 카드들이 깊은 곳에서 날아와 자리를 잡는다. 크기는 모두 캐러셀 폭(cqw) 기준이라 좁은 화면에서도 같은 모양이다.
  * 아래 타임라인은 긴 원본에서 구간을 골라 숏폼을 만든다는 뜻의 그림이다(카드들의 실제 원본은 여럿이다). 재생 헤드만 계속 훑는다.
- * children(인트로 영상)은 카드 자리(5:4) 위에 겹친다.
  */
-const FAN = [
-  { left: 0, top: 20, rot: -7 },
-  { left: 17.25, top: 10, rot: -3.5 },
-  { left: 34.5, top: 3, rot: 0 },
-  { left: 51.75, top: 10, rot: 3.5 },
-  { left: 69, top: 20, rot: 7 },
-].map((f, i) => ({ ...f, clip: HERO[i] }));
-// 카드 폭 31%(컨테이너 폭 기준), 9:16이라 높이는 폭의 55.1%다. 컨테이너를 5:4로 두면 높이의 68.9%라 아래 20% 안에 들어간다.
+const N = HERO.length;
+// 가운데 카드(HERO[2])가 처음에 맨 앞에 오도록 돌려 놓는다. 원이 돌며 다음 번호가 차례로 앞에 온다.
+const RING = HERO.map((_, i) => HERO[(i + 2) % N]);
+const SPIN = 36; // 한 바퀴 초(globals.css의 .hero-ring과 같다)
+
 const PICKS = [
   [0.04, 0.13],
   [0.22, 0.3],
@@ -22,29 +20,46 @@ const PICKS = [
   [0.83, 0.93],
 ] as const;
 
-export function HeroReel({ children }: { children?: React.ReactNode }) {
+export function HeroReel() {
   return (
     <div className="flex w-full flex-col gap-4 select-none">
-      <div className="relative aspect-[5/4] w-full">
-        {FAN.map((c, i) => (
-          <div
-            key={c.clip.name}
-            className="hero-deal absolute w-[31%] shadow-[0_18px_40px_rgba(0,0,0,0.35)]"
-            style={
-              {
-                left: `${c.left}%`,
-                top: `${c.top}%`,
-                zIndex: 3 - Math.abs(i - 2),
-                transform: `rotate(${c.rot}deg)`,
-                "--deal-x": `${(34.5 - c.left) * 3.2}%`,
-                animationDelay: `${120 + Math.abs(i - 2) * 70}ms`,
-              } as React.CSSProperties
-            }
-          >
-            <ClipCard clip={c.clip} eager={Math.abs(i - 2) <= 1} compact />
+      <div aria-hidden="true" className="hero-carousel relative aspect-[5/4] w-full">
+        <span className="hero-floor absolute inset-x-[12%] bottom-[4%] h-[16%] rounded-[50%]" />
+        <div className="hero-scene absolute inset-0">
+          <div className="hero-orbit">
+            <div className="hero-ring">
+              {RING.map((clip, i) => {
+                const a = (360 / N) * i;
+                // 뒤로 갈수록 어둡게: 움직임 줄이기면 이 값이 그대로 남고, 돌 때는 hero-shade 키프레임이 각도에 맞춰 바꾼다.
+                const shade = +((0.72 * (1 - Math.cos((a * Math.PI) / 180))) / 2).toFixed(3); // 서버·브라우저 실수 끝자리 차이로 하이드레이션이 어긋나지 않게 자른다
+                return (
+                  <div
+                    key={clip.name}
+                    className="hero-slot"
+                    style={
+                      {
+                        "--a": `${a}deg`,
+                        "--fly-d": `${150 + i * 90}ms`,
+                        "--shade-d": `${-(((N - i) % N) * SPIN) / N}s`,
+                      } as React.CSSProperties
+                    }
+                  >
+                    <div className="hero-fly">
+                      <div className="hero-face relative">
+                        <ClipCard clip={clip} eager={i === 0 || i === 1 || i === N - 1} compact />
+                        <span className="hero-shade pointer-events-none absolute inset-0 rounded-md bg-black" style={{ opacity: shade }} />
+                      </div>
+                      <div className="hero-face hero-back overflow-hidden rounded-md border border-white/10 bg-media">
+                        <img src={`/landing/${clip.name}.jpg`} alt="" width={360} height={640} loading="lazy" className="block size-full object-cover" />
+                        <span className="absolute inset-0 bg-black/60" />
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
           </div>
-        ))}
-        {children}
+        </div>
       </div>
 
       <div aria-hidden="true" className="flex flex-col gap-1.5">

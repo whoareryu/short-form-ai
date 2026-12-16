@@ -5,4 +5,4 @@ export const SERVICE_NAME = "CutPick";
 export const OPERATOR = "컷픽";
 export const CONTACT_EMAIL = "fbwns1234@gmail.com";
 
-export const SERVICE_DESCRIPTION = "긴 영상 하나로 숏폼 다섯 개까지. AI가 주인공을 찾아 블러하고 9:16 숏폼으로 잘라 드려요.";
+export const SERVICE_DESCRIPTION = "영상 제작부터 편집까지 AI가 한 번에. 긴 영상은 숏폼으로, 사진 몇 장은 홍보 영상으로 만들어 드려요.";

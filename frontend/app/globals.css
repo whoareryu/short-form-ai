@@ -120,14 +120,6 @@
   animation-play-state: paused;
 }
 
-/* 소개 화면 첫 화면: 결과물 카드가 가운데에 겹쳐 있다가 한 번 부채꼴로 펼쳐진다(components/landing/HeroReel.tsx).
-   from만 두어 끝 모습이 각 카드의 원래 회전이 된다. --deal-x는 카드가 가운데까지 가는 거리(카드 폭 기준). */
-@keyframes heroDeal {
-  from { opacity: 0; transform: translate(var(--deal-x), 6%) rotate(0deg) scale(0.94); }
-}
-.hero-deal {
-  animation: heroDeal 0.8s cubic-bezier(0.23, 1, 0.32, 1) both;
-}
 /* 타임라인 재생 헤드: 6초에 한 번 일정한 속도로 훑는다. */
 @keyframes heroHead {
   from { transform: translateX(0); }
@@ -175,24 +167,101 @@
   animation: brandHead 0.7s cubic-bezier(0.65, 0, 0.35, 1) 0.15s both;
 }
 
-/* 인트로 영상(components/landing/IntroPlayer.tsx): <html data-intro="play">일 때만 카드 위에 겹치고, 끝나면 0.45초에 사라진다.
-   재생 중에는 카드 펼치기를 멈춰 두었다가 인트로가 끝나면 펼친다. */
-.intro-layer {
+/* 소개 화면 첫 화면 3D 캐러셀(components/landing/HeroReel.tsx). 크기는 모두 캐러셀 폭(cqw) 기준이다.
+   원(hero-ring)이 36초에 한 바퀴 돌고, 카드마다 같은 주기의 hero-shade가 각도에 맞춰 뒤쪽 카드를 어둡게 한다(--shade-d로 맞춘다).
+   처음에는 카드가 깊은 곳에서 날아와 자리를 잡는다(hero-fly). 움직임 줄이기면 멈춘 3D 배치만 보인다. */
+.hero-carousel {
+  container-type: inline-size;
+}
+.hero-scene {
+  perspective: 170cqw;
+  perspective-origin: 50% 35%;
+}
+.hero-orbit,
+.hero-ring {
+  position: absolute;
+  left: 50%;
+  top: 45%;
+  transform-style: preserve-3d;
+}
+.hero-orbit {
+  transform: rotateX(-7deg);
+}
+.hero-ring {
+  left: 0;
+  top: 0;
+  animation: heroSpin 36s linear infinite;
+}
+@keyframes heroSpin {
+  from { transform: rotateY(0deg); }
+  to { transform: rotateY(-360deg); }
+}
+.hero-slot {
+  position: absolute;
+  width: 30cqw;
+  left: -15cqw;
+  top: -26.67cqw;
+  transform-style: preserve-3d;
+  transform: rotateY(var(--a)) translateZ(34cqw);
+}
+.hero-fly {
+  position: relative;
+  transform-style: preserve-3d;
+  animation: heroFly 1.2s cubic-bezier(0.16, 1, 0.3, 1) var(--fly-d) both;
+}
+@keyframes heroFly {
+  from { transform: translate3d(0, -6cqw, -110cqw) rotateY(-40deg); }
+}
+.hero-face {
+  backface-visibility: hidden;
+  animation: heroFadeIn 0.6s ease-out var(--fly-d) both;
+}
+@keyframes heroFadeIn {
+  from { opacity: 0; }
+}
+.hero-back {
+  position: absolute;
+  inset: 0;
+  transform: rotateY(180deg);
+}
+.hero-shade {
+  animation: heroShade 36s linear var(--shade-d) infinite;
+}
+@keyframes heroShade {
+  0%, 100% { opacity: 0; }
+  25%, 75% { opacity: 0.4; }
+  50% { opacity: 0.72; }
+}
+/* 바닥 그림자: 원 아래 타원 */
+.hero-floor {
+  background: radial-gradient(closest-side, rgb(0 0 0 / 0.45), transparent);
+}
+[data-theme="light"] .hero-floor {
+  background: radial-gradient(closest-side, rgb(21 23 26 / 0.18), transparent);
+}
+/* 미리보기 패널 기울이기(components/landing/HeroTilt.tsx) */
+.hero-tilt {
+  transform: rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg));
+  transition: transform 0.5s cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+/* 인트로 스플래시(components/landing/IntroPlayer.tsx): <html data-intro="play">일 때만 화면 전체를 덮고, 끝나면 0.6초에 사라진다.
+   JS가 없으면 data-intro가 없어 숨는다. 떠 있는 동안 뒤 화면 스크롤을 막고, 첫 화면 등장 움직임을 멈춰 두었다가 끝나면 시작한다. */
+.intro-splash {
   opacity: 0;
   visibility: hidden;
-  transition: opacity 0.45s ease-out, visibility 0s linear 0.45s;
+  pointer-events: none;
+  transition: opacity 0.6s cubic-bezier(0.23, 1, 0.32, 1), visibility 0s linear 0.6s;
 }
-html[data-intro="play"] .intro-layer {
+html[data-intro="play"] .intro-splash {
   opacity: 1;
   visibility: visible;
+  pointer-events: auto;
   transition: none;
 }
-html[data-intro="play"] .hero-deal {
+html[data-intro="play"] {
+  overflow: hidden;
+}
+html[data-intro="play"] :is(.brand-wipe, .brand-head, .hero-ring, .hero-fly, .hero-face, .hero-shade) {
   animation-play-state: paused;
-}
-html[data-intro="play"] .intro-skip {
-  display: inline-flex;
-}
-html[data-intro="play"] .intro-replay {
-  display: none;
 }
