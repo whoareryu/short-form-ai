@@ -40,6 +40,12 @@ next-env.d.ts
 CLAUDE.local.md
 .claude/settings.local.json
 
+# 아키파이: PC마다 scripts/install-archify.sh로 설치, 작업 폴더는 남기지 않는다
+.claude/skills/archify/
+.archify/
+docs/architecture/*.delivery.json
+docs/architecture/*.finalize*.json
+
 # 루트에 붙여 넣은 스크린샷
 /image.png
 
