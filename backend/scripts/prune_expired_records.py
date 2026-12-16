@@ -1,0 +1,69 @@
+"""보관 기간이 지난 기록을 지운다.
+
+- 방문 로그(access_logs): 90일 넘은 것(docs/design/admin-dashboard.md 4.4)
+- 로그인 세션(auth_sessions): 만료 시각(expires_at)이 지난 것. user_id_for가 expires_at > now만 받으므로 다시 쓰이지 않는다
+- 관리자 열람 기록(admin_audit_logs): 730일 넘은 것(설계 2.4, 처리방침 "최소 2년")
+
+매일 도는 DB 백업(backup_db.sh)이 백업 뒤에 운영 백엔드 컨테이너 안에서 부른다: python -m scripts.prune_expired_records
+단계마다 따로 commit한다. 하나가 실패해도 나머지를 시도하고, 실패가 있으면 종료 코드 1로 끝난다.
+"""
+
+import sys
+from collections.abc import Callable
+from contextlib import AbstractContextManager
+from datetime import UTC, datetime, timedelta
+
+from sqlalchemy import delete
+from sqlalchemy.orm import Session
+
+from apps.admin.adapter.outbound.orms.audit_log_orm import AdminAuditLogOrm
+from core.matrix.grid_oracle_database_manager import get_session_factory
+from core.matrix.grid_operator_access_log_manager import AccessLogOrm
+from core.matrix.grid_zion_session_manager import AuthSessionOrm
+
+ACCESS_LOG_DAYS = 90
+AUDIT_LOG_DAYS = 730
+
+
+def prune_access_logs(session: Session, now: datetime) -> int:
+    """지운 행 수를 돌려준다. commit은 부르는 쪽이 한다(아래 둘도 같다)."""
+    return session.execute(delete(AccessLogOrm).where(AccessLogOrm.at < now - timedelta(days=ACCESS_LOG_DAYS))).rowcount
+
+
+def prune_expired_sessions(session: Session, now: datetime) -> int:
+    return session.execute(delete(AuthSessionOrm).where(AuthSessionOrm.expires_at <= now)).rowcount
+
+
+def prune_admin_audit_logs(session: Session, now: datetime) -> int:
+    return session.execute(
+        delete(AdminAuditLogOrm).where(AdminAuditLogOrm.at < now - timedelta(days=AUDIT_LOG_DAYS))
+    ).rowcount
+
+
+Step = tuple[str, Callable[[Session, datetime], int], str]
+STEPS: list[Step] = [
+    ("방문 로그", prune_access_logs, f"{ACCESS_LOG_DAYS}일 넘은 것"),
+    ("만료된 로그인 세션", prune_expired_sessions, "만료 시각이 지난 것"),
+    ("관리자 열람 기록", prune_admin_audit_logs, f"{AUDIT_LOG_DAYS}일 넘은 것"),
+]
+
+
+def run(begin: Callable[[], AbstractContextManager[Session]], now: datetime, steps: list[Step] = STEPS) -> int:
+    """단계마다 begin()으로 연 트랜잭션에서 지운다. 모두 성공하면 0, 하나라도 실패하면 1."""
+    failed = False
+    for label, prune, rule in steps:
+        try:
+            with begin() as session:
+                print(f"{label} 정리: {prune(session, now)}줄 지움({rule})")
+        except Exception as e:  # noqa: BLE001  나머지 단계를 계속하고 종료 코드로 알린다
+            failed = True
+            print(f"{label} 정리 실패: {e!r}", file=sys.stderr)
+    return 1 if failed else 0
+
+
+def main() -> None:
+    sys.exit(run(get_session_factory().begin, datetime.now(UTC)))
+
+
+if __name__ == "__main__":
+    main()

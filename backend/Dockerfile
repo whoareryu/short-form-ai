@@ -10,4 +10,5 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY . .
 EXPOSE 8000
-CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000"]
+# 접근 로그는 끈다(쿼리째 남아 OAuth code·state가 남는다). 요청 기록은 access_logs가 맡는다(scripts/start.sh와 같음)
+CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]

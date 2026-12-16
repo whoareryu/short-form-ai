@@ -238,6 +238,7 @@ class SecurityResponse(BaseModel):
     counts: LevelCountsResponse
     rules: list[RuleResponse]
     findings: list[FindingResponse]
+    truncated: bool  # 줄 수 상한(20만)을 넘어 최근 쪽만 판정했으면 true
 
 
 class IpRequestResponse(BaseModel):

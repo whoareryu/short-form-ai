@@ -53,7 +53,8 @@
 5. Vercel 요금제(런타임 로그 보관 기간이 달라진다)
 6. 개인정보 보호책임자 실명 기재 여부(제30조 제1항 6호는 성명 또는 부서명과 연락처. 지금은 "컷픽"과 문의 메일)
 7. 도커 로그 상한(`max-size`·`max-file`) 설정 필요(`docs/plans/ops-readiness-2026-12.md` P2, sudo)
-8. 자동 삭제 기능: 만료된 로그인 세션 기록, 관리자 열람 기록(2년 뒤), 회원 정보·프로젝트 기록(탈퇴 기능). 지금은 지우는 코드가 없어 화면에 "준비 중, 그 전까지는 요청하면 지운다"고 썼다
+8. 자동 삭제 기능: 만료된 로그인 세션 기록, 관리자 열람 기록(2년 뒤)은 해결(이 PR): `backend/scripts/prune_expired_records.py`가 매일 백업 뒤 방문 로그(90일)와 함께 지운다(세션은 `expires_at`이 지난 행, 열람 기록은 `at`이 730일 넘은 행). 회원 정보·프로젝트 기록(탈퇴 기능)은 남았다. 화면의 "준비 중" 문장은 고쳐야 한다
+12. 서버 접속 기록(uvicorn 접근 로그)에 OAuth 콜백의 일회용 `code`·`state`가 쿼리째 남던 문제: 해결(이 PR). 운영 시작 명령(`backend/scripts/start.sh`, `backend/Dockerfile`)에 `--no-access-log`를 붙여 uvicorn 접근 로그를 껐다. 요청 기록은 `access_logs`(쿼리 제외)가 맡고, 오류 로그(`uvicorn.error`, 앱 `logger`)는 그대로 남는다. 화면의 "서버 접속 기록" 문장은 고쳐야 한다
 9. 관리자 기록의 `ip_hash`: 관리자 PR 3(방문 기록)에서 채운다(아래 6절). 같은 PR에서 구현했다(`admin_audit_middleware.py`)
 10. 법령 문구 law.go.kr 대조
 11. 위탁 계약(각사 약관·DPA) 체결 여부 확인

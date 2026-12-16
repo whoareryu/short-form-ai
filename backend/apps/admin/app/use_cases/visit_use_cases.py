@@ -22,6 +22,7 @@ from apps.admin.domain.value_objects.security_rules import RULES, detect
 TOP_PATHS = 20
 TOP_REFERRERS = 10
 IP_REQUESTS = 100
+MAX_SECURITY_EVENTS = 200_000  # 감지가 한 번에 읽는 줄 상한. 넘으면 최근 쪽만 판정하고 truncated를 켠다
 
 
 class GetVisitsService(GetVisits):
@@ -40,16 +41,19 @@ class GetVisitsService(GetVisits):
 
 
 class GetSecurityReportService(GetSecurityReport):
-    def __init__(self, reader: AccessLogReader, clock: Clock) -> None:
+    def __init__(self, reader: AccessLogReader, clock: Clock, max_events: int = MAX_SECURITY_EVENTS) -> None:
         self._reader = reader
         self._clock = clock
+        self._max_events = max_events
 
     def execute(self, hours: int) -> SecurityReport:
         since = self._clock.now() - timedelta(hours=hours)
-        findings = detect(self._reader.events_since(since), since)
+        events = self._reader.events_since(since, self._max_events + 1)  # 한 줄 더 읽어 넘쳤는지 안다
+        truncated = len(events) > self._max_events
+        findings = detect(events[-self._max_events:] if truncated else events, since)
         levels = Counter(f.level.value for f in findings)
         return SecurityReport(
-            hours=hours, since=since, counts=LevelCounts(**levels),
+            hours=hours, since=since, counts=LevelCounts(**levels), truncated=truncated,
             rules=[RuleInfo(id=r.id, name=r.name, level=r.level.value, condition=r.condition) for r in RULES],
             findings=[SecurityFinding(**{**f.__dict__, "level": f.level.value}) for f in findings],
         )
