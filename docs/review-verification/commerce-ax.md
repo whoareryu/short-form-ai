@@ -391,6 +391,6 @@ WebSearch(표준 모드)에 브랜드 이름만 넣었다(이름 하나, 그리�
 1C 기획 20건은 찾지 못했다. 찾은 곳: 저장소·개발 체크아웃 `studio/`(`studio/library/plans/` 없음, `studio/data/`에도 없음), `git log --all`(기획 JSON이 커밋된 적 없음), 디스크 전체의 `runs.jsonl`·`c-2026*.json`(테스트 임시 폴더와 3B 가짜 기록 `c-fake-a`뿐), 운영 `~/srv/short-form/studio/library`(목록만, 없음). 태깅 결과도 세션 임시 폴더의 `tagged60.jsonl`뿐이다. 만들어 넣지 않았다. 기획을 만들려면 1C 절차(`worker/.venv/bin/python -m studio.plan <tagged.jsonl> --keyword naver:<분야>:<키워드> --count 20 --out studio/library/plans`, `claude -p` 호출, 판정 `harness/checks/plan_check.py studio/library/plans`)를 사람이 승인해 돌린다. 커밋한 기획은 `studio/tests/test_variants.py`의 `test_committed_plans_pass_schema`가 스키마로 검사한다(지금은 파일이 없어 건너뜀 1건).
 
 ### 5. 실행한 검사
-- `worker/.venv/bin/python -m pytest -q studio/tests`: 152 통과, 1 건너뜀(기획 파일 없음)
+- `worker/.venv/bin/python -m pytest -q studio/tests`: 149 통과, 1 건너뜀(기획 파일 없음)
 - `... harness/tests`: 155 통과(태그 대조, 의존 방향 포함), `... devlog/tests`: 223 통과
 - `python3 harness/checks/check_star.py`: 통과
