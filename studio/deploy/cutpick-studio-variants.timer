@@ -1,0 +1,10 @@
+# 매일 01:00(한국 시간)에 cutpick-studio-variants.service를 부른다. GPU 금지 시간 23:40~00:30을 피한다.
+# Persistent를 두지 않는다: 꺼져 있다 낮에 켜지면 --until 07:00이 다음 날 07:00이 되어 낮 작업과 GPU를 다툰다.
+[Unit]
+Description=CutPick 커머스 변형 밤 배치 매일 01:00
+
+[Timer]
+OnCalendar=*-*-* 01:00:00 Asia/Seoul
+
+[Install]
+WantedBy=timers.target

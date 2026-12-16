@@ -1,0 +1,31 @@
+# 커머스 변형 밤 배치(2B)와 게시 전 검사·12:00 대기열 넣기(3A). 타이머 cutpick-studio-variants.timer가 부른다.
+# 설치: /etc/systemd/system/에 .service·.timer를 복사 → sudo systemctl daemon-reload → sudo systemctl enable --now cutpick-studio-variants.timer
+# 로그: journalctl -u cutpick-studio-variants. 손으로 한 번: sudo systemctl start cutpick-studio-variants(GPU를 07:00까지 쓴다, 게시는 하지 않는다)
+# 첫 묶음은 설치 전에 devlog/out/queue/PAUSE-var를 만들어 두고 사람이 본 뒤 지운다(docs/design/commerce-3a-posting.md 8장 4항).
+# claude -p는 whoareryu의 Claude 로그인으로 부른다. 기획 파일(studio/library/plans/*.json)이 없으면 배치가 실패로 끝난다.
+[Unit]
+Description=CutPick 커머스 변형 밤 배치와 대기열 넣기
+After=network-online.target
+Wants=network-online.target
+# 실패하면 scripts/deploy/cutpick-notify@.service가 알린다
+OnFailure=cutpick-notify@%n.service
+
+[Service]
+Type=oneshot
+User=whoareryu
+WorkingDirectory=/home/whoareryu/srv/short-form
+# claude와 ffmpeg 8(~/.local/bin)을 먼저 찾는다
+Environment=PATH=/home/whoareryu/.local/bin:/usr/local/bin:/usr/bin:/bin
+# 작업자 모듈(받아쓰기)이 venv 안 CUDA 12 cuBLAS·cuDNN을, onnxruntime-gpu(AI 음성)가 CUDA 13 cu13/lib를 찾게 한다
+Environment=LD_LIBRARY_PATH=/home/whoareryu/srv/short-form/worker/.venv/lib/python3.12/site-packages/nvidia/cublas/lib:/home/whoareryu/srv/short-form/worker/.venv/lib/python3.12/site-packages/nvidia/cudnn/lib:/home/whoareryu/srv/short-form/worker/.venv/lib/python3.12/site-packages/nvidia/cu13/lib
+# 메모리 한도(시스템 23.5GiB, 2B·2C 기록과 같은 값). 손으로 돌릴 때의 systemd-run --user --scope 대신 이 단위 cgroup이 막는다.
+# 두 줄은 차례로 돌아 한도를 함께 쓰지 않는다. system 서비스에는 user bus가 없어 variantqueue는 --no-scope로 부른다
+MemoryMax=17G
+MemorySwapMax=0
+# 배치는 07:00까지(편마다 GPU 잠금을 잡고 놓는다), 검사는 편마다 40분 한도. 넉넉히 12시간
+TimeoutStartSec=12h
+# 운영 폴더 갱신은 scripts/deploy.sh로만 한다(여기서 git pull 하지 않는다)
+# 밤마다 2편(게시는 하루 1편, 1편은 검사 실패 대비). 이미 대기열·게시 기록에 있는 조합은 뽑지 않고, 남은 조합이 없으면 0으로 끝난다
+# 앞 줄이 실패하면(한 편도 못 만들거나 기획 파일 없음) 뒤 줄은 돌지 않는다
+ExecStart=/home/whoareryu/srv/short-form/worker/.venv/bin/python -m studio.variants run --n 2 --plan next --until 07:00
+ExecStart=/home/whoareryu/srv/short-form/worker/.venv/bin/python -m devlog.variantqueue --no-scope

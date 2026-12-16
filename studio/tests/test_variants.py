@@ -246,6 +246,122 @@ def test_run_stops_without_voice_model(tmp_path, monkeypatch, capsys):
     assert "음성 모델" in capsys.readouterr().err
 
 
+def test_next_plan_picks_least_used_then_id(tmp_path):
+    plans, out = tmp_path / "plans", tmp_path / "out"
+    for pid in ("c-b", "c-a", "c-c"):
+        _plan_file(plans, name=pid)
+    (plans / "runs.jsonl").write_text("{}\n", encoding="utf-8")  # 기획이 아닌 파일은 세지 않는다
+    assert variants.next_plan(plans, out) == "c-a"  # 배치가 없으면 id 순 첫째
+    for name, pid in (("20261217-0100", "c-a"), ("20261218-0100", "c-b"), ("20261219-0100", "c-a"),
+                      ("20261220-0100", None)):
+        (out / name).mkdir(parents=True)
+        (out / name / "batch.json").write_text(json.dumps({"plan_id": pid} if pid else {}), encoding="utf-8")
+    (out / "products").mkdir()  # 배치가 아닌 폴더
+    assert variants.next_plan(plans, out) == "c-c"
+    (out / "20261221-0100").mkdir()
+    (out / "20261221-0100" / "batch.json").write_text(json.dumps({"plan_id": "c-c"}), encoding="utf-8")
+    assert variants.next_plan(plans, out) == "c-b"  # c-b·c-c 한 번씩, id 순
+    assert variants.next_plan(tmp_path / "none", out) is None
+
+
+def _ready_run(tmp_path, monkeypatch, plans: Path) -> list:
+    """rights·음성 확인을 지나게 하고 batch를 가짜로 바꿔 받은 기획을 모은다."""
+    (tmp_path / "products").mkdir()
+    (tmp_path / "products" / "products.json").write_text('{"products": {}}', encoding="utf-8")
+    monkeypatch.setattr(variants, "voice_ready", lambda: True)
+    monkeypatch.setattr(variants, "PLANS", plans)
+    got = []
+
+    def fake_batch(rows, library, products, dest, until, **kw):
+        got.append(kw.get("plan"))
+        return {"done": 1}
+
+    monkeypatch.setattr(variants, "batch", fake_batch)
+    return got
+
+
+def test_run_plan_next_uses_picked_plan(tmp_path, monkeypatch):
+    got = _ready_run(tmp_path, monkeypatch, tmp_path / "plans")
+    pid = _plan_file(tmp_path / "plans")
+    assert variants.main(["run", "--n", "1", "--out", str(tmp_path), "--plan", "next",
+                          "--devlog-out", str(tmp_path / "devlog")]) == 0
+    assert [p.concept.id for p in got] == [pid]
+
+
+def test_run_plan_next_without_plans_stops(tmp_path, monkeypatch, capsys):
+    got = _ready_run(tmp_path, monkeypatch, tmp_path / "plans")
+    assert variants.main(["run", "--n", "1", "--out", str(tmp_path), "--plan", "next",
+                          "--devlog-out", str(tmp_path / "devlog")]) == 1
+    assert got == [] and "기획 파일이 없다" in capsys.readouterr().err
+
+
+def _devlog_out(base: Path, queued=(), failed=(), posted=(), published=(), gate_failed=()) -> Path:
+    """가짜 devlog/out: 대기열 항목(meta.json), 실패 항목, posts.json, beforeafter/*/published.json, gate.jsonl."""
+    for folder, rid in [*((base / "queue" / f"var-{r}-b", r) for r in queued),
+                        *((base / "queue" / "failed" / f"var-{r}-b", r) for r in failed),
+                        *((base / "beforeafter" / f"2026-12-2{k}", r) for k, r in enumerate(published))]:
+        folder.mkdir(parents=True)
+        name = "published.json" if folder.parent.name == "beforeafter" else "meta.json"
+        (folder / name).write_text(json.dumps({"source": f"var-{rid}", "short_id": "b", "made_at": "t"}), encoding="utf-8")
+        if name == "meta.json":
+            (folder / "reel.mp4").write_bytes(b"x")
+            (folder / "caption.txt").write_text("c", encoding="utf-8")
+    base.mkdir(parents=True, exist_ok=True)
+    posts = [{"source": f"var-{r}"} for r in posted] + [{"source": "ba-x"}, {"kind": "devlog"}]
+    (base / "posts.json").write_text(json.dumps(posts), encoding="utf-8")
+    gate = [{"batch": "b", "row": r, "source": f"var-{r}", "pass": False} for r in gate_failed]
+    gate.append({"batch": "b", "row": "p-ok__bg-ok", "source": "var-p-ok__bg-ok", "pass": True})
+    (base / "gate.jsonl").write_text("".join(json.dumps(g) + "\n" for g in gate) + "not json\n", encoding="utf-8")
+    return base
+
+
+def test_used_rows_reads_queue_and_posts_like_variantqueue(tmp_path):
+    base = _devlog_out(tmp_path, queued=["p-a__bg-a"], failed=["p-f__bg-f"], posted=["p-b__bg-b"],
+                       published=["p-c__bg-c"], gate_failed=["p-g__bg-g"])
+    for name, meta in [("promo-x-1", '{"source": "promo-x", "short_id": "1", "made_at": "t"}'),
+                       ("var-broken-1", "{not json"), ("var-list-1", '["var-l"]'), ("var-nokey-1", '{"source": "var-k"}')]:
+        (base / "queue" / name).mkdir()
+        for f, text in (("reel.mp4", "x"), ("caption.txt", "c"), ("meta.json", meta)):
+            (base / "queue" / name / f).write_text(text, encoding="utf-8")
+    (base / "queue" / "var-half-1").mkdir()  # 덜 쓴 항목(meta.json만)
+    (base / "queue" / "var-half-1" / "meta.json").write_text('{"source": "var-h", "short_id": "1", "made_at": "t"}',
+                                                            encoding="utf-8")
+    # 실패해 옮긴 항목은 variantqueue처럼 세지 않는다(다시 만들어 넣을 수 있다)
+    # 검사 실패 기록(gate.jsonl pass 거짓)은 센다. 통과 기록만 있는 행은 대기열·게시 기록으로만 판단한다
+    assert variants.used_rows(base) == {"p-a__bg-a", "p-b__bg-b", "p-c__bg-c", "p-g__bg-g"}
+    assert variants.used_rows(tmp_path / "none") == set()
+
+
+def test_new_rows_skips_used_and_keeps_order():
+    candidates = {k: [x["id"] for x in LIB[k]] for k in ("character", "product", "background")}
+    every = sample(candidates, 30, 0)
+    assert variants.new_rows(candidates, 2, 0, set()) == every[:2]
+    used = {variants.row_id(r) for r in every[:3]}
+    assert variants.new_rows(candidates, 2, 0, used) == every[3:5]
+    assert variants.new_rows(candidates, 2, 0, {variants.row_id(r) for r in every[:29]}) == every[29:]
+    assert variants.new_rows(candidates, 2, 0, {variants.row_id(r) for r in every}) == []
+
+
+def test_run_passes_only_new_rows(tmp_path, monkeypatch):
+    _ready_run(tmp_path, monkeypatch, tmp_path / "plans")
+    rows = []
+    monkeypatch.setattr(variants, "batch", lambda r, *a, **k: rows.extend(r) or {"done": 1})
+    candidates = {k: [x["id"] for x in LIB[k]] for k in ("character", "product", "background")}
+    every = sample(candidates, 30, 0)
+    base = _devlog_out(tmp_path / "devlog", queued=[variants.row_id(every[0])], posted=[variants.row_id(every[1])],
+                       gate_failed=[variants.row_id(every[2])])
+    assert variants.main(["run", "--n", "2", "--out", str(tmp_path), "--devlog-out", str(base)]) == 0
+    assert rows == every[3:5]
+
+
+def test_run_without_new_rows_ends_zero_and_makes_nothing(tmp_path, monkeypatch, capsys):
+    got = _ready_run(tmp_path, monkeypatch, tmp_path / "plans")
+    candidates = {k: [x["id"] for x in LIB[k]] for k in ("character", "product", "background")}
+    base = _devlog_out(tmp_path / "devlog", posted=[variants.row_id(r) for r in sample(candidates, 30, 0)])
+    assert variants.main(["run", "--n", "2", "--out", str(tmp_path), "--plan", "next", "--devlog-out", str(base)]) == 0
+    assert got == [] and "새 조합 없음" in capsys.readouterr().out
+
+
 def test_voice_ready_needs_every_file(tmp_path):
     from tts.voice import MODEL_FILES
 

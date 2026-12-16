@@ -2,7 +2,7 @@
 
     worker/.venv/bin/python -m devlog.variantqueue [배치 폴더] [--dry-run] [--no-scope] [--no-lock] [--timeout 초]
 
-- 배치 폴더(없으면 studio/data/variants/ 안 이름이 가장 늦은 배치)의 편(meta.json이 있는 하위 폴더)마다
+- 배치 폴더(없으면 studio/data/variants/ 안 batch.json이 있는 폴더 가운데 이름이 가장 늦은 배치)의 편(meta.json이 있는 하위 폴더)마다
   harness.checks.prepost_check를 하위 프로세스로 부른다(devlog는 harness를 import하지 않는다, 설계 D1).
   variant_check가 무거워 systemd-run --user --scope 메모리 한도 안에서(--no-scope로 끈다), GPU 잠금을 잡고
   (--no-lock으로 끈다), 편마다 시간 제한을 두고 돈다.
@@ -11,6 +11,8 @@
 - 실패: 넣지 않고 편 폴더는 그대로 둔다. 실패가 있으면 scripts/notify.sh로 한 줄 알린다.
 - 통과·실패 모두 devlog/out/gate.jsonl에 한 줄(설계 4.2 형식).
 - queue/PAUSE-var가 있으면 아무것도 넣지 않는다(D11). 같은 원본(var-<행>)이 대기열이나 게시 기록에 있으면 건너뛴다.
+- 같은 배치의 같은 편이 gate.jsonl에 이미 판정(통과·실패)으로 있으면 다시 검사하지 않는다(실패 알림이 밤마다 반복되지
+  않게). 다시 검사하려면 gate.jsonl에서 그 편 줄을 지운다.
 - --dry-run은 판정만 출력하고 대기열·gate.jsonl·알림을 건드리지 않는다.
 """
 
@@ -94,7 +96,8 @@ def gate_problem(folder: Path) -> str | None:
 
 
 def latest_batch(root: Path = VARIANTS) -> Path | None:
-    found = sorted(d for d in root.glob("*") if d.is_dir()) if root.is_dir() else []
+    """이름이 가장 늦은 배치. batch.json이 있는 폴더만 본다(products/ 같은 배치가 아닌 폴더를 고르지 않는다)."""
+    found = sorted(d.parent for d in root.glob("*/batch.json")) if root.is_dir() else []
     return found[-1] if found else None
 
 
@@ -108,6 +111,20 @@ def _link(folder: Path) -> dict:
     except (OSError, ValueError):
         return {}
     return {k: meta[k] for k in ("plan_id", "tags") if isinstance(meta, dict) and meta.get(k)}
+
+
+def judged(base: Path) -> dict[tuple[str, str], dict]:
+    """gate.jsonl의 판정 기록: (배치, 행) -> 마지막 줄. 읽지 못하는 줄은 건너뛴다."""
+    path = base / GATE_LOG
+    found = {}
+    for text in path.read_text(encoding="utf-8").splitlines() if path.is_file() else []:
+        try:
+            line = json.loads(text)
+        except ValueError:
+            continue
+        if isinstance(line, dict) and line.get("batch") and line.get("row"):
+            found[(line["batch"], line["row"])] = line
+    return found
 
 
 def _log(base: Path, line: dict) -> None:
@@ -138,11 +155,15 @@ def run(base: Path, batch: Path, check: Checker, *, dry_run: bool = False,
         print(f"{reelqueue.QUEUE}/{reelqueue.PAUSE_VAR}가 있어 넣지 않는다")
         return 0
     done = reelqueue.queued_sources(base) | reelqueue.posted_sources(base)
+    seen = judged(base)
     failures = []
     for folder in pieces(batch):
         source = reelqueue.VAR + folder.name
         if source in done:
             print(f"{source}: 대기열이나 게시 기록에 이미 있어 건너뜀")
+            continue
+        if (batch.name, folder.name) in seen:
+            print(f"{source}: gate.jsonl에 이 배치의 판정이 이미 있어 건너뜀(다시 보려면 그 줄을 지운다)")
             continue
         try:
             with lock():
@@ -174,7 +195,7 @@ def run(base: Path, batch: Path, check: Checker, *, dry_run: bool = False,
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="변형 편을 게시 전 검사하고 통과한 편만 12:00 대기열에 넣는다")
-    parser.add_argument("batch", nargs="?", type=Path, help="배치 폴더(기본 studio/data/variants/의 가장 늦은 배치)")
+    parser.add_argument("batch", nargs="?", type=Path, help="배치 폴더(기본 studio/data/variants/에서 batch.json이 있는 가장 늦은 배치)")
     parser.add_argument("--dry-run", action="store_true", help="넣지 않고 판정만 출력한다")
     parser.add_argument("--no-scope", action="store_true", help="systemd-run 메모리 한도 없이 부른다(개발용)")
     parser.add_argument("--no-lock", action="store_true", help="GPU 잠금을 잡지 않는다(개발용)")

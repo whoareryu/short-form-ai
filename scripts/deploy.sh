@@ -71,11 +71,12 @@ else
 fi
 
 # 단위 파일이 설치본과 다르면 알린다(복사와 daemon-reload는 사람이 한다)
-for f in worker/deploy/*.service devlog/deploy/*.service devlog/deploy/*.timer backend/deploy/*.service backend/deploy/*.timer scripts/deploy/*.service scripts/deploy/*.timer; do
+for f in worker/deploy/*.service devlog/deploy/*.service devlog/deploy/*.timer studio/deploy/*.service studio/deploy/*.timer backend/deploy/*.service backend/deploy/*.timer scripts/deploy/*.service scripts/deploy/*.timer; do
   cmp -s "$f" "/etc/systemd/system/$(basename "$f")" || echo "확인: $f 가 /etc/systemd/system 설치본과 다르다"
 done
 
 # devlog가 작업자 venv를 쓰는 중이면 끝날 때까지 기다린 뒤 작업자를 다시 띄운다
+# 변형 배치(cutpick-studio-variants)는 기다리지 않는다: 6시간 넘게 돌아 자동 배포 시간 제한(90분)을 넘고, 작업자와 원래 함께 돈다(GPU 잠금으로 번갈아 씀)
 while systemctl is-active -q cutpick-devlog-post cutpick-devlog-beforeafter cutpick-devlog-daily; do
   echo "devlog 실행 중, 기다린다"; sleep 10
 done
