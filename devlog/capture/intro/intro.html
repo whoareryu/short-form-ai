@@ -1,24 +1,26 @@
 <!doctype html>
 <!--
-  CutPick 브랜드 인트로(7초). render.py가 Playwright로 열어 draw(t)를 프레임마다 불러 PNG로 받고 FFmpeg로 묶는다.
-  도형과 글자만 코드로 그린다(남의 영상·사진·로고 없음). 색은 frontend/app/globals.css의 편집실 토큰과 같다.
+  CutPick 브랜드 인트로(4초, 2026-12-17 사용자 요청으로 7초에서 줄임). 아래 장면 시각은 7초 기준이고, draw(t)가 앞에서 시간을 바꿔 그린다. render.py가 Playwright로 열어 draw(t)를 프레임마다 불러 PNG로 받고 FFmpeg로 묶는다.
+  도형과 글자만 코드로 그린다(남의 영상·사진·로고 없음). 색은 frontend/app/globals.css의 스튜디오 판 토큰과 같다(어두운 판 #0B0F17, 강조 블루, 재생 헤드 흰색, 노랑은 로고만).
   흐름: 긴 타임라인 등장 → 재생 헤드가 훑으며 구간 4개 고르기 → 컷 → 고른 구간이 9:16 숏폼으로 바뀜 → 모여서 로고 → 워드마크.
 -->
 <html lang="ko">
 <head>
 <meta charset="utf-8">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
-<style>html,body{margin:0;background:#101113}canvas{display:block}</style>
+<style>html,body{margin:0;background:#0B0F17}canvas{display:block}</style>
 </head>
 <body>
-<canvas id="c" width="1500" height="1200"></canvas>
+<canvas id="c" width="2250" height="1800"></canvas>
 <script>
-const W = 1000, H = 800, DUR = 7;
-const C = { bg: "#141518", track: "#1d1f23", line: "#34373c", fg: "#ecebe7", muted: "#a6a9af", accent: "#f2c14e" };
+const W = 1000, H = 800, DUR = 4;
+// 7초 기준 장면을 4초에 담는다: 타임라인·카드(0~5.2초)는 2배 빠르게 2.6초, 로고·워드마크(5.2~7초)는 덜 줄여 1.4초.
+const SCENE_T = (t) => (t < 2.6 ? t * 2 : 5.2 + ((t - 2.6) * 1.8) / 1.4);
+const C = { bg: "#0B0F17", track: "#111827", line: "#1f2937", fg: "#F8FAFC", muted: "#94A3B8", pick: "#60A5FA", head: "#ffffff", brand: "#f2c14e" };
 const FONT = '"Pretendard Variable", Pretendard, sans-serif';
 const MONO = '"JetBrains Mono", "DejaVu Sans Mono", monospace';
 const ctx = document.getElementById("c").getContext("2d");
-const SCALE = 1.5; // 1000x800 좌표로 그리고 1500x1200으로 뽑는다(고해상도 화면용)
+const SCALE = 2.25; // 1000x800 좌표로 그리고 2250x1800으로 뽑는다(2배 화면에서 흐리지 않게)
 
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 const lerp = (a, b, k) => a + (b - a) * k;
@@ -65,7 +67,7 @@ function scene(x, y, w, h, [hue, sat], alpha = 1) {
 function grid(alpha) {
   ctx.save();
   ctx.globalAlpha = alpha;
-  ctx.strokeStyle = "#22242a";
+  ctx.strokeStyle = "#141a26";
   ctx.lineWidth = 1;
   for (let x = 0; x <= W; x += 40) { ctx.beginPath(); ctx.moveTo(x + 0.5, 0); ctx.lineTo(x + 0.5, H); ctx.stroke(); }
   for (let y = 0; y <= H; y += 40) { ctx.beginPath(); ctx.moveTo(0, y + 0.5); ctx.lineTo(W, y + 0.5); ctx.stroke(); }
@@ -80,7 +82,7 @@ function timecode(sec) {
 function playhead(x, top, bottom, alpha = 1) {
   ctx.save();
   ctx.globalAlpha = alpha;
-  ctx.fillStyle = C.accent;
+  ctx.fillStyle = C.head;
   ctx.fillRect(x - 1.5, top, 3, bottom - top);
   ctx.beginPath();
   ctx.moveTo(x - 9, top - 14); ctx.lineTo(x + 9, top - 14); ctx.lineTo(x + 9, top - 5); ctx.lineTo(x, top + 3); ctx.lineTo(x - 9, top - 5);
@@ -94,7 +96,7 @@ function logo(cx, cy, h, offset, alpha) {
   const w = h * 13 / 24, x = cx - w / 2, y = cy - h / 2;
   ctx.save();
   ctx.globalAlpha = alpha;
-  ctx.fillStyle = C.accent;
+  ctx.fillStyle = C.brand;
   ctx.beginPath();
   ctx.moveTo(x, y); ctx.lineTo(x + w, y); ctx.lineTo(x + w, y + h * 0.30); ctx.lineTo(x, y + h * 0.54);
   ctx.closePath(); ctx.fill();
@@ -106,6 +108,7 @@ function logo(cx, cy, h, offset, alpha) {
 }
 
 function draw(t) {
+  t = SCENE_T(t);
   ctx.setTransform(SCALE, 0, 0, SCALE, 0, 0);
   ctx.clearRect(0, 0, W, H);
   ctx.fillStyle = C.bg;
@@ -134,7 +137,7 @@ function draw(t) {
     ctx.fillRect(TL.x - 10, TL.y - 8, TL.w + 20, TL.h + 16);
     // 오디오 트랙: 회색 파형
     ctx.fillRect(TL.x - 10, TL.y + TL.h + 14, TL.w + 20, 54);
-    ctx.fillStyle = "#4a4e55";
+    ctx.fillStyle = "#334155";
     for (let x = 0; x < TL.w; x += 5) {
       const a = 6 + 18 * Math.abs(Math.sin(x * 0.031) * Math.cos(x * 0.0113 + 1.3));
       ctx.fillRect(TL.x + x + (1 - tlIn) * 160, TL.y + TL.h + 41 - a / 2, 3, a);
@@ -157,7 +160,7 @@ function draw(t) {
     scene(x0, TL.y, w0, TL.h, HUES[i], enter);
   }
 
-  // 고른 구간: 재생 헤드가 지나가면 노란 테두리가 생긴다
+  // 고른 구간: 재생 헤드가 지나가면 파란 테두리가 생긴다
   PICKS.forEach(([a, b], k) => {
     const on = outCubic(seg(t, PICK_T[k], PICK_T[k] + 0.22));
     if (on <= 0) return;
@@ -202,21 +205,21 @@ function draw(t) {
     }
     ctx.restore();
 
-    // 노란 선택 테두리와 번호
+    // 파란 선택 테두리와 번호
     ctx.save();
     ctx.globalAlpha = fade * on;
-    ctx.strokeStyle = C.accent;
+    ctx.strokeStyle = C.pick;
     ctx.lineWidth = 3;
     rr(gx, gy, gw, gh, lerp(2, 10, morph));
     ctx.stroke();
-    ctx.fillStyle = "rgba(242,193,78,0.16)";
+    ctx.fillStyle = "rgba(96,165,250,0.16)";
     if (morph === 0) ctx.fill();
     const lab = 1 - gather;
     if (lab > 0) {
       ctx.globalAlpha = fade * on * lab;
-      ctx.fillStyle = C.accent;
+      ctx.fillStyle = C.pick;
       rr(gx, gy - 32, 48, 25, 4); ctx.fill();
-      ctx.fillStyle = "#1b1c1f";
+      ctx.fillStyle = "#0B0F17";
       ctx.font = `700 16px ${MONO}`;
       ctx.fillText(`0${k + 1}`, gx + 11, gy - 13.5);
     }
@@ -252,7 +255,7 @@ function draw(t) {
     ctx.fillText("긴 원본 10분", TL.x + 236, TL.y - 80);
     const picked = PICK_T.filter((p) => t >= p).length;
     ctx.textAlign = "right";
-    ctx.fillStyle = picked ? C.accent : C.muted;
+    ctx.fillStyle = picked ? C.pick : C.muted;
     ctx.fillText(`고른 구간 ${picked}`, TL.x + TL.w, TL.y - 80);
     ctx.restore();
   }
@@ -281,7 +284,7 @@ function draw(t) {
     const lx = lerp(W / 2, W / 2 - total / 2 + 26, slide);
     logo(lx, H / 2 - 40, lh, 7 * split, lg);
 
-    // 워드마크: 노란 재생 헤드가 왼쪽에서 오른쪽으로 지나가며 글자를 드러낸다
+    // 워드마크: 흰 재생 헤드가 왼쪽에서 오른쪽으로 지나가며 글자를 드러낸다
     const wx = W / 2 - total / 2 + 52 + 30, wy = H / 2 - 40 + 32;
     const wipe = inOut(seg(t, 5.85, 6.45));
     if (wipe > 0) {
@@ -304,7 +307,7 @@ function draw(t) {
       ctx.fillStyle = C.muted;
       ctx.font = `600 27px ${FONT}`;
       ctx.fillText("영상 제작부터 편집까지, AI가 한 번에", W / 2, H / 2 + 90 + (1 - tag) * 10);
-      ctx.fillStyle = C.accent;
+      ctx.fillStyle = C.pick;
       ctx.font = `700 19px ${FONT}`;
       ctx.letterSpacing = "6px";
       ctx.fillText("컷 픽", W / 2 + 3, H / 2 + 138 + (1 - tag) * 10);
