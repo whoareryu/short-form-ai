@@ -196,9 +196,6 @@ export function PrivacyScreen() {
             이용자는 언제든 자기 개인정보의 열람, 정정, 삭제, 처리 정지를 요청할 수 있어요. 지금은 화면에 회원 탈퇴와 프로젝트 삭제
             기능이 없어요. {mail}로 요청하면 10일 안에 처리하고 결과를 알려 드려요.
           </p>
-          <p className={P}>
-            <Todo>만 14세 미만 가입 제한 여부 확인 필요</Todo>
-          </p>
         </Section>
 
         <Section title="7. 안전성 확보 조치">
