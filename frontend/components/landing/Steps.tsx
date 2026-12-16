@@ -1,85 +1,51 @@
-import Image from "next/image";
 import type { ReactNode } from "react";
-import { ClipCard } from "@/components/landing/ClipCard";
-import { IntroStage } from "@/components/landing/IntroStage";
 import { Marker } from "@/components/landing/Marker";
-import { PlayInView } from "@/components/landing/PlayInView";
-import { CLIPS } from "@/components/landing/media";
+import { HERO } from "@/components/landing/media";
 
-/** 우리 화면 캡처(가짜 데이터로 자동 캡처한 390px 화면의 위쪽). 휴대폰 테두리 안에 넣는다. */
-function Phone({ shot, alt, className = "" }: { shot: string; alt: string; className?: string }) {
-  return (
-    <span className={`block w-full max-w-[200px] rounded-[22px] border border-line-strong bg-media p-1.5 ${className}`}>
-      <Image
-        src={`/landing/screen-${shot}.jpg`}
-        alt={alt}
-        width={600}
-        height={1000}
-        sizes="200px"
-        className="block h-auto w-full rounded-[16px]"
-      />
-    </span>
-  );
-}
-
-/** 단계마다 트랙 위 클립 하나. at은 그 클립의 시작 타임코드(설명용 그림), label은 클립 이름. */
-const STEPS: { title: string; desc: string; media: ReactNode; label: string; at: string }[] = [
+/**
+ * 숏폼이 만들어지는 순서. 앱의 네 단계(업로드 → 인물 선택 → 자막 검토 → 결과)와 같은 순서다.
+ * 네 칸은 같은 카드 틀이다: 맨 위 색 막대, 번호·이름, 제목, 설명, 아래 미니 화면(높이 고정).
+ * 미니 화면은 우리 앱 화면을 HTML·SVG로 줄여 그린 정지 그림이라 어느 화면에서도 선명하다. 뜻은 role="img"의 이름표가 전한다.
+ */
+const STEPS: { title: string; desc: string; label: string; bar: string; mock: ReactNode; alt: string }[] = [
   {
     title: "긴 영상을 올려요",
     desc: "브이로그, 강의, 인터뷰처럼 10분 이하 영상이면 돼요. 올리는 동안 다른 일을 해도 괜찮아요.",
-    media: <Phone shot="upload" alt="영상 선택 버튼이 있는 업로드 화면" />,
     label: "올리기",
-    at: "00:00:00:00",
+    bar: "bg-clip-1",
+    mock: <UploadMock />,
+    alt: "영상을 끌어다 놓는 칸과 올라가는 중인 영상 파일",
   },
   {
     title: "AI가 볼 만한 구간을 골라요",
     desc: "이야기 흐름을 읽고 2~5개 구간을 고른 뒤, 주인공 둘레로 9:16 화면을 다시 잡아요. 다른 사람 얼굴은 흐리게 가려요.",
-    media: (
-      <PlayInView className="w-full max-w-[520px]">
-        <IntroStage />
-      </PlayInView>
-    ),
     label: "AI 편집",
-    at: "00:00:02:10",
+    bar: "bg-clip-2",
+    mock: <EditMock />,
+    alt: "원본 화면에서 주인공 둘레로 9:16 테두리를 잡고 다른 얼굴은 흐리게 가린 모습, 아래 타임라인에 고른 구간 셋",
   },
   {
     title: "주인공과 자막을 확인해요",
     desc: "AI가 찾은 인물 중 주인공을 누르고, 잘못 들린 자막 단어만 고치면 돼요. 말소리가 없는 영상은 자막 단계를 건너뛰어요.",
-    media: (
-      <div className="flex items-start justify-center">
-        <Phone shot="protagonist" alt="찾은 인물 가운데 주인공을 고르는 화면" className="relative z-[1] max-w-[150px]" />
-        <Phone shot="transcript" alt="자막 문장을 고치는 화면" className="-ml-6 mt-10 max-w-[150px]" />
-      </div>
-    ),
     label: "확인",
-    at: "00:00:05:04",
+    bar: "bg-clip-3",
+    mock: <CheckMock />,
+    alt: "찾은 인물 넷 가운데 주인공 하나를 고르고 자막 문장의 단어를 고치는 화면",
   },
   {
     title: "완성된 영상을 받아요",
     desc: "보통 5~15분이면 끝나요. 숏폼마다 미리 보고 바로 내려받을 수 있어요.",
-    media: (
-      <div className="flex items-end justify-center gap-3">
-        <Phone shot="result" alt="숏폼 3개가 준비됐다는 결과 화면" className="max-w-[150px]" />
-        <span className="block w-[118px] shadow-[0_18px_40px_-18px_rgb(22_23_26/0.5)]">
-          <ClipCard clip={CLIPS.light} />
-        </span>
-      </div>
-    ),
     label: "받기",
-    at: "00:00:15:00",
+    bar: "bg-clip-4",
+    mock: <ResultMock />,
+    alt: "완성된 숏폼 3개와 내려받기 단추",
   },
 ];
 
-const CLIP_BG = ["bg-clip-1", "bg-clip-2", "bg-clip-3", "bg-clip-4"];
-
-/**
- * 숏폼이 만들어지는 순서. 앱의 네 단계(업로드 → 인물 선택 → 자막 검토 → 결과)와 같은 순서다.
- * 넓은 화면에서는 네 단계가 트랙 위 클립처럼 가로로 이어지고(맨 위 색 블록이 한 줄 트랙이 된다), 좁은 화면에서는 왼쪽 선을 따라 세로로 쌓인다.
- */
 export function Steps() {
   return (
-    <section aria-labelledby="steps-title" className="scene border-y border-line bg-white">
-      <div className="mx-auto flex w-full max-w-[1320px] flex-col gap-12 px-5 py-16 md:px-10 md:py-24">
+    <section aria-labelledby="steps-title" className="scene border-y border-line bg-paper">
+      <div className="mx-auto flex w-full max-w-[1200px] flex-col gap-10 px-5 py-20 md:gap-12 md:px-10 md:py-28">
         <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between md:gap-10">
           <div className="flex flex-col gap-4">
             <Marker n="02" tc="00:00:08:00">
@@ -93,26 +59,169 @@ export function Steps() {
             사람이 하는 일은 영상 올리기와 확인 두 번이에요. 구간 고르기, 세로 화면 다시 잡기, 자막 입히기 같은 편집은 CutPick이 다 해요.
           </p>
         </div>
-        <ol className="m-0 grid list-none gap-y-12 p-0 lg:grid-cols-[3fr_5fr_4fr_4fr] lg:gap-y-0">
+        <ol className="m-0 grid list-none gap-4 p-0 md:grid-cols-2 md:gap-5 lg:grid-cols-4">
           {STEPS.map((s, i) => (
-            <li key={s.title} className="flex flex-col gap-6 border-l border-line pl-5 lg:pl-0 lg:pr-0">
-              {/* 트랙 위 클립(장식): 넓은 화면에서는 이웃 단계의 블록과 이어져 한 줄 트랙이 된다. 순서는 목록(ol)이 전한다. */}
-              <div aria-hidden="true" className="flex flex-col gap-1.5 lg:pr-0.5">
-                <span className="font-mono text-[12px] tabular-nums text-fg-subtle lg:pl-3">{s.at}</span>
-                <span className={`flex h-9 items-center gap-2 rounded-[3px] px-3 text-[13px] font-semibold text-white ${CLIP_BG[i]}`}>
-                  <span className="font-mono tabular-nums">{String(i + 1).padStart(2, "0")}</span>
-                  {s.label}
-                </span>
+            <li key={s.title} className="flex flex-col overflow-hidden rounded-2xl border border-line bg-white">
+              <span aria-hidden="true" className={`block h-1.5 ${s.bar}`} />
+              <div className="flex flex-1 flex-col gap-5 p-5">
+                <div className="flex flex-1 flex-col gap-2.5">
+                  <span aria-hidden="true" className="flex items-center gap-2 text-[13px] font-semibold text-fg-muted">
+                    <span className="font-mono tabular-nums text-fg">{String(i + 1).padStart(2, "0")}</span>
+                    {s.label}
+                  </span>
+                  <h3 className="m-0 text-[19px] font-bold leading-[1.35] tracking-[-0.02em] text-ink">{s.title}</h3>
+                  <p className="m-0 text-[15px] leading-[1.65] text-fg-muted [text-wrap:pretty]">{s.desc}</p>
+                </div>
+                <div role="img" aria-label={s.alt} className="h-52 overflow-hidden rounded-xl border border-line bg-paper select-none">
+                  {s.mock}
+                </div>
               </div>
-              <div className="flex flex-col gap-2.5 lg:px-5">
-                <h3 className="m-0 font-head text-[21px] font-bold leading-[1.3] tracking-[-0.025em] md:text-[23px]">{s.title}</h3>
-                <p className="m-0 max-w-[30em] text-[15px] leading-[1.7] text-fg-muted [text-wrap:pretty]">{s.desc}</p>
-              </div>
-              <div className="mt-auto flex justify-center overflow-x-clip px-1 pt-2 lg:px-5">{s.media}</div>
             </li>
           ))}
         </ol>
       </div>
     </section>
+  );
+}
+
+/** 미니 화면 안 작은 아이콘(선 1.6). */
+function Glyph({ d, className = "size-4" }: { d: string; className?: string }) {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 16 16" className={`flex-none ${className}`} fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+      <path d={d} />
+    </svg>
+  );
+}
+const UPLOAD = "M8 11V3M4.5 6.5 8 3l3.5 3.5M3 11.5V13h10v-1.5";
+const FILM = "M3 2.5h10v11H3zM5.5 2.5v11M10.5 2.5v11M3 5.5h2.5M3 10.5h2.5M10.5 5.5H13M10.5 10.5H13";
+const CHECK = "M3.5 8.5 6.5 11.5 12.5 4.5";
+const DOWNLOAD = "M8 3v8M4.5 7.5 8 11l3.5-3.5M3 13h10";
+
+/** 도형 사람(머리 + 어깨). */
+function Person({ className, head = "bg-[#94a3b8]", body = "bg-[#64748b]" }: { className: string; head?: string; body?: string }) {
+  return (
+    <span className={`absolute ${className}`}>
+      <span className={`absolute left-1/2 top-0 aspect-square w-[46%] -translate-x-1/2 rounded-full ${head}`} />
+      <span className={`absolute inset-x-0 bottom-0 top-[52%] rounded-t-full ${body}`} />
+    </span>
+  );
+}
+
+/** 01 올리기: 끌어다 놓는 칸과 올라가는 파일 한 줄. */
+function UploadMock() {
+  return (
+    <div className="flex h-full flex-col gap-2.5 p-3">
+      <div className="flex flex-1 flex-col items-center justify-center gap-2 rounded-lg border-[1.5px] border-dashed border-line-strong/50 bg-white">
+        <span className="grid size-9 place-items-center rounded-full bg-accent-soft text-accent-text">
+          <Glyph d={UPLOAD} />
+        </span>
+        <span className="rounded-md bg-accent px-2.5 py-1 text-[11px] font-bold text-white">영상 선택</span>
+      </div>
+      <div className="flex flex-col gap-1.5 rounded-lg border border-line bg-white px-2.5 py-2">
+        <div className="flex items-center gap-2 text-[11px]">
+          <span className="text-fg-muted">
+            <Glyph d={FILM} className="size-3.5" />
+          </span>
+          <span className="min-w-0 flex-1 truncate font-semibold text-fg">vlog.mp4</span>
+          <span className="font-mono tabular-nums text-fg-muted">64%</span>
+        </div>
+        <span className="block h-1 overflow-hidden rounded-full bg-raised">
+          <span className="block h-full w-[64%] rounded-full bg-accent" />
+        </span>
+      </div>
+    </div>
+  );
+}
+
+/** 02 AI 편집: 16:9 원본에서 주인공 둘레 9:16 테두리, 다른 얼굴 흐림, 아래 타임라인에 고른 구간 셋. */
+function EditMock() {
+  return (
+    <div className="deck flex h-full flex-col gap-2.5 p-3">
+      <div className="relative flex-1 overflow-hidden rounded-md bg-media">
+        <span className="absolute inset-x-0 bottom-0 h-[34%] bg-white/[0.04]" />
+        <Person className="left-[12%] top-[30%] h-[70%] w-[18%]" head="bg-[#64748b] blur-[3px]" body="bg-[#475569]" />
+        <Person className="left-[44%] top-[22%] h-[78%] w-[22%]" />
+        <Person className="left-[76%] top-[34%] h-[66%] w-[16%]" head="bg-[#64748b] blur-[3px]" body="bg-[#475569]" />
+        {/* 9:16 다시 잡기: 바깥은 어둡게 */}
+        <span className="absolute inset-y-0 left-0 w-[39%] bg-black/55" />
+        <span className="absolute inset-y-0 right-0 w-[29%] bg-black/55" />
+        <span className="absolute inset-y-0 left-[39%] w-[32%] rounded-[2px] border-2 border-accent">
+          <span className="absolute left-1 top-1 rounded-[3px] bg-accent px-1 font-mono text-[9px] font-semibold leading-[1.5] text-white">9:16</span>
+        </span>
+      </div>
+      <div className="relative h-6 rounded-[4px] bg-white/[0.05] bg-[repeating-linear-gradient(90deg,transparent_0_13px,rgb(255_255_255/0.05)_13px_14px)]">
+        {[
+          [8, 22],
+          [40, 53],
+          [70, 86],
+        ].map(([a, b]) => (
+          <span key={a} className="absolute inset-y-0 rounded-[3px] bg-accent" style={{ left: `${a}%`, width: `${b - a}%` }} />
+        ))}
+        <span className="absolute -bottom-1 -top-1 left-[78%] w-0.5 -translate-x-1/2 bg-white" />
+      </div>
+    </div>
+  );
+}
+
+/** 03 확인: 찾은 인물 넷 중 주인공 하나, 자막 한 줄에서 단어 하나를 고치는 중. */
+function CheckMock() {
+  return (
+    <div className="flex h-full flex-col gap-2.5 p-3">
+      <div className="grid grid-cols-4 gap-1.5 rounded-lg border border-line bg-white p-2">
+        {[0, 1, 2, 3].map((i) => (
+          <span
+            key={i}
+            className={`relative aspect-square overflow-hidden rounded-md bg-media ${i === 1 ? "ring-2 ring-accent ring-offset-1 ring-offset-white" : ""}`}
+          >
+            <Person className="inset-x-[18%] bottom-0 top-[18%]" head={i === 1 ? "bg-[#cbd5e1]" : "bg-[#94a3b8]"} />
+            {i === 1 && (
+              <span className="absolute right-0.5 top-0.5 grid size-3.5 place-items-center rounded-full bg-accent text-white">
+                <Glyph d={CHECK} className="size-2.5" />
+              </span>
+            )}
+          </span>
+        ))}
+      </div>
+      <div className="flex flex-1 flex-col justify-center gap-2 rounded-lg border border-line bg-white px-2.5 py-2 text-[11px] leading-[1.4]">
+        <div className="flex items-baseline gap-2">
+          <span className="font-mono tabular-nums text-fg-muted">00:03</span>
+          <span className="text-fg">여기가 제일 재밌어요</span>
+        </div>
+        <div className="flex items-baseline gap-2">
+          <span className="font-mono tabular-nums text-fg-muted">00:07</span>
+          <span className="text-fg">
+            정상까지{" "}
+            <span className="rounded-[3px] bg-accent-soft px-0.5 font-semibold text-accent-text underline decoration-accent decoration-[1.5px] underline-offset-2">
+              올라가요
+            </span>
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** 04 받기: 실제 결과물 포스터 셋과 내려받기 단추. */
+function ResultMock() {
+  return (
+    <div className="flex h-full flex-col gap-2.5 p-3">
+      <div className="grid min-h-0 flex-1 grid-cols-3 gap-1.5">
+        {HERO.slice(0, 3).map((c, i) => (
+          <span key={c.name} className="relative min-h-0 overflow-hidden rounded-md bg-media">
+            <img src={`/landing/${c.name}.jpg`} alt="" width={540} height={960} loading="lazy" className="absolute inset-0 size-full object-cover" />
+            <span className="absolute left-1 top-1 rounded-[3px] bg-black/60 px-1 font-mono text-[9px] leading-[1.5] tabular-nums text-white">
+              {String(i + 1).padStart(2, "0")}
+            </span>
+          </span>
+        ))}
+      </div>
+      <div className="flex items-center justify-between gap-2 rounded-lg border border-line bg-white px-2.5 py-1.5">
+        <span className="text-[11px] font-semibold text-fg">숏폼 3개 준비됨</span>
+        <span className="inline-flex items-center gap-1 rounded-md bg-accent px-2 py-1 text-[10px] font-bold text-white">
+          <Glyph d={DOWNLOAD} className="size-3" />
+          내려받기
+        </span>
+      </div>
+    </div>
   );
 }

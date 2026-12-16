@@ -33,7 +33,7 @@ function KakaoMark() {
 }
 
 const BUTTON =
-  "flex h-[52px] w-full items-center justify-center gap-3 rounded-md px-5 text-[15px] font-semibold transition-transform active:scale-[0.98] disabled:pointer-events-none disabled:opacity-60";
+  "flex h-[52px] w-full items-center justify-center gap-3 rounded-[10px] px-5 text-[15px] font-semibold transition-transform active:scale-[0.98] disabled:pointer-events-none disabled:opacity-60";
 
 const PROVIDERS: { id: Provider; label: string; className: string; mark: () => React.ReactNode }[] = [
   { id: "kakao", label: "카카오 로그인", className: "bg-[#FEE500] text-black/85", mark: KakaoMark },
@@ -61,7 +61,7 @@ export function LoginScreen({ error, next }: { error?: string; next: string }) {
       <WorkScene className="flex items-center justify-center px-5 py-16">
         <section
           aria-labelledby="login-title"
-          className="panel flex w-full max-w-[420px] flex-col gap-7 rounded-[12px] p-8 md:p-10"
+          className="panel flex w-full max-w-[420px] flex-col gap-7 rounded-2xl p-8 md:p-10"
         >
           <div className="flex flex-col items-start gap-4">
             <LogoMark />
@@ -74,7 +74,7 @@ export function LoginScreen({ error, next }: { error?: string; next: string }) {
           </div>
 
           {message && (
-            <p role="alert" className="m-0 scene rounded-md border border-danger bg-white px-4 py-3 text-sm font-medium text-danger">
+            <p role="alert" className="m-0 scene rounded-xl border border-danger bg-white px-4 py-3 text-sm font-medium text-danger">
               {message}
             </p>
           )}

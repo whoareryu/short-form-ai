@@ -33,9 +33,20 @@ function ProjectChip({ project, className = "" }: { project: string; className?:
 
 /**
  * 공통 헤더. stepper가 없으면(404 등) 단계 표시를 숨긴다. project는 헤더 칩에 보일 짧은 번호.
- * light면 밝은 화면(첫 화면, 업로드, 작업 화면)용으로 테마와 무관하게 흰 막대가 된다.
+ * light면 밝은 화면(첫 화면, 업로드, 작업 화면)용으로 반투명 흰 막대 + 뒤 흐림(backdrop-blur)이 된다.
+ * contained면 안쪽 폭을 첫 화면 본문과 같은 1200px로 묶어 로고·메뉴가 본문 가장자리와 맞는다.
  */
-export function AppHeader({ stepper, project, light = false }: { stepper?: StepperState; project?: string; light?: boolean }) {
+export function AppHeader({
+  stepper,
+  project,
+  light = false,
+  contained = false,
+}: {
+  stepper?: StepperState;
+  project?: string;
+  light?: boolean;
+  contained?: boolean;
+}) {
   const labels = stepper?.labels ?? LABELS;
   const kinds = stepper ? labels.map((_, i) => kindOf(i, stepper)) : [];
   const failed = stepper && stepper.failedAt >= 0;
@@ -43,7 +54,7 @@ export function AppHeader({ stepper, project, light = false }: { stepper?: Stepp
 
   return (
     <header
-      className={`sticky top-0 z-10 flex flex-col border-b border-line ${light ? "scene bg-white" : "bg-surface"}`}
+      className={`sticky top-0 z-30 flex flex-col border-b border-line ${light ? "scene bg-white/80 backdrop-blur-md backdrop-saturate-150" : "bg-surface"}`}
     >
       <a
         href="#main"
@@ -53,7 +64,7 @@ export function AppHeader({ stepper, project, light = false }: { stepper?: Stepp
       </a>
 
       {/* 데스크톱 */}
-      <div className="hidden min-h-10 grid-cols-[1fr_auto_1fr] items-center gap-6 px-10 py-2.5 md:grid">
+      <div className={`hidden h-16 w-full grid-cols-[1fr_auto_1fr] items-center gap-6 px-10 md:grid ${contained ? "mx-auto max-w-[1200px]" : ""}`}>
         <Logo />
         <nav aria-label="진행 단계" className="flex justify-center">
           {stepper && (
@@ -63,9 +74,9 @@ export function AppHeader({ stepper, project, light = false }: { stepper?: Stepp
                 return (
                   <li key={i} className="flex items-center gap-2.5">
                     {i > 0 && (
-                      <span aria-hidden="true" className="text-fg-subtle">
-                        ›
-                      </span>
+                      <svg aria-hidden="true" viewBox="0 0 16 16" className="size-3.5 text-fg-subtle" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M6 3.5 10.5 8 6 12.5" />
+                      </svg>
                     )}
                     <span
                       aria-current={k === "cur" || k === "fail" ? "step" : undefined}
@@ -94,8 +105,8 @@ export function AppHeader({ stepper, project, light = false }: { stepper?: Stepp
       </div>
 
       {/* 모바일(< 768px, md 미만) */}
-      <div className="flex flex-col gap-3.5 px-5 py-3 md:hidden">
-        <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-col gap-3.5 px-5 py-2.5 md:hidden">
+        <div className="flex h-11 items-center justify-between gap-2">
           <Logo small />
           <div className="flex min-w-0 items-center gap-2">
             {/* 아주 좁은 화면(< 400px)에서는 프로젝트 번호를 빼서 넘치지 않게 한다 */}

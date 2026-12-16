@@ -67,7 +67,7 @@ export function TranscriptPlayer({ videoRef, src, currentTime, duration, playing
         )}
       </div>
 
-      <div className="panel flex flex-col gap-3 rounded-[12px] p-4 md:p-5">
+      <div className="panel flex flex-col gap-3 rounded-2xl p-4 md:p-5">
         <div className="flex items-center gap-4">
           <button
             type="button"

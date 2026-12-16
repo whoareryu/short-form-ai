@@ -13,9 +13,9 @@ export function Loading() {
         </div>
       </div>
       <WorkScene className="flex flex-col gap-4 px-5 pb-14 pt-12 md:px-16">
-        <div className="h-10 w-3/5 rounded-md bg-raised" />
+        <div className="h-10 w-3/5 rounded-[10px] bg-raised" />
         <div className="h-3.5 w-4/5 rounded-md bg-raised" />
-        <div className="panel mt-3 aspect-[16/7] w-full rounded-[12px]" />
+        <div className="panel mt-3 aspect-[16/7] w-full rounded-2xl" />
       </WorkScene>
     </div>
   );

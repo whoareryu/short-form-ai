@@ -41,7 +41,7 @@ export function ProtagonistScreen({ project, onChange }: ScreenProps) {
   };
 
   const errorBox = error && (
-    <div role="alert" className="flex flex-col gap-1 scene rounded-md border border-danger bg-white px-4 py-3.5 text-sm leading-[1.55]">
+    <div role="alert" className="flex flex-col gap-1 scene rounded-xl border border-danger bg-white px-4 py-3.5 text-sm leading-[1.55]">
       <strong className="font-bold text-danger">주인공을 저장하지 못했어요</strong>
       <span className="text-fg-muted">네트워크 연결을 확인한 뒤 다시 눌러 주세요. 고른 얼굴은 그대로 남아 있어요.</span>
     </div>
@@ -65,7 +65,7 @@ export function ProtagonistScreen({ project, onChange }: ScreenProps) {
           type="button"
           aria-disabled={busy}
           onClick={() => submit([])}
-          className="flex h-12 items-center rounded-md bg-accent px-7 text-[15px] font-bold text-accent-ink transition-transform active:scale-[0.98]"
+          className="flex h-12 items-center rounded-[10px] bg-accent px-7 text-[15px] font-bold text-accent-ink transition-transform active:scale-[0.98]"
         >
           다음 단계로
         </button>
@@ -94,7 +94,7 @@ export function ProtagonistScreen({ project, onChange }: ScreenProps) {
             사람으로 합쳐집니다.
           </p>
         </div>
-        <div className="panel grid grid-cols-[repeat(auto-fill,minmax(120px,1fr))] gap-x-4 gap-y-5 rounded-[12px] p-3 md:p-5">
+        <div className="panel grid grid-cols-[repeat(auto-fill,minmax(120px,1fr))] gap-x-4 gap-y-5 rounded-2xl p-3 md:p-5">
           {project.persons.map((p, i) => {
             const on = sel.includes(p.person_id);
             return (
@@ -132,7 +132,7 @@ export function ProtagonistScreen({ project, onChange }: ScreenProps) {
         </div>
       </div>
 
-      <div className="panel flex flex-col gap-5 rounded-[12px] p-6 lg:sticky lg:top-24">
+      <div className="panel flex flex-col gap-5 rounded-2xl p-6 lg:sticky lg:top-24">
         <div className="flex items-baseline justify-between">
           <strong className="text-[17px] font-bold">주인공</strong>
           <button type="button" onClick={() => setSel([])} className="text-[13px] text-fg-muted underline underline-offset-[3px]">
@@ -140,7 +140,7 @@ export function ProtagonistScreen({ project, onChange }: ScreenProps) {
           </button>
         </div>
 
-        <div className="flex min-h-[72px] flex-col justify-center gap-3.5 rounded-md bg-sunken p-5">
+        <div className="flex min-h-[72px] flex-col justify-center gap-3.5 rounded-xl bg-sunken p-5">
           {n === 0 ? (
             <div className="flex items-center gap-3.5">
               <span aria-hidden="true" className="size-14 rounded-full border-[1.5px] border-dashed border-line-strong" />
@@ -155,7 +155,7 @@ export function ProtagonistScreen({ project, onChange }: ScreenProps) {
               </div>
               {n > 1 && (
                 <>
-                  <span className="text-xl text-fg-subtle">→</span>
+                  <span className="text-xl text-fg-muted">→</span>
                   <span className="relative grid size-[60px] place-items-center overflow-hidden rounded-full bg-white ring-[3px] ring-accent-text ring-offset-[3px] ring-offset-white">
                     <img src={thumb(sel[0])} alt="" className="absolute inset-0 size-full object-cover opacity-50" />
                     <span className="relative font-head text-xl font-bold">A</span>
@@ -223,7 +223,7 @@ export function ProtagonistScreen({ project, onChange }: ScreenProps) {
           type="button"
           aria-disabled={!ready || busy}
           onClick={() => ready && submit(sel)}
-          className={`flex h-12 items-center justify-center rounded-md text-base font-bold transition-transform active:scale-[0.98] ${ready ? "bg-accent text-accent-ink" : "bg-raised text-fg-subtle"}`}
+          className={`flex h-12 items-center justify-center rounded-[10px] text-base font-bold transition-transform active:scale-[0.98] ${ready ? "bg-accent text-accent-ink" : "bg-raised text-fg-muted"}`}
         >
           {!ready ? "주인공을 한 명 이상 골라 주세요" : project.media_kind === "speech" ? "다음 · 자막 검토" : "다음 · 숏폼 만들기"}
         </button>

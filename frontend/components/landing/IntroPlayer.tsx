@@ -117,7 +117,7 @@ export function IntroSplash() {
         id={SKIP_ID}
         type="button"
         onClick={finish}
-        className="absolute bottom-6 right-5 inline-flex h-11 items-center gap-2 rounded-md border border-white/25 bg-white/[0.06] px-4 text-[14px] font-semibold text-white backdrop-blur-sm transition-[transform,background-color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] focus-visible:outline-brand active:scale-[0.97] md:bottom-8 md:right-8 [@media(hover:hover)]:hover:bg-white/[0.14]"
+        className="absolute bottom-6 right-5 inline-flex h-11 items-center gap-2 rounded-md border border-white/25 bg-white/[0.06] px-4 text-[14px] font-semibold text-white backdrop-blur-sm transition-[transform,background-color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] focus-visible:outline-white active:scale-[0.97] md:bottom-8 md:right-8 [@media(hover:hover)]:hover:bg-white/[0.14]"
       >
         건너뛰기
         <kbd aria-hidden="true" className="hidden rounded-[3px] border border-white/20 px-1.5 py-0.5 font-mono text-[11px] font-normal leading-none text-white/60 md:inline">
@@ -125,21 +125,20 @@ export function IntroSplash() {
         </kbd>
       </button>
       <span aria-hidden="true" className="absolute inset-x-0 bottom-0 h-1 bg-white/10">
-        <span ref={bar} className="block h-full origin-left scale-x-0 bg-brand" />
+        <span ref={bar} className="block h-full origin-left scale-x-0 bg-white/80" />
       </span>
     </div>
   );
 }
 
-/** 미리보기 패널 위 "인트로 다시 보기": 스플래시를 다시 띄워 처음부터 튼다. */
-export function IntroReplay() {
+/** 스튜디오 창 재생 조작의 "인트로 다시 보기": 스플래시를 다시 띄워 처음부터 튼다. 모양은 부르는 쪽이 className으로 준다. */
+export function IntroReplay({ className = "" }: { className?: string }) {
   return (
-    <button
-      type="button"
-      className="intro-replay inline-flex h-9 items-center gap-1.5 rounded-md border border-line-strong px-3 text-[13px] font-semibold text-fg transition-[transform,background-color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97] [@media(hover:hover)]:hover:bg-raised"
-      onClick={start}
-    >
-      <span aria-hidden="true" className="size-0 border-y-[5px] border-l-[8px] border-y-transparent border-l-accent-text" />
+    <button type="button" className={`intro-replay ${className}`} onClick={start}>
+      <svg aria-hidden="true" viewBox="0 0 16 16" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M2.75 8a5.25 5.25 0 1 0 1.6-3.77" />
+        <path d="M2.5 2.5v3h3" />
+      </svg>
       인트로 다시 보기
     </button>
   );

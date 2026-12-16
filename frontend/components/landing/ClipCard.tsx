@@ -5,19 +5,19 @@ import { BADGES, type Clip } from "@/components/landing/media";
 export function ClipCard({ clip, eager, compact = false }: { clip: Clip; eager?: boolean; compact?: boolean }) {
   const badges = BADGES[clip.kind];
   return (
-    <span className="relative block overflow-hidden rounded-md border border-white/10 bg-media">
+    <span className="relative block overflow-hidden rounded-xl border border-white/10 bg-media">
       <LoopVideo name={clip.name} eager={eager} />
       <span className="pointer-events-none absolute inset-x-0 top-0 flex flex-wrap gap-1 p-2">
         {(compact ? badges.slice(0, 1) : badges).map((b, i) => (
           <span
             key={b}
-            className={`rounded-[3px] px-1.5 py-0.5 text-xs font-bold leading-none ${i === 0 ? "bg-cobalt text-white" : "bg-black/60 text-white"}`}
+            className={`rounded-md px-1.5 py-1 text-[11px] font-bold leading-none ${i === 0 ? "bg-cobalt text-white" : "bg-black/60 text-white"}`}
           >
             {b}
           </span>
         ))}
       </span>
-      <span className="pointer-events-none absolute bottom-2 right-2 rounded-[3px] bg-black/60 px-1.5 py-0.5 font-mono text-xs leading-none text-white/85">
+      <span className="pointer-events-none absolute bottom-2 right-2 rounded-md bg-black/60 px-1.5 py-1 font-mono text-[11px] leading-none tabular-nums text-white">
         {clip.length}
       </span>
     </span>

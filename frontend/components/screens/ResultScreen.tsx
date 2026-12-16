@@ -78,7 +78,7 @@ export function ResultScreen({ project, onChange }: ScreenProps) {
   const ask = (p: Pending) => (photo ? void run(p) : setPending(p));
 
   const ready = shorts !== null && list.length > 0;
-  const accentBtn = "flex items-center justify-center rounded-md bg-accent font-bold text-accent-ink transition-transform active:scale-[0.98] disabled:opacity-40";
+  const accentBtn = "flex items-center justify-center rounded-[10px] bg-accent font-bold text-accent-ink transition-transform active:scale-[0.98] disabled:opacity-40";
 
   return (
     <WorkScene className="py-7 md:px-16 md:pb-20 md:pt-16">
@@ -105,7 +105,7 @@ export function ResultScreen({ project, onChange }: ScreenProps) {
 
       {project.rerender_failed_at && (
         <div className="px-5 md:px-0">
-          <p role="status" className="m-0 max-w-[560px] scene rounded-md border border-danger bg-white px-4 py-3.5 text-sm font-semibold">
+          <p role="status" className="m-0 max-w-[560px] scene rounded-xl border border-danger bg-white px-4 py-3.5 text-sm font-semibold">
             제목 바꾸기에 실패했어요. 다시 시도해 주세요.
           </p>
         </div>
@@ -113,7 +113,7 @@ export function ResultScreen({ project, onChange }: ScreenProps) {
 
       {loadError ? (
         <div className="px-5 md:px-0">
-          <div role="alert" className="flex max-w-[560px] items-start gap-3 scene rounded-md border border-danger bg-white px-4 py-3.5">
+          <div role="alert" className="flex max-w-[560px] items-start gap-3 scene rounded-xl border border-danger bg-white px-4 py-3.5">
             <span aria-hidden="true" className="font-bold text-danger">!</span>
             <div className="flex flex-1 flex-col gap-1">
               <span className="text-sm font-semibold">숏폼 목록을 불러오지 못했어요</span>
@@ -130,10 +130,10 @@ export function ResultScreen({ project, onChange }: ScreenProps) {
           <div
             aria-busy={shorts === null}
             onScroll={(e) => setSlide(Math.round(e.currentTarget.scrollLeft / CARD_STEP))}
-            className="panel flex snap-x snap-mandatory scroll-px-5 gap-3.5 overflow-x-auto border-x-0 px-5 py-5 [scrollbar-width:none] md:snap-none md:gap-6 md:rounded-[12px] md:border-x md:p-6 md:[scrollbar-width:auto]"
+            className="panel flex snap-x snap-mandatory scroll-px-5 gap-3.5 overflow-x-auto border-x-0 px-5 py-5 [scrollbar-width:none] md:snap-none md:gap-6 md:rounded-2xl md:border-x md:p-6 md:[scrollbar-width:auto]"
           >
             {shorts === null
-              ? [0, 1, 2].map((i) => <div key={i} className="aspect-[9/16] w-[272px] flex-none rounded-md bg-sunken md:w-[266px]" />)
+              ? [0, 1, 2].map((i) => <div key={i} className="aspect-[9/16] w-[272px] flex-none rounded-2xl bg-sunken md:w-[266px]" />)
               : list.map((s) => (
                   <div key={s.short_id} className="flex w-[272px] flex-none snap-start flex-col gap-3 md:w-[266px] md:gap-4">
                     <ShortCard short={s} sourceDuration={sourceDuration} promo={photo} onDownload={() => ask({ kind: "one", short: s })} />
@@ -216,7 +216,7 @@ function HookTitle({
 
   if (!editing) {
     return (
-      <div className="flex items-center justify-between gap-2.5 rounded-md border border-line bg-white px-3.5 py-2.5">
+      <div className="flex items-center justify-between gap-2.5 rounded-xl border border-line bg-white px-3.5 py-2.5">
         <div className="flex min-w-0 flex-col gap-0.5">
           <span className="text-[13px] text-fg-muted">훅 제목</span>
           <span className="truncate text-[14px] font-semibold">{hookTitle}</span>
@@ -225,7 +225,7 @@ function HookTitle({
           type="button"
           onClick={() => setEditing(true)}
           aria-label={`${short.title} 훅 제목 고치기`}
-          className="h-9 flex-none rounded-md border border-line-strong px-3 text-[13px] font-semibold hover:bg-raised"
+          className="h-11 flex-none rounded-[10px] border border-line-strong px-3 text-[13px] font-semibold hover:bg-raised"
         >
           고치기
         </button>
@@ -239,7 +239,7 @@ function HookTitle({
         e.preventDefault();
         void submit();
       }}
-      className="flex flex-col gap-2.5 rounded-md border border-line bg-white px-3.5 py-3"
+      className="flex flex-col gap-2.5 rounded-xl border border-line bg-white px-3.5 py-3"
     >
       <label className="flex flex-col gap-1 text-[13px] text-fg-muted">
         훅 제목
@@ -253,7 +253,7 @@ function HookTitle({
           aria-describedby={error ? errorId : undefined}
           value={value}
           onChange={(e) => setValue(e.target.value)}
-          className={`h-10 rounded-sm border bg-transparent px-3 text-[14px] text-fg ${error ? "border-danger" : "border-line-strong"}`}
+          className={`h-11 rounded-[10px] border bg-transparent px-3 text-[14px] text-fg ${error ? "border-danger" : "border-line-strong"}`}
         />
       </label>
       {error && (
@@ -265,7 +265,7 @@ function HookTitle({
         <button
           type="submit"
           disabled={saving || value.trim() === ""}
-          className="flex h-10 flex-1 items-center justify-center rounded-md bg-accent text-[14px] font-bold text-accent-ink transition-transform active:scale-[0.98] disabled:opacity-60"
+          className="flex h-11 flex-1 items-center justify-center rounded-[10px] bg-accent text-[14px] font-bold text-accent-ink transition-transform active:scale-[0.98] disabled:opacity-60"
         >
           {saving ? "보내는 중…" : "다시 만들기"}
         </button>
@@ -273,7 +273,7 @@ function HookTitle({
           type="button"
           onClick={close}
           disabled={saving}
-          className="h-10 rounded-md border border-line-strong px-3.5 text-[14px] font-semibold hover:bg-raised"
+          className="h-11 rounded-[10px] border border-line-strong px-3.5 text-[14px] font-semibold hover:bg-raised"
         >
           취소
         </button>

@@ -56,7 +56,7 @@ export function HeroTimeline() {
             style={{ left: pctOf((r.start + r.end) / 2, LENGTH), ...reveal(r.end) }}
           >
             <span className="absolute top-0 hidden h-4 w-px bg-accent-text md:block" />
-            <span className="relative aspect-[9/16] w-full max-w-[78px] rounded-sm border border-line bg-media">
+            <span className="relative aspect-[9/16] w-full max-w-[78px] rounded-md border border-line bg-media">
               <span className="absolute left-1.5 top-1.5 font-mono text-[10px] text-white/60">{String(i + 1).padStart(2, "0")}</span>
               <span className="absolute inset-x-2 bottom-3 h-[3px] bg-accent" />
             </span>
