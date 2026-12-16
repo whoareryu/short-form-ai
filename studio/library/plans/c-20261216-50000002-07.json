@@ -1,0 +1,183 @@
+{
+  "concept": {
+    "id": "c-20261216-50000002-07",
+    "taxonomy_version": 4,
+    "brand": {
+      "kind": "virtual",
+      "name": "모아결"
+    },
+    "product": {
+      "name": "결보습 데일리 케어 3종",
+      "category": "화장품/미용",
+      "asset_ids": []
+    },
+    "target": "겨울철 건조함 때문에 기초 화장품을 고르는 20~30대",
+    "angle": "겨울 파우치용 3종을 순서대로 소개하되 마지막 하나는 끝까지 감춘다",
+    "hook": "curiosity_gap",
+    "format": "review_list",
+    "cta": "search",
+    "evidence": [
+      "yt:kDx-pt98IkA",
+      "yt:MKgvtrzPpjQ",
+      "yt:ppy27KhZwz8",
+      "naver:50000002:화장품/미용"
+    ],
+    "disclosure": {
+      "ai": true,
+      "ad": false,
+      "affiliate": false
+    }
+  },
+  "script": {
+    "concept_id": "c-20261216-50000002-07",
+    "prompt_ref": "plan@v1",
+    "lines": [
+      {
+        "beat": "hook",
+        "text": "겨울 파우치 3종, 3번이 다른 이유",
+        "seconds": 2.0
+      },
+      {
+        "beat": "product_reveal",
+        "text": "모아결 데일리 케어 세 가지예요",
+        "seconds": 2.5
+      },
+      {
+        "beat": "demo",
+        "text": "1번 미스트, 가볍게 쓰기 좋은 편",
+        "seconds": 3.0
+      },
+      {
+        "beat": "demo",
+        "text": "2번 크림, 질감은 꾸덕한 쪽이에요",
+        "seconds": 3.0
+      },
+      {
+        "beat": "twist",
+        "text": "그런데 3번은 뚜껑부터 달라요",
+        "seconds": 2.5
+      },
+      {
+        "beat": "result",
+        "text": "주머니에 쏙 들어가는 보습 밤이에요",
+        "seconds": 3.0
+      },
+      {
+        "beat": "cta",
+        "text": "세 가지 구성, 모아결 검색해 보세요",
+        "seconds": 2.5
+      }
+    ]
+  },
+  "storyboard": {
+    "concept_id": "c-20261216-50000002-07",
+    "reference_id": null,
+    "shots": [
+      {
+        "n": 1,
+        "beat": "hook",
+        "seconds": 2.0,
+        "camera": "push_in",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-winter-pouch"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 2,
+        "beat": "product_reveal",
+        "seconds": 2.5,
+        "camera": "pull_out",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-ivory-vanity"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 3,
+        "beat": "demo",
+        "seconds": 3.0,
+        "camera": "pan_right",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-mist-window"
+        },
+        "render": "i2v",
+        "prompt_ref": null
+      },
+      {
+        "n": 4,
+        "beat": "demo",
+        "seconds": 3.0,
+        "camera": "push_in",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-cream-texture"
+        },
+        "render": "i2v",
+        "prompt_ref": null
+      },
+      {
+        "n": 5,
+        "beat": "twist",
+        "seconds": 2.5,
+        "camera": "tilt_up",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-shadow-shelf"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 6,
+        "beat": "result",
+        "seconds": 3.0,
+        "camera": "pan_left",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-coat-pocket"
+        },
+        "render": "i2v",
+        "prompt_ref": null
+      },
+      {
+        "n": 7,
+        "beat": "cta",
+        "seconds": 2.5,
+        "camera": "static",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-ivory-vanity"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      }
+    ]
+  },
+  "meta": {
+    "prompt_ref": "plan@v1",
+    "attempts": 1,
+    "created_at": "2026-12-16T19:41:22+09:00",
+    "inputs": [
+      "yt:dEcmpmblTWA",
+      "yt:kDx-pt98IkA",
+      "yt:zH2LltqfGdM",
+      "yt:ppy27KhZwz8",
+      "yt:MKgvtrzPpjQ",
+      "yt:46lKHd7GsyA",
+      "naver:50000002:화장품/미용"
+    ]
+  }
+}

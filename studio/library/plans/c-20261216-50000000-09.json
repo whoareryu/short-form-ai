@@ -1,0 +1,183 @@
+{
+  "concept": {
+    "id": "c-20261216-50000000-09",
+    "taxonomy_version": 4,
+    "brand": {
+      "kind": "virtual",
+      "name": "포근결"
+    },
+    "product": {
+      "name": "안감 기모 와이드 밴딩 팬츠",
+      "category": "패션의류",
+      "asset_ids": []
+    },
+    "target": "겨울에도 편한 바지 한 벌로 출근과 외출을 해결하고 싶은 2040",
+    "angle": "겉은 슬랙스처럼 단정한데 속은 기모라는 반전을 질문으로 열고 디테일로 답하는 상품 소개",
+    "hook": "question",
+    "format": "product_showcase",
+    "cta": "search",
+    "evidence": [
+      "naver:50000000:패션의류",
+      "yt:u7MkwdYzoVk",
+      "yt:laORBXIwsWI",
+      "yt:lVgBQMoJ298"
+    ],
+    "disclosure": {
+      "ai": true,
+      "ad": false,
+      "affiliate": false
+    }
+  },
+  "script": {
+    "concept_id": "c-20261216-50000000-09",
+    "prompt_ref": "plan@v1",
+    "lines": [
+      {
+        "beat": "hook",
+        "text": "이 슬랙스, 속이 기모라고요?",
+        "seconds": 2.0
+      },
+      {
+        "beat": "problem",
+        "text": "따뜻한 바지는 왜 늘 둔해 보일까요",
+        "seconds": 2.5
+      },
+      {
+        "beat": "product_reveal",
+        "text": "포근결 와이드 밴딩 팬츠예요",
+        "seconds": 2.3
+      },
+      {
+        "beat": "demo",
+        "text": "안쪽을 젖히면 보송한 기모 안감",
+        "seconds": 2.7
+      },
+      {
+        "beat": "demo",
+        "text": "허리는 밴딩이라 조임 부담을 덜고",
+        "seconds": 2.6
+      },
+      {
+        "beat": "proof",
+        "text": "겉은 곧게 떨어지는 와이드 라인",
+        "seconds": 2.6
+      },
+      {
+        "beat": "cta",
+        "text": "포근결, 검색해 보세요",
+        "seconds": 2.0
+      }
+    ]
+  },
+  "storyboard": {
+    "concept_id": "c-20261216-50000000-09",
+    "reference_id": null,
+    "shots": [
+      {
+        "n": 1,
+        "beat": "hook",
+        "seconds": 2.0,
+        "camera": "push_in",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-wood-bench"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 2,
+        "beat": "problem",
+        "seconds": 2.5,
+        "camera": "pan_right",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-winter-window"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 3,
+        "beat": "product_reveal",
+        "seconds": 2.3,
+        "camera": "tilt_down",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-clothing-rack"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 4,
+        "beat": "demo",
+        "seconds": 2.7,
+        "camera": "push_in",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-linen-bed"
+        },
+        "render": "i2v",
+        "prompt_ref": null
+      },
+      {
+        "n": 5,
+        "beat": "demo",
+        "seconds": 2.6,
+        "camera": "pan_left",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-linen-bed"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 6,
+        "beat": "proof",
+        "seconds": 2.6,
+        "camera": "tilt_up",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-clothing-rack"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 7,
+        "beat": "cta",
+        "seconds": 2.0,
+        "camera": "pull_out",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-wood-bench"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      }
+    ]
+  },
+  "meta": {
+    "prompt_ref": "plan@v1",
+    "attempts": 1,
+    "created_at": "2026-12-16T19:42:00+09:00",
+    "inputs": [
+      "yt:laORBXIwsWI",
+      "yt:u7MkwdYzoVk",
+      "yt:D-4veunbivk",
+      "yt:fs3WWKztzsQ",
+      "yt:lVgBQMoJ298",
+      "yt:Z5D7uP3GYyk",
+      "naver:50000000:패션의류"
+    ]
+  }
+}

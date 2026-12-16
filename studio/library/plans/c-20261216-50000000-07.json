@@ -1,0 +1,179 @@
+{
+  "concept": {
+    "id": "c-20261216-50000000-07",
+    "taxonomy_version": 4,
+    "brand": {
+      "kind": "virtual",
+      "name": "온결담"
+    },
+    "product": {
+      "name": "온결담 구김적은 데일리 와이드 슬랙스",
+      "category": "패션의류",
+      "asset_ids": []
+    },
+    "target": "아침마다 바지 다림질할 시간이 없는 2030 직장인",
+    "angle": "오래 앉아 있는 날의 바지 구김 고민을 질문으로 열고 원단과 핏을 보여 주는 구성",
+    "hook": "question",
+    "format": "ugc_testimonial",
+    "cta": "search",
+    "evidence": [
+      "naver:50000000:패션의류",
+      "yt:hhkwZN0ln3c",
+      "yt:Xr5yy10NCVI"
+    ],
+    "disclosure": {
+      "ai": true,
+      "ad": false,
+      "affiliate": false
+    }
+  },
+  "script": {
+    "concept_id": "c-20261216-50000000-07",
+    "prompt_ref": "plan@v1",
+    "lines": [
+      {
+        "beat": "hook",
+        "text": "오래 앉는 날, 바지 구김 신경 쓰이죠?",
+        "seconds": 2.0
+      },
+      {
+        "beat": "problem",
+        "text": "앉았다 일어나면 접힌 자국이 남곤 하죠",
+        "seconds": 2.6
+      },
+      {
+        "beat": "product_reveal",
+        "text": "온결담 구김 적은 와이드 슬랙스예요",
+        "seconds": 2.6
+      },
+      {
+        "beat": "demo",
+        "text": "허리부터 밑단까지 넉넉한 와이드 핏",
+        "seconds": 2.6
+      },
+      {
+        "beat": "proof",
+        "text": "구김이 덜 가는 원단이에요",
+        "seconds": 2.8
+      },
+      {
+        "beat": "result",
+        "text": "바쁜 아침에 꺼내 입기 좋은 바지",
+        "seconds": 2.4
+      },
+      {
+        "beat": "cta",
+        "text": "궁금하면 온결담, 검색해 보세요",
+        "seconds": 2.4
+      }
+    ]
+  },
+  "storyboard": {
+    "concept_id": "c-20261216-50000000-07",
+    "reference_id": null,
+    "shots": [
+      {
+        "n": 1,
+        "beat": "hook",
+        "seconds": 2.0,
+        "camera": "push_in",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-office-chair"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 2,
+        "beat": "problem",
+        "seconds": 2.6,
+        "camera": "pan_right",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-office-chair"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 3,
+        "beat": "product_reveal",
+        "seconds": 2.6,
+        "camera": "tilt_down",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-wardrobe-rack"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 4,
+        "beat": "demo",
+        "seconds": 2.6,
+        "camera": "handheld",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-entryway-bench"
+        },
+        "render": "i2v",
+        "prompt_ref": null
+      },
+      {
+        "n": 5,
+        "beat": "proof",
+        "seconds": 2.8,
+        "camera": "push_in",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-evening-bedroom"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 6,
+        "beat": "result",
+        "seconds": 2.4,
+        "camera": "pull_out",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-morning-wardrobe"
+        },
+        "render": "i2v",
+        "prompt_ref": null
+      },
+      {
+        "n": 7,
+        "beat": "cta",
+        "seconds": 2.4,
+        "camera": "static",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-wardrobe-rack"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      }
+    ]
+  },
+  "meta": {
+    "prompt_ref": "plan@v1",
+    "attempts": 1,
+    "created_at": "2026-12-16T19:41:30+09:00",
+    "inputs": [
+      "yt:hhkwZN0ln3c",
+      "yt:Xr5yy10NCVI",
+      "yt:R3khsCd9e4Q",
+      "naver:50000000:패션의류"
+    ]
+  }
+}

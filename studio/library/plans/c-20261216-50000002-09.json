@@ -1,0 +1,179 @@
+{
+  "concept": {
+    "id": "c-20261216-50000002-09",
+    "taxonomy_version": 4,
+    "brand": {
+      "kind": "virtual",
+      "name": "몽글결"
+    },
+    "product": {
+      "name": "몽글결 수채 물빛 블러셔",
+      "category": "화장품/미용",
+      "asset_ids": []
+    },
+    "target": "블러셔 양 조절이 어려워 손이 잘 안 가는 20~30대",
+    "angle": "블러셔가 볼에 뜨는 고민을 짚고 얇게 발리는 제형을 보여 주는 상품 설명",
+    "hook": "social_proof",
+    "format": "ugc_testimonial",
+    "cta": "search",
+    "evidence": [
+      "yt:deiiHEdo6eM",
+      "yt:9WOGKH3I6_M",
+      "naver:50000002:화장품/미용"
+    ],
+    "disclosure": {
+      "ai": true,
+      "ad": false,
+      "affiliate": false
+    }
+  },
+  "script": {
+    "concept_id": "c-20261216-50000002-09",
+    "prompt_ref": "plan@v1",
+    "lines": [
+      {
+        "beat": "hook",
+        "text": "물빛처럼 맑게 올라오는 블러셔",
+        "seconds": 2.0
+      },
+      {
+        "beat": "problem",
+        "text": "블러셔가 볼에 동동 뜨는 게 고민이라면",
+        "seconds": 2.6
+      },
+      {
+        "beat": "product_reveal",
+        "text": "몽글결 수채 물빛 블러셔",
+        "seconds": 2.4
+      },
+      {
+        "beat": "demo",
+        "text": "수채화처럼 얇게 발리는 제형이라",
+        "seconds": 2.6
+      },
+      {
+        "beat": "proof",
+        "text": "조금씩 덧바르며 양을 맞추기 좋아",
+        "seconds": 2.6
+      },
+      {
+        "beat": "result",
+        "text": "아침 화장 마무리로 가볍게",
+        "seconds": 2.2
+      },
+      {
+        "beat": "cta",
+        "text": "궁금하면 몽글결 검색해 봐",
+        "seconds": 2.0
+      }
+    ]
+  },
+  "storyboard": {
+    "concept_id": "c-20261216-50000002-09",
+    "reference_id": null,
+    "shots": [
+      {
+        "n": 1,
+        "beat": "hook",
+        "seconds": 2.0,
+        "camera": "push_in",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-office-desk-pouches"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 2,
+        "beat": "problem",
+        "seconds": 2.6,
+        "camera": "pan_right",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-vanity-unused-makeup"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 3,
+        "beat": "product_reveal",
+        "seconds": 2.4,
+        "camera": "tilt_up",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-peach-fabric"
+        },
+        "render": "i2v",
+        "prompt_ref": null
+      },
+      {
+        "n": 4,
+        "beat": "demo",
+        "seconds": 2.6,
+        "camera": "push_in",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-watercolor-paper-swatch"
+        },
+        "render": "i2v",
+        "prompt_ref": null
+      },
+      {
+        "n": 5,
+        "beat": "proof",
+        "seconds": 2.6,
+        "camera": "pan_left",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-gradient-swatch-tiles"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 6,
+        "beat": "result",
+        "seconds": 2.2,
+        "camera": "handheld",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-morning-window-vanity"
+        },
+        "render": "i2v",
+        "prompt_ref": null
+      },
+      {
+        "n": 7,
+        "beat": "cta",
+        "seconds": 2.0,
+        "camera": "pull_out",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-peach-fabric"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      }
+    ]
+  },
+  "meta": {
+    "prompt_ref": "plan@v1",
+    "attempts": 1,
+    "created_at": "2026-12-16T19:41:52+09:00",
+    "inputs": [
+      "yt:Iobw9lSa1U4",
+      "yt:deiiHEdo6eM",
+      "yt:9WOGKH3I6_M",
+      "naver:50000002:화장품/미용"
+    ]
+  }
+}

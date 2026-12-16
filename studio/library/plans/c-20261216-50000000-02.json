@@ -1,0 +1,201 @@
+{
+  "concept": {
+    "id": "c-20261216-50000000-02",
+    "taxonomy_version": 4,
+    "brand": {
+      "kind": "virtual",
+      "name": "포근결"
+    },
+    "product": {
+      "name": "접이식 니트 정리 보드",
+      "category": "패션의류",
+      "asset_ids": []
+    },
+    "target": "겨울 니트가 쌓여 옷장 서랍이 늘 엉망인 1~2인 가구",
+    "angle": "두꺼운 니트를 보드로 같은 크기로 접어 세워 넣는 3단계 정리법",
+    "hook": "pain_point",
+    "format": "how_to",
+    "cta": "search",
+    "evidence": [
+      "naver:50000000:패션의류",
+      "yt:Fs7qXCXkpcw",
+      "yt:8wiAjvr296E",
+      "yt:NHJjK03mIxw"
+    ],
+    "disclosure": {
+      "ai": true,
+      "ad": false,
+      "affiliate": false
+    }
+  },
+  "script": {
+    "concept_id": "c-20261216-50000000-02",
+    "prompt_ref": "plan@v1",
+    "lines": [
+      {
+        "beat": "hook",
+        "text": "니트 하나 꺼내면 서랍이 다 무너지죠",
+        "seconds": 2.2
+      },
+      {
+        "beat": "problem",
+        "text": "두꺼운 겨울옷은 쌓을수록 엉켜요",
+        "seconds": 2.4
+      },
+      {
+        "beat": "product_reveal",
+        "text": "이럴 땐 포근결 접이식 정리 보드",
+        "seconds": 2.4
+      },
+      {
+        "beat": "demo",
+        "text": "첫째, 니트를 펴고 가운데 보드를 대요",
+        "seconds": 2.8
+      },
+      {
+        "beat": "demo",
+        "text": "둘째, 양옆과 밑단을 보드에 맞춰 접고",
+        "seconds": 2.8
+      },
+      {
+        "beat": "demo",
+        "text": "셋째, 보드를 빼고 세워서 넣어요",
+        "seconds": 2.6
+      },
+      {
+        "beat": "result",
+        "text": "한눈에 보이고 하나만 쏙 꺼내져요",
+        "seconds": 2.5
+      },
+      {
+        "beat": "cta",
+        "text": "포근결 정리 보드, 검색해 보세요",
+        "seconds": 2.3
+      }
+    ]
+  },
+  "storyboard": {
+    "concept_id": "c-20261216-50000000-02",
+    "reference_id": null,
+    "shots": [
+      {
+        "n": 1,
+        "beat": "hook",
+        "seconds": 2.2,
+        "camera": "push_in",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-messy-knit-drawer"
+        },
+        "render": "i2v",
+        "prompt_ref": null
+      },
+      {
+        "n": 2,
+        "beat": "problem",
+        "seconds": 2.4,
+        "camera": "tilt_down",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-messy-knit-drawer"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 3,
+        "beat": "product_reveal",
+        "seconds": 2.4,
+        "camera": "pull_out",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-bedroom-bedspread"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 4,
+        "beat": "demo",
+        "seconds": 2.8,
+        "camera": "static",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-bedroom-bedspread"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 5,
+        "beat": "demo",
+        "seconds": 2.8,
+        "camera": "push_in",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-bedroom-bedspread"
+        },
+        "render": "i2v",
+        "prompt_ref": null
+      },
+      {
+        "n": 6,
+        "beat": "demo",
+        "seconds": 2.6,
+        "camera": "pan_right",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-tidy-knit-drawer"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 7,
+        "beat": "result",
+        "seconds": 2.5,
+        "camera": "pan_left",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-tidy-knit-drawer"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 8,
+        "beat": "cta",
+        "seconds": 2.3,
+        "camera": "pull_out",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-tidy-knit-drawer"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      }
+    ]
+  },
+  "meta": {
+    "prompt_ref": "plan@v1",
+    "attempts": 1,
+    "created_at": "2026-12-16T19:40:17+09:00",
+    "inputs": [
+      "yt:yzpwl2_dS54",
+      "yt:NHJjK03mIxw",
+      "yt:Fs7qXCXkpcw",
+      "yt:8wiAjvr296E",
+      "yt:kZmwv4a3hqY",
+      "yt:OFbTdFOBwOY",
+      "naver:50000000:패션의류"
+    ]
+  }
+}

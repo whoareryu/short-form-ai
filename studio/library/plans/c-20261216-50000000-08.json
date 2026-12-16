@@ -1,0 +1,181 @@
+{
+  "concept": {
+    "id": "c-20261216-50000000-08",
+    "taxonomy_version": 4,
+    "brand": {
+      "kind": "virtual",
+      "name": "포근결"
+    },
+    "product": {
+      "name": "포근결 겨울 데일리 의류 3종",
+      "category": "패션의류",
+      "asset_ids": []
+    },
+    "target": "부담 없이 겨울 옷을 더하고 싶은 2030",
+    "angle": "하이넥 조끼, 퍼 안감 집업, 누빔 스커트를 순서대로 짧게 보여 주는 겨울 옷 소개",
+    "hook": "question",
+    "format": "review_list",
+    "cta": "search",
+    "evidence": [
+      "yt:Gp1v1QsS8W0",
+      "yt:EjNlPUd1BZY",
+      "yt:pU028tfv43A",
+      "naver:50000000:패션의류"
+    ],
+    "disclosure": {
+      "ai": true,
+      "ad": false,
+      "affiliate": false
+    }
+  },
+  "script": {
+    "concept_id": "c-20261216-50000000-08",
+    "prompt_ref": "plan@v1",
+    "lines": [
+      {
+        "beat": "hook",
+        "text": "이 겨울 옷 3벌, 살까 말까?",
+        "seconds": 2.0
+      },
+      {
+        "beat": "product_reveal",
+        "text": "첫째, 목까지 올라오는 패딩 조끼",
+        "seconds": 2.8
+      },
+      {
+        "beat": "proof",
+        "text": "얇은 편이라 코트 안에 겹치기 좋아요",
+        "seconds": 2.8
+      },
+      {
+        "beat": "demo",
+        "text": "둘째, 안감이 복슬한 퍼 집업",
+        "seconds": 2.8
+      },
+      {
+        "beat": "demo",
+        "text": "셋째, 은은한 광택의 누빔 스커트",
+        "seconds": 2.8
+      },
+      {
+        "beat": "result",
+        "text": "셋 다 겨울에 겹쳐 입기 좋은 구성",
+        "seconds": 2.6
+      },
+      {
+        "beat": "cta",
+        "text": "포근결, 검색해 보세요",
+        "seconds": 2.2
+      }
+    ]
+  },
+  "storyboard": {
+    "concept_id": "c-20261216-50000000-08",
+    "reference_id": null,
+    "shots": [
+      {
+        "n": 1,
+        "beat": "hook",
+        "seconds": 2.0,
+        "camera": "push_in",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-winter-clothing-rack"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 2,
+        "beat": "product_reveal",
+        "seconds": 2.8,
+        "camera": "tilt_up",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-wood-hanger-wall"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 3,
+        "beat": "proof",
+        "seconds": 2.8,
+        "camera": "pan_right",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-coat-layer-rack"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 4,
+        "beat": "demo",
+        "seconds": 2.8,
+        "camera": "push_in",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-fleece-closeup-bed"
+        },
+        "render": "i2v",
+        "prompt_ref": null
+      },
+      {
+        "n": 5,
+        "beat": "demo",
+        "seconds": 2.8,
+        "camera": "pan_left",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-window-soft-light"
+        },
+        "render": "i2v",
+        "prompt_ref": null
+      },
+      {
+        "n": 6,
+        "beat": "result",
+        "seconds": 2.6,
+        "camera": "pull_out",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-three-pieces-flatlay"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 7,
+        "beat": "cta",
+        "seconds": 2.2,
+        "camera": "static",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-warm-beige-studio"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      }
+    ]
+  },
+  "meta": {
+    "prompt_ref": "plan@v1",
+    "attempts": 1,
+    "created_at": "2026-12-16T19:41:46+09:00",
+    "inputs": [
+      "yt:Gp1v1QsS8W0",
+      "yt:xTDce7gZ8Jk",
+      "yt:pU028tfv43A",
+      "yt:EjNlPUd1BZY",
+      "naver:50000000:패션의류"
+    ]
+  }
+}

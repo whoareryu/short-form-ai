@@ -1,0 +1,183 @@
+{
+  "concept": {
+    "id": "c-20261216-50000002-05",
+    "taxonomy_version": 4,
+    "brand": {
+      "kind": "virtual",
+      "name": "모아결"
+    },
+    "product": {
+      "name": "모아결 소프트 블러 파우더",
+      "category": "화장품/미용",
+      "asset_ids": []
+    },
+    "target": "번들거림이 신경 쓰여 파우더를 고르는 사람",
+    "angle": "루스 파우더와 블러 파우더가 어떻게 다른지 모아결 소프트 블러 파우더의 입자 특징으로 설명",
+    "hook": "comparison",
+    "format": "comparison_test",
+    "cta": "comment",
+    "evidence": [
+      "yt:qEhmOyT0scQ",
+      "yt:EphPV_WYXrI",
+      "yt:aHbQ5o6CgI8",
+      "naver:50000002:화장품/미용"
+    ],
+    "disclosure": {
+      "ai": true,
+      "ad": false,
+      "affiliate": false
+    }
+  },
+  "script": {
+    "concept_id": "c-20261216-50000002-05",
+    "prompt_ref": "plan@v1",
+    "lines": [
+      {
+        "beat": "hook",
+        "text": "루스 파우더와 블러 파우더, 뭐가 다를까요?",
+        "seconds": 2.0
+      },
+      {
+        "beat": "context",
+        "text": "번들거림이 신경 쓰일 때 찾는 파우더",
+        "seconds": 2.2
+      },
+      {
+        "beat": "demo",
+        "text": "루스 파우더는 가루 그대로 쓰는 타입",
+        "seconds": 2.8
+      },
+      {
+        "beat": "proof",
+        "text": "블러 파우더는 고운 입자로 결을 덮는 타입",
+        "seconds": 2.6
+      },
+      {
+        "beat": "proof",
+        "text": "얇고 가볍게 올리는 제형이에요",
+        "seconds": 2.8
+      },
+      {
+        "beat": "product_reveal",
+        "text": "이름은 모아결 소프트 블러 파우더",
+        "seconds": 2.6
+      },
+      {
+        "beat": "cta",
+        "text": "여러분은 어떤 제형이 좋아요? 댓글로 알려줘요",
+        "seconds": 2.8
+      }
+    ]
+  },
+  "storyboard": {
+    "concept_id": "c-20261216-50000002-05",
+    "reference_id": null,
+    "shots": [
+      {
+        "n": 1,
+        "beat": "hook",
+        "seconds": 2.0,
+        "camera": "push_in",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-beige-vanity"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 2,
+        "beat": "context",
+        "seconds": 2.2,
+        "camera": "pan_right",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-beige-vanity"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 3,
+        "beat": "demo",
+        "seconds": 2.8,
+        "camera": "tilt_down",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-glass-test-plate"
+        },
+        "render": "i2v",
+        "prompt_ref": null
+      },
+      {
+        "n": 4,
+        "beat": "proof",
+        "seconds": 2.6,
+        "camera": "push_in",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-glass-test-plate"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 5,
+        "beat": "proof",
+        "seconds": 2.8,
+        "camera": "pan_left",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-glass-test-plate"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 6,
+        "beat": "product_reveal",
+        "seconds": 2.6,
+        "camera": "pull_out",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-beige-vanity"
+        },
+        "render": "i2v",
+        "prompt_ref": null
+      },
+      {
+        "n": 7,
+        "beat": "cta",
+        "seconds": 2.8,
+        "camera": "static",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-beige-vanity"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      }
+    ]
+  },
+  "meta": {
+    "prompt_ref": "plan@v1",
+    "attempts": 1,
+    "created_at": "2026-12-16T19:40:53+09:00",
+    "inputs": [
+      "yt:aHbQ5o6CgI8",
+      "yt:EphPV_WYXrI",
+      "yt:iIEfc9DvRf4",
+      "yt:qEhmOyT0scQ",
+      "yt:IMgGsFqtfz0",
+      "yt:E3kd2en_h5Y",
+      "naver:50000002:화장품/미용"
+    ]
+  }
+}

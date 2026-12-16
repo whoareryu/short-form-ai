@@ -1,0 +1,183 @@
+{
+  "concept": {
+    "id": "c-20261216-50000000-03",
+    "taxonomy_version": 4,
+    "brand": {
+      "kind": "virtual",
+      "name": "포근결"
+    },
+    "product": {
+      "name": "골지 배색 니트 집업",
+      "category": "패션의류",
+      "asset_ids": []
+    },
+    "target": "겨울 출근룩과 주말룩을 한 벌로 해결하고 싶은 2030",
+    "angle": "골지 결, 배색, 지퍼 디테일을 하나씩 보여 주는 단일 상품 쇼케이스",
+    "hook": "social_proof",
+    "format": "product_showcase",
+    "cta": "search",
+    "evidence": [
+      "yt:ScEIr3LiOio",
+      "yt:9_cnIBd9TCY",
+      "yt:AEu47lBMCf8",
+      "naver:50000000:패션의류"
+    ],
+    "disclosure": {
+      "ai": true,
+      "ad": false,
+      "affiliate": false
+    }
+  },
+  "script": {
+    "concept_id": "c-20261216-50000000-03",
+    "prompt_ref": "plan@v1",
+    "lines": [
+      {
+        "beat": "hook",
+        "text": "골지에 배색 한 줄, 이 니트 집업",
+        "seconds": 2.0
+      },
+      {
+        "beat": "product_reveal",
+        "text": "포근결 골지 배색 니트 집업이에요",
+        "seconds": 2.5
+      },
+      {
+        "beat": "demo",
+        "text": "지퍼를 올리면 단정한 하이넥으로",
+        "seconds": 2.8
+      },
+      {
+        "beat": "demo",
+        "text": "내리면 편한 카라 느낌으로 변해요",
+        "seconds": 2.8
+      },
+      {
+        "beat": "proof",
+        "text": "촘촘한 골지에 소매 끝 배색 한 줄",
+        "seconds": 2.8
+      },
+      {
+        "beat": "result",
+        "text": "슬랙스에도 데님에도 잘 어울려요",
+        "seconds": 2.6
+      },
+      {
+        "beat": "cta",
+        "text": "포근결, 검색해 보세요",
+        "seconds": 2.0
+      }
+    ]
+  },
+  "storyboard": {
+    "concept_id": "c-20261216-50000000-03",
+    "reference_id": null,
+    "shots": [
+      {
+        "n": 1,
+        "beat": "hook",
+        "seconds": 2.0,
+        "camera": "push_in",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-clothing-rack"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 2,
+        "beat": "product_reveal",
+        "seconds": 2.5,
+        "camera": "pull_out",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-clothing-rack"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 3,
+        "beat": "demo",
+        "seconds": 2.8,
+        "camera": "tilt_up",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-linen-wall"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 4,
+        "beat": "demo",
+        "seconds": 2.8,
+        "camera": "tilt_down",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-linen-wall"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 5,
+        "beat": "proof",
+        "seconds": 2.8,
+        "camera": "pan_right",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-wood-table"
+        },
+        "render": "i2v",
+        "prompt_ref": null
+      },
+      {
+        "n": 6,
+        "beat": "result",
+        "seconds": 2.6,
+        "camera": "pan_left",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-flatlay-outfits"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 7,
+        "beat": "cta",
+        "seconds": 2.0,
+        "camera": "static",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-clothing-rack"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      }
+    ]
+  },
+  "meta": {
+    "prompt_ref": "plan@v1",
+    "attempts": 1,
+    "created_at": "2026-12-16T19:40:31+09:00",
+    "inputs": [
+      "yt:9_cnIBd9TCY",
+      "yt:ZzkY9U6ZGf4",
+      "yt:0uU1MSSoIXY",
+      "yt:ScEIr3LiOio",
+      "yt:J8WMu_GTiBw",
+      "yt:AEu47lBMCf8",
+      "naver:50000000:패션의류"
+    ]
+  }
+}

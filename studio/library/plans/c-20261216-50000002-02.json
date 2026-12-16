@@ -1,0 +1,181 @@
+{
+  "concept": {
+    "id": "c-20261216-50000002-02",
+    "taxonomy_version": 4,
+    "brand": {
+      "kind": "virtual",
+      "name": "모레결"
+    },
+    "product": {
+      "name": "모레결 수분 젤크림",
+      "category": "화장품/미용",
+      "asset_ids": []
+    },
+    "target": "크림을 고를 때 제형과 발림 차이가 궁금한 사람",
+    "angle": "크림 제형과 젤 제형이 어떻게 다른지 모레결 수분 젤크림의 제형 특징으로 설명",
+    "hook": "question",
+    "format": "comparison_test",
+    "cta": "comment",
+    "evidence": [
+      "yt:4m8KH4UCPXo",
+      "yt:sfTcayXi1pg",
+      "yt:_NwZBiEWdZk",
+      "naver:50000002:화장품/미용"
+    ],
+    "disclosure": {
+      "ai": true,
+      "ad": false,
+      "affiliate": false
+    }
+  },
+  "script": {
+    "concept_id": "c-20261216-50000002-02",
+    "prompt_ref": "plan@v1",
+    "lines": [
+      {
+        "beat": "hook",
+        "text": "젤크림과 크림, 제형이 어떻게 다를까?",
+        "seconds": 2.0
+      },
+      {
+        "beat": "context",
+        "text": "크림 제형은 도톰하게 감싸는 타입",
+        "seconds": 2.5
+      },
+      {
+        "beat": "product_reveal",
+        "text": "젤 제형은 모레결 수분 젤크림",
+        "seconds": 2.5
+      },
+      {
+        "beat": "demo",
+        "text": "투명한 젤 질감의 수분 크림이에요",
+        "seconds": 3.0
+      },
+      {
+        "beat": "proof",
+        "text": "모레결은 물처럼 얇게 펴지는 젤 제형",
+        "seconds": 3.0
+      },
+      {
+        "beat": "result",
+        "text": "묵직한 크림과 산뜻한 젤, 취향대로",
+        "seconds": 2.5
+      },
+      {
+        "beat": "cta",
+        "text": "여러분은 어느 쪽? 댓글로 알려 줘요",
+        "seconds": 2.5
+      }
+    ]
+  },
+  "storyboard": {
+    "concept_id": "c-20261216-50000002-02",
+    "reference_id": null,
+    "shots": [
+      {
+        "n": 1,
+        "beat": "hook",
+        "seconds": 2.0,
+        "camera": "push_in",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-glass-table"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 2,
+        "beat": "context",
+        "seconds": 2.5,
+        "camera": "tilt_down",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-glass-table"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 3,
+        "beat": "product_reveal",
+        "seconds": 2.5,
+        "camera": "pan_right",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-glass-table"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 4,
+        "beat": "demo",
+        "seconds": 3.0,
+        "camera": "static",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-glass-macro"
+        },
+        "render": "i2v",
+        "prompt_ref": null
+      },
+      {
+        "n": 5,
+        "beat": "proof",
+        "seconds": 3.0,
+        "camera": "pan_left",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-glass-macro"
+        },
+        "render": "i2v",
+        "prompt_ref": null
+      },
+      {
+        "n": 6,
+        "beat": "result",
+        "seconds": 2.5,
+        "camera": "pull_out",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-glass-table"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 7,
+        "beat": "cta",
+        "seconds": 2.5,
+        "camera": "push_in",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-vanity-soft"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      }
+    ]
+  },
+  "meta": {
+    "prompt_ref": "plan@v1",
+    "attempts": 1,
+    "created_at": "2026-12-16T19:40:09+09:00",
+    "inputs": [
+      "yt:4m8KH4UCPXo",
+      "yt:sfTcayXi1pg",
+      "yt:_NwZBiEWdZk",
+      "yt:I7q42lyDAR8",
+      "naver:50000002:화장품/미용"
+    ]
+  }
+}
