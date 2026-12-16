@@ -27,12 +27,23 @@ const mail = (
   </a>
 );
 
-type Transfer = { to: string; what: ReactNode[]; why: string; where: ReactNode; keep: ReactNode };
+type Transfer = {
+  to: string;
+  contact: string;
+  what: ReactNode[];
+  why: string;
+  where: ReactNode;
+  when: string;
+  keep: ReactNode;
+};
 
-// 근거: docs/review-verification/privacy-policy.md(코드에서 확인한 사실과 파일 위치)
+const SEND_ON_USE = "서비스를 쓸 때마다 네트워크로 보내요";
+
+// 근거: docs/review-verification/privacy-policy.md(코드에서 확인한 사실, 각 회사 공개 문서)
 const TRANSFERS: Transfer[] = [
   {
     to: "Cloudflare, Inc. (R2 저장소)",
+    contact: "privacyquestions@cloudflare.com",
     what: [
       "올린 원본 영상(영상 속 사람의 얼굴·목소리 포함)과 사진",
       "영상 속 인물 대표 얼굴 사진(썸네일), 얼굴 위치 기록, 받아쓰기 결과",
@@ -41,43 +52,61 @@ const TRANSFERS: Transfer[] = [
     ],
     why: "파일 보관과 전달",
     where: <Todo>R2 버킷 저장 위치 확인 필요</Todo>,
+    when: "파일을 올리거나 만들 때, 백업은 매일 네트워크로 보내요",
     keep: "영상·사진·분석 파일은 저장한 날부터 14일, DB 백업은 30일",
   },
   {
     to: "Cloudflare, Inc. (Cloudflare Tunnel)",
-    what: ["화면과 서버가 주고받는 모든 요청(로그인 쿠키, 닉네임, 프로젝트 정보 등)이 이곳을 거쳐 서버로 가요"],
+    contact: "privacyquestions@cloudflare.com",
+    what: [
+      "화면과 서버가 주고받는 모든 요청(로그인 쿠키, 닉네임, 프로젝트 정보 등)이 이곳을 거쳐 서버로 가요",
+      "이때 IP 주소 등 접속 정보가 Cloudflare에 전달돼요",
+    ],
     why: "서버 연결 전달",
-    where: <Todo>국가 확인 필요</Todo>,
-    keep: <Todo>Cloudflare 처리 기록 보관 기간 확인 필요</Todo>,
+    where: "주로 미국과 유럽경제지역(EEA)",
+    when: SEND_ON_USE,
+    keep: "Cloudflare 정책에 따름",
   },
   {
     to: "Anthropic, PBC (Claude API)",
+    contact: "privacy@anthropic.com",
     what: [
       "말이 있는 영상: 받아쓰기한 자막 문장과 그 시각(숏폼 구간 나누기)",
       "말이 없거나 적은 영상: 후보 장면의 대표 화면 이미지. 얼굴이 담길 수 있어요(장면 고르기)",
-      <>
-        사진 홍보 영상의 사진과 홍보 요청문은 운영자 장비의 AI로 처리해 보내지 않아요.{" "}
-        <Todo>운영 설정(CUTPICK_LLM_ROUTE) 확인 필요</Todo>
-      </>,
+      "운영 설정에 따라 다른 단계의 입력도 보낼 수 있어요: 사진 홍보 영상의 사진(줄인 사본)과 홍보 요청문, 분위기 판단·스티커 고르기에 쓰는 자막 문장",
     ],
-    why: "숏폼 구간 나누기와 장면 고르기",
-    where: "미국",
-    keep: <Todo>Anthropic API 데이터 보관 기간 확인 필요</Todo>,
+    why: "숏폼 구간 나누기와 장면 고르기 등 영상 분석",
+    where: "미국에 저장해요. 처리는 미국·유럽·아시아·호주 일부 지역에서 이뤄질 수 있어요",
+    when: "영상 분석을 요청할 때 네트워크로 보내요",
+    keep: "Anthropic은 받은 입력·출력을 학습에 쓰지 않고 받은 뒤 30일 안에 자동 삭제해요(이용정책 위반 조사 때는 최대 2년)",
   },
   {
     to: "Vercel Inc.",
+    contact: "privacy@vercel.com",
     what: [
-      "화면 파일을 받을 때 브라우저가 보내는 요청 정보(IP 주소 등). 회원 정보·영상은 Vercel을 거치지 않아요(브라우저가 서버와 R2에 바로 보내요)",
+      "화면 파일을 받을 때 브라우저가 보내는 요청 정보(IP 주소, 브라우저 정보, 요청 경로). 회원 정보·영상은 Vercel을 거치지 않아요(브라우저가 서버와 R2에 바로 보내요)",
     ],
     why: "화면(웹 페이지) 전달",
-    where: <Todo>국가 확인 필요</Todo>,
-    keep: <Todo>Vercel 접속 기록 보관 기간 확인 필요</Todo>,
+    where: "미국(화면 서버 기본 지역). 정적 파일은 접속한 곳에서 가장 가까운 Vercel 전송 지점에서 받아요",
+    when: "화면에 접속할 때마다 네트워크로 보내요",
+    keep: "Vercel 정책에 따름",
+  },
+  {
+    to: "Volentio JSD Limited (jsDelivr)",
+    contact: "legal@jsdelivr.com",
+    what: ["화면 글꼴(Pretendard)을 받을 때 브라우저가 보내는 IP 주소, 브라우저 정보, 리퍼러(접속한 사이트 도메인), 요청 주소"],
+    why: "화면 글꼴 전달",
+    where: "영국(회사 소재지)",
+    when: "화면에 접속할 때 네트워크로 보내요",
+    keep: "jsDelivr 정책에 따름",
   },
   {
     to: "Google LLC, (주)카카오",
+    contact: "각 회사 개인정보처리방침의 문의처",
     what: ["로그인할 때 계정 식별값, 이름(카카오는 프로필 닉네임), 확인된 이메일을 받아요"],
     why: "로그인",
     where: "Google: 미국, 카카오: 대한민국",
+    when: "로그인할 때 네트워크로 주고받아요",
     keep: "각 회사 정책에 따름",
   },
 ];
@@ -133,7 +162,8 @@ export function PrivacyScreen() {
             </li>
             <li>화면 밝기 선택과 소개 영상을 봤는지 여부(브라우저 저장소에만 두고 서버로 보내지 않아요)</li>
             <li>
-              서버 접속 기록: <Todo>서버 로그 보관 여부와 기간 확인 필요</Todo>
+              서버 접속 기록(요청 시각, 요청 경로, 응답 결과, 접속 주소): 서비스 운영과 장애 대응을 위해 자동으로 생겨요. 브라우저
+              정보는 남기지 않아요
             </li>
           </ul>
           <p className={P}>
@@ -154,15 +184,16 @@ export function PrivacyScreen() {
               자동으로 지우지 않아요
             </li>
             <li>DB 백업: 매일 만들고 운영자 장비에 최근 14개, R2 저장소에 30일 보관</li>
-            <li>
-              관리자 열람 기록: 2년 <Todo>법률 확인 필요</Todo>
-            </li>
+            <li>서버 접속 기록: 따로 오래 보관하지 않고, 서버를 다시 배포할 때 지워져요</li>
+            <li>관리자의 개인정보 열람 기록: 2년(법정 최소 1년)</li>
           </ul>
         </Section>
 
         <Section title="4. 처리 위탁과 국외 이전">
           <p className={P}>
-            서비스를 쓰는 동안 아래 회사로 네트워크를 통해 보내요. <Todo>각 회사 연락처와 위탁 계약, 국외 이전 동의 방식 확인 필요</Todo>
+            서비스를 제공하려면 아래 회사에 개인정보 처리를 맡기고, 그 과정에서 개인정보가 국외로 옮겨져요. 이용 계약을 이행하는 데
+            필요한 처리 위탁·보관이라 이 방침에 공개하고 따로 동의를 받지 않아요(개인정보 보호법 제28조의8 제1항 제3호). 아래 표는 처리
+            위탁(제26조) 공개도 겸해요.
           </p>
           {TRANSFERS.map((t) => (
             <div key={t.to} className="flex flex-col gap-2 rounded-sm border border-line bg-surface p-4">
@@ -173,17 +204,24 @@ export function PrivacyScreen() {
                 ))}
               </ul>
               <p className={P}>
-                목적: {t.why} · 국가: {t.where} · 보관: {t.keep}
+                목적: {t.why} · 국가: {t.where} · 시기·방법: {t.when} · 보관: {t.keep} · 연락처: {t.contact}
               </p>
             </div>
           ))}
           <p className={P}>
-            화면 글꼴(Pretendard)은 jsDelivr CDN에서 받아요. 이때 브라우저가 IP 주소 등 요청 정보를 그 CDN에 보내요. 장애 알림을 받을
-            때 오류 기록의 끝부분을 알림 서비스로 보낼 수 있어요. <Todo>쓰는 알림 서비스 확인 필요</Todo>
+            국외 이전을 원하지 않으면 {mail}로 알려 주세요. 다만 위 회사 없이는 서비스를 제공할 수 없어서, 이전을 거부하면 서비스를
+            이용하기 어려워요.
+          </p>
+          <p className={P}>
+            장애가 나면 운영자가 정한 알림 서비스로 작업 기록의 마지막 20줄(작업 번호, 오류 문장)이 보내질 수 있어요. 이메일·이름은
+            들어가지 않아요.
           </p>
         </Section>
 
         <Section title="5. 파기 절차와 방법">
+          <p className={P}>
+            보유 기간이 끝나거나 삭제 요청을 받으면 지체 없이 지워요. 전자 파일은 복구할 수 없는 방법으로 지워요.
+          </p>
           <ul className={UL}>
             <li>영상·사진·분석 파일: 보관 기간이 끝나면 저장소 규칙이 자동으로 지워요</li>
             <li>회원 정보와 프로젝트 기록: 삭제 요청을 받으면 운영자가 DB에서 지워요</li>
@@ -208,9 +246,10 @@ export function PrivacyScreen() {
               관리자는 지정한 이메일 계정만이고, 관리자 화면에서 이메일은 가려서 보여요. 원문 이메일을 볼 때마다 누가 언제 봤는지
               기록이 남아요. 관리자도 받아쓰기·요청문·영상은 화면에서 볼 수 없어요
             </li>
-            <li>
-              <Todo>내부 관리계획, 접근 권한 관리, 접속 기록 보관 등 관리적 조치 확인 필요</Todo>
-            </li>
+            <li>화면과 서버 사이 전송 구간은 HTTPS로 암호화해요</li>
+            <li>올린 영상·사진은 14일 뒤 자동으로 지워요</li>
+            <li>비밀 값(열쇠·토큰)은 서버 환경 변수로만 관리해요</li>
+            <li>관리자의 개인정보 열람 기록을 2년간 보관해요</li>
           </ul>
         </Section>
 
