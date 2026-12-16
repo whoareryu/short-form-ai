@@ -12,7 +12,7 @@
 
 ## 구조 한눈에
 - `frontend/`(Next.js, Vercel) → `backend/`(FastAPI, 온프레미스 WSL PC, Cloudflare Tunnel) ← `worker/`(GPU 작업자, HTTP 폴링)
-- 큐는 Postgres `jobs` 테이블, 미디어는 R2 presigned URL로 주고받는다.
+- 큐는 Postgres `editing_jobs` 테이블, 미디어는 R2 presigned URL로 주고받는다.
 - 전체 그림, 배포, 상태 흐름, 계층 규칙은 [ARCHITECTURE](docs/ARCHITECTURE.md)에 있다.
 
 ## 폴더 지도
