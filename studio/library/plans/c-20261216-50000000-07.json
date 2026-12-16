@@ -12,7 +12,7 @@
       "asset_ids": []
     },
     "target": "아침마다 바지 다림질할 시간이 없는 2030 직장인",
-    "angle": "오래 앉아 있는 날에도 입기 편했다는 한 달 착용 후기를 질문으로 여는 구성",
+    "angle": "오래 앉아 있는 날의 바지 구김 고민을 질문으로 열고 원단과 핏을 보여 주는 구성",
     "hook": "question",
     "format": "ugc_testimonial",
     "cta": "search",
@@ -33,32 +33,32 @@
     "lines": [
       {
         "beat": "hook",
-        "text": "종일 앉았는데 이 바지 맞아요?",
+        "text": "오래 앉는 날, 바지 구김 신경 쓰이죠?",
         "seconds": 2.0
       },
       {
         "beat": "problem",
-        "text": "저는 점심만 되면 바지가 구겨졌어요",
+        "text": "앉았다 일어나면 접힌 자국이 남곤 하죠",
         "seconds": 2.6
       },
       {
         "beat": "product_reveal",
-        "text": "그래서 온결담 와이드 슬랙스를 샀어요",
+        "text": "온결담 구김 적은 와이드 슬랙스예요",
         "seconds": 2.6
       },
       {
         "beat": "demo",
-        "text": "한 달 동안 출근길에 자주 입었고요",
+        "text": "허리부터 밑단까지 넉넉한 와이드 핏",
         "seconds": 2.6
       },
       {
         "beat": "proof",
-        "text": "퇴근 때 봐도 제 눈엔 구김이 적었어요",
+        "text": "구김이 덜 가는 원단을 골랐어요",
         "seconds": 2.8
       },
       {
         "beat": "result",
-        "text": "아침 다림질 고민이 줄었어요",
+        "text": "바쁜 아침에 꺼내 입기 좋은 바지",
         "seconds": 2.4
       },
       {

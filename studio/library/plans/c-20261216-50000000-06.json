@@ -12,7 +12,7 @@
       "asset_ids": []
     },
     "target": "겨울 출근길에 따뜻하면서 편한 바지를 찾는 사람",
-    "angle": "옷장 속 다른 바지를 안 꺼내게 된 이유를 끝까지 감췄다가 풀어 주는 실사용 후기",
+    "angle": "따뜻한데 둔해 보이지 않는 이유를 끝까지 감췄다가 안감으로 풀어 주는 상품 설명",
     "hook": "curiosity_gap",
     "format": "ugc_testimonial",
     "cta": "search",
@@ -34,32 +34,32 @@
     "lines": [
       {
         "beat": "hook",
-        "text": "옷장 바지들이 한 달째 쉬는 이유",
+        "text": "따뜻한데 둔해 보이지 않는 이유",
         "seconds": 2.0
       },
       {
         "beat": "context",
-        "text": "저는 겨울 출근길 20분을 걸어요",
+        "text": "겨울 출근길, 오래 걷는 날을 위한 바지",
         "seconds": 2.5
       },
       {
         "beat": "problem",
-        "text": "얇으면 춥고 두꺼우면 둔하더라고요",
+        "text": "얇으면 춥고 두꺼우면 둔해 보이죠",
         "seconds": 2.8
       },
       {
         "beat": "product_reveal",
-        "text": "그러다 산 게 이 기모 와이드 팬츠",
+        "text": "포근결 기모 와이드 팬츠예요",
         "seconds": 2.7
       },
       {
         "beat": "demo",
-        "text": "허리는 밴딩이라 앉아도 편했고요",
+        "text": "허리는 밴딩이라 앉아도 조이지 않게",
         "seconds": 2.6
       },
       {
         "beat": "result",
-        "text": "이유는 하나, 이것만 입게 돼서예요",
+        "text": "이유는 하나, 안쪽 기모 안감이에요",
         "seconds": 2.8
       },
       {
