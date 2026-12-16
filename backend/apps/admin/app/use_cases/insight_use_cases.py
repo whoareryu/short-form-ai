@@ -5,7 +5,7 @@ from apps.admin.app.ports.input.insight_use_cases import GetServiceInsights, Get
 from apps.admin.app.ports.output.clock import Clock
 from apps.admin.app.ports.output.service_metrics_reader import ServiceMetricsReader
 from apps.admin.app.ports.output.weekly_report_reader import WeeklyReportReader
-from apps.admin.domain.value_objects.insight_range import range_days, range_start
+from apps.admin.domain.value_objects.report_range import ReportRange
 
 WEEKLY_REPORTS = 8  # 최근 8주(설계 3.2)
 
@@ -17,10 +17,11 @@ class GetServiceInsightsService(GetServiceInsights):
 
     def execute(self, range_key: InsightRangeKey) -> ServiceInsights:
         now = self._clock.now()
-        since = range_start(range_key, now)
+        period = ReportRange(range_key)
+        since = period.since(now)
         metrics = self._reader.read(since, now)
         by_day = {d.day: d for d in metrics.daily}
-        daily = [by_day.get(day, DailyCount(day=day)) for day in range_days(range_key, now)]  # 빈 날은 0으로 채운다
+        daily = [by_day.get(day, DailyCount(day=day)) for day in period.days_list(now)]  # 빈 날은 0으로 채운다
         closed = metrics.totals.done + metrics.totals.failed
         return ServiceInsights(
             **metrics.model_dump(exclude={"daily"}), daily=daily, range=range_key, since=since,
