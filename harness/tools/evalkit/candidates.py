@@ -52,7 +52,8 @@ def candidate(out: Path) -> dict:
     faces = _json(out / "artifacts" / "analysis" / "faces.json")
     stt = _json(out / "artifacts" / "analysis" / "stt.json")
     duration = info.duration if info else None
-    label = {"source": "파이프라인 산출물로 만든 후보(정답 아님). 고친 절만 confirmed: true",
+    label = {"source": "파이프라인 산출물로 만든 후보(정답 아님). 고치지 않고 confirmed만 바꾸면 만점이 나온다: STT 문장은 "
+                       "듣고 직접 고치고, 무음 구간과 놓친 얼굴은 사람이 표시한 뒤 그 절만 confirmed: true",
              "width": info.width if info else None, "height": info.height if info else None, "duration": duration}
     if faces is not None:
         last = max((b[0] for tr in faces.get("tracks", []) for b in tr["boxes"]), default=0.0)

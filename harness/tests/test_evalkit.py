@@ -51,6 +51,13 @@ def test_sync_offsets():
     assert out[0] == pytest.approx(0.25) and out[1] == pytest.approx(0.1) and out[2] is None
 
 
+def test_sync_exactly_200ms_passes():
+    # 1.2 - 1.0 = 0.20000000000000018: 밀리초로 반올림해 딱 200ms는 기준 안이다
+    off = m.sync_offsets([{"start": 1.0, "end": 2.0}], [{"start": 1.2, "end": 2.2}])
+    assert off == [0.2] and off[0] <= m.THRESHOLDS["sync_seconds"]
+    assert m.sync_offsets([{"start": 1.0, "end": 2.0}], [{"start": 1.201, "end": 2.0}])[0] > m.THRESHOLDS["sync_seconds"]
+
+
 # --- 얼굴 블러 ---
 
 def blur_label(frames, protagonists=("A",), pids=("p1",)):
@@ -117,6 +124,14 @@ def test_cut_on_sentence():
     assert m.cut_on_sentence(cuts, segs) == [True, False, True]
 
 
+def test_perf_target_is_ten_minute_1080p():
+    assert m.perf_target({"duration": 600.0, "width": 1920, "height": 1080})
+    assert m.perf_target({"duration": 545.0, "width": 1080, "height": 1920})  # 세로 1080p
+    assert not m.perf_target({"duration": 30.0, "width": 1920, "height": 1080})  # 30초 클립
+    assert not m.perf_target({"duration": 600.0, "width": 1280, "height": 720})
+    assert not m.perf_target({"duration": None, "width": None, "height": None})
+
+
 def test_max_vram():
     assert m.max_vram("1261\n3811\n2000 MiB\n") == 3811
     assert m.max_vram("") is None
@@ -164,10 +179,10 @@ def test_candidates_then_evaluate(tmp_path, capsys):
     assert label["stt"]["silences"] == []
     assert label["mood"]["value"] is None and label["split"]["scores"] == {"short-1": None}
 
-    # 확정 전에는 평가에 쓰지 않는다
-    assert ev.main([str(labels), str(outputs)]) == 0
+    # 확정 전에는 평가에 쓰지 않는다. 판정된 기준이 하나도 없으면 빈 평가라 끝 코드 2
+    assert ev.main([str(labels), str(outputs)]) == 2
     text = capsys.readouterr().out
-    assert "c01.faces: 확정 안 됨" in text and "자료 없음" in text
+    assert "c01.faces: 확정 안 됨" in text and "판정된 기준 없음" in text and "통과" not in text
 
     # 사람이 확인하고 확정하면 모두 통과
     write(labels / "c01.json", confirm(label))
@@ -178,7 +193,10 @@ def test_candidates_then_evaluate(tmp_path, capsys):
     text = capsys.readouterr().out
     assert "실패" not in text
     assert "| 분위기 | 일치율(판정 없음은 불일치) | 100.0% | ≥ 80% | 통과 | 영상 1 |" in text
-    assert "| c01 | 10.0 | 5.0 | 3.0 | 20.0 | 38.0 | 3500 |" in text
+    assert "| c01 | 10.0 | 5.0 | 3.0 | 20.0 | 38.0 | 3500 | 아니오 |" in text
+    # 30초 클립뿐이면 성능 기준(10분 1080p)은 판정하지 않는다
+    assert "| 성능 | 10분 1080p 영상 전체 처리 시간(단계 합, 가장 긴 클립) | - | ≤ 900초 | 자료 없음 | 0 |" in text
+    assert "판정된 기준 없음" not in text
 
 
 def test_evaluate_reports_failures(tmp_path, capsys):
@@ -188,6 +206,7 @@ def test_evaluate_reports_failures(tmp_path, capsys):
     label = confirm(json.loads((labels / "c01.json").read_text(encoding="utf-8")))
     label["stt"]["sentences"][0]["text"] = "안녕하십니까"  # 정답과 다르게 받아씀
     label["faces"]["protagonist_person_ids"] = []  # 주인공을 고르지 않아 주인공도 흐려진다
+    label["duration"] = 600.0  # 10분 1080p 영상(성능 판정 대상)
     write(labels / "c01.json", label)
     capsys.readouterr()
     assert ev.main([str(labels), str(outputs)]) == 1
@@ -195,7 +214,7 @@ def test_evaluate_reports_failures(tmp_path, capsys):
     assert "실패" in rows["CER(깨끗한 클립)"]
     assert "실패" in rows["주인공 오블러 프레임 비율"]
     assert "실패" in rows["일치율(판정 없음은 불일치)"]
-    assert "실패" in rows["전체 처리 시간(단계 합, 가장 긴 클립)"]
+    assert "실패" in rows["10분 1080p 영상 전체 처리 시간(단계 합, 가장 긴 클립)"]
 
 
 def test_unfilled_confirmed_section_is_an_error(tmp_path):

@@ -5,7 +5,8 @@
 - 라벨: <라벨 폴더>/<클립>.json. 절(faces, stt, mood, split)마다 "confirmed": true인 것만 쓴다. 확정 안 된 절은 제외 목록에 남는다.
 - 산출물: <산출물 폴더>/<클립>/ = python -m runner.local의 --out 폴더(report.json, artifacts/analysis/faces.json·stt.json,
   artifacts/edl/<short_id>.json). 선택으로 vram.log(nvidia-smi 기록).
-- 끝 코드: 판정한 기준이 하나라도 실패면 1, 아니면 0. 자료가 없는 기준은 "자료 없음"이고 실패로 세지 않는다.
+- 끝 코드: 판정한 기준이 하나라도 실패면 1, 판정한 기준이 하나도 없으면(모두 자료 없음) 2, 아니면 0.
+  자료가 없는 기준은 "자료 없음"이고 실패로 세지 않는다.
 """
 
 import argparse
@@ -14,7 +15,8 @@ import sys
 from pathlib import Path
 
 from harness.tools.evalkit.metrics import (THRESHOLDS, UNDERSTAND_SCORE, blur_stats, cer_counts, cluster_stats,
-                                           cut_on_sentence, invented, max_vram, report_mood, sync_offsets)
+                                           cut_on_sentence, invented, max_vram, perf_target, report_mood,
+                                           sync_offsets)
 
 SECTIONS = ("faces", "stt", "mood", "split")
 STAGES = ("preprocess", "analyze", "plan", "render")
@@ -169,25 +171,27 @@ def evaluate(labels: dict[str, dict], outputs_dir: Path) -> tuple[list[dict], li
                            sum(s >= UNDERSTAND_SCORE for s in scores), len(scores), f"≥ {T['understandable']:.0%}",
                            lambda v: v >= T["understandable"], f"숏폼 {len(scores)}"))
 
-    # 성능: 산출물에 report.json이 있는 라벨 클립 모두
+    # 성능: 단계별 시간은 report.json이 있는 라벨 클립 모두, 판정은 "10분 1080p" 클립만(metrics.perf_target)
     perf = []
-    for clip in labels:
+    for clip, label in labels.items():
         report = outputs_dir / clip / "report.json"
         if not report.is_file():
             continue
         sec = _json(report).get("stage_seconds", {})
         log = outputs_dir / clip / "vram.log"
         perf.append({"clip": clip, **{k: sec.get(k) for k in STAGES}, "total": sum(sec.values()),
-                     "vram": max_vram(log.read_text(encoding="utf-8")) if log.is_file() else None})
-    if perf:
-        worst = max(perf, key=lambda p: p["total"])
-        rows.append(_row("성능", "전체 처리 시간(단계 합, 가장 긴 클립)", worst["total"],
-                         f"{worst['total']:.0f}초({worst['clip']})", f"≤ {T['total_seconds']}초",
-                         worst["total"] <= T["total_seconds"], f"클립 {len(perf)}"))
+                     "vram": max_vram(log.read_text(encoding="utf-8")) if log.is_file() else None,
+                     "target": perf_target(label)})
+    target = [p for p in perf if p["target"]]
+    metric = "10분 1080p 영상 전체 처리 시간(단계 합, 가장 긴 클립)"
+    if target:
+        worst = max(target, key=lambda p: p["total"])
+        rows.append(_row("성능", metric, worst["total"], f"{worst['total']:.0f}초({worst['clip']})",
+                         f"≤ {T['total_seconds']}초", worst["total"] <= T["total_seconds"], f"클립 {len(target)}"))
     else:
-        rows.append(_row("성능", "전체 처리 시간(단계 합, 가장 긴 클립)", None, "-", f"≤ {T['total_seconds']}초", None, "0"))
-    vrams = [p["vram"] for p in perf if p["vram"] is not None]
-    rows.append(_row("성능", "최대 VRAM", max(vrams) if vrams else None,
+        rows.append(_row("성능", metric, None, "-", f"≤ {T['total_seconds']}초", None, "0"))
+    vrams = [p["vram"] for p in target if p["vram"] is not None]
+    rows.append(_row("성능", "10분 1080p 영상 최대 VRAM", max(vrams) if vrams else None,
                      f"{max(vrams):.0f}MiB" if vrams else "-", "기록", None, f"클립 {len(vrams)}"))
     return rows, perf
 
@@ -199,14 +203,16 @@ def markdown(rows: list[dict], perf: list[dict], skipped: list[str]) -> str:
         verdict = "기록" if r["rule"] == "기록" and r["value"] is not None else mark[r["pass"]]
         lines.append(f"| {r['group']} | {r['metric']} | {r['shown']} | {r['rule']} | {verdict} | {r['n']} |")
     if perf:
-        lines += ["", "단계별 시간(초)", "", "| 클립 | " + " | ".join(STAGES) + " | 합 | 최대 VRAM(MiB) |",
-                  "| --- |" + " --- |" * (len(STAGES) + 2)]
+        lines += ["", "단계별 시간(초)", "", "| 클립 | " + " | ".join(STAGES) + " | 합 | 최대 VRAM(MiB) | 10분 1080p |",
+                  "| --- |" + " --- |" * (len(STAGES) + 3)]
         for p in perf:
             cells = ["-" if p[k] is None else f"{p[k]:.1f}" for k in STAGES]
             vram = "-" if p["vram"] is None else f"{p['vram']:.0f}"
-            lines.append(f"| {p['clip']} | " + " | ".join(cells) + f" | {p['total']:.1f} | {vram} |")
+            lines.append(f"| {p['clip']} | " + " | ".join(cells) + f" | {p['total']:.1f} | {vram} | {'예' if p['target'] else '아니오'} |")
     if skipped:
         lines += ["", "제외: " + "; ".join(skipped)]
+    if not any(r["pass"] is not None for r in rows):
+        lines += ["", "판정된 기준 없음"]
     return "\n".join(lines)
 
 
@@ -219,6 +225,8 @@ def main(argv: list[str] | None = None) -> int:
     labels, skipped = load(args.labels, args.outputs)
     rows, perf = evaluate(labels, args.outputs)
     print(markdown(rows, perf, skipped))
+    if not any(r["pass"] is not None for r in rows):
+        return 2  # 모두 자료 없음: 빈 평가를 통과로 보지 않는다
     return 1 if any(r["pass"] is False for r in rows) else 0
 
 

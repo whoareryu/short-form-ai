@@ -13,11 +13,13 @@
 | 3 | 도구 | `worker/.venv/bin/python -m harness.tools.evalkit.candidates <산출물> <라벨>`: 산출물로 라벨 후보를 만든다(정답 아님) |
 | 4 | 사람 | 라벨을 고친다(2장). 고친 절만 `"confirmed": true`로 바꾼다 |
 | 5 | 사람 | 라벨 폴더를 R2에 올린다(git에 넣지 않는다. 11장 "평가 데이터는 R2"). 도구는 로컬 폴더만 읽고 올리지 않는다 |
-| 6 | 도구 | `worker/.venv/bin/python -m harness.tools.evalkit.evaluate <라벨> <산출물>`: 지표 표(마크다운)를 낸다. 판정한 기준이 하나라도 실패면 끝 코드 1 |
+| 6 | 도구 | `worker/.venv/bin/python -m harness.tools.evalkit.evaluate <라벨> <산출물>`: 지표 표(마크다운)를 낸다. 끝 코드: 판정한 기준이 하나라도 실패면 1, 판정한 기준이 하나도 없으면(모두 자료 없음, 표 아래 "판정된 기준 없음") 2, 아니면 0. 빈 평가를 통과로 보지 않으려는 것이다 |
 
 명령은 저장소 루트에서 돌린다. 산출물 폴더 `<산출물>/<클립>/`은 `runner.local`의 `--out` 그대로다: `report.json`(숏폼 `style`·`subtitle_count`, 단계별 `stage_seconds`), `artifacts/analysis/faces.json`, `artifacts/analysis/stt.json`, `artifacts/edl/<short_id>.json`. 선택으로 `vram.log`.
 
 ## 2. 라벨 파일 형식
+
+**경고: 후보를 고치지 않고 `confirmed`만 `true`로 바꾸면 파이프라인이 자기 답과 비교되어 만점이 나온다. STT `sentences`는 사람이 듣고 직접 고친 문장과 시각이어야 하고, `silences`(무음 구간)와 `faces.frames`의 놓친 얼굴·사람 id는 사람이 영상을 보며 표시해야 한다. 고치지 않은 절은 확정하지 않는다.** 후보 파일 맨 위 `source` 칸에도 같은 경고가 짧게 들어 있다.
 
 `<라벨>/<클립>.json` 하나에 절(faces, stt, mood, split)을 둔다. 클립마다 필요한 절만 확정하면 된다. `confirmed`가 `true`가 아닌 절은 평가에서 빠지고 표 아래 "제외"에 남는다. 확정한 절에 사람이 채울 값이 비었으면 평가가 오류로 멈춘다.
 
@@ -35,7 +37,7 @@
 
 | 키 | 사람이 고칠 것 |
 | --- | --- |
-| `width`·`height` | 원본 화소(40px 판정에 쓴다). 후보는 `report.json`의 원본을 ffprobe로 읽고, 파일이 없으면 `null` |
+| `width`·`height`·`duration` | 원본 화소와 길이(초). 40px 판정과 성능 대상("10분 1080p") 판정에 쓴다. 후보는 `report.json`의 원본을 ffprobe로 읽고, 파일이 없으면 `null` |
 | `faces.frames` | 1fps(원본 기준 초). 얼굴마다 사람 id와 상자 `[x, y, w, h]`(화면 비율 0~1). 후보는 파이프라인 트랙 상자이고 id는 `person_id`(없으면 `?트랙id`)다. **검출기가 놓친 얼굴은 후보에 없다. 사람이 더하지 않으면 블러 비율이 실제보다 좋게 나온다.** id는 같은 사람이면 영상 안에서 같은 값으로 바꾼다 |
 | `faces.protagonists` | 주인공의 사람 id |
 | `faces.protagonist_person_ids` | 사용자가 화면에서 주인공으로 고를 파이프라인 인물(`p1` 등). 흐림 상자를 render와 같게 계산하는 데 쓴다 |
@@ -57,12 +59,12 @@
 | 인물 군집 | 인물 수 비율 | 영상마다 `faces.json`의 서로 다른 `person_id` 수 / 라벨의 서로 다른 사람 id 수 | 영상마다 ≤ 1.5 |
 | STT | CER | NFC, 공백·문장부호 제거 뒤 글자 편집 거리 합 / 정답 글자 수 합. 깨끗한·시끄러운 클립을 따로 합친다. 받아쓰기는 `analysis/stt.json`(가짜 문장 거르기 뒤) | 깨끗 ≤ 10%, 시끄러움 ≤ 20% |
 | STT | 지어낸 문장 | 받아쓴 문장 길이의 절반 넘게 사람이 표시한 무음 구간인 문장 수 | 0 |
-| STT | 싱크 | 정답 문장마다 가장 많이 겹치는 받아쓴 문장과의 시작·끝 어긋남 중 큰 값. 모든 문장이 기준 안이어야 하고 짝이 없으면 실패 | ±200ms |
+| STT | 싱크 | 정답 문장마다 가장 많이 겹치는 받아쓴 문장과의 시작·끝 어긋남 중 큰 값(밀리초 반올림이라 딱 200ms는 통과). 모든 문장이 기준 안이어야 하고 짝이 없으면 실패 | ±200ms |
 | 분위기 | 일치율 | `report.json` 숏폼 style(plan의 `STYLE_BY_MOOD`: `full_subtitle` = serious, `highlight` = fun)과 라벨. 자막 있는 숏폼이 없으면(무음 경로) 판정 없음 = 불일치 | ≥ 80% |
 | 숏폼 분할 | 문장 경계 | 자막 있는 숏폼의 EDL 컷마다 시작이 어떤 문장 시작, 끝이 어떤 문장 끝과 1ms 안인지(문장은 `analysis/stt.json`, 규칙 검사라 라벨 불필요. `split` 절을 확정한 클립만) | 100% |
 | 숏폼 분할 | 이해 점수 | 사람 점수 3점 이상인 숏폼 비율 | ≥ 70% |
-| 성능 | 처리 시간 | `report.json` `stage_seconds` 네 단계 합. 라벨이 있는 모든 클립 중 가장 긴 것 | ≤ 900초(15분) |
-| 성능 | 최대 VRAM | `vram.log` 최댓값(MiB). 기준선(대기 중 다른 프로세스 몫)이 들어 있다 | 기록만 |
+| 성능 | 처리 시간 | `report.json` `stage_seconds` 네 단계 합. "10분 1080p" 클립(라벨 `duration` 540~660초, `width`·`height` 짧은 변 1080) 중 가장 긴 것. 그런 클립이 없으면 자료 없음(30초 클립으로 통과하지 않게). 단계별 시간 표는 모든 클립을 보이고 대상 여부를 적는다 | ≤ 900초(15분) |
+| 성능 | 최대 VRAM | "10분 1080p" 클립의 `vram.log` 최댓값(MiB). 기준선(대기 중 다른 프로세스 몫)이 들어 있다 | 기록만 |
 
 블러 여부는 render와 같은 흐림 상자로 본다: `worker/faces/timeline.py`의 `blur_tracks`(주인공 트랙 제외)와 `box_at`(표본 사이 보간, 앞뒤 0.3초 유지, 10% 키움)을 그대로 부른다. 그래서 원본 전체(컷 밖 포함)의 흐림 계획을 잰다.
 
@@ -75,6 +77,7 @@
 - `SILENCE_SHARE` 0.5: 지어낸 문장 판정.
 - `BOUNDARY_EPS` 1ms: 컷 경계와 문장 경계를 같다고 보는 차이.
 - `MIN_FACE_PX`: "40px"을 상자 짧은 변으로 본다.
+- `PERF_SECONDS` 540~660초, `PERF_SHORT_SIDE` 1080: "10분 1080p 영상"을 원본 길이 9~11분, 짧은 변 1080화소로 본다.
 - 합치는 방법: 블러·순도·CER은 클립을 모두 합친 비율(micro), 인물 수 비율은 영상마다, 싱크는 모든 문장이 기준 안.
 
 ## 5. 하지 않는 것

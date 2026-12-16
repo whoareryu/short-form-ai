@@ -42,6 +42,8 @@ MATCH_IOU = 0.5  # 라벨 얼굴과 트랙 상자를 같은 얼굴로 보는 IoU
 SILENCE_SHARE = 0.5  # 받아쓴 문장 길이의 이 비율 넘게 사람이 표시한 무음 구간이면 지어낸 문장
 BOUNDARY_EPS = 1e-3  # 컷 시각과 문장 시각이 이 초 안이면 같은 경계
 NEXT_FRAME = 1.5  # 1fps 라벨에서 이 초 안의 다음 라벨 프레임을 바로 다음 프레임으로 본다
+PERF_SECONDS = (540, 660)  # "10분 영상": 원본 길이 9~11분
+PERF_SHORT_SIDE = 1080  # "1080p": 원본 짧은 변(세로 영상 포함)
 
 Box = tuple[float, float, float, float]  # x, y, w, h (화면 비율 0~1)
 
@@ -184,14 +186,15 @@ def invented(segments: list[dict], silences: list[list[float]]) -> list[dict]:
 
 
 def sync_offsets(sentences: list[dict], segments: list[dict]) -> list[float | None]:
-    """정답 문장마다 가장 많이 겹치는 받아쓴 문장과의 시작·끝 어긋남 중 큰 값(초). 겹치는 것이 없으면 None."""
+    """정답 문장마다 가장 많이 겹치는 받아쓴 문장과의 시작·끝 어긋남 중 큰 값(초, 밀리초 반올림). 겹치는 것이 없으면 None."""
     out = []
     for r in sentences:
         best = max(segments, key=lambda s: _overlap(r["start"], r["end"], s["start"], s["end"]), default=None)
         if best is None or _overlap(r["start"], r["end"], best["start"], best["end"]) <= 0:
             out.append(None)
         else:
-            out.append(max(abs(r["start"] - best["start"]), abs(r["end"] - best["end"])))
+            # 밀리초로 반올림한다(1.2 - 1.0 = 0.20000000000000018처럼 딱 200ms가 넘어가지 않게)
+            out.append(round(max(abs(r["start"] - best["start"]), abs(r["end"] - best["end"])), 3))
     return out
 
 
@@ -215,6 +218,11 @@ def cut_on_sentence(cuts: list[dict], segments: list[dict]) -> list[bool]:
 
 
 # --- 성능 ---
+
+def perf_target(label: dict) -> bool:
+    """planA 11장 성능 기준의 "10분 1080p 영상"인가(라벨 맨 위 duration·width·height, 후보 도구가 ffprobe로 채운 값)."""
+    duration, w, h = label.get("duration"), label.get("width"), label.get("height")
+    return bool(duration and w and h) and PERF_SECONDS[0] <= duration <= PERF_SECONDS[1] and min(w, h) == PERF_SHORT_SIDE
 
 def max_vram(log_text: str) -> float | None:
     """nvidia-smi --query-gpu=memory.used --format=csv,noheader,nounits -lms 500 출력의 최댓값(MiB). 줄에 GPU가 여럿이면
