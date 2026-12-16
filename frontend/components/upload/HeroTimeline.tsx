@@ -43,7 +43,7 @@ export function HeroTimeline() {
           className="pointer-events-none absolute inset-0"
           style={{ transform: "translateX(100%)", animation: `ecSweep ${SWEEP}s cubic-bezier(0.45, 0, 0.55, 1) backwards` }}
         >
-          <span className="absolute -bottom-1 -top-1.5 left-0 w-0.5 -translate-x-1/2 bg-accent-text" />
+          <span className="absolute -bottom-1 -top-1.5 left-0 w-0.5 -translate-x-1/2 bg-brand-text" />
         </span>
       </TimelineTrack>
 

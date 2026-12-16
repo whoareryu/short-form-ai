@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type DragEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AppHeader } from "@/components/AppHeader";
+import { Sticker } from "@/components/landing/Sticker";
 import { EntryCards } from "@/components/screens/UploadScreen";
 import { LoginRequiredDialog } from "@/components/upload/LoginRequiredDialog";
 import { PHOTO_ACCEPT, photoIssues, photoTypeOf } from "@/components/upload/photoCheck";
@@ -166,15 +167,18 @@ export function PhotoPromoScreen() {
 
   return (
     <>
-      <AppHeader stepper={{ step: 0, skipped: false, failedAt: -1, labels: PHOTO_STEPS }} />
-      <main id="main" className="flex flex-col">
+      <AppHeader light stepper={{ step: 0, skipped: false, failedAt: -1, labels: PHOTO_STEPS }} />
+      {/* 연분홍 + 코랄 컬러 섹션. 폼은 유리 카드 */}
+      <main id="main" className="scene relative isolate flex flex-col overflow-hidden bg-[linear-gradient(180deg,var(--color-blush)_0%,var(--color-blush-hi)_100%)]">
+        <span aria-hidden="true" className="absolute -bottom-24 -right-20 -z-[1] size-72 rounded-full bg-coral/85 md:size-[28rem]" />
+        <Sticker kind="star" className="absolute right-[6%] top-6 -z-[1] size-16 text-bead md:size-24" />
         <EntryCards active="photo" />
-        <section className="mx-auto flex w-full max-w-[1200px] flex-col gap-8 px-5 py-10 md:px-10 md:py-16 lg:grid lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:items-start lg:gap-14">
+        <section className="mx-auto flex w-full max-w-[1320px] flex-col gap-8 px-5 py-10 md:px-10 md:py-16 lg:grid lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:items-start lg:gap-14">
           <div className="flex flex-col gap-5">
-            <h1 className="m-0 font-head text-[38px] leading-[1.12] tracking-[-0.04em] md:text-[54px] md:leading-[1.08]">
+            <h1 className="mega m-0 text-[clamp(44px,6vw,84px)] text-ink">
               영상 제작,
               <br />
-              <span className="text-accent-text">사진 몇 장이면 돼요</span>
+              <span className="text-coral">사진 몇 장이면 돼요</span>
             </h1>
             <p className="m-0 text-[16px] leading-[1.7] text-fg-muted [text-wrap:pretty] md:text-[17px]">
               홍보할 상품이나 가게 사진과 한두 줄 설명을 주면, AI가 장면을 짜서 문구와 배경음악을 넣은 15~30초 세로 영상을
@@ -191,7 +195,7 @@ export function PhotoPromoScreen() {
           </div>
 
           <form
-            className="flex flex-col gap-6 rounded-sm border border-line bg-surface p-5 md:p-7"
+            className="glass flex flex-col gap-6 rounded-[12px] p-5 md:p-7"
             onSubmit={(e) => {
               e.preventDefault();
               void submit();

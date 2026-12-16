@@ -52,7 +52,7 @@ const NAV = [
   { href: "/admin/security", label: "감지" },
 ] as const;
 
-/** 관리자 화면 공통 틀: 헤더, 관리자 메뉴, 본문. 지금 메뉴는 노란 밑줄로 표시한다. */
+/** 관리자 화면 공통 틀: 헤더, 관리자 메뉴, 본문. 지금 메뉴는 코발트 밑줄로 표시한다. */
 export function AdminFrame({ current, children }: { current: (typeof NAV)[number]["href"]; children: ReactNode }) {
   return (
     <>

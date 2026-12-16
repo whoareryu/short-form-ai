@@ -1,7 +1,7 @@
 import { SERVICE_NAME } from "@/lib/brand";
 
 /** 슬라이스 로고: 9:16 세로 프레임을 사선으로 자른 두 조각. 아래 조각이 오른쪽으로 3px 어긋난다. */
-export function LogoMark({ small = false, className = "bg-accent" }: { small?: boolean; className?: string }) {
+export function LogoMark({ small = false, className = "bg-brand" }: { small?: boolean; className?: string }) {
   const size = small ? "h-[22px] w-3" : "h-6 w-[13px]";
   return (
     <span aria-hidden="true" className={`relative flex-none ${size}`}>

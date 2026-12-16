@@ -59,7 +59,7 @@ export function ShortCard({
             <span />
           ) : (
             <span className="flex items-center gap-1.5 rounded-sm bg-black/55 px-2 py-1 text-xs font-semibold text-white">
-              <span aria-hidden="true" className={`size-1.5 rounded-full ${full ? "bg-accent" : "bg-white/70"}`} />
+              <span aria-hidden="true" className={`size-1.5 rounded-full ${full ? "bg-cobalt-hi" : "bg-white/70"}`} />
               {full ? "풀자막" : "하이라이트"}
             </span>
           )}
@@ -78,7 +78,7 @@ export function ShortCard({
         </div>
         {playing && (
           <div className="absolute inset-x-0 bottom-0 h-[3px] bg-white/20">
-            <div className="h-full bg-accent" style={{ width: `${progress * 100}%` }} />
+            <div className="h-full bg-brand" style={{ width: `${progress * 100}%` }} />
           </div>
         )}
       </div>
