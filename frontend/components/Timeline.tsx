@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-/** 구간 모양. pick·active = 고른 구간(노란 채움 + 양 끝 선), edited = 고친 문장(노란 테두리만), plain = 나머지. */
+/** 구간 모양. pick·active = 고른 구간(코발트 채움 + 양 끝 선), edited = 고친 문장(코발트 테두리만), plain = 나머지. 재생 헤드는 노란 brand-text. */
 export type TimelineRange = { start: number; end: number; tone: "pick" | "edited" | "plain" | "active" };
 
 /** 길이 대비 위치를 0~100% 문자열로. 길이를 모르면 왼쪽 끝, 범위 밖은 양 끝으로 자른다. */
@@ -51,7 +51,7 @@ export function TimelineTrack({
       {playhead !== undefined && (
         <span
           aria-hidden="true"
-          className="pointer-events-none absolute -bottom-1 -top-1.5 w-0.5 -translate-x-1/2 bg-accent-text"
+          className="pointer-events-none absolute -bottom-1 -top-1.5 w-0.5 -translate-x-1/2 bg-brand-text"
           style={{ left: pctOf(playhead, duration) }}
         />
       )}

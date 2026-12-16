@@ -117,7 +117,7 @@ export function IntroSplash() {
         id={SKIP_ID}
         type="button"
         onClick={finish}
-        className="absolute bottom-6 right-5 inline-flex h-11 items-center gap-2 rounded-md border border-white/25 bg-white/[0.06] px-4 text-[14px] font-semibold text-white backdrop-blur-sm transition-[transform,background-color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] focus-visible:outline-[#f2c14e] active:scale-[0.97] md:bottom-8 md:right-8 [@media(hover:hover)]:hover:bg-white/[0.14]"
+        className="absolute bottom-6 right-5 inline-flex h-11 items-center gap-2 rounded-md border border-white/25 bg-white/[0.06] px-4 text-[14px] font-semibold text-white backdrop-blur-sm transition-[transform,background-color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] focus-visible:outline-brand active:scale-[0.97] md:bottom-8 md:right-8 [@media(hover:hover)]:hover:bg-white/[0.14]"
       >
         건너뛰기
         <kbd aria-hidden="true" className="hidden rounded-[3px] border border-white/20 px-1.5 py-0.5 font-mono text-[11px] font-normal leading-none text-white/60 md:inline">
@@ -125,7 +125,7 @@ export function IntroSplash() {
         </kbd>
       </button>
       <span aria-hidden="true" className="absolute inset-x-0 bottom-0 h-1 bg-white/10">
-        <span ref={bar} className="block h-full origin-left scale-x-0 bg-[#f2c14e]" />
+        <span ref={bar} className="block h-full origin-left scale-x-0 bg-brand" />
       </span>
     </div>
   );

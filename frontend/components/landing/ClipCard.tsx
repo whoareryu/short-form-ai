@@ -11,7 +11,7 @@ export function ClipCard({ clip, eager, compact = false }: { clip: Clip; eager?:
         {(compact ? badges.slice(0, 1) : badges).map((b, i) => (
           <span
             key={b}
-            className={`rounded-[3px] px-1.5 py-0.5 text-[11px] font-bold leading-none ${i === 0 ? "bg-accent text-[#1b1c1f]" : "bg-black/60 text-white"}`}
+            className={`rounded-[3px] px-1.5 py-0.5 text-[11px] font-bold leading-none ${i === 0 ? "bg-accent text-accent-ink" : "bg-black/60 text-white"}`}
           >
             {b}
           </span>

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type DragEvent, type ReactNode } from "rea
 import { useRouter } from "next/navigation";
 import { AppHeader } from "@/components/AppHeader";
 import { Logo } from "@/components/Logo";
+import { Sticker } from "@/components/landing/Sticker";
 import { HeroTimeline } from "@/components/upload/HeroTimeline";
 import { SERVICE_DESCRIPTION } from "@/lib/brand";
 import { ACCEPT, contentTypeOf, hintOf, issuesOf, readMeta, type Issue, type VideoMeta } from "@/components/upload/check";
@@ -204,15 +205,19 @@ export function UploadScreen() {
 
   return (
     <>
-      <AppHeader stepper={{ step: 0, skipped: false, failedAt: -1 }} />
-      <main id="main" className="flex flex-col">
+      <AppHeader light stepper={{ step: 0, skipped: false, failedAt: -1 }} />
+      <main id="main" className="scene flex flex-col bg-cobalt-mist">
+        {/* 코발트 컬러 섹션: 흰 → 옅은 코발트. 놓기 칸은 유리 카드 */}
+        <div className="relative isolate overflow-hidden bg-[linear-gradient(180deg,var(--color-cobalt-mist)_0%,#d6e0fa_100%)]">
+          <span aria-hidden="true" className="absolute -right-[12%] -top-[30%] -z-[1] size-[60vmax] rounded-full bg-[radial-gradient(closest-side,rgb(110_139_255/0.4),transparent)]" />
+          <Sticker kind="burst" className="sticker-spin absolute -right-10 top-4 -z-[1] size-[140px] text-cobalt-hi/70 md:right-[3%] md:top-8 md:size-[210px]" />
         <EntryCards active="video" />
-        <section className="mx-auto flex w-full max-w-[1200px] flex-col gap-8 px-5 py-10 md:px-10 md:py-16 lg:grid lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:items-center lg:gap-14">
+        <section className="mx-auto flex w-full max-w-[1320px] flex-col gap-8 px-5 py-10 md:px-10 md:py-16 lg:grid lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:items-center lg:gap-14">
           <div className="flex flex-col gap-5">
-            <h1 className="m-0 font-head text-[38px] leading-[1.12] tracking-[-0.04em] md:text-[54px] md:leading-[1.08]">
+            <h1 className="mega m-0 text-[clamp(44px,6vw,84px)] text-ink">
               영상 편집,
               <br />
-              <span className="text-accent-text">AI에게 맡기세요</span>
+              <span className="text-cobalt">AI에게 맡기세요</span>
             </h1>
             <p className="m-0 text-[16px] leading-[1.7] text-fg-muted [text-wrap:pretty] md:text-[17px]">
               긴 영상을 올리면 AI가 볼 만한 구간을 고르고, 주인공이 아닌 얼굴은 가리고, 세로 화면에 자막까지 입혀
@@ -256,12 +261,13 @@ export function UploadScreen() {
             {panel}
           </div>
         </section>
+        </div>
 
-        {/* 타임라인 띠: 이 서비스가 하는 일(긴 영상에서 구간 고르기)을 그림으로 */}
-        <section aria-labelledby="how" className="border-y border-line bg-surface">
-          <div className="mx-auto flex max-w-[1200px] flex-col gap-6 px-5 py-8 md:px-10 md:py-10">
+        {/* 타임라인 띠: 이 서비스가 하는 일(긴 영상에서 구간 고르기)을 그림으로. 코발트 → 남색 바탕 */}
+        <section aria-labelledby="how" className="scene-deep bg-[linear-gradient(180deg,var(--color-cobalt),var(--color-cobalt-deep))]">
+          <div className="mx-auto flex max-w-[1320px] flex-col gap-6 px-5 py-10 md:px-10 md:py-14">
             <div className="flex flex-col gap-1.5 md:flex-row md:items-baseline md:justify-between md:gap-6">
-              <h2 id="how" className="m-0 text-[20px] tracking-[-0.02em] md:text-[22px]">
+              <h2 id="how" className="mega m-0 text-[24px] leading-[1.15] md:text-[32px]">
                 고른 구간 하나가 세로 숏폼 하나가 돼요
               </h2>
               <p className="m-0 text-[15px] text-fg-muted">
@@ -272,8 +278,8 @@ export function UploadScreen() {
           </div>
         </section>
 
-        <section aria-labelledby="faq" className="mx-auto flex w-full max-w-[1200px] flex-col gap-5 px-5 py-14 md:grid md:grid-cols-[minmax(0,4fr)_minmax(0,7fr)] md:gap-10 md:px-10 md:py-20">
-          <h2 id="faq" className="m-0 text-[22px] tracking-[-0.02em] md:text-[26px]">
+        <section aria-labelledby="faq" className="mx-auto flex w-full max-w-[1320px] flex-col gap-5 px-5 py-14 md:grid md:grid-cols-[minmax(0,4fr)_minmax(0,7fr)] md:gap-10 md:px-10 md:py-20">
+          <h2 id="faq" className="mega m-0 text-[32px] text-ink md:text-[48px]">
             자주 묻는 질문
           </h2>
           <div className="flex flex-col border-t border-line">
@@ -308,10 +314,10 @@ const ENTRIES = [
   { key: "photo", href: "/photo", title: "영상 제작", desc: "사진 1~5장 → 홍보 영상" },
 ] as const;
 
-/** 첫 화면 입구 두 개. 지금 화면의 입구는 선택된 모양(노란 테두리)으로, 다른 입구는 그 화면으로 가는 링크다. */
+/** 첫 화면 입구 두 개(유리 카드). 지금 화면의 입구는 선택된 모양(코발트 테두리)으로, 다른 입구는 그 화면으로 가는 링크다. 밝은 컬러 섹션(.scene) 안에 둔다. */
 export function EntryCards({ active }: { active: "video" | "photo" }) {
   return (
-    <nav aria-labelledby="new-project" className="mx-auto flex w-full max-w-[1200px] flex-col gap-3 px-5 pt-8 md:px-10 md:pt-10">
+    <nav aria-labelledby="new-project" className="mx-auto flex w-full max-w-[1320px] flex-col gap-3 px-5 pt-8 md:px-10 md:pt-10">
       <h2 id="new-project" className="m-0 text-[13px] font-semibold text-fg-muted">
         무엇을 만들까요?
       </h2>
@@ -323,7 +329,7 @@ export function EntryCards({ active }: { active: "video" | "photo" }) {
               <a
                 href={e.href}
                 aria-current={on ? "page" : undefined}
-                className={`flex flex-1 flex-col gap-1 rounded-sm border px-4 py-3.5 text-fg no-underline md:px-5 md:py-4 ${on ? "border-accent-text bg-raised" : "border-line bg-surface hover:bg-raised"}`}
+                className={`glass flex flex-1 flex-col gap-1 rounded-[10px] px-4 py-3.5 text-fg no-underline md:px-5 md:py-4 border-2 ${on ? "border-accent-text" : "border-transparent hover:bg-white/90"}`}
               >
                 <strong className="text-[15px] font-bold md:text-base">{e.title}</strong>
                 <span className="text-[13px] text-fg-muted md:text-[14px]">{e.desc}</span>
@@ -346,11 +352,11 @@ const FAQ: [string, string][] = [
 function Idle({ onPick, disabled, loggedOut }: { onPick: () => void; disabled: boolean; loggedOut: boolean }) {
   return (
     <div
-      className="flex flex-1 flex-col items-center justify-center gap-4 rounded-sm border border-dashed border-line-strong bg-surface px-5 py-10 text-center md:gap-5"
+      className="glass flex flex-1 flex-col items-center justify-center gap-4 rounded-[12px] px-5 py-10 text-center outline-dashed outline-2 -outline-offset-[12px] outline-cobalt/35 md:gap-5"
     >
       <span
         aria-hidden="true"
-        className="grid size-12 place-items-center rounded-sm bg-raised text-[22px] font-bold text-fg-muted md:size-14 md:text-[24px]"
+        className="grid size-12 place-items-center rounded-full bg-accent text-[22px] font-bold text-accent-ink md:size-14 md:text-[24px]"
       >
         ↑
       </span>
@@ -378,7 +384,7 @@ function Idle({ onPick, disabled, loggedOut }: { onPick: () => void; disabled: b
 
 function DragOver({ name }: { name?: string }) {
   return (
-    <div className="flex flex-1 flex-col items-center justify-center gap-4 rounded-sm border-2 border-solid border-accent-text bg-accent-soft px-5 text-center">
+    <div className="glass flex flex-1 flex-col items-center justify-center gap-4 rounded-[12px] border-2 border-accent-text bg-[#e4eafc]/80 px-5 text-center">
       <span aria-hidden="true" className="grid size-14 place-items-center rounded-sm bg-accent text-[24px] font-bold text-accent-ink">
         ↓
       </span>
@@ -398,7 +404,7 @@ function Uploading(props: {
 }) {
   const { p, pct, text, failed, onCancel, onRetry } = props;
   return (
-    <div className="flex flex-1 flex-col gap-6 rounded-sm border border-line bg-surface p-5 md:p-7">
+    <div className="glass flex flex-1 flex-col gap-6 rounded-[12px] p-5 md:p-7">
       <div className="flex items-center gap-[18px]">
         <div className="relative aspect-video w-32 flex-none overflow-hidden rounded-sm bg-media">
           <video

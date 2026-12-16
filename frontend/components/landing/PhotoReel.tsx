@@ -11,7 +11,7 @@ export function PhotoReel() {
           {[1, 2, 3, 4].map((i) => (
             <li key={i} className="relative overflow-hidden rounded-sm border border-line">
               <Image src={`/landing/photo-latte-${i}.jpg`} alt="" width={400} height={533} sizes="100px" className="block h-auto w-full" />
-              <span className="absolute left-1 top-1 grid size-4 place-items-center rounded-full bg-accent text-[10px] font-bold text-[#1b1c1f]">
+              <span className="absolute left-1 top-1 grid size-4 place-items-center rounded-full bg-accent text-[10px] font-bold text-accent-ink">
                 {i}
               </span>
             </li>

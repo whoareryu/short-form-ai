@@ -29,7 +29,7 @@ const HOURS: { key: number; label: string }[] = [
 const LEVEL_LABEL: Record<SecurityLevel, string> = { high: "높음", warning: "경고", info: "정보" };
 const LEVEL_STYLE: Record<SecurityLevel, string> = {
   high: "border-danger bg-danger-soft text-danger",
-  warning: "border-accent-text bg-accent-soft text-accent-text",
+  warning: "border-warn bg-warn-soft text-warn",
   info: "border-line-strong text-fg-muted",
 };
 

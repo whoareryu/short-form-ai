@@ -69,7 +69,7 @@ function Figure({ x, size, head, body, top }: { x: number; size: number; head: s
   );
 }
 
-/** 결과 숏폼 카드 한 장: 9:16 안에 주인공 도형과 노란 자막 띠. */
+/** 결과 숏폼 카드 한 장: 9:16 안에 주인공 도형과 코발트 자막 띠. */
 function ShortCard({ n, time }: { n: number; time: string }) {
   return (
     <span className="relative block aspect-[9/16] w-full overflow-hidden rounded-sm border border-white/15 bg-media shadow-[0_10px_24px_rgba(0,0,0,0.35)]">
@@ -102,11 +102,11 @@ export function IntroStage() {
           <span className="absolute aspect-square rounded-full bg-[#8a9099] blur-[3px] [background-image:repeating-linear-gradient(90deg,#6b717b_0_25%,#a1a7b0_25%_50%)]" style={{ left: "17.5%", top: "29%", width: "9%", ...p("lpBlur") }} />
           <span className="absolute aspect-square rounded-[2px] border border-dashed border-white/70" style={{ left: "16%", top: "26.5%", width: "12%", ...p("lpDetect") }} />
 
-          {/* 9:16 다시 잡기: 바깥은 어둡게, 안은 노란 테두리 */}
+          {/* 9:16 다시 잡기: 바깥은 어둡게, 안은 코발트 테두리 */}
           <span className="absolute inset-y-0 left-0 bg-black/65" style={{ width: `${CROP_L}%`, ...p("lpDim") }} />
           <span className="absolute inset-y-0 right-0 bg-black/65" style={{ width: `${100 - CROP_L - CROP_W}%`, ...p("lpDim") }} />
           <span className="absolute inset-y-0 border-2 border-accent" style={{ left: `${CROP_L}%`, width: `${CROP_W}%`, ...p("lpCrop") }}>
-            <span className="absolute left-1 top-1 rounded-[2px] bg-accent px-1 font-mono text-[max(9px,2.2cqw)] font-semibold leading-[1.4] text-[#1b1c1f]">9:16</span>
+            <span className="absolute left-1 top-1 rounded-[2px] bg-accent px-1 font-mono text-[max(9px,2.2cqw)] font-semibold leading-[1.4] text-accent-ink">9:16</span>
           </span>
 
           {/* 자막: 한 단어씩 올라온다. 마지막 단어는 강조 */}
@@ -114,7 +114,7 @@ export function IntroStage() {
             {WORDS.map((w, i) => (
               <span
                 key={w}
-                className={`inline-block rounded-[2px] px-[0.5cqw] text-[max(10px,2.9cqw)] leading-[1.3] ${i === WORDS.length - 1 ? "bg-accent text-[#1b1c1f]" : "text-white [text-shadow:0_1px_2px_rgba(0,0,0,0.6)]"}`}
+                className={`inline-block rounded-[2px] px-[0.5cqw] text-[max(10px,2.9cqw)] leading-[1.3] ${i === WORDS.length - 1 ? "bg-accent text-accent-ink" : "text-white [text-shadow:0_1px_2px_rgba(0,0,0,0.6)]"}`}
                 style={p(`lpWord${i}`)}
               >
                 {w}
@@ -152,8 +152,8 @@ export function IntroStage() {
             </span>
           ))}
           <span className="pointer-events-none absolute inset-0" style={{ transform: "translateX(100%)", ...p("lpHead") }}>
-            <span className="absolute -bottom-1 -top-1.5 left-0 w-0.5 -translate-x-1/2 bg-accent-text" />
-            <span className="absolute -top-2.5 left-0 size-2.5 -translate-x-1/2 rotate-45 bg-accent-text" />
+            <span className="absolute -bottom-1 -top-1.5 left-0 w-0.5 -translate-x-1/2 bg-brand-text" />
+            <span className="absolute -top-2.5 left-0 size-2.5 -translate-x-1/2 rotate-45 bg-brand-text" />
           </span>
         </div>
         <div className="flex justify-between font-mono text-[11px] tabular-nums text-fg-subtle">

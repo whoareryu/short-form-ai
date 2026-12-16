@@ -81,7 +81,7 @@ export function TranscriptPlayer({ videoRef, src, currentTime, duration, playing
             <span aria-hidden="true">{playing ? "❚❚" : "▶"}</span>
           </button>
           <span className="font-mono text-sm tabular-nums">
-            <span className="text-accent-text">{timecode(currentTime)}</span>
+            <span className="text-brand-text">{timecode(currentTime)}</span>
             <span className="text-fg-subtle"> / {timecode(duration)}</span>
           </span>
         </div>

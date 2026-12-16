@@ -7,7 +7,7 @@ import type { StepperState } from "@/lib/flow";
 const LABELS = ["업로드", "인물 선택", "자막 검토", "결과"];
 
 type Kind = "done" | "cur" | "todo" | "skip" | "fail";
-// 색은 토큰 클래스로만 정한다(어두운·밝은 화면 공용). 지금 단계는 노란 밑줄, 실패는 danger 점.
+// 색은 토큰 클래스로만 정한다(어두운·밝은 화면 공용). 지금 단계는 코발트 밑줄, 실패는 danger 점.
 const STYLE: Record<Kind, { text: string; seg: string; sr: string; sub?: string }> = {
   done: { text: "text-fg-muted", seg: "bg-accent-text", sr: ", 완료" },
   cur: { text: "text-fg border-accent-text", seg: "bg-accent-text", sr: ", 현재 단계" },
@@ -32,15 +32,20 @@ function ProjectChip({ project, className = "" }: { project: string; className?:
   );
 }
 
-/** 공통 헤더. stepper가 없으면(404 등) 단계 표시를 숨긴다. project는 헤더 칩에 보일 짧은 번호. */
-export function AppHeader({ stepper, project }: { stepper?: StepperState; project?: string }) {
+/**
+ * 공통 헤더. stepper가 없으면(404 등) 단계 표시를 숨긴다. project는 헤더 칩에 보일 짧은 번호.
+ * light면 밝은 컬러 화면(첫 화면, 업로드)용으로 테마와 무관하게 밝은 유리 막대가 된다.
+ */
+export function AppHeader({ stepper, project, light = false }: { stepper?: StepperState; project?: string; light?: boolean }) {
   const labels = stepper?.labels ?? LABELS;
   const kinds = stepper ? labels.map((_, i) => kindOf(i, stepper)) : [];
   const failed = stepper && stepper.failedAt >= 0;
   const cur = stepper ? (failed ? stepper.failedAt : stepper.step) : 0;
 
   return (
-    <header className="sticky top-0 z-10 flex flex-col border-b border-line bg-surface">
+    <header
+      className={`sticky top-0 z-10 flex flex-col border-b border-line ${light ? "scene bg-white/95 backdrop-blur-xl [--color-surface:#ffffff]" : "bg-surface"}`}
+    >
       <a
         href="#main"
         className={`left-4 top-2 z-[2] rounded-md bg-fg px-3.5 py-2 text-sm font-bold text-bg no-underline ${SR} focus:h-auto focus:w-auto focus:[clip-path:none]`}
