@@ -92,7 +92,8 @@ class ProjectResponse(BaseModel):
     rerender_failed_at: datetime | None
     source_url: str | None  # 원본 영상 presigned GET. 업로드 전에는 null
     training_consent: bool  # 내 영상과 평가를 AI 개선(평가 세트·학습)에 쓰는 데 동의
-    training_consent_at: datetime | None  # 동의한 시각. 동의하지 않았거나 끄면 null
+    training_consent_at: datetime | None  # 마지막으로 동의한 시각. 동의한 적이 없으면 null(철회해도 남는다)
+    training_consent_withdrawn_at: datetime | None  # 철회한 시각. 다시 동의하면 null
     created_at: datetime
     updated_at: datetime
 

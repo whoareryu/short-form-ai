@@ -99,6 +99,7 @@ class Project:
         rerender_failed_at: datetime | None = None,
         training_consent: bool = False,
         training_consent_at: datetime | None = None,
+        training_consent_withdrawn_at: datetime | None = None,
     ) -> None:
         self._id = id
         self._owner_id = owner_id
@@ -126,6 +127,7 @@ class Project:
         self._rerender_failed_at = rerender_failed_at
         self._training_consent = training_consent
         self._training_consent_at = training_consent_at
+        self._training_consent_withdrawn_at = training_consent_withdrawn_at
 
     @classmethod
     def create(
@@ -243,11 +245,16 @@ class Project:
 
     def set_training_consent(self, consent: bool, now: datetime) -> bool:
         """AI 개선(평가 세트·학습)에 쓰는 동의를 켜거나 끈다. 상태와 상관없이 언제든 된다.
-        동의 시각은 켤 때 남기고 끄면 지운다. 같은 값이면 바꾸지 않고 False."""
+        켜면 동의 시각을 남기고 철회 시각을 비운다. 끄면 철회 시각을 남기고 마지막 동의 시각은 둔다(기록).
+        같은 값이면 바꾸지 않고 False."""
         if consent == self._training_consent:
             return False
         self._training_consent = consent
-        self._training_consent_at = now if consent else None
+        if consent:
+            self._training_consent_at = now
+            self._training_consent_withdrawn_at = None
+        else:
+            self._training_consent_withdrawn_at = now
         self._updated_at = now
         return True
 
@@ -615,6 +622,10 @@ class Project:
     @property
     def training_consent_at(self) -> datetime | None:
         return self._training_consent_at
+
+    @property
+    def training_consent_withdrawn_at(self) -> datetime | None:
+        return self._training_consent_withdrawn_at
 
     @property
     def created_at(self) -> datetime:

@@ -38,8 +38,10 @@ class ProjectOrm(Base):
     failed_stage: Mapped[str | None] = mapped_column(String(20))
     retry_count: Mapped[int] = mapped_column(Integer)  # 사용자 재시도 횟수
     rerender_failed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # 훅 제목 재렌더 실패 시각
-    # AI 개선(평가 세트·학습)에 쓰는 동의. 기본 꺼짐, 기존 행도 꺼짐. 동의 시각은 켤 때 남기고 끄면 NULL
+    # AI 개선(평가 세트·학습)에 쓰는 동의. 기본 꺼짐, 기존 행도 꺼짐
     training_consent: Mapped[bool] = mapped_column(Boolean, server_default=false())
-    training_consent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    training_consent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # 마지막으로 동의한 시각
+    # 철회한 시각. 다시 동의하면 NULL
+    training_consent_withdrawn_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

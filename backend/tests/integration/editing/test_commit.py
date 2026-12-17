@@ -115,9 +115,9 @@ def test_training_consent_is_committed(client):
     try:
         assert client.put(f"{PROJECTS}/{project_id}/training-consent", json={"consent": False}).status_code == 200
         with get_session_factory().begin() as session:
-            saved = session.execute(text("SELECT training_consent, training_consent_at FROM editing_projects "
-                                         "WHERE id = :id"), {"id": project_id}).one()
-        assert tuple(saved) == (False, None)
+            saved = session.execute(text("SELECT training_consent, training_consent_at, training_consent_withdrawn_at "
+                                         "FROM editing_projects WHERE id = :id"), {"id": project_id}).one()
+        assert saved[0] is False and saved[1] is not None and saved[2] is not None
     finally:
         with get_session_factory().begin() as session:
             session.execute(text("DELETE FROM editing_projects WHERE id = :id"), {"id": project_id})

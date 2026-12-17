@@ -110,6 +110,7 @@ def _to_project_dto(project: Project, storage: ObjectStorage, settings: EditingS
         source_url=source_url,
         training_consent=project.training_consent,
         training_consent_at=project.training_consent_at,
+        training_consent_withdrawn_at=project.training_consent_withdrawn_at,
         created_at=project.created_at,
         updated_at=project.updated_at,
     )

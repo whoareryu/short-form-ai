@@ -66,7 +66,8 @@ class ProjectDto(BaseModel):
     rerender_failed_at: datetime | None  # 훅 제목 고침(재렌더)이 실패한 시각. 결과는 예전 그대로다
     source_url: str | None
     training_consent: bool
-    training_consent_at: datetime | None  # 동의한 시각. 동의하지 않았거나 끄면 None
+    training_consent_at: datetime | None  # 마지막으로 동의한 시각. 동의한 적이 없으면 None
+    training_consent_withdrawn_at: datetime | None  # 철회한 시각. 동의 중이거나 철회한 적이 없으면 None
     created_at: datetime
     updated_at: datetime
 

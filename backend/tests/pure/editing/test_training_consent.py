@@ -16,6 +16,7 @@ from tests.pure.editing.test_project_entity import T0, T1, at, new_project
 def test_consent_is_off_by_default():
     p = new_project()
     assert p.training_consent is False and p.training_consent_at is None
+    assert p.training_consent_withdrawn_at is None
 
 
 def test_consent_given_at_creation_records_time():
@@ -26,10 +27,12 @@ def test_consent_given_at_creation_records_time():
 def test_withdraw_and_give_again():
     p = new_project(training_consent=True)
     assert p.set_training_consent(False, T1) is True
-    assert p.training_consent is False and p.training_consent_at is None and p.updated_at == T1
+    # 철회해도 마지막으로 동의한 시각은 남기고, 철회 시각을 따로 남긴다
+    assert p.training_consent is False and p.training_consent_at == T0 and p.updated_at == T1
+    assert p.training_consent_withdrawn_at == T1
     later = T1 + timedelta(minutes=1)
     assert p.set_training_consent(True, later) is True
-    assert p.training_consent_at == later
+    assert p.training_consent_at == later and p.training_consent_withdrawn_at is None
 
 
 def test_same_consent_again_changes_nothing():
@@ -76,7 +79,8 @@ def test_set_training_consent_saves():
     pid = env.create(training_consent=True).id
     env.clock.advance(5)
     dto = env.set(pid, False)
-    assert dto.training_consent is False and dto.training_consent_at is None
+    assert dto.training_consent is False and dto.training_consent_at == T0
+    assert dto.training_consent_withdrawn_at == T0 + timedelta(seconds=5)
     assert env.projects.get(pid).training_consent is False
 
 

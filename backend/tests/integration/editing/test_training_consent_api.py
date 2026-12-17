@@ -10,6 +10,7 @@ VIDEO = {"filename": "a.mp4", "content_type": "video/mp4", "size_bytes": 100}
 def test_create_without_consent_is_off(client):
     project = client.post(PROJECTS, json=VIDEO).json()["project"]
     assert project["training_consent"] is False and project["training_consent_at"] is None
+    assert project["training_consent_withdrawn_at"] is None
 
 
 def test_create_with_consent_then_withdraw(client):
@@ -20,7 +21,9 @@ def test_create_with_consent_then_withdraw(client):
 
     res = client.put(f"{PROJECTS}/{project['id']}/training-consent", json={"consent": False})
     assert res.status_code == 200, res.text
-    assert res.json()["training_consent"] is False and res.json()["training_consent_at"] is None
+    body = res.json()
+    assert body["training_consent"] is False and body["training_consent_at"] == project["training_consent_at"]
+    assert body["training_consent_withdrawn_at"] is not None
     assert client.get(f"{PROJECTS}/{project['id']}").json()["training_consent"] is False
 
 

@@ -39,9 +39,12 @@ export function TrainingConsentToggle({ project, onChange }: { project: Project;
           aria-label="AI 개선에 쓰기"
           aria-busy={busy}
           onClick={toggle}
-          className={`relative box-border h-7 w-12 flex-none rounded-full transition-[background] duration-200 ${on ? "bg-accent" : "bg-off"}`}
+          className="flex h-11 w-14 flex-none items-center justify-center"
         >
-          <span className={`absolute top-1 size-5 rounded-full bg-white transition-[left] duration-200 ${on ? "left-[24px]" : "left-1"}`} />
+          {/* 누르는 영역은 44px, 보이는 스위치는 28px */}
+          <span className={`relative box-border h-7 w-12 rounded-full transition-[background] duration-200 ${on ? "bg-accent" : "bg-off"}`}>
+            <span className={`absolute top-1 size-5 rounded-full bg-white transition-[left] duration-200 ${on ? "left-[24px]" : "left-1"}`} />
+          </span>
         </button>
       </div>
       {error && (

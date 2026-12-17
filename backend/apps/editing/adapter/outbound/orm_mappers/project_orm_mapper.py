@@ -93,6 +93,7 @@ def to_orm(project: Project) -> ProjectOrm:
         rerender_failed_at=project.rerender_failed_at,
         training_consent=project.training_consent,
         training_consent_at=project.training_consent_at,
+        training_consent_withdrawn_at=project.training_consent_withdrawn_at,
         created_at=project.created_at,
         updated_at=project.updated_at,
     )
@@ -124,6 +125,7 @@ def to_entity(row: ProjectOrm) -> Project:
         rerender_failed_at=row.rerender_failed_at,
         training_consent=row.training_consent,
         training_consent_at=row.training_consent_at,
+        training_consent_withdrawn_at=row.training_consent_withdrawn_at,
         created_at=row.created_at,
         updated_at=row.updated_at,
     )

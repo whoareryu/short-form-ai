@@ -47,7 +47,8 @@ export type Project = {
   rerender_failed_at: string | null;
   source_url: string | null; // 원본 presigned GET. 업로드 전과 사진 프로젝트는 null
   training_consent: boolean; // 내 영상과 평가를 CutPick AI 개선에 쓰는 데 동의(기본 끔)
-  training_consent_at: string | null; // 동의한 시각. 동의하지 않았거나 끄면 null
+  training_consent_at: string | null; // 마지막으로 동의한 시각. 동의한 적이 없으면 null(철회해도 남는다)
+  training_consent_withdrawn_at: string | null; // 철회한 시각. 다시 동의하면 null
   created_at: string;
   updated_at: string;
 };
