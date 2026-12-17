@@ -41,15 +41,18 @@ payload는 작업을 만들 때의 스냅숏이다. 같은 작업을 다시 받�
 | kind | payload |
 | --- | --- |
 | `preprocess` | `{}` |
-| `analyze` | `{media_kind: "speech" \| "silent", protagonist_person_ids: [person_id], blur_enabled: bool}` |
-| `plan` | `{media_kind, transcript: [{segment_id, start, end, text}], end_card: {channel_name: string \| null, video_url: string \| null}, protagonist_person_ids: [person_id], reframe_enabled: bool}` |
-| `render` | `{protagonist_person_ids: [person_id], blur_enabled, shorts: [{short_id, index, title, style, start, end, edl}]}` |
+| `analyze` | `{media_kind: "speech" \| "silent", protagonist_person_ids: [person_id], protagonist_track_ids: [track_id], blur_enabled: bool}` |
+| `plan` | `{media_kind, transcript: [{segment_id, start, end, text}], end_card: {channel_name: string \| null, video_url: string \| null}, protagonist_person_ids: [person_id], protagonist_track_ids: [track_id], reframe_enabled: bool}` |
+| `render` | `{protagonist_person_ids: [person_id], protagonist_track_ids: [track_id], blur_enabled, shorts: [{short_id, index, title, style, start, end, edl}]}` |
 | `compose` | `{prompt: string, photos: ["inputs/1.jpg", …]}` |
 | `promo_render` | `{storyboard: Storyboard, photos: ["inputs/1.jpg", …]}` |
 
 - `plan`의 `end_card`는 사용자가 자막 확정 때 적은 마지막 안내 화면 입력이다. 채널 이름(30자 이하, 이모지 없음)과 영상 링크(200자 이하, `http://`·`https://`만)이고, 입력이 없으면 둘 다 `null`이다.
 - `plan`의 `protagonist_person_ids`·`reframe_enabled`는 리프레이밍(주인공 얼굴을 따라 9:16으로 자르기)에 쓴다. `reframe_enabled`가 참이고 주인공이 있으며 숏폼이 조건에 맞을 때만 작업자가 EDL `reframe`을 채운다(`docs/design/worker-reframe.md` 2.1).
-- `protagonist_person_ids`는 0~20개다. 여러 개면 사용자가 "같은 사람"으로 합친 인물 군집이다(주인공 선택에서 여러 개를 고르거나, 인물 선택 화면에서 합친 인물을 고른 경우. 백엔드가 preprocess 결과의 원래 person_id로 펼쳐 보낸다). 빈 목록이면 주인공이 없고 모든 얼굴이 블러 대상이다.
+- `protagonist_person_ids`는 0~20개다. 여러 개면 사용자가 "같은 사람"으로 합친 인물 군집이다(주인공 선택에서 여러 개를 고르거나, 인물 선택 화면에서 합친 인물을 고른 경우. 백엔드가 preprocess 결과의 원래 person_id로 펼쳐 보낸다). 두 목록이 모두 비면 주인공이 없고 모든 얼굴이 블러 대상이다.
+- `protagonist_track_ids`는 `analysis/faces.json`의 `track_id` 목록이다(2026-12-17 추가, 인물 나누기). 사용자가 인물 선택 화면에서 한 인물의 트랙 일부를 떼어 낸 경우, 그 인물(남은 쪽)과 떼어 만든 인물을 주인공으로 고르면 person_id가 아니라 지금 트랙 id로 보낸다. 트랙을 떼어 낸 인물의 person_id는 `protagonist_person_ids`에 넣지 않는다. 나누지 않았으면 빈 목록이다.
+- 주인공 판정(블러를 하지 않고 리프레이밍이 따라갈 트랙): `track.person_id ∈ protagonist_person_ids` 또는 `track.track_id ∈ protagonist_track_ids` 또는 `track.near_person_id ∈ protagonist_person_ids`. 그 밖의 트랙은 모두 블러 대상이다. `near_person_id`는 `protagonist_person_ids`와만 비교한다(트랙을 떼어 낸 인물의 `near_person_id` 트랙은 어느 쪽 얼굴인지 모르므로 흐린다).
+- 하위 호환: 키가 없는 예전 payload(재시도는 마지막 작업의 payload를 그대로 쓴다)는 `protagonist_track_ids`를 빈 목록으로 읽는다. 이 키를 모르는 예전 작업자는 나눈 인물의 트랙을 주인공으로 보지 않아 흐린다(낯선 얼굴이 드러나는 쪽으로는 틀리지 않는다).
 - `transcript[].text`가 빈 문자열이면 사용자가 그 세그먼트의 자막을 지운 것이다. 세그먼트(시간 구간)는 남는다.
 - `transcript`에는 사용자가 고친 텍스트가 그대로 들어간다. LLM에 넣을 때 프롬프트 인젝션 방어는 작업자 책임이다.
 - `render`의 `edl`은 plan 결과를 EDL 스키마로 검증하고 기본값을 채운 것이다.
@@ -61,12 +64,19 @@ payload는 작업을 만들 때의 스냅숏이다. 같은 작업을 다시 받�
 
 | kind | result | 스키마 밖의 규칙 |
 | --- | --- | --- |
-| `preprocess` | `{media_kind, persons: [{person_id, thumbnail_name}]}` | person_id 중복 금지. 모든 `thumbnail_name`이 저장소에 있어야 한다 |
+| `preprocess` | `{media_kind, persons: [{person_id, thumbnail_name, tracks?: [{track_id, thumbnail_name \| null}]}]}` | person_id 중복 금지. 모든 `thumbnail_name`(트랙 썸네일 포함)이 저장소에 있어야 한다. `tracks` 규칙은 아래 |
 | `analyze` | `{transcript: [{segment_id, start, end, text}]}`(기본 빈 목록) | silent면 빈 목록. segment_id 중복 금지. `0 <= start < end` |
 | `plan` | `{shorts: [{short_id, title, style, start, end, edl}]}` | 1~5개(`max_shorts`), 숏폼마다 출력 길이(`edl.cuts` 길이 합) `<= 180`초(`max_short_seconds`). `start`~`end`는 원본에서 컷이 걸친 범위라 이보다 길 수 있다(무음 영상은 원본 곳곳의 장면을 이어 붙인다). short_id 중복 금지. 배열 순서가 index다 |
 | `render` | `{outputs: [{short_id, output_name, duration?}]}` | 출력의 short_id 집합이 payload `shorts`의 short_id 집합과 정확히 같아야 한다(빠지거나, 남거나, 중복이면 422). 모든 `output_name`이 저장소에 있어야 한다. `duration`은 `render`에서 보내면 422이고 `promo_render`만 보낸다(0 초과 60 이하, 초). 있으면 그 숏폼의 `end`를 `start + duration`으로 바꾼다 |
 | `compose` | `{storyboard: {hook_title, scenes: [{photo, motion, caption, caption_at, seconds}], end_card: {title, cta, seconds?}, music}}` | 사진 번호는 1~payload `photos` 수, 모든 사진이 한 번 이상. 장면 `caption` 60자 이하, 장면 `seconds` 2~8, `end_card.seconds` 2.5~5(없으면 2.5). 훅 1.5초 + 장면 합 + `end_card.seconds`가 15~30초 |
 | `promo_render` | `render`와 같은 형식, `{outputs: [{short_id: "promo-1", output_name: "shorts/promo-1.mp4", duration: 18.4}]}` | `output_name`이 저장소에 있어야 한다. 음성을 넣어 영상 길이가 구성표 계산과 달라지면 `duration`(실제 길이, 초)을 보낸다 |
+
+`preprocess`의 `tracks`(선택 키, 2026-12-17 추가, 인물 나누기):
+- 그 인물로 묶인 `analysis/faces.json` 트랙 전부다(`person_id`가 그 인물인 트랙, 또렷한 얼굴 없이 약한 임베딩으로 붙은 트랙 포함). `track_id`는 faces.json의 것과 같다. `person_id`가 null인 트랙(`near_person_id`만 있는 트랙 포함)은 넣지 않는다.
+- `thumbnail_name`은 그 트랙의 가장 큰 또렷한 얼굴(`tracks/{track_id}.jpg`)이고, 또렷한 얼굴이 없는 트랙은 `null`(키는 적는다). 인물마다 썸네일이 있는 트랙이 하나 이상이어야 한다. 순서는 썸네일 얼굴이 큰 트랙부터를 권한다(트랙을 떼어 낸 인물은 남은 첫 썸네일 트랙의 얼굴을 대표로 보인다).
+- 모든 인물에 있거나 모두 없다. `track_id`는 인물을 건너 결과 안에서 중복 금지. 트랙은 모두 2000개 이하, 그중 썸네일이 있는 트랙은 40개 이하다(백엔드가 complete 중 프로젝트 행을 잠근 채 썸네일마다 저장소를 확인하므로 작게 둔다). 넘으면 작업자가 인물마다 썸네일 트랙 하나를 먼저 남기고, 나머지는 나온 시간이 긴 트랙부터 채우며 그 밖은 `null`로 둔다. 썸네일이 `null`인 트랙도 나눌 수는 있지만 화면에 얼굴을 보여 줄 수 없다.
+- 없으면(예전 작업자) 지금처럼 동작하고, 인물 선택 화면에서 인물을 나눌 수만 없다(409 `TracksUnavailable`). 인물이 0명인 결과는 나눌 트랙이 없어 422 `UnknownTrack`이다.
+- **배포 순서**: 백엔드를 먼저 배포하고, `tracks`를 보내는 작업자는 그 뒤에 내보낸다. 예전 백엔드는 `tracks` 키가 든 preprocess complete를 422로 거부하고, 작업자는 그 작업을 다시 시도하지 않는 실패로 보고한다(1장). `protagonist_track_ids`를 읽는 작업자는 예전 백엔드와도 동작한다(키가 없으면 빈 목록).
 
 규칙을 어기거나 산출물이 없으면 422 `InvalidJobResult`이고 작업은 running으로 남는다(고쳐서 다시 complete하거나 fail한다).
 
@@ -83,6 +93,7 @@ payload는 작업을 만들 때의 스냅숏이다. 같은 작업을 다시 받�
 | 용도 | 이름 규약 |
 | --- | --- |
 | 인물 대표 썸네일 | `persons/{person_id}.jpg` |
+| 인물 트랙 썸네일 | `tracks/{track_id}.jpg` |
 | 분석 결과(트랙, 샷 경계, STT 원본 등) | `analysis/*.json` |
 | 숏폼 결과 영상 | `shorts/{short_id}.mp4` |
 | 사진 홍보 영상의 입력 사진(사용자가 올린 것) | `inputs/{번호}.{확장자}` (번호는 1부터) |

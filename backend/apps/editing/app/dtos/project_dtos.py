@@ -28,9 +28,16 @@ class CreatePhotoProjectCommand(BaseModel):
     photos: list[PhotoInput]
 
 
+class TrackDto(BaseModel):
+    track_id: str
+    thumbnail_url: str | None  # 또렷한 얼굴이 없는 트랙은 None
+
+
 class PersonMemberDto(BaseModel):
     person_id: str
     thumbnail_url: str
+    tracks: list[TrackDto]  # 지금 트랙(나눠 간 트랙 제외). 트랙 목록이 없는 예전 결과는 빈 목록
+    split_from: str | None  # 사용자가 나눠 만든 인물이면 떼어 낸 인물 id
 
 
 class PersonDto(BaseModel):
@@ -95,6 +102,14 @@ class MergePersonsCommand(BaseModel):
     project_id: UUID
     owner_id: UUID
     person_ids: list[str]
+
+
+class SplitPersonCommand(BaseModel):
+    """인물 선택 단계에서 한 인물로 잘못 묶인 트랙들을 떼어 새 인물로 만든다."""
+
+    project_id: UUID
+    owner_id: UUID
+    track_ids: list[str]
 
 
 class TranscriptSegmentDto(BaseModel):

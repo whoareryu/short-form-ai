@@ -14,6 +14,7 @@ from apps.editing.domain.errors import (
     ServiceBusy,
     StorageUnavailable,
     TooManyActiveProjects,
+    TracksUnavailable,
     UploadIncomplete,
 )
 
@@ -23,6 +24,7 @@ _STATUS = {
     InvalidStateTransition: status.HTTP_409_CONFLICT,
     UploadIncomplete: status.HTTP_409_CONFLICT,
     LeaseLost: status.HTTP_409_CONFLICT,
+    TracksUnavailable: status.HTTP_409_CONFLICT,
     RetryLimitExceeded: status.HTTP_429_TOO_MANY_REQUESTS,
     TooManyActiveProjects: status.HTTP_429_TOO_MANY_REQUESTS,
     DailyProjectLimitReached: status.HTTP_429_TOO_MANY_REQUESTS,

@@ -51,9 +51,16 @@ class CreatePhotoProjectRequest(BaseModel):
     photos: list[PhotoRequest] = Field(min_length=1, max_length=5)
 
 
+class TrackResponse(BaseModel):
+    track_id: str
+    thumbnail_url: str | None  # 또렷한 얼굴이 없는 트랙은 null(골라 나눌 수는 있지만 얼굴을 보여 줄 수 없다)
+
+
 class PersonMemberResponse(BaseModel):
     person_id: str
     thumbnail_url: str
+    tracks: list[TrackResponse]  # 지금 트랙(나눠 간 트랙 제외). 트랙 목록이 없는 예전 작업자 결과는 빈 목록이고 나눌 수 없다
+    split_from: str | None  # 사용자가 나눠 만든 인물이면 떼어 낸 인물 id
 
 
 class PersonResponse(BaseModel):
@@ -127,6 +134,14 @@ class SelectProtagonistRequest(BaseModel):
     person_ids: list[Annotated[str, Field(min_length=1, max_length=100)]] = Field(max_length=20)
     blur_enabled: bool = True
     reframe_enabled: bool = True
+
+
+class SplitPersonRequest(BaseModel):
+    """인물 선택 단계에서 한 인물로 잘못 묶인 트랙을 떼어 새 인물로 만든다. 트랙은 모두 한 인물(구성원)의 것이어야 한다."""
+
+    model_config = _FORBID
+
+    track_ids: list[Annotated[str, Field(min_length=1, max_length=100)]] = Field(min_length=1, max_length=2000)
 
 
 class MergePersonsRequest(BaseModel):
