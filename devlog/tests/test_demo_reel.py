@@ -53,16 +53,20 @@ def test_story_graph_crossfades_in_order_then_outro():
     assert "offset=5.6[x1]" in graph and "offset=11.2[x2]" in graph  # 6 - 0.4, 12 - 0.8
     assert "[3:v]loop=-1:1" in graph and f"fade=t=out:st={demo_reel.TITLE}" in graph  # 첫 한 줄은 TITLE초 뒤 사라진다
     assert "trim=duration=17.2,format=yuv420p[main]" in graph and "[4:v]loop" in graph
-    assert "[main][outro]concat=n=2" in graph and "[5:a]atrim=duration=20.2[base]" in graph and graph.endswith("[a]")
+    assert "[main][outro]concat=n=2" in graph and "atrim=duration=20.2,asetpts=PTS-STARTPTS[base]" in graph and graph.endswith("[a]")
     voiced = demo_reel.story_graph([6.0, 6.0], (1920, 1012), 3.0, [0.15])
     assert "[5:a]aresample" in voiced and "amix=inputs=2" in voiced
 
 
-def test_story_cues_soft_whoosh_at_each_crossfade_and_ding_at_outro():
-    """첫 화면 pop 없이 크로스페이드 가운데마다 whoosh, 마무리 카드로 넘어갈 때 whoosh, 그 뒤 ding."""
-    assert demo_reel.story_cues([6.0, 6.0, 6.0], 3.0) == [("whoosh", 5.8), ("whoosh", 11.4), ("whoosh", 17.2),
-                                                         ("ding", 17.6)]
+def test_story_music_fades_in_and_out_and_starts_to_fit():
+    graph = demo_reel.story_graph([6.0, 6.0, 6.0], (1920, 1012), 3.0, music=True)
+    assert "afade=t=in:d=0.5" in graph and "afade=t=out:st=18.7:d=1.5" in graph  # 20.2초 영상의 끝 1.5초
+    assert "afade" not in demo_reel.story_graph([6.0, 6.0, 6.0], (1920, 1012), 3.0)
     assert demo_reel.body_seconds([6.0, 6.0, 6.0]) == 17.2 and demo_reel.offsets([6.0, 6.0, 6.0]) == [5.6, 11.2]
+    # 정해 둔 시작에서 영상 길이만큼 남으면 그대로, 모자라면 곡 끝에서 영상 길이만큼 앞, 짧은 곡은 0초부터
+    assert demo_reel.music_start(180.0, 6.0, 33.0) == 6.0
+    assert demo_reel.music_start(36.0, 6.0, 33.0) == 3.0
+    assert demo_reel.music_start(20.0, 6.0, 33.0) == 0.0
 
 
 def test_playhead_fills_from_left(tmp_path):
@@ -86,17 +90,25 @@ def _seconds(path):
 
 
 def test_script_renders_story_without_enlarging(tmp_path, fake_sfx_dir):
-    """실제 FFmpeg로: 가로 원본 세 구간(4+4+5초)을 크로스페이드로 잇고 첫 한 줄 + 마무리 3초. 1080x1920, crf 18."""
+    """실제 FFmpeg로: 가로 원본 세 구간(4+4+5초)을 크로스페이드로 잇고 첫 한 줄 + 마무리 3초, 배경음악. 1080x1920."""
     source = _video(tmp_path / "src.mp4", 20, "640x360")
+    track = tmp_path / "track.m4a"
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "sine=frequency=440:duration=30", "-c:a", "aac",
+                    str(track)], check=True)
     segments = tmp_path / "segments.json"
     segments.write_text(json.dumps([{"start": 1.0, "end": 5.0}, {"start": 7.0, "end": 11.0},
                                     {"start": 13.0, "end": 18.0}]), encoding="utf-8")
     out = tmp_path / "reel.mp4"
     subprocess.run([sys.executable, str(ROOT / "devlog/scripts/demo_reel.py"), str(source), str(source), str(out),
                     "--segments", str(segments), "--title", "시험 화면을 봐요", "--credit", "원본: 시험",
-                    "--outro", "1분 원본이 12초 숏폼이 됐어요", "CutPick이 골라 줬어요", "--outro-seconds", "3"],
+                    "--outro", "1분 원본이 12초 숏폼이 됐어요", "CutPick이 골라 줬어요", "--outro-seconds", "3",
+                    "--music", str(track), "2"],
                    check=True, env={**os.environ, "CUTPICK_SFX_DIR": str(fake_sfx_dir)})
     assert abs(_seconds(out) - (13.0 - 0.8 + 3.0)) < 0.15
+    # 배경음악이 깔려 −14 LUFS 안팎(효과음 없이 음악만), 원본 소리(sine 300Hz)는 쓰지 않는다
+    sys.path.insert(0, str(ROOT / "worker"))
+    from render import sfx
+    assert abs(sfx.loudness(out)["lufs"] - sfx.LOUDNESS) < 1.0
     info = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height",
                            "-of", "csv=p=0", str(out)], capture_output=True, text=True, check=True).stdout.strip()
     assert info == "1080,1920"

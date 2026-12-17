@@ -81,6 +81,12 @@ class Env:
         self.local_calls = 0
         self.reels = []
         self.edl = {s: 9 for s in shorts}  # short_id -> 구간 수(있으면 EDL 파일을 만든다)
+        self.track = tmp_path / "music" / "projector-screen.mp3"  # 가짜 배경음악(경로만 넘긴다)
+        self.moods = []
+
+    def music(self, mood):
+        self.moods.append(mood)
+        return (self.track, 6.0) if self.track else None
 
     def local(self, video, out_dir):
         self.local_calls += 1
@@ -103,7 +109,7 @@ class Env:
     def run(self, face=lambda v: False, name="silent-camping", voice_loader=lambda: None, **kw):
         return beforeafter.build(name, self.base, root=self.root, local=self.local, face=face, reel=self.reel,
                                  blurb=lambda credit, title: "한 줄", seconds=lambda p: 600.0 if "camping" in p.name else 30.0,
-                                 voice_loader=voice_loader, lock=contextlib.nullcontext, **kw)
+                                 voice_loader=voice_loader, lock=contextlib.nullcontext, music=self.music, **kw)
 
 
 class FakeVoice:
@@ -139,11 +145,11 @@ def test_build_makes_one_and_skips_faces(tmp_path, capsys):
     assert "short-1" in capsys.readouterr().out
     meta = reelqueue._meta(made[0])
     assert meta["label"] == "원본 10분 → 숏폼 30초" and meta["hook_title"] == "훅 short-2"
-    # 새 소리 방식 표시: 배경음악 없음, 이번 판은 음성 없이 효과음만(장면 전환 whoosh, 끝 ding, 첫 화면 pop 없음)
-    assert meta["audio"]["music"] is False and meta["audio"]["voice"] is None and meta["narration"] == []
-    assert [c["name"] for c in meta["audio"]["sfx"]] == ["whoosh"] * 5 + ["ding"]
+    # 음성 없는 편: 원본 분위기(calm) CC0 배경음악을 깔고, 장면 전환·끝 화면 효과음은 넣지 않는다(2026-12-18 사용자 결정)
+    assert meta["audio"]["voice"] is None and meta["narration"] == [] and meta["audio"]["sfx"] == []
+    assert meta["audio"]["music"] == {"mood": "calm", "file": "projector-screen.mp3", "license": "CC0"}
     from devlog import codexgate
-    assert codexgate.music_free(made[0], "beforeafter")
+    assert codexgate.new_audio(made[0], "beforeafter")
     caption = (made[0] / "caption.txt").read_text(encoding="utf-8")
     assert caption.startswith("조용한 캠핑과 해돋이 산행이에요\n\n한 줄\n\n원본 10분 → 숏폼 30초 ✂️\n")
     assert "원본 영상" not in caption and "youtu.be" not in caption
@@ -154,6 +160,7 @@ def test_build_makes_one_and_skips_faces(tmp_path, capsys):
                                                      "10분 원본이 30초 숏폼이 됐어요 / CutPick이 골라 줬어요"]
     call = env.reels[0]
     assert call["credit"] == beforeafter.SOURCE_CREDITS["silent-camping"] and call["voices"] == []
+    assert call["music"] == (env.track, 6.0) and meta["render"]["mood"] == "calm"
     assert call["title"] == meta["copy"]["hook"] and call["outro_seconds"] == beforeafter.OUTRO_SECONDS
     # 0~83초에 고른 9장면 가운데 시간 순으로 고르게 5개, 크로스페이드로 이으면 30초가 되게 6.32초씩
     assert [round(c["end"] - c["start"], 2) for c in call["segments"]] == [6.32] * 5
@@ -177,6 +184,32 @@ def test_build_voices_only_title_and_outro_when_voiced(tmp_path, monkeypatch):
     assert call["outro_seconds"] == 3.3  # 0.9 + 2 + 0.4
     meta = reelqueue._meta(made[0])
     assert meta["audio"]["voice"]["style"] == "M1" and meta["narration"] == voice.said
+    assert call["music"] is None and meta["audio"]["music"] is False  # 음성이 있으면 배경음악 없이
+
+
+def test_build_fails_closed_without_music(tmp_path, capsys):
+    """음성 없는 편은 곡 파일이 없으면 무음으로 만들지 않는다(엔진도 돌리지 않는다)."""
+    env = Env(tmp_path)
+    env.track = None
+    assert env.run() == [] and env.local_calls == 0 and reelqueue.items(env.base) == []
+    assert "배경음악 파일이 없다" in capsys.readouterr().out
+
+
+def test_rework_fails_closed_when_music_is_gone(tmp_path):
+    """게시 전 다시 만들 때 곡 파일이 사라졌으면 실패(예외)로 두어 올리지 않는다."""
+    env = Env(tmp_path, shorts=("short-1",))
+    folder = env.run()[0]
+    with pytest.raises(RuntimeError, match="배경음악 파일이 없다"):
+        beforeafter.rework(folder, [], FakeRun(), voice_loader=lambda: None, lock=contextlib.nullcontext,
+                           reel=env.reel, music=lambda mood: None)
+    assert (folder / "reel.mp4").read_bytes() == b"reel"
+
+
+def test_moods_cover_every_source_and_exist():
+    from render.music import _TRACKS
+    assert set(beforeafter.MOODS) == set(beforeafter.SOURCE_CREDITS) and beforeafter.MOODS["ba-namsan-timelapse"] == "calm"
+    assert set(beforeafter.MOODS.values()) <= set(_TRACKS)
+    assert {name for name, _ in _TRACKS.values()} == set(beforeafter.MUSIC_CREDITS)
 
 
 def test_build_skips_shorts_without_edl(tmp_path, capsys):
@@ -307,7 +340,8 @@ def test_rework_rewrites_copy_caption_and_reel(tmp_path):
         out.write_bytes(b"new reel")
         return out
 
-    beforeafter.rework(folder, ["첫 2초가 약하다"], run, voice_loader=lambda: None, lock=contextlib.nullcontext, reel=reel)
+    beforeafter.rework(folder, ["첫 2초가 약하다"], run, voice_loader=lambda: None, lock=contextlib.nullcontext, reel=reel,
+                       music=env.music)
     sent = run.claude[0][1]["input"]
     assert "첫 2초가 약하다" in sent and "조용한 캠핑과 해돋이 산행이에요" in sent
     assert env.reels[-1]["title"] == fixed["hook"] and env.reels[-1]["segments"] == segments
@@ -324,7 +358,8 @@ def test_rework_without_notes_keeps_copy_and_skips_claude(tmp_path):
     env = Env(tmp_path, shorts=("short-1",))
     folder = env.run()[0]
     run = FakeRun()
-    beforeafter.rework(folder, [], run, voice_loader=lambda: None, lock=contextlib.nullcontext, reel=env.reel)
+    beforeafter.rework(folder, [], run, voice_loader=lambda: None, lock=contextlib.nullcontext, reel=env.reel,
+                       music=env.music)
     assert run.claude == [] and reelqueue._meta(folder)["copy"]["hook"] == "조용한 캠핑과 해돋이 산행이에요"
 
 
@@ -403,3 +438,9 @@ def test_make_reel_passes_segments_title_outro_and_voices(tmp_path, monkeypatch)
     assert cmd[cmd.index("--outro") + 1:cmd.index("--outro") + 3] == ["큰 줄", "작은 줄"]
     assert cmd[cmd.index("--voice") + 1:cmd.index("--voice") + 3] == [str(tmp_path / "v0.wav"), "0.150"]
     assert cmd[cmd.index("--outro-seconds") + 1] == "3.30" and "--music" not in cmd
+    beforeafter.make_reel(tmp_path / "s.mp4", tmp_path / "g.json", tmp_path / "r.mp4", "한 줄", CREDIT,
+                          music=(tmp_path / "projector-screen.mp3", 6.0))
+    cmd = calls[1]
+    assert cmd[cmd.index("--music") + 1:cmd.index("--music") + 3] == [str(tmp_path / "projector-screen.mp3"), "6.000"]
+    # CC0라 의무는 없지만 끝 크레딧에 음악 한 줄(예전 캡션 🎵 줄처럼). 피드 캡션에는 넣지 않는다
+    assert cmd[cmd.index("--credit") + 1] == beforeafter.end_credit(CREDIT) + "\n음악: HoliznaCC0, Projector Screen · CC0"

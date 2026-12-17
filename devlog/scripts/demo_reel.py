@@ -9,9 +9,11 @@
 2) 전후 비교(--segments <json>, 숏폼 인자는 쓰지 않는다): 영상 자체를 즐기게(2026-12-18 사용자 결정). 원본의 구간들
     ([{"start", "end"}], 시간 순)을 0.4초 크로스페이드로 잇고, 첫 TITLE초에만 무엇을 보는지 한 줄(--title), 끝에
     마무리 카드(--outro 두 줄과 --credit). 원본은 1.0배를 넘게 키우지 않는다(fit_filter): 화면을 못 채우면 흐린 배경
-    위 가운데에 원본 크기로 둔다. 원본 소리는 쓰지 않는다.
-배경음악은 넣지 않는다(2026-12-17 사용자 결정). 소리는 숏폼 소리(--mute-short면 없음)와 --voice로 준 음성 wav(시작 초)에
-장면 전환·끝 화면 효과음을 작게 섞어 −14 LUFS로 맞춘다(worker render.sfx).
+    위 가운데에 원본 크기로 둔다. 원본 소리는 쓰지 않는다. 장면 전환에 효과음을 넣지 않는다(2026-12-18 사용자 결정).
+    --music <곡> <시작초>를 주면 배경음악을 깐다(음성이 없는 편, 2026-12-18 사용자 결정): 영상 길이에 맞춰 시작 지점을
+    정하고(music_start) 앞 0.5초 페이드인, 끝 1.5초 페이드아웃.
+데모는 배경음악을 넣지 않는다(2026-12-17 사용자 결정). 소리는 숏폼 소리(--mute-short면 없음)와 --voice로 준 음성 wav(시작
+초)에 장면 전환·끝 화면 효과음을 작게 섞는다. 두 가지 모두 −14 LUFS로 맞춘다(worker render.sfx).
 """
 
 import argparse
@@ -43,6 +45,7 @@ TITLE = 2.6  # 전후 비교 첫 한 줄이 떠 있는 길이(초), 그 뒤 TITL
 TITLE_FADE = 0.3
 TITLE_Y = 330  # 첫 한 줄 테이프의 세로 가운데(인스타 위 UI 아래, 1080p 원본이면 흐린 배경 띠 안)
 CRF = 18  # 전후 비교 최종 화질(1080x1920)
+MUSIC_FADE_IN, MUSIC_FADE_OUT = 0.5, 1.5
 LABEL = 48  # 화면 글자 최소 크기(px). 끝 화면 출처 표기(크레딧)만 예외로 작게 둔다
 CREDIT = 28
 
@@ -236,8 +239,9 @@ def body_seconds(lengths: list[float], xfade: float = XFADE) -> float:
 
 
 def story_graph(lengths: list[float], size: tuple[int, int], outro: float, voices: list[float] = (),
-                xfade: float = XFADE) -> str:
-    """전후 비교 그래프. 입력 0..n-1 원본 구간, n 첫 한 줄 그림, n+1 마무리 카드, n+2 무음, 그 뒤 음성 wav.
+                xfade: float = XFADE, music: bool = False) -> str:
+    """전후 비교 그래프. 입력 0..n-1 원본 구간, n 첫 한 줄 그림, n+1 마무리 카드, n+2 무음(music이면 배경음악,
+    시작 지점에서 잘라 넣은 것), 그 뒤 음성 wav.
     원본 크기에서 크로스페이드로 이은 뒤 한 번만 화면에 맞추고(fit_filter), 첫 한 줄을 TITLE초 뒤 사라지게 얹고,
     마무리 카드를 붙인다."""
     n = len(lengths)
@@ -254,15 +258,17 @@ def story_graph(lengths: list[float], size: tuple[int, int], outro: float, voice
     parts.append(f"[fit][tt]overlay=0:0:eof_action=pass,trim=duration={body},format=yuv420p[main]")
     parts.append(f"[{n + 1}:v]loop=-1:1,trim=duration={outro},fps={FPS},setsar=1,format=yuv420p[outro]")
     parts.append("[main][outro]concat=n=2:v=1:a=0[v]")
-    return ";".join(parts) + f";[{n + 2}:a]atrim=duration={total}[base]" + voice_mix(n + 3, voices, total)
+    fades = (f",afade=t=in:d={MUSIC_FADE_IN},afade=t=out:st={round(total - MUSIC_FADE_OUT, 3)}:d={MUSIC_FADE_OUT}"
+             if music else "")
+    base = (f"[{n + 2}:a]aresample=48000,aformat=channel_layouts=stereo,atrim=duration={total},asetpts=PTS-STARTPTS"
+            f"{fades}[base]")
+    return ";".join(parts) + ";" + base + voice_mix(n + 3, voices, total)
 
 
-def story_cues(lengths: list[float], outro: float, xfade: float = XFADE) -> list[tuple[str, float]]:
-    """전후 비교 효과음: 크로스페이드 가운데마다 whoosh, 마무리 카드로 넘어갈 때 whoosh, 자리 잡은 뒤 ding.
-    첫 화면 pop은 넣지 않는다(영상 자체를 즐기게, 소리는 절제)."""
-    body = body_seconds(lengths, xfade)
-    return ([("whoosh", round(at + xfade / 2, 3)) for at in offsets(lengths, xfade)]
-            + [("whoosh", body), ("ding", round(body + DING_AFTER, 3))])
+def music_start(track_seconds: float, start: float, total: float) -> float:
+    """곡의 시작 초: 정해 둔 시작(곡 앞 빈 부분을 건너뛴 자리)에서 영상 길이만큼 남으면 그대로, 모자라면 곡 끝에서
+    영상 길이만큼 앞(짧은 곡은 0초부터, 모자란 만큼은 반복해 잇는다)."""
+    return round(max(0.0, min(start, track_seconds - total)), 3)
 
 
 def title_overlay(text: str, path: Path) -> None:
@@ -291,15 +297,22 @@ def story(a) -> None:
         ins = [arg for s, n in zip(segments, lengths) for arg in ("-ss", f"{s['start']:.3f}", "-t", f"{n:.3f}",
                                                                   "-i", str(a.source))]
         voices = [arg for wav, _ in a.voice for arg in ("-i", wav)]
-        graph = story_graph(lengths, probe_size(a.source), a.outro_seconds, [float(at) for _, at in a.voice])
+        graph = story_graph(lengths, probe_size(a.source), a.outro_seconds, [float(at) for _, at in a.voice],
+                            music=bool(a.music))
+        if a.music:
+            track, start = Path(a.music[0]), float(a.music[1])
+            at = music_start(probe_seconds(track), start, total)
+            bed = ["-stream_loop", "-1", "-ss", f"{at:.3f}", "-i", str(track)]
+        else:
+            bed = ["-f", "lavfi", "-t", f"{total}", "-i", "anullsrc=r=48000:cl=stereo"]
         raw = t / "raw.mp4"
         subprocess.run(["ffmpeg", "-v", "error", "-y", *ins, "-i", str(t / "title.png"), "-i", str(t / "outro.png"),
-                        "-f", "lavfi", "-t", f"{total}", "-i", "anullsrc=r=48000:cl=stereo", *voices,
+                        *bed, *voices,
                         "-filter_complex", graph, "-map", "[v]", "-map", "[a]",
                         "-c:v", "libx264", "-preset", "slow", "-crf", str(CRF), "-pix_fmt", "yuv420p",
                         "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-movflags", "+faststart",
                         "-t", f"{total}", str(raw)], check=True)
-        sfx.finish(raw, a.out, story_cues(lengths, a.outro_seconds), total, bool(a.voice))
+        sfx.finish(raw, a.out, [], total, bool(a.voice or a.music))  # 효과음 없이 음악·음성만 −14 LUFS로
 
 
 def cues(short_len: float, intro: float = INTRO, outro: float = OUTRO) -> list[tuple[str, float]]:
@@ -335,6 +348,7 @@ def main() -> None:
                    help="음성 wav와 영상 안 시작 시각(여러 번)")
     p.add_argument("--segments", type=Path, help='전후 비교: 원본 구간 json([{"start": 초, "end": 초}], 시간 순)')
     p.add_argument("--title", help="전후 비교 첫 화면 한 줄(무엇을 보는지)")
+    p.add_argument("--music", nargs=2, metavar=("곡", "시작초"), help="전후 비교 배경음악(CC0)과 정해 둔 시작 초")
     a = p.parse_args()
     if a.segments:
         if not a.title:

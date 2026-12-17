@@ -5,10 +5,11 @@
 보인다. CutPick이 고른 장면(EDL, 엔진의 고객용 숏폼 고르기는 그대로)에서 시간 순으로 4~6개를 골라 각 4~7초로 넓히고
 (reel_segments) 0.4초 크로스페이드로 잇는다. 첫 화면 한 줄은 무엇을 보는지(TITLES), 끝 마무리 카드는 "N분 원본이 N초
 숏폼이 됐어요"와 CutPick, 그 아래 CC BY 표기(제작자, 제목, 원본 주소, 라이선스, 편집됨, end_credit). 원본은 1.0배를 넘게
-키우지 않는다(demo_reel.fit_filter). 이번 판은 음성을 넣지 않고(VOICED, 음성 엔진 비교 중) 효과음만 장면 전환에 작게
-섞어 −14 LUFS(render.sfx). 원본 소리는 쓰지 않는다(원본마다 음악인지 가릴 수 없다). 워터마크가 없다고 확인한
-원본(sources.WATERMARK)만 쓴다. 게시 전 codex 지적을 받으면 rework가 문구를 다시 써(claude -p) 같은 원본·구간(대기열 폴더에
-복사한 segments.json)으로 다시 만든다. 숫자는 EDL 사실과 대조한다.
+키우지 않는다(demo_reel.fit_filter). 이번 판은 음성을 넣지 않고(VOICED, 음성 엔진 비교 중), 음성이 없는 편에는 원본
+분위기(MOODS)에 맞는 CC0 배경음악(worker render.music)을 반드시 깐다(2026-12-18 사용자 결정, 곡 파일이 없으면 만들지 않는다:
+fail closed). 장면 전환 효과음은 넣지 않는다. −14 LUFS(render.sfx). 원본 소리는 쓰지 않는다(원본마다 음악인지 가릴 수
+없다). 워터마크가 없다고 확인한 원본(sources.WATERMARK)만 쓴다. 게시 전 codex 지적을 받으면 rework가 문구를 다시
+써(claude -p) 같은 원본·구간(대기열 폴더에 복사한 segments.json)으로 다시 만든다. 숫자는 EDL 사실과 대조한다.
 """
 
 import contextlib
@@ -26,6 +27,7 @@ from pathlib import Path
 from devlog import ROOT, reelqueue
 from devlog.sources import SOURCE_CREDITS, WATERMARK, watermark_free
 from llm.claude_cli import LlmError, LlmOutputError, run_claude
+from render.music import track_for
 from runner.gpu_lock import gpu_lock_wait
 from studio.wording import COPY_RULES, MAX_HOOK, body_problems, line_problems, reel_audio
 from tts.voice import load_reel_voice
@@ -44,6 +46,13 @@ TITLES = {"silent-camping": "조용한 캠핑과 해돋이 산행이에요", "si
           "ba-wicklow-mountains": "아일랜드 위클로 산을 하늘에서 봐요", "ba-flowers-macro": "꽃을 아주 가까이 찍었어요",
           "ba-namsan-timelapse": "서울 남산의 낮과 밤이에요"}
 FALLBACK_TITLE = "긴 영상에서 고른 장면이에요"
+# 음성이 없는 편의 배경음악 분위기(worker render.music: calm, bright, upbeat). 없는 원본은 calm
+MOODS = {"silent-camping": "calm", "silent-barcelona": "bright", "ba-wicklow-mountains": "calm",
+         "ba-flowers-macro": "calm", "ba-namsan-timelapse": "calm"}
+# 곡 파일 → 끝 크레딧 음악 줄(CC0라 표기 의무는 없지만 예전 캡션 🎵 줄처럼 밝힌다. 출처는 worker/assets/music/LICENSES.txt)
+MUSIC_CREDITS = {"projector-screen.mp3": "HoliznaCC0, Projector Screen · CC0",
+                 "doodles.mp3": "HoliznaCC0, Doodles · CC0", "pop-city.mp3": "Komiku, Pop City · CC0"}
+NO_MUSIC = "배경음악 파일이 없다(worker/scripts/fetch_music.sh). 음성 없는 편은 무음으로 만들지 않는다"
 NATIVE = ("한", "두", "세", "네", "다섯", "여섯", "일곱", "여덟", "아홉", "열", "열한", "열두", "열세", "열네",
           "열다섯", "열여섯", "열일곱", "열여덟", "열아홉", "스무")  # 문구 속 고유어 장면 수(숫자 대조)
 SEG_COUNT = (4, 6)  # 릴스 구간 수
@@ -83,11 +92,14 @@ def caption(label: str, blurb: str, title: str = "") -> str:
             f"{TAGS}\n")
 
 
-def end_credit(credit: str) -> str:
+def end_credit(credit: str, music: Path | None = None) -> str:
     """마무리 카드 아래 CC BY 표기 두 줄: 제작자·제목, 원본 주소·라이선스·편집됨. credit은 SOURCE_CREDITS 형식
-    ("제작자, 제목 · 주소 · 라이선스")."""
+    ("제작자, 제목 · 주소 · 라이선스"). 배경음악을 깔면 음악 줄을 하나 더한다."""
     who, url, license_ = (part.strip() for part in credit.rsplit(" · ", 2))
-    return f"원본: {who}\n{url} · {license_} · CutPick으로 편집됨"
+    text = f"원본: {who}\n{url} · {license_} · CutPick으로 편집됨"
+    if music is not None:
+        text += f"\n음악: {MUSIC_CREDITS.get(music.name, music.stem + ' · CC0')}"
+    return text
 
 
 def has_face(video: Path, models=None, frames=None) -> bool:
@@ -138,13 +150,15 @@ def duration(path: Path) -> float:
 
 def make_reel(source: Path, segments: Path, out: Path, title: str, credit: str, *,
               outro: tuple[str, str] | list[str] = (), voices: list[tuple[Path, float]] = (),
-              outro_seconds: float = OUTRO_SECONDS) -> Path:
-    """demo_reel.py --segments: 원본 구간을 크로스페이드로 잇고 첫 한 줄·마무리 카드. 배경음악·원본 소리 없이 효과음과
-    (있으면) 음성만."""
+              outro_seconds: float = OUTRO_SECONDS, music: tuple[Path, float] | None = None) -> Path:
+    """demo_reel.py --segments: 원본 구간을 크로스페이드로 잇고 첫 한 줄·마무리 카드. 원본 소리·효과음 없이 배경음악이나
+    음성만."""
     out.parent.mkdir(parents=True, exist_ok=True)
     cmd = [sys.executable, str(ROOT / "devlog/scripts/demo_reel.py"), str(source), str(source), str(out),
-           "--segments", str(segments), "--title", title, "--credit", end_credit(credit),
+           "--segments", str(segments), "--title", title, "--credit", end_credit(credit, music[0] if music else None),
            "--outro-seconds", f"{outro_seconds:.2f}"]
+    if music:
+        cmd += ["--music", str(music[0]), f"{music[1]:.3f}"]
     if outro:
         cmd += ["--outro", *outro]
     for wav, start in voices:
@@ -155,7 +169,7 @@ def make_reel(source: Path, segments: Path, out: Path, title: str, credit: str, 
 
 @cache
 def demo():
-    """demo_reel.py를 모듈로 읽는다(길이·효과음 자리 계산을 같은 코드로)."""
+    """demo_reel.py를 모듈로 읽는다(길이 계산을 같은 코드로)."""
     spec = importlib.util.spec_from_file_location("demo_reel", ROOT / "devlog/scripts/demo_reel.py")
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
@@ -214,17 +228,21 @@ def timing(copy: dict, body: float, seconds=None) -> tuple[float, list[tuple[str
     return outro, [(copy["hook"], HOOK_AT), (copy["outro"][0], round(body + OUTRO_AT, 3))]
 
 
-def render(source: Path, segments: list[dict], out: Path, copy: dict, credit: str, *, voice_loader=load_reel_voice,
-           lock=gpu_lock_wait, reel=make_reel) -> dict:
+def render(source: Path, segments: list[dict], out: Path, copy: dict, credit: str, *, mood: str = "calm",
+           voice_loader=load_reel_voice, lock=gpu_lock_wait, reel=make_reel, music=track_for) -> dict:
     """릴스 한 편을 out에 그린다. meta에 넣을 문구·음성·장면 목록·소리 표시를 돌려준다. VOICED면 음성(Supertonic,
-    GPU를 쓸 수 있어 합성하는 동안 GPU 잠금)을 넣고, 음성 모델이 없으면 효과음만 넣고 경고한다."""
+    GPU를 쓸 수 있어 합성하는 동안 GPU 잠금)을 넣는다. 읽을 음성이 없으면(꺼짐, 음성 모델 없음) mood 배경음악을 깔고,
+    곡 파일이 없으면 RuntimeError(무음으로 만들지 않는다)."""
     mod = demo()
     lengths = [round(s["end"] - s["start"], 3) for s in segments]
     body = mod.body_seconds(lengths)
     voice = voice_loader() if VOICED else None
     if VOICED and voice is None:
-        print("경고: 음성 모델이 없어 효과음만 넣었다(worker/scripts/fetch_tts.sh)", file=sys.stderr)
+        print("경고: 음성 모델이 없어 배경음악으로 만든다(worker/scripts/fetch_tts.sh)", file=sys.stderr)
     outro, plan = timing(copy, body, voice.seconds if voice else None)
+    bed = None if plan else music(mood)
+    if not plan and bed is None:
+        raise RuntimeError(NO_MUSIC)
     folder = out.parent / f"{out.stem}-work"
     shutil.rmtree(folder, ignore_errors=True)
     folder.mkdir(parents=True)
@@ -232,7 +250,7 @@ def render(source: Path, segments: list[dict], out: Path, copy: dict, credit: st
     spans.write_text(json.dumps(segments), encoding="utf-8")
     with lock() if voice else contextlib.nullcontext():
         wavs = [(voice.synth(text, folder / f"voice-{k}.wav"), at) for k, (text, at) in enumerate(plan)]
-    reel(source, spans, out, copy["hook"], credit, outro=copy["outro"], voices=wavs, outro_seconds=outro)
+    reel(source, spans, out, copy["hook"], credit, outro=copy["outro"], voices=wavs, outro_seconds=outro, music=bed)
     title = mod.TITLE
     # timeline text는 화면에 실제로 나오는 글자만(OCR 대조 대상), 화면 설명은 screen에
     return {"copy": copy, "narration": [text for text, _ in plan],
@@ -240,7 +258,9 @@ def render(source: Path, segments: list[dict], out: Path, copy: dict, credit: st
                          {"from": title, "to": round(body, 2), "text": "",
                           "screen": f"CutPick이 고른 원본 장면 {len(segments)}개를 크로스페이드로 이음"},
                          {"from": round(body, 2), "to": round(body + outro, 2), "text": " / ".join(copy["outro"])}],
-            "audio": reel_audio(mod.story_cues(lengths, outro), voiced=bool(plan)), "reel_seconds": round(body + outro, 2)}
+            "audio": {**reel_audio([], voiced=bool(plan)),
+                      "music": {"mood": mood, "file": bed[0].name, "license": "CC0"} if bed else False},
+            "reel_seconds": round(body + outro, 2)}
 
 
 COPY_SYSTEM = (
@@ -326,7 +346,7 @@ def write_copy(facts: dict, notes: list[str], run=subprocess.run) -> dict:
 
 
 def rework(folder: Path, notes: list[str], run=subprocess.run, voice_loader=load_reel_voice, lock=gpu_lock_wait,
-           reel=make_reel) -> None:
+           reel=make_reel, music=track_for) -> None:
     """대기열 항목을 고칠 점을 넣어 다시 만든다(같은 원본·구간, 문구만 새로). reel.mp4·caption.txt·meta를 바꾼다.
     구간은 대기열 폴더의 segments.json(spec["segments"], 폴더 기준 경로)을 쓴다. notes가 비면 있던 문구 그대로 다시
     그린다. 구간이 없는 예전 구성 편은 다시 만들 수 없다."""
@@ -350,7 +370,7 @@ def rework(folder: Path, notes: list[str], run=subprocess.run, voice_loader=load
     try:
         segments = json.loads((folder / spec["segments"]).read_text(encoding="utf-8"))
         made = render(Path(spec["source"]), segments, work / "reel.mp4", copy, spec["credit"],
-                      voice_loader=voice_loader, lock=lock, reel=reel)
+                      mood=spec.get("mood", "calm"), voice_loader=voice_loader, lock=lock, reel=reel, music=music)
         os.replace(work / "reel.mp4", folder / "reel.mp4")
         (folder / "caption.txt").write_text(caption(meta["label"], blurb, copy["hook"]), encoding="utf-8", newline="")
         meta.update(made, blurb=blurb, reworks=meta.get("reworks", 0) + 1, notes=notes)
@@ -365,7 +385,8 @@ def _run_local(video: Path, out_dir: Path):
 
 
 def build(name: str, base: Path, *, root: Path = ROOT, local=_run_local, face=has_face, reel=make_reel,
-          blurb=write_blurb, seconds=duration, voice_loader=load_reel_voice, lock=gpu_lock_wait) -> list[Path]:
+          blurb=write_blurb, seconds=duration, voice_loader=load_reel_voice, lock=gpu_lock_wait,
+          music=track_for) -> list[Path]:
     """원본 하나에서 남은 몫만큼 릴스를 대기열에 넣는다. 넣은 항목 폴더를 돌려준다."""
     if name not in SOURCE_CREDITS:
         raise SystemExit(f"{name}은 출처 목록(devlog/sources.py의 SOURCE_CREDITS)에 없다. 라이선스를 확인하고 먼저 적는다")
@@ -376,6 +397,10 @@ def build(name: str, base: Path, *, root: Path = ROOT, local=_run_local, face=ha
     source = root / SAMPLES / f"{name}.mp4"
     if not source.is_file():
         raise SystemExit(f"원본 영상이 없다: {source}")
+    mood = MOODS.get(name, "calm")
+    if not VOICED and music(mood) is None:  # 음성 없는 편은 배경음악이 꼭 있어야 한다(fail closed)
+        print(f"{name}: {NO_MUSIC}")
+        return []
     room = MAX_PER_SOURCE - reelqueue.source_count(base, name)
     if room <= 0:
         print(f"{name}: 이미 {MAX_PER_SOURCE}편이 있어 더 만들지 않는다")
@@ -414,13 +439,14 @@ def build(name: str, base: Path, *, root: Path = ROOT, local=_run_local, face=ha
         text = label(source_seconds, short_seconds)
         copy = default_copy(source_seconds, short_seconds, title)
         out = work / "reels" / f"{short_id}.mp4"
-        made_parts = render(source, segments, out, copy, credit, voice_loader=voice_loader, lock=lock, reel=reel)
+        made_parts = render(source, segments, out, copy, credit, mood=mood, voice_loader=voice_loader, lock=lock,
+                            reel=reel, music=music)
         note = blurb(credit, copy["hook"])
         meta = {"source_seconds": source_seconds, "short_seconds": short_seconds, "label": text,
                 "hook_title": item.get("hook_title"), **made_parts, "blurb": note,
                 "render": {"source": str(source), "segments": "segments.json", "cut_count": len(segments),
                            "facts": scene_facts(segments, scan[1] - scan[0]), "credit": credit,
-                           "title": copy["hook"]}}
+                           "title": copy["hook"], "mood": mood}}
         extra = {"segments.json": json.dumps(segments), "edl.json": edl.read_text(encoding="utf-8")}
         made.append(reelqueue.add(base, name, short_id, out, caption(text, note, copy["hook"]), meta, extra=extra))
     return made
