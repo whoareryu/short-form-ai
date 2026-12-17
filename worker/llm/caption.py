@@ -34,14 +34,19 @@ HYPE = ("완벽한", "최고의", "역대급", "놀라운", "혁신적", "인생
 # 게시글에서 AI 티가 나는 상투어
 CLICHES = ("잊지 못할", "소중한 추억", "가득한 하루", "설렘 가득", "함께해요", "여러분")
 
-# 지어내기 쉬운 사실 꼴: 숫자+원(가격), 전화번호, 주소. 데이터 블록에 그대로 있을 때만 쓸 수 있다.
+# 지어내기 쉬운 사실 꼴: 숫자+원(가격), 전화번호, 주소. 가격은 데이터 블록에 그대로 있을 때만 쓸 수 있고,
+# 전화번호·주소는 개인정보라 데이터에 있어도 쓰지 않는다(PRIVATE).
 # 도로명 꼴은 뒤에 세는 단위가 오면 주소가 아니다("산책길 2시간").
 FORBIDDEN = {
     "가격": re.compile(r"\d[\d,.]*\s*[십백천만억]*\s*원"),
     "전화번호": re.compile(r"(?<!\d)(?:0\d{1,2}[-.\s]?\d{3,4}[-.\s]?\d{4}|1[5-9]\d{2}-\d{4})(?!\d)"),
     "주소": re.compile(r"[가-힣0-9]+(?:로|길)\s?\d+(?:-\d+)?(?![\d.]|\s?[시분초개명번살일월년주등배잔인권장곳회kKmM])|\d+번지"
-                     r"|[가-힣]+(?:시|도)\s[가-힣]+(?:구|군)(?![가-힣])|[가-힣]+구\s[가-힣]+동(?![가-힣])"),
+                     r"|(?:서울|부산|대구|인천|광주|대전|울산|세종|경기|강원|충북|충남|전북|전남|경북|경남|제주)"
+                     r"(?:특별자치시|특별자치도|특별시|광역시|시|도)?\s[가-힣]{1,4}(?:구|군|시)"),
 }
+
+
+PRIVATE = ("전화번호", "주소")
 
 
 def _reject_nul(value: str) -> str:
@@ -69,7 +74,7 @@ _RULES = (
     f"- hashtags는 3~{MAX_HASHTAGS}개, 각 {MAX_HASHTAG}자 이하 낱말이다. '#'과 띄어쓰기 없이 쓰고 내용에 맞는 것만 "
     "넣는다.\n"
     "- 사실은 블록에 있는 것만 쓴다. 가게·브랜드 이름, 가격, 날씨, 사람 이름, 장소는 블록에 없으면 지어내지 않는다. "
-    "가격(숫자+원), 전화번호, 주소는 블록에 그대로 적힌 것만 쓴다.\n"
+    "가격(숫자+원)은 블록에 그대로 적힌 것만 쓴다. 전화번호와 주소는 블록에 있어도 쓰지 않는다.\n"
     "- 번역투('~를 통해', '~에 있어', '~을 위한', '당신')와 과장·상투 문구('완벽한', '최고의', '역대급', '힐링', "
     "'특별한 경험', '잊지 못할', '소중한 추억', '여러분')를 쓰지 않는다. 이모지와 느낌표를 늘어놓지 않는다.\n"
     '형식: {"title": "제목", "caption": "본문", "hashtags": ["태그"]}'
@@ -130,7 +135,8 @@ def _write(system: str, data: dict[str, Any], *, sources: list[str], run: Runner
 
 
 def check_post(raw: Any, sources: list[str]) -> dict[str, Any]:
-    """형식을 보고(해시태그 앞 '#'은 떼고 중복은 뺀다) 금지 패턴·상투어를 찾는다. 데이터에 그대로 있는 것은 허용한다."""
+    """형식을 보고(해시태그 앞 '#'은 떼고 중복은 뺀다) 금지 패턴·상투어를 찾는다. 가격·상투어는 데이터에 그대로 있으면
+    허용하고, 전화번호·주소는 늘 막는다."""
     if isinstance(raw, dict) and isinstance(raw.get("hashtags"), list):
         tags = [t.strip().lstrip("#") if isinstance(t, str) else t for t in raw["hashtags"]]
         raw["hashtags"] = list(dict.fromkeys(t for t in tags if t != ""))
@@ -146,8 +152,8 @@ def post_problems(post: Post, sources: list[str]) -> list[str]:
     out = []
     for field, text in (("title", post.title), ("caption", post.caption), *(("hashtags", t) for t in post.hashtags)):
         for name, pattern in FORBIDDEN.items():
-            out += [f"{field}: 데이터에 없는 {name} '{m.group()}'" for m in pattern.finditer(text)
-                    if "".join(m.group().split()) not in known]
+            out += [f"{field}: {'개인정보' if name in PRIVATE else '데이터에 없는'} {name} '{m.group()}'" for m in pattern.finditer(text)
+                    if name in PRIVATE or "".join(m.group().split()) not in known]
         out += [f"{field}: 상투어 '{w.strip()}'" for w in (*TRANSLATIONESE, *HYPE, *CLICHES)
                 if w in text and "".join(w.split()) not in known]
     return out

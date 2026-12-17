@@ -92,15 +92,28 @@ def test_reasks_once_on_forbidden_pattern(text, kind):
         check_post({**GOOD, "caption": text}, TRANSCRIPT)
 
 
-@pytest.mark.parametrize("text", ["산책길 2시간 걸었어요", "둘레길 3개를 돌았어요", "첫 달 월급이 들어왔어요", "1등으로 왔어요"])
+@pytest.mark.parametrize("text", ["산책길 2시간 걸었어요", "둘레길 3개를 돌았어요", "이번에도 친구랑 갔어요",
+                                  "친구 행동이 웃겨요", "첫 달 월급이 들어왔어요", "1등으로 왔어요"])
 def test_ordinary_numbers_are_not_forbidden(text):
     assert check_post({**GOOD, "caption": text}, TRANSCRIPT)["caption"] == text
 
 
-def test_pattern_in_data_is_allowed():
-    """사용자 입력·받아쓰기에 그대로 있는 가격·번호는 사실이라 쓸 수 있다(띄어쓰기는 보지 않는다)."""
-    post = {**GOOD, "caption": "말차 라떼 5,000 원이에요. 010-1234-5678로 예약해요"}
-    assert check_post(post, ["말차 라떼 5,000원, 예약 010-1234-5678"])["caption"] == post["caption"]
+def test_price_in_data_is_allowed():
+    """사용자 입력·받아쓰기에 그대로 있는 가격은 사실이라 쓸 수 있다(띄어쓰기는 보지 않는다)."""
+    post = {**GOOD, "caption": "말차 라떼 5,000 원이에요"}
+    assert check_post(post, ["말차 라떼 5,000원"])["caption"] == post["caption"]
+
+
+@pytest.mark.parametrize("text, kind", [("010-1234-5678로 예약해요", "전화번호"), ("테헤란로 123에 있어요", "주소"),
+                                        ("서울시 강남구에 있어요", "주소")])
+def test_phone_and_address_are_blocked_even_when_in_data(text, kind):
+    """전화번호·주소는 개인정보라 받아쓰기·사용자 입력에 있어도 글에 넣지 않는다."""
+    sources = ["예약 010-1234-5678, 서울시 강남구 테헤란로 123"]
+    with pytest.raises(LlmOutputError, match=f"개인정보 {kind}"):
+        check_post({**GOOD, "caption": text}, sources)
+    run = FakeRun({**GOOD, "caption": text}, {**GOOD, "title": text})
+    assert write_promo_post(sources[0], STORYBOARD, run=run) is None  # 다시 묻고, 그래도 들어가면 글 없이
+    assert len(run.calls) == 2
 
 
 @pytest.mark.parametrize("text", ["완벽한 하루였어요", "잊지 못할 순간이에요", "사표를 통해 배웠어요", "여러분 보세요"])
