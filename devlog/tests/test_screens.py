@@ -141,3 +141,18 @@ def test_capture_keeps_only_good_shots_and_logs_failures(monkeypatch, tmp_path, 
     assert [p.name for p in kept] == ["upload.png"]
     assert not (tmp_path / "root" / screens.OUT / "protagonist.png").exists()
     assert "캡처 실패 protagonist" in capsys.readouterr().err
+
+
+def test_failed_screen_removes_same_day_earlier_capture(tmp_path, capsys):
+    dest = tmp_path / "auto"
+    dest.mkdir()
+    today, older, other = (_png(dest / n) for n in ("protagonist.png", "failed.png", "upload.png"))
+    start, _ = screens._bounds(DAY)
+    for p in (today, other):
+        os.utime(p, (start.timestamp() + 3600,) * 2)
+    os.utime(older, (start.timestamp() - 86400,) * 2)  # 전날 그림은 그날 일지에 쓰이지 않으니 둔다
+    err = "캡처 실패 protagonist: 오류 화면 글자 'Application error'\n캡처 실패 failed: 빈 화면(글자 0자)\n"
+    assert screens.drop_failed(err, dest, DAY) == [today]
+    assert not today.exists() and older.exists() and other.exists()
+    log = capsys.readouterr().err
+    assert "캡처 실패 protagonist" in log and "protagonist.png을 지웠다" in log

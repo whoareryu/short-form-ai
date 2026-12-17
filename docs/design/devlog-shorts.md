@@ -14,7 +14,7 @@
 | --- | --- | --- |
 | 커밋 | `git log`(그날 0시~24시, 한국 시간) | 제목, 바뀐 파일 수, 바뀐 테스트 파일 수. 제목은 개인정보 거름을 거친다 |
 | N일차 | 첫 커밋 날 2026-12-01이 1일차 | |
-| 캡처 | `worker/out/screens/auto/`(자동 캡처)와 `worker/out/screens/public/`(사람이 공개해도 된다고 옮긴 수동 캡처)에서 그날 바뀐 jpg·png | 허용 폴더만(심볼릭 링크를 풀어 밖이면 뺀다). 긴 변 720px 미만(얼굴 썸네일·축소 프레임)과 가로가 세로의 2배 넘는 모음표는 뺀다. 이름 첫 마디가 같은 무리(`endcard-dark-…`, `endcard-light-…`)는 가장 먼저 만든 하나만. 자동 캡처는 찍기 직전 화면 글자(Next.js 오류 'This page couldn't load'·'Application error'·'Unhandled Runtime Error'·404, 우리 404 화면), 잡히지 않은 스크립트 오류, 화면 응답 4xx·5xx, 글자 20자 미만(빈 화면)이면 그 화면을 재료 폴더에 넣지 않고 `캡처 실패 <이름>: <까닭>`을 로그에 남긴다(`devlog/capture/shoot.broken`, 2026-12-17 인물 고르기 화면이 오류 화면으로 찍혀 첫 장면에 들어간 일 뒤). 모두 실패하면 그날은 카드로 만든다 |
+| 캡처 | `worker/out/screens/auto/`(자동 캡처)와 `worker/out/screens/public/`(사람이 공개해도 된다고 옮긴 수동 캡처)에서 그날 바뀐 jpg·png | 허용 폴더만(심볼릭 링크를 풀어 밖이면 뺀다). 긴 변 720px 미만(얼굴 썸네일·축소 프레임)과 가로가 세로의 2배 넘는 모음표는 뺀다. 이름 첫 마디가 같은 무리(`endcard-dark-…`, `endcard-light-…`)는 가장 먼저 만든 하나만. 자동 캡처는 찍기 직전 화면 글자(Next.js 오류 'This page couldn't load'·'Application error'·'Unhandled Runtime Error'·404, 우리 404 화면), 잡히지 않은 스크립트 오류, 화면 응답 4xx·5xx, 글자 20자 미만(빈 화면)이면 그 화면을 재료 폴더에 넣지 않고 `캡처 실패 <이름>: <까닭>`을 로그에 남긴다(`devlog/capture/shoot.broken`, 2026-12-17 인물 고르기 화면이 오류 화면으로 찍혀 첫 장면에 들어간 일 뒤). 그날 앞서 찍혀 재료 폴더에 있는 같은 이름 그림도 지우고 로그에 남긴다(`screens.drop_failed`). 모두 실패하면 그날은 카드로 만든다 |
 | 만든 숏츠 프레임 | `worker/out/**/<원본>/shorts/*.mp4`(그날, `artifacts/` 제외) | `sources.SOURCE_CREDITS`에 있는 원본(사람이 나오지 않는 CC BY 영상)만. 원본마다 가장 최근 결과의 첫 편 하나. 옆 EDL의 훅 제목을 설명으로 붙이고, 지나가는 얼굴은 검출해 흐린다(검출기가 없으면 뺀다). 쓴 원본은 캡션에 작가·제목·주소·라이선스와 편집 표시를 붙인다 |
 
 `.env`는 읽지 않는다. 이미지는 허용 폴더와 이 프로그램이 그린 카드만 쓴다.
