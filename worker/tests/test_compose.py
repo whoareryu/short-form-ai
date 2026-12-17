@@ -9,6 +9,7 @@ import pytest
 from PIL import Image
 
 from llm import LlmOutputError
+from llm.caption import PROMO_SYSTEM
 from llm.compose import COMPOSE_SYSTEM, compose_storyboard
 from runner.handlers import HANDLERS
 import logging
@@ -27,16 +28,26 @@ def storyboard(photos=(1, 2, 3, 4, 5), seconds=3.0):
     }
 
 
+POST = {"title": "말차 라떼 새로 나왔어요", "caption": "제주 말차를 직접 갈아 만들었어요.", "hashtags": ["말차라떼", "카페소소"]}
+
+
 class FakeRun:
     """claude -p 대신 정해진 응답을 차례로 돌려주고 stdin으로 받은 사용자 메시지를 기록한다."""
 
-    def __init__(self, *answers):
+    def __init__(self, *answers, post=None):
         self.answers = list(answers)
         self.calls = []
+        self.post = post or POST
+        self.post_prompts = []
 
     def __call__(self, command, **kwargs):
-        self.calls.append((command, json.loads(kwargs["input"])))
-        text = json.dumps(self.answers.pop(0), ensure_ascii=False)
+        if command[command.index("--system-prompt") + 1] == PROMO_SYSTEM:  # 글 만들기는 post 하나로 답한다
+            self.post_prompts.append(kwargs["input"])
+            answer = self.post
+        else:
+            self.calls.append((command, json.loads(kwargs["input"])))
+            answer = self.answers.pop(0)
+        text = json.dumps(answer, ensure_ascii=False)
         stdout = json.dumps({"type": "result", "subtype": "success", "is_error": False, "result": text})
         return subprocess.CompletedProcess(command, 0, stdout=stdout, stderr="")
 
@@ -185,7 +196,7 @@ def test_handler_downloads_photos_by_name_not_source(tmp_path, photos):
 
     run = FakeRun(storyboard())
     out = handle_compose(job, Context(job, urls), run=run, voice_loader=lambda: None)  # 모델 유무와 떼어 둔다
-    assert out == {"storyboard": storyboard()}
+    assert out == {"storyboard": storyboard(), "post": POST}
     assert asked == names
     assert len(_images(run.content())) == 5
     assert HANDLERS["compose"] is handle_compose
@@ -235,5 +246,28 @@ def test_handle_compose_warns_without_model(tmp_path, photos, caplog):
     ctx = Context(job, lambda put, get: {"put": {}, "get": {n: (store / n).as_uri() for n in get}})
     with caplog.at_level(logging.WARNING):
         out = handle_compose(job, ctx, run=FakeRun(storyboard()), voice_loader=lambda: None)
-    assert out == {"storyboard": storyboard()}
+    assert out == {"storyboard": storyboard(), "post": POST}
     assert "음성 모델이 없어 장면 길이를 맞추지 않는다" in caplog.text
+
+
+def test_handle_compose_completes_without_post_when_post_fails(tmp_path, photos):
+    store = tmp_path / "store"
+    (store / "inputs").mkdir(parents=True)
+    names = []
+    for n, p in enumerate(photos, 1):
+        (store / "inputs" / f"{n}.jpg").write_bytes(p.read_bytes())
+        names.append(f"inputs/{n}.jpg")
+    job = Job("j1", "p1", "compose", 1, {"prompt": "카페 소소 홍보", "photos": names}, source_url="file:///x")
+    ctx = Context(job, lambda put, get: {"put": {}, "get": {n: (store / n).as_uri() for n in get}})
+    run = FakeRun(storyboard(), post={"title": "문의 010-1234-5678"})
+    out = handle_compose(job, ctx, run=run, voice_loader=lambda: None)
+    assert out == {"storyboard": storyboard()}
+    assert len(run.post_prompts) == 2
+    assert "카페 소소 홍보" in run.post_prompts[0] and "제주 말차를 직접 갈아" in run.post_prompts[0]
+
+
+def test_studio_compose_reel_path_does_not_write_post(photos):
+    """글은 compose 처리기만 붙인다. compose_storyboard(studio·devlog가 부르는 길)는 글을 묻지 않는다."""
+    run = FakeRun(storyboard())
+    assert "post" not in compose_storyboard("홍보", photos, run=run)
+    assert run.post_prompts == []

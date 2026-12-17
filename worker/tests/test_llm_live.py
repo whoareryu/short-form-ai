@@ -5,6 +5,7 @@ import os
 import pytest
 
 from llm import judge_mood, split_shorts
+from llm.caption import write_short_post
 
 pytestmark = pytest.mark.skipif(os.environ.get("CUTPICK_LLM_LIVE") != "1", reason="CUTPICK_LLM_LIVE=1일 때만 실행")
 
@@ -25,3 +26,9 @@ def test_live_split_and_mood():
     shorts = split_shorts(SEGMENTS)
     assert 2 <= len(shorts) <= 5
     assert judge_mood(SEGMENTS) in ("serious", "fun")
+
+
+def test_live_short_post():
+    post = write_short_post("김치찌개", "묵은지 말고 이걸 넣는다고?", TEXTS[:4])
+    assert post is not None and post["title"] and post["caption"]
+    assert all("#" not in t for t in post["hashtags"])

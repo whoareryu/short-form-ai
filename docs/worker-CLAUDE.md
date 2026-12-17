@@ -5,7 +5,7 @@
 GPU 작업자. 백엔드와는 HTTP(`docs/spec/editing-worker-contract.md`)와 R2로만 만난다. `backend/` 코드를 import하지 않는다.
 
 ## 폴더
-- `llm/`: LLM 단계(숏폼 구간 분할, 분위기 판정, 말 영상 판정, 무음 영상 장면 고르기(이미지), 재미 숏폼 스티커 붙일 곳 고르기, 사진 홍보 영상 장면 구성표(`compose.py`, `style`은 우리 릴스만 덧붙이는 문장 규칙)). 작업별로 로컬 Ollama(`local.py`) 또는 `claude -p`(API 키)를 부른다(`CUTPICK_LLM_ROUTE`). 설계는 `docs/design/worker-llm.md`, `docs/design/worker-local-llm.md`
+- `llm/`: LLM 단계(숏폼 구간 분할, 분위기 판정, 말 영상 판정, 무음 영상 장면 고르기(이미지), 재미 숏폼 스티커 붙일 곳 고르기, 사진 홍보 영상 장면 구성표(`compose.py`, `style`은 우리 릴스만 덧붙이는 문장 규칙), 숏폼·사진 홍보 영상과 함께 낼 글(`caption.py`, 실패하면 글 없이 간다)). 작업별로 로컬 Ollama(`local.py`) 또는 `claude -p`(API 키)를 부른다(`CUTPICK_LLM_ROUTE`). 설계는 `docs/design/worker-llm.md`, `docs/design/worker-local-llm.md`
 - `plan/`: plan 처리기가 쓰는 자막 조각 나누기(두 줄 이하), 마지막 안내 화면 문구, 무음 영상 후보 장면·대표 프레임(`docs/design/worker-silent-plan.md`)
 - `render/`: render 처리기가 쓰는 훅 제목·자막·안내 화면 PNG(Pillow)와 FFmpeg 명령(Pretendard, SIL OFL), EDL `filter`의 색감 프리셋 FFmpeg 필터(`luts.py`, 직접 만듦), EDL `stickers`의 스티커 PNG(`sticker_png`). 사진 홍보 영상의 장면 화면·FFmpeg 명령(`promo.py`)과 배경음악 목록(`music.py`)은 promo_render 처리기가 쓴다(`docs/design/promo-video.md`). 릴스 글자 체계(잉크 테이프 훅·자막·꼬리표·끝 카드, 서비스 색, `reelstyle.py`)는 promo와 devlog·studio 릴스가 같이 쓴다. 우리 계정 릴스(devlog·studio)의 효과음 섞기·−14 LUFS 맞추기는 `sfx.py`(배경음악 없음, 효과음은 `assets/sfx/`, 목록·라이선스 `assets/sfx/LICENSES.txt`)
 - `tts/`: 사진 홍보 영상 AI 음성(Supertonic 3 ONNX, `voice.py`의 `load_voice`는 모델이 없으면 `None`. 서비스는 F1·1.05, 우리 계정 릴스는 `load_reel_voice`(`REEL_STYLE`·`REEL_SPEED`)). 모델과 목소리 열 개는 `scripts/fetch_tts.sh`로 받는다(설치 승인 뒤). 모델 라이선스는 `tts/MODEL_LICENSE.txt`
