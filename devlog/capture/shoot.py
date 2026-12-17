@@ -2,13 +2,14 @@
 
 사용: shoot.py <화면 주소> <미디어 폴더> <출력 폴더>
 API(API 주소)와 미디어(MEDIA 주소)는 모두 가로채서 답한다. 실제 백엔드·R2에는 닿지 않는다.
+제대로 찍은 화면 경로만 표준 출력에 한 줄씩 낸다. 찍기 직전 오류 화면·빈 화면이면(broken) 그 화면은 내지 않고
+표준 오류에 "캡처 실패 <이름>: <까닭>"을, 스크립트 오류는 "캡처 경고 <이름>: ..."를 남긴다(devlog.screens가 로그로
+옮긴다).
 """
 
 import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-
-from playwright.sync_api import Route, TimeoutError, sync_playwright
 
 API = "http://api.capture.test"  # 빌드할 때 NEXT_PUBLIC_API_BASE로 넣는 값
 MEDIA = "http://media.capture.test"
@@ -42,7 +43,14 @@ def project(pid: str, status: str, **kw) -> dict:
     return p
 
 
-PERSONS = [{"person_id": f"p{i}", "thumbnail_url": f"{MEDIA}/person-{i}.png"} for i in (1, 2, 3)]
+def _member(i: int) -> dict:
+    thumb = f"{MEDIA}/person-{i}.png"
+    return {"person_id": f"p{i}", "thumbnail_url": thumb, "split_from": None,
+            "tracks": [{"track_id": f"t{i}-{k}", "thumbnail_url": thumb} for k in (1, 2)]}
+
+
+# frontend/contracts/editing.ts의 Person(members·tracks). 빠지면 인물 고르기 화면이 오류 화면으로 찍힌다
+PERSONS = [{"person_id": f"p{i}", "thumbnail_url": f"{MEDIA}/person-{i}.png", "members": [_member(i)]} for i in (1, 2, 3)]
 # (파일 이름, 주소, 프로젝트 또는 None, 로그인 여부). 파일 이름 첫 마디가 다르면 일지에서 따로 쓰인다(sources._family).
 SCENES = [
     ("upload", "/video", None, True),
@@ -78,6 +86,27 @@ def answer(path: str, scene_project: dict | None, logged_in: bool) -> tuple[int,
     return 404, {"error": "NotFound", "detail": None}
 
 
+# 찍기 직전 화면 글자에 있으면 오류 화면이다(Next.js 오류·404, 우리 404 화면)
+ERROR_TEXTS = ("This page couldn't load", "This page couldn’t load", "Application error", "Unhandled Runtime Error",
+               "This page could not be found", "404: This page", "Internal Server Error", "프로젝트를 찾을 수 없어요")
+MIN_TEXT = 20  # 화면 글자가 이보다 적으면 빈 화면
+
+
+def broken(text: str, status: int | None) -> str | None:
+    """찍기 직전 화면이 오류·빈 화면인 까닭. 멀쩡하면 None. text는 body 글자, status는 화면 문서 응답 코드.
+    잡히지 않은 스크립트 오류(pageerror)는 자동 재생 거부(NotAllowedError)처럼 무해한 것도 있어 실패로 보지 않고
+    로그로만 남긴다(shoot)."""
+    flat = " ".join(text.split())
+    if status is not None and status >= 400:
+        return f"화면 응답 {status}"
+    found = next((t for t in ERROR_TEXTS if t in flat), None)
+    if found:
+        return f"오류 화면 글자 '{found}'"
+    if len(flat) < MIN_TEXT:
+        return f"빈 화면(글자 {len(flat)}자)"
+    return None
+
+
 WAIT_MEDIA = """async () => {
   await document.fonts.ready;
   const videos = [...document.querySelectorAll('video')];
@@ -95,7 +124,7 @@ def api_handler(origin: str, proj: dict | None, logged_in: bool):
     cors = {"Access-Control-Allow-Origin": origin, "Access-Control-Allow-Credentials": "true",
             "Access-Control-Allow-Headers": "Content-Type", "Access-Control-Allow-Methods": "GET, POST, PUT"}
 
-    def handle(route: Route) -> None:
+    def handle(route) -> None:
         if route.request.method == "OPTIONS":
             return route.fulfill(status=204, headers=cors)
         status, body = answer(route.request.url.removeprefix(API).split("?")[0], proj, logged_in)
@@ -105,6 +134,8 @@ def api_handler(origin: str, proj: dict | None, logged_in: bool):
 
 
 def shoot(base: str, media: Path, out: Path) -> list[Path]:
+    from playwright.sync_api import TimeoutError, sync_playwright
+
     out.mkdir(parents=True, exist_ok=True)
     shots = []
     with sync_playwright() as p:
@@ -113,17 +144,26 @@ def shoot(base: str, media: Path, out: Path) -> list[Path]:
             ctx = browser.new_context(viewport=VIEW, device_scale_factor=2, color_scheme="light",
                                       reduced_motion="reduce", locale="ko-KR", timezone_id="Asia/Seoul")
             page = ctx.new_page()
+            errors: list[str] = []
+            page.on("pageerror", lambda e: errors.append(str(e)))
             page.clock.set_fixed_time(NOW)
             origin = base.rstrip("/")
 
             page.route(f"{API}/**", api_handler(origin, proj, logged_in))
             page.route(f"{MEDIA}/**", lambda route: route.fulfill(path=media / route.request.url.rsplit("/", 1)[-1]))
-            page.goto(f"{origin}{path}", wait_until="load")
+            response = page.goto(f"{origin}{path}", wait_until="load")
             try:  # 처리 중 화면은 5초마다 다시 물어서 끝내 조용해지지 않는다
                 page.wait_for_load_state("networkidle", timeout=4000)
             except TimeoutError:
                 pass
             page.evaluate(WAIT_MEDIA)
+            for e in errors:
+                print(f"캡처 경고 {name}: 스크립트 오류 {e[:160]}", file=sys.stderr)
+            why = broken(page.inner_text("body"), response.status if response else None)
+            if why:
+                print(f"캡처 실패 {name}: {why}", file=sys.stderr)
+                ctx.close()
+                continue
             dest = out / f"{name}.png"
             page.screenshot(path=dest, animations="disabled", caret="hide")
             shots.append(dest)
