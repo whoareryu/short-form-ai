@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type DragEvent, type ReactNode } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AppHeader } from "@/components/AppHeader";
 import { Logo } from "@/components/Logo";
@@ -17,6 +18,7 @@ import {
   MULTIPART_THRESHOLD,
   projectLimitMessage,
   reissueUploadUrl,
+  setTrainingConsent,
   uploadMultipart,
   uploadToStorage,
 } from "@/lib/editing";
@@ -48,12 +50,14 @@ export function UploadScreen() {
   const urlRef = useRef<string | null>(null);
   const depth = useRef(0);
   /** 이 파일로 이미 만든 프로젝트. 다시 시도할 때 새로 만들지 않고 업로드 URL만 다시 받는다. */
-  const createdRef = useRef<{ file: File; id: string } | null>(null);
+  const createdRef = useRef<{ file: File; id: string; consent: boolean } | null>(null);
   const [needLogin, setNeedLogin] = useState(false);
   const [offline, setOffline] = useState(false);
   const [view, setView] = useState<View>({ k: "idle" });
   const [drag, setDrag] = useState<{ name?: string } | null>(null);
   const [progress, setProgress] = useState<Progress>({ loaded: 0, total: 0, start: 0 });
+  /** AI 개선 동의(선택, 기본 끔). 프로젝트를 만들 때 함께 보낸다 */
+  const [consent, setConsent] = useState(false);
 
   const dropUrl = () => {
     if (urlRef.current) URL.revokeObjectURL(urlRef.current);
@@ -78,10 +82,18 @@ export function UploadScreen() {
     let sending = false; // 프로젝트를 만든 뒤(올리는 중)의 422는 파일 문제가 아니라 전송 문제다
     try {
       const prev = createdRef.current?.file === p.file ? createdRef.current : null;
+      // 다시 시도할 때 동의를 바꿨으면 이미 만든 프로젝트에 반영한다
+      if (prev && prev.consent !== consent) await setTrainingConsent(prev.id, { consent });
       const created = prev
         ? await reissueUploadUrl(prev.id)
-        : await createProject({ filename: p.file.name, content_type: p.type, size_bytes: p.file.size });
-      createdRef.current = { file: p.file, id: created.project.id };
+        : await createProject({
+            filename: p.file.name,
+            content_type: p.type,
+            size_bytes: p.file.size,
+            // 동의했을 때만 보낸다(필드를 모르는 예전 백엔드가 모르는 키를 422로 거부해도 기본 업로드는 된다)
+            ...(consent ? { training_consent: true } : {}),
+          });
+      createdRef.current = { file: p.file, id: created.project.id, consent };
       sending = true;
       if (c.signal.aborted) return;
       const start = performance.now();
@@ -242,6 +254,7 @@ export function UploadScreen() {
                 </li>
               ))}
             </ul>
+            <ConsentCheck checked={consent} onChange={setConsent} disabled={busy} />
           </div>
 
           <div
@@ -322,6 +335,27 @@ export function UploadScreen() {
       </footer>
       {needLogin && <LoginRequiredDialog onLogin={() => router.push("/login?next=/video")} onClose={() => setNeedLogin(false)} />}
     </>
+  );
+}
+
+/** AI 개선 동의(선택). 파일을 고르면 바로 올라가므로 고르기 전에 보이는 자리에 둔다. */
+function ConsentCheck({ checked, onChange, disabled }: { checked: boolean; onChange: (v: boolean) => void; disabled: boolean }) {
+  return (
+    <label className="flex cursor-pointer items-start gap-2.5 text-[14px] leading-[1.6] text-fg-muted has-[:disabled]:cursor-default has-[:disabled]:opacity-60">
+      <input
+        type="checkbox"
+        checked={checked}
+        disabled={disabled}
+        onChange={(e) => onChange(e.target.checked)}
+        className="mt-1 size-4 flex-none accent-accent"
+      />
+      <span>
+        내 영상과 평가를 CutPick AI 개선에 쓰는 데 동의해요(선택). 언제든 끌 수 있어요.{" "}
+        <Link href="/privacy" className="underline underline-offset-[3px]">
+          자세히
+        </Link>
+      </span>
+    </label>
   );
 }
 

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { ConfirmDialog } from "@/components/result/ConfirmDialog";
 import { ShortCard } from "@/components/result/ShortCard";
 import { ShortFeedbackRow } from "@/components/result/ShortFeedbackRow";
+import { TrainingConsentToggle } from "@/components/result/TrainingConsentToggle";
 import type { ScreenProps } from "@/components/screens/types";
 import { WorkScene } from "@/components/WorkScene";
 import type { Project, Short, SubtitleStyle } from "@/contracts/editing";
@@ -163,6 +164,12 @@ export function ResultScreen({ project, onChange }: ScreenProps) {
             </button>
           </div>
         </>
+      )}
+
+      {!photo && (
+        <div className="px-5 md:px-0">
+          <TrainingConsentToggle project={project} onChange={onChange} />
+        </div>
       )}
 
       {pending && (

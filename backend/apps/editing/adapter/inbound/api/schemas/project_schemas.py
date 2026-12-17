@@ -30,6 +30,15 @@ class CreateProjectRequest(BaseModel):
     filename: Text = Field(min_length=1, max_length=255)
     content_type: str = Field(min_length=1, max_length=255)
     size_bytes: int = Field(gt=0)
+    training_consent: bool = False  # 내 영상과 평가를 AI 개선에 쓰는 데 동의(선택). 기본 꺼짐
+
+
+class SetTrainingConsentRequest(BaseModel):
+    """AI 개선 동의를 켜거나 끈다(언제든)."""
+
+    model_config = _FORBID
+
+    consent: bool
 
 
 class PhotoRequest(BaseModel):
@@ -89,6 +98,9 @@ class ProjectResponse(BaseModel):
     # 훅 제목 고침(재렌더)이 실패한 시각. status는 done이고 결과(영상·훅 제목)는 고치기 전 그대로다. 다시 고치면 null
     rerender_failed_at: datetime | None
     source_url: str | None  # 원본 영상 presigned GET. 업로드 전에는 null
+    training_consent: bool  # 내 영상과 평가를 AI 개선(평가 세트·학습)에 쓰는 데 동의
+    training_consent_at: datetime | None  # 마지막으로 동의한 시각. 동의한 적이 없으면 null(철회해도 남는다)
+    training_consent_withdrawn_at: datetime | None  # 철회한 시각. 다시 동의하면 null
     created_at: datetime
     updated_at: datetime
 

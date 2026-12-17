@@ -15,6 +15,7 @@ from apps.editing.app.dtos.project_dtos import (
     ProjectDto,
     ProjectPageDto,
     SelectProtagonistCommand,
+    SetTrainingConsentCommand,
     SplitPersonCommand,
     ShortDto,
     TranscriptSegmentDto,
@@ -99,3 +100,8 @@ class EditHookTitle(ABC):
 class EditSubtitleStyle(ABC):
     @abstractmethod
     def execute(self, cmd: EditSubtitleStyleCommand) -> ProjectDto: ...
+
+
+class SetTrainingConsent(ABC):
+    @abstractmethod
+    def execute(self, cmd: SetTrainingConsentCommand) -> ProjectDto: ...

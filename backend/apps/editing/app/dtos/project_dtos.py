@@ -14,6 +14,13 @@ class CreateProjectCommand(BaseModel):
     filename: str
     content_type: str
     size_bytes: int
+    training_consent: bool = False  # AI 개선 동의(선택). 기본 꺼짐
+
+
+class SetTrainingConsentCommand(BaseModel):
+    project_id: UUID
+    owner_id: UUID
+    consent: bool
 
 
 class PhotoInput(BaseModel):
@@ -65,6 +72,9 @@ class ProjectDto(BaseModel):
     retries_left: int
     rerender_failed_at: datetime | None  # 훅 제목 고침(재렌더)이 실패한 시각. 결과는 예전 그대로다
     source_url: str | None
+    training_consent: bool
+    training_consent_at: datetime | None  # 마지막으로 동의한 시각. 동의한 적이 없으면 None
+    training_consent_withdrawn_at: datetime | None  # 철회한 시각. 동의 중이거나 철회한 적이 없으면 None
     created_at: datetime
     updated_at: datetime
 

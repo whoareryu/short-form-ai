@@ -14,6 +14,7 @@ from apps.editing.adapter.inbound.api.schemas.project_schemas import (
     ProjectListResponse,
     ProjectResponse,
     SelectProtagonistRequest,
+    SetTrainingConsentRequest,
     SplitPersonRequest,
     ShortFeedbackResponse,
     ShortResponse,
@@ -38,6 +39,7 @@ from apps.editing.app.dtos.project_dtos import (
     ProjectPageDto,
     SegmentEdit,
     SelectProtagonistCommand,
+    SetTrainingConsentCommand,
     SplitPersonCommand,
     ShortDto,
     TranscriptSegmentDto,
@@ -45,7 +47,12 @@ from apps.editing.app.dtos.project_dtos import (
 
 
 def to_create_command(req: CreateProjectRequest, owner_id: UUID) -> CreateProjectCommand:
-    return CreateProjectCommand(owner_id=owner_id, filename=req.filename, content_type=req.content_type, size_bytes=req.size_bytes)
+    return CreateProjectCommand(owner_id=owner_id, filename=req.filename, content_type=req.content_type,
+                                size_bytes=req.size_bytes, training_consent=req.training_consent)
+
+
+def to_consent_command(project_id: UUID, owner_id: UUID, req: SetTrainingConsentRequest) -> SetTrainingConsentCommand:
+    return SetTrainingConsentCommand(project_id=project_id, owner_id=owner_id, consent=req.consent)
 
 
 def to_create_photo_command(req: CreatePhotoProjectRequest, owner_id: UUID) -> CreatePhotoProjectCommand:

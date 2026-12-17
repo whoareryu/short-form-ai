@@ -220,7 +220,7 @@ API 요청 기록 미들웨어(`core/matrix/grid_..._access_log_manager.py`, 이
 | `GET /insights?range=today\|7d\|30d` | 3.1 지표 |
 | `GET /insights/weekly-reports` | 3.2 최근 8주 |
 | `GET /llm-costs?range=today\|7d\|30d` | LLM 비용 일별·작업 종류별 합계(3.1, PR 5) |
-| `GET /feedback?range=today\|7d\|30d` | 숏폼 평가(D4, 2026-12-17): `{range, since, total, good, bad, good_ratio(평가가 없으면 null), reasons: [{reason, count}](많은 것부터), recent: [{project_id, short_id, rating, reasons, note, updated_at}](최근 50개)}`. 기간은 `updated_at`(마지막으로 남기거나 고친 시각)으로 자른다. `editing_short_feedback`을 테이블 이름으로 읽는다(`SqlFeedbackReader`). 메모는 자유 글이라 원문 노출은 개인정보처리방침 결정을 따른다(`docs/design/backend-editing.md`) |
+| `GET /feedback?range=today\|7d\|30d` | 숏폼 평가(D4, 2026-12-17): `{range, since, total, good, bad, good_ratio(평가가 없으면 null), reasons: [{reason, count}](많은 것부터), recent: [{project_id, short_id, rating, reasons, note, training_consent, updated_at}](최근 50개), consent_only}`. 기간은 `updated_at`(마지막으로 남기거나 고친 시각)으로 자른다. `editing_short_feedback`을 테이블 이름으로 읽고 `editing_projects.training_consent`와 잇는다(`SqlFeedbackReader`). `consent_only=true`면 AI 개선에 동의한 프로젝트의 평가만 센다(평가 세트에는 이것만 쓴다, 결정 2026-12-17). 메모는 90일 뒤 지워진다(`docs/design/backend-editing.md`) |
 | `GET /visits?range=` | 일별 방문 수, 상위 경로 20, 상위 참조 도메인 10, 국가별 수 |
 | `GET /security?hours=24` | 5장 감지 목록과 등급별 수 |
 | `GET /security/ip/{ip_hash}` | 그 해시의 최근 요청 100건 |
