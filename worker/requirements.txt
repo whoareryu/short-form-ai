@@ -3,3 +3,5 @@ httpx==0.28.1
 pillow==13.0.0
 numpy==2.5.5
 opencv-python-headless==5.1.0.95
+# 게시 전 교차검증의 화면 글자 OCR(devlog/ocrcheck.py). Apache-2.0, onnxruntime은 requirements-cpu·gpu·mac의 것을 쓴다(rapidocr는 끌어오지 않는다)
+rapidocr==3.10.1

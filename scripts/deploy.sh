@@ -75,6 +75,11 @@ if [ ! -f studio/data/models/BiRefNet-general-bb_swin_v1_tiny-epoch_232.onnx ]; 
   timeout 1200 studio/scripts/fetch_matte.sh || echo "경고: 배경 제거 모델을 받지 못했다. 변형이 검사에서 떨어진다(studio/scripts/fetch_matte.sh를 다시 실행한다)"
 fi
 
+# 게시 전 판정의 화면 글자 OCR 모델(RapidOCR, git 밖)을 미리 받는다. 이미 있으면 sha256만 보고 지나간다.
+# 받지 못해도 배포는 계속한다(그때는 게시 전 판정이 OCR 오류로 올리지 않는다, docs/design/devlog-shorts.md 10절)
+timeout 300 worker/.venv/bin/python -m devlog.ocrcheck ||
+  echo "경고: OCR 모델을 받지 못했다. 게시 전 판정이 실패한다(worker/.venv/bin/python -m devlog.ocrcheck를 다시 실행한다)"
+
 compose=(docker compose -f backend/docker-compose.prod.yml)
 if [ -n "$("${compose[@]}" ps -q)" ]; then
   mkdir -p ~/Backups/cutpick-db/pre-migrate  # 백엔드 마이그레이션 직전 덤프. docker가 만들면 root 소유가 된다
