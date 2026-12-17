@@ -28,9 +28,15 @@ class CreatePhotoProjectCommand(BaseModel):
     photos: list[PhotoInput]
 
 
+class PersonMemberDto(BaseModel):
+    person_id: str
+    thumbnail_url: str
+
+
 class PersonDto(BaseModel):
     person_id: str
     thumbnail_url: str
+    members: list[PersonMemberDto]  # 묶음의 원래 인물(대표 포함, 목록 순서). 합치지 않은 인물은 자기 자신만
 
 
 class ProjectDto(BaseModel):
@@ -81,6 +87,14 @@ class SelectProtagonistCommand(BaseModel):
     person_ids: list[str]
     blur_enabled: bool
     reframe_enabled: bool = True
+
+
+class MergePersonsCommand(BaseModel):
+    """인물 선택 단계에서 잘못 갈린 인물(2명 이상)을 한 인물로 합친다."""
+
+    project_id: UUID
+    owner_id: UUID
+    person_ids: list[str]
 
 
 class TranscriptSegmentDto(BaseModel):

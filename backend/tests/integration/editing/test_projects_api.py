@@ -41,8 +41,9 @@ def test_speech_flow_reaches_done_with_download_urls(client, storage):
     })
     project = client.get(f"{PROJECTS}/{project_id}").json()
     assert project["status"] == "awaiting_protagonist"
-    assert project["persons"] == [{
-        "person_id": "p1", "thumbnail_url": f"https://fake/get/projects/{project_id}/artifacts/thumbs/p1.jpg",
+    thumb = f"https://fake/get/projects/{project_id}/artifacts/thumbs/p1.jpg"
+    assert project["persons"] == [{  # 합치지 않은 인물의 members는 자기 자신만
+        "person_id": "p1", "thumbnail_url": thumb, "members": [{"person_id": "p1", "thumbnail_url": thumb}],
     }]
 
     res = client.post(f"{PROJECTS}/{project_id}/protagonist", json={"person_ids": ["p1"]})
@@ -245,6 +246,69 @@ def test_select_protagonist_rejects_bad_id_lists(client, storage):
     assert client.post(url, json={}).status_code == 422
     res = client.post(url, json={"person_ids": ["p1", "p1"]})
     assert res.status_code == 422 and res.json()["error"] == "InvalidValue"
+
+
+# 인물 합치기·되돌리기
+
+
+def _ids(res) -> list[str]:
+    return [p["person_id"] for p in res.json()["persons"]]
+
+
+def test_merge_persons_then_select_covers_every_member(client, storage):
+    project_id = to_awaiting_protagonist(client, storage, persons=("p1", "p2", "p3"))
+    res = client.post(f"{PROJECTS}/{project_id}/persons/merge", json={"person_ids": ["p3", "p1"]})
+    assert res.status_code == 200 and res.json()["status"] == "awaiting_protagonist" and _ids(res) == ["p1", "p2"]
+    assert [m["person_id"] for m in res.json()["persons"][0]["members"]] == ["p1", "p3"]
+    assert res.json()["persons"][0]["members"][1]["thumbnail_url"].endswith("/persons/p3.jpg")
+    assert [m["person_id"] for m in res.json()["persons"][1]["members"]] == ["p2"]
+    assert _ids(client.get(f"{PROJECTS}/{project_id}")) == ["p1", "p2"]  # 저장된다
+    assert client.post(f"{JOBS}/claim", json={"worker_id": "w1"}, headers=AUTH).status_code == 204  # 작업 없음
+
+    res = client.post(f"{PROJECTS}/{project_id}/protagonist", json={"person_ids": ["p1"]})
+    assert res.status_code == 200 and res.json()["protagonist_person_ids"] == ["p1", "p3"]
+    assert claim(client)["payload"]["protagonist_person_ids"] == ["p1", "p3"]  # p2는 블러 대상으로 남는다
+    res = client.post(f"{PROJECTS}/{project_id}/persons/reset")
+    assert res.status_code == 409 and res.json()["error"] == "InvalidStateTransition"
+
+
+def test_reset_persons_restores_groups(client, storage):
+    project_id = to_awaiting_protagonist(client, storage, persons=("p1", "p2", "p3"))
+    client.post(f"{PROJECTS}/{project_id}/persons/merge", json={"person_ids": ["p1", "p2"]})
+    res = client.post(f"{PROJECTS}/{project_id}/persons/reset")
+    assert res.status_code == 200 and _ids(res) == ["p1", "p2", "p3"]
+    assert _ids(client.get(f"{PROJECTS}/{project_id}")) == ["p1", "p2", "p3"]
+
+
+def test_merge_over_protagonist_limit_is_422_with_reason(client, storage):
+    project_id = to_awaiting_protagonist(client, storage, persons=[f"p{i}" for i in range(1, 22)])
+    url = f"{PROJECTS}/{project_id}/persons/merge"
+    assert client.post(url, json={"person_ids": [f"p{i}" for i in range(1, 21)]}).status_code == 200
+    res = client.post(url, json={"person_ids": ["p1", "p21"]})
+    assert res.status_code == 422 and res.json()["error"] == "TooManyMergedPersons"
+    assert "20" in res.json()["detail"]
+
+
+def test_merge_persons_validation_and_state(client, storage, db_session):
+    from tests.integration.editing.conftest import login
+
+    project_id = create_uploaded_project(client, storage)
+    url = f"{PROJECTS}/{project_id}/persons/merge"
+    res = client.post(url, json={"person_ids": ["p1", "p2"]})
+    assert res.status_code == 409 and res.json()["error"] == "InvalidStateTransition"
+    complete(client, storage, claim(client), {"media_kind": "speech", "persons": [
+        {"person_id": p, "thumbnail_name": f"persons/{p}.jpg"} for p in ("p1", "p2")]})
+    res = client.post(url, json={"person_ids": ["p1", "nobody"]})
+    assert res.status_code == 422 and res.json()["error"] == "UnknownPerson"
+    res = client.post(url, json={"person_ids": ["p1", "p1"]})
+    assert res.status_code == 422 and res.json()["error"] == "InvalidValue"
+    for body in ({"person_ids": ["p1"]}, {"person_ids": ["p1"] * 21}, {}, {"person_ids": ["p1", ""]},
+                 {"person_ids": ["p1", "p2"], "extra": 1}):
+        assert client.post(url, json=body).status_code == 422
+    login(client, db_session, uuid4())  # 다른 사용자
+    for res in (client.post(url, json={"person_ids": ["p1", "p2"]}),
+                client.post(f"{PROJECTS}/{project_id}/persons/reset")):
+        assert res.status_code == 404 and res.json()["error"] == "ProjectNotFound"
 
 
 def test_confirm_with_duplicate_segment_ids_is_422(client, storage):

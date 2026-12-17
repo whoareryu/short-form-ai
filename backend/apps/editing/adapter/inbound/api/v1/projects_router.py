@@ -14,6 +14,7 @@ from apps.editing.adapter.inbound.api.schemas.project_schemas import (
     CreateProjectRequest,
     EditHookTitleRequest,
     EditSubtitleStyleRequest,
+    MergePersonsRequest,
     ProjectListResponse,
     ProjectResponse,
     SelectProtagonistRequest,
@@ -40,6 +41,8 @@ from apps.editing.app.ports.input.project_use_cases import (
     IssueUploadUrl,
     ListProjects,
     ListShorts,
+    MergePersons,
+    ResetPersons,
     RetryProject,
     SelectProtagonist,
 )
@@ -57,6 +60,8 @@ from apps.editing.dependencies.editing_dependencies import (
     get_issue_upload_url,
     get_list_projects,
     get_list_shorts,
+    get_merge_persons,
+    get_reset_persons,
     get_record_short_download,
     get_retry_project,
     get_select_protagonist,
@@ -132,6 +137,25 @@ def complete_upload(
 def get_project(
     project_id: UUID, user_id: CurrentUserIdDep, use_case: Annotated[GetProject, Depends(get_get_project)]
 ) -> ProjectResponse:
+    return m.to_project_response(use_case.execute(project_id, user_id))
+
+
+@router.post("/{project_id}/persons/merge", responses=_errors(404, 409, 422, 503))
+def merge_persons(
+    project_id: UUID, user_id: CurrentUserIdDep,
+    req: MergePersonsRequest,
+    use_case: Annotated[MergePersons, Depends(get_merge_persons)],
+) -> ProjectResponse:
+    """주인공을 고르기 전(awaiting_protagonist)에 인물 2명 이상을 한 인물로 합친다. 대표는 목록 앞쪽 인물."""
+    return m.to_project_response(use_case.execute(m.to_merge_command(project_id, user_id, req)))
+
+
+@router.post("/{project_id}/persons/reset", responses=_errors(404, 409, 422, 503))
+def reset_persons(
+    project_id: UUID, user_id: CurrentUserIdDep,
+    use_case: Annotated[ResetPersons, Depends(get_reset_persons)],
+) -> ProjectResponse:
+    """합친 인물을 전처리가 묶은 그대로 되돌린다(awaiting_protagonist에서만)."""
     return m.to_project_response(use_case.execute(project_id, user_id))
 
 

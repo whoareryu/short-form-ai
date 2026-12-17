@@ -6,7 +6,8 @@ import type { Short } from "@/contracts/editing";
 import { clock, clock2 } from "@/lib/format";
 
 /**
- * 결과 카드: 9:16 모니터(자동 재생 없음), 스타일·길이, 제목, 원본에서 가져온 구간 막대, 다운로드.
+ * 결과 카드: 9:16 모니터(자동 재생 없음), 길이, 제목, 원본에서 가져온 구간 막대, 다운로드.
+ * 자막 스타일은 카드 아래 고르기 칸(결과 화면 SubtitleStyleControl)이 보여 주고 바꾼다.
  * sourceDuration(원본 길이)을 모르면 막대를 숨기고 "원본 01:20–01:50" 글자만 남긴다. 640px 이하에서는 5c 모바일 카드.
  */
 export function ShortCard({
@@ -17,14 +18,13 @@ export function ShortCard({
 }: {
   short: Short;
   sourceDuration: number | null;
-  /** 사진 홍보 영상: 원본 영상이 없어 자막 스타일과 원본 구간을 숨긴다. */
+  /** 사진 홍보 영상: 원본 영상이 없어 원본 구간을 숨긴다. */
   promo?: boolean;
   onDownload: () => void;
 }) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const [playing, setPlaying] = useState(false);
   const [progress, setProgress] = useState(0);
-  const full = short.style === "full_subtitle";
   const cuts = short.cuts?.length ? short.cuts : [{ start: short.start, end: short.end }];
   const length = cuts.reduce((sum, c) => sum + (c.end - c.start), 0);
 
@@ -54,15 +54,7 @@ export function ShortCard({
             }}
           />
         )}
-        <div className="absolute inset-x-3 top-3 flex items-center justify-between">
-          {promo ? (
-            <span />
-          ) : (
-            <span className="flex items-center gap-1.5 rounded-md bg-black/55 px-2 py-1 text-[13px] font-semibold text-white">
-              <span aria-hidden="true" className={`size-1.5 rounded-full ${full ? "bg-cobalt-hi" : "bg-white/70"}`} />
-              {full ? "풀자막" : "하이라이트"}
-            </span>
-          )}
+        <div className="absolute inset-x-3 top-3 flex items-center justify-end">
           <span className="rounded-md bg-black/55 px-2 py-1 font-mono text-xs tabular-nums text-white">{clock(length)}</span>
         </div>
         <div className="pointer-events-none absolute inset-0 grid place-items-center">

@@ -32,6 +32,7 @@
 | `HEARTBEAT_SECONDS` | 300 | 처리 중 리스 연장 간격. 서버 리스(기본 1800초)보다 충분히 짧게 둔다 |
 | `CUTPICK_GPU_LOCK` | `/tmp/cutpick-gpu.lock` | GPU 잠금 파일(3장 6). 테스트만 바꾼다 |
 | `CUTPICK_STT_BACKEND` | `auto` | 받아쓰기: `auto`(mlx_whisper가 있으면 mlx, 없으면 faster-whisper, CUDA가 보이면 GPU) · `mlx` · `faster`(`docs/design/worker-linux-gpu.md` 2.3) |
+| `CUTPICK_ANALYSIS_CACHE_DIR`·`_MB`·`_DAYS` | `~/.cache/cutpick/analysis`, 200, 7 | 분석 결과 캐시(`docs/design/worker-analysis-cache.md`). MB나 DAYS가 0이면 끈다. DAYS 상한 14 |
 | `CUTPICK_STT_MODEL` | 비움 | 받아쓰기 모델 이름이나 로컬 경로. 비우면 맥 `mlx-community/whisper-large-v3-turbo`, GPU·CPU `large-v3-turbo`(CPU는 int8) |
 
 ## 3. 루프 동작

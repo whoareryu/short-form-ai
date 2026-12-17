@@ -37,6 +37,8 @@ from apps.editing.app.ports.input.project_use_cases import (
     IssueUploadUrl,
     ListProjects,
     ListShorts,
+    MergePersons,
+    ResetPersons,
     RetryProject,
     SelectProtagonist,
 )
@@ -67,6 +69,8 @@ from apps.editing.app.use_cases.project_use_cases import (
     IssueUploadUrlService,
     ListProjectsService,
     ListShortsService,
+    MergePersonsService,
+    ResetPersonsService,
     RetryProjectService,
     SelectProtagonistService,
 )
@@ -149,6 +153,16 @@ def get_get_project(session: SessionDep, storage: StorageDep, clock: ClockDep,
                     settings: SettingsDep) -> GetProject:
     return GetProjectService(SqlAlchemyProjectRepository(session), SqlAlchemyJobRepository(session),
                              storage, clock, settings)
+
+
+def get_merge_persons(session: SessionDep, storage: StorageDep, clock: ClockDep,
+                      settings: SettingsDep) -> MergePersons:
+    return MergePersonsService(SqlAlchemyProjectRepository(session), storage, clock, settings)
+
+
+def get_reset_persons(session: SessionDep, storage: StorageDep, clock: ClockDep,
+                      settings: SettingsDep) -> ResetPersons:
+    return ResetPersonsService(SqlAlchemyProjectRepository(session), storage, clock, settings)
 
 
 def get_select_protagonist(session: SessionDep, storage: StorageDep, clock: ClockDep,

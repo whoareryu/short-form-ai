@@ -51,9 +51,15 @@ class CreatePhotoProjectRequest(BaseModel):
     photos: list[PhotoRequest] = Field(min_length=1, max_length=5)
 
 
+class PersonMemberResponse(BaseModel):
+    person_id: str
+    thumbnail_url: str
+
+
 class PersonResponse(BaseModel):
     person_id: str
     thumbnail_url: str
+    members: list[PersonMemberResponse]  # 묶음의 원래 인물(대표 포함, 목록 순서). 합치지 않은 인물은 자기 자신만
 
 
 class ProjectResponse(BaseModel):
@@ -121,6 +127,14 @@ class SelectProtagonistRequest(BaseModel):
     person_ids: list[Annotated[str, Field(min_length=1, max_length=100)]] = Field(max_length=20)
     blur_enabled: bool = True
     reframe_enabled: bool = True
+
+
+class MergePersonsRequest(BaseModel):
+    """인물 선택 단계에서 같은 사람인데 갈린 인물을 한 인물로 합친다. 이미 합친 인물의 id는 그 묶음으로 본다."""
+
+    model_config = _FORBID
+
+    person_ids: list[Annotated[str, Field(min_length=1, max_length=100)]] = Field(min_length=2, max_length=20)
 
 
 class TranscriptSegmentResponse(BaseModel):

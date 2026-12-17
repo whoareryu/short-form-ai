@@ -22,7 +22,9 @@ export type SubtitleStyle = "full_subtitle" | "highlight";
 export type FailureCode = "job_failed" | "lease_expired" | "worker_unavailable" | "source_too_long";
 export type JobKind = "preprocess" | "analyze" | "plan" | "render" | "compose" | "promo_render";
 
-export type Person = { person_id: string; thumbnail_url: string };
+export type PersonMember = { person_id: string; thumbnail_url: string };
+// members: 합친 묶음의 원래 인물(대표 포함, 목록 순서). 합치지 않은 인물은 자기 자신만
+export type Person = { person_id: string; thumbnail_url: string; members: PersonMember[] };
 
 export type Project = {
   id: string;
@@ -41,7 +43,7 @@ export type Project = {
   failed_stage: JobKind | null;
   failure_reason: string | null;
   retries_left: number; // 사용자가 더 할 수 있는 다시 시도 횟수. 0이면 영상을 다시 올려야 한다
-  /** 훅 제목 고침(재렌더)이 실패한 시각. status는 done이고 결과는 고치기 전 그대로다. 다시 고치면 null */
+  /** 훅 제목·자막 스타일 고침(재렌더)이 실패한 시각. status는 done이고 결과는 고치기 전 그대로다. 다시 고치면 null */
   rerender_failed_at: string | null;
   source_url: string | null; // 원본 presigned GET. 업로드 전과 사진 프로젝트는 null
   created_at: string;
@@ -61,6 +63,8 @@ export type CreatedPhotoProject = {
 
 /** person_ids 여러 개 = 같은 인물로 합친다. 빈 목록 = 주인공 없음. */
 export type SelectProtagonistRequest = { person_ids: string[]; blur_enabled: boolean; reframe_enabled: boolean };
+/** 인물 선택 단계에서 같은 사람인데 갈린 인물 2~20명을 한 인물로 합친다. 대표는 목록 앞쪽 인물. 펼친 수가 20을 넘으면 422 TooManyMergedPersons. */
+export type MergePersonsRequest = { person_ids: string[] };
 
 export type TranscriptSegment = { segment_id: string; start: number; end: number; text: string };
 /** 준비 전 상태에서도 200 + 빈 목록이다. status(awaiting_transcript_review 이후)를 먼저 보고 읽는다. */
@@ -89,6 +93,8 @@ export type Short = {
 };
 /** 앞뒤 공백을 뗀 1~40자. 같은 값이면 아무것도 하지 않고 done 그대로, 다르면 그 숏폼만 다시 만들어 rendering이 된다. */
 export type EditHookTitleRequest = { hook_title: string };
+/** 영상 프로젝트만(사진은 409). 같은 값이면 done 그대로, 다르면 그 숏폼만 다시 만들어 rendering이 된다. highlight는 자막에 낱말 시각이 있을 때만 낱말을 칠하고, 없으면 풀자막과 같게 보인다. */
+export type EditSubtitleStyleRequest = { style: SubtitleStyle };
 /** 준비 전 상태에서도 200 + 빈 목록이다. status가 done일 때만 읽는다. */
 export type Shorts = { shorts: Short[] };
 

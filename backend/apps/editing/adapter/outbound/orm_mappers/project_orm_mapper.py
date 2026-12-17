@@ -53,6 +53,14 @@ def _short_from_dict(d: dict[str, Any]) -> Short:
     )
 
 
+def _person_to_dict(p: Person) -> dict[str, Any]:
+    """합치지 않은 인물은 예전 모양 그대로 둔다(merged_into는 합친 인물에만)."""
+    d: dict[str, Any] = {"person_id": p.person_id, "thumbnail_name": p.thumbnail_name}
+    if p.merged_into is not None:
+        d["merged_into"] = p.merged_into
+    return d
+
+
 def to_orm(project: Project) -> ProjectOrm:
     return ProjectOrm(
         id=project.id,
@@ -62,7 +70,7 @@ def to_orm(project: Project) -> ProjectOrm:
         size_bytes=project.size_bytes,
         status=project.status.value,
         media_kind=project.media_kind.value if project.media_kind else None,
-        persons=[{"person_id": p.person_id, "thumbnail_name": p.thumbnail_name} for p in project.persons],
+        persons=[_person_to_dict(p) for p in project.persons],
         protagonist_person_ids=list(project.protagonist_person_ids),
         blur_enabled=project.blur_enabled,
         reframe_enabled=project.reframe_enabled,
@@ -97,7 +105,7 @@ def to_entity(row: ProjectOrm) -> Project:
         size_bytes=row.size_bytes,
         status=ProjectStatus(row.status),
         media_kind=MediaKind(row.media_kind) if row.media_kind else None,
-        persons=[Person(p["person_id"], p["thumbnail_name"]) for p in row.persons],
+        persons=[Person(p["person_id"], p["thumbnail_name"], p.get("merged_into")) for p in row.persons],
         protagonist_person_ids=row.protagonist_person_ids,
         blur_enabled=row.blur_enabled,
         reframe_enabled=row.reframe_enabled,

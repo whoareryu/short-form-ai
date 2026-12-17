@@ -5,6 +5,8 @@ import type {
   CreatePhotoProjectRequest,
   CreateProjectRequest,
   EditHookTitleRequest,
+  EditSubtitleStyleRequest,
+  MergePersonsRequest,
   Project,
   SelectProtagonistRequest,
   Shorts,
@@ -31,12 +33,16 @@ export const completeUpload = (id: string) => api<Project>(`${P}/${id}/upload-co
 export const getProject = (id: string) => api<Project>(`${P}/${id}`);
 export const selectProtagonist = (id: string, req: SelectProtagonistRequest) =>
   api<Project>(`${P}/${id}/protagonist`, post(req));
+export const mergePersons = (id: string, req: MergePersonsRequest) => api<Project>(`${P}/${id}/persons/merge`, post(req));
+export const resetPersons = (id: string) => api<Project>(`${P}/${id}/persons/reset`, post());
 export const getTranscript = (id: string) => api<Transcript>(`${P}/${id}/transcript`);
 export const confirmTranscript = (id: string, req: ConfirmTranscriptRequest) =>
   api<Project>(`${P}/${id}/transcript/confirm`, post(req));
 export const getShorts = (id: string) => api<Shorts>(`${P}/${id}/shorts`);
 export const editHookTitle = (id: string, shortId: string, req: EditHookTitleRequest) =>
   api<Project>(`${P}/${id}/shorts/${encodeURIComponent(shortId)}/hook-title`, post(req));
+export const editSubtitleStyle = (id: string, shortId: string, req: EditSubtitleStyleRequest) =>
+  api<Project>(`${P}/${id}/shorts/${encodeURIComponent(shortId)}/style`, post(req));
 export const retryProject = (id: string) => api<Project>(`${P}/${id}/retry`, post());
 
 /**
