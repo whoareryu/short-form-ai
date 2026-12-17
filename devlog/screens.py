@@ -9,6 +9,7 @@ import os
 import shutil
 import signal
 import subprocess
+import sys
 import tempfile
 import time
 import urllib.request
@@ -121,17 +122,21 @@ def _stop(server: subprocess.Popen) -> None:
 
 
 def capture(root: Path, run=subprocess.run, popen=subprocess.Popen) -> list[Path]:
-    """화면을 빌드해 띄우고 찍은 뒤, 달라진 그림만 재료 폴더에 둔다."""
+    """화면을 빌드해 띄우고 찍은 뒤, 달라진 그림만 재료 폴더에 둔다. 오류·빈 화면은 찍기 도구가 빼고 표준 오류에
+남긴 까닭을 로그로 옮긴다(모두 빠지면 그날 일지는 카드로 만든다)."""
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp)
         media(tmp / "media", run)
         server = _serve(_copy(root / "frontend", tmp / "frontend"), run, popen)
         try:
-            out = run([str(CAPTURE_PY), str(SHOOT), f"http://127.0.0.1:{PORT}", str(tmp / "media"), str(tmp / "shots")],
-                      capture_output=True, text=True, check=True).stdout
+            done = run([str(CAPTURE_PY), str(SHOOT), f"http://127.0.0.1:{PORT}", str(tmp / "media"), str(tmp / "shots")],
+                       capture_output=True, text=True, check=True)
         finally:
             _stop(server)
-        return keep_changed([Path(line) for line in out.split()], root / OUT)
+        for line in (done.stderr or "").splitlines():  # 오류·빈 화면은 찍지 않았다(shoot.broken). 어떤 화면이 왜인지 남긴다
+            if line.startswith("캡처 실패"):
+                print(line, file=sys.stderr)
+        return keep_changed([Path(line) for line in done.stdout.split()], root / OUT)
 
 
 def refresh(root: Path, day: date, run=subprocess.run, popen=subprocess.Popen) -> list[Path]:

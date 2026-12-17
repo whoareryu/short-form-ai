@@ -2,6 +2,7 @@ import os
 import subprocess
 from datetime import date
 
+import pytest
 from PIL import Image, ImageDraw
 
 from devlog import screens
@@ -100,3 +101,43 @@ def test_copy_leaves_env_files_and_build_output_behind(tmp_path):
     out = screens._copy(fe, tmp_path / "copy")
     files = sorted(str(p.relative_to(out)) for p in out.rglob("*") if p.is_file())
     assert files == ["app/page.tsx", "package.json"]
+
+
+# 2026-12-17: 가짜 API가 인물 응답 계약을 못 따라가 인물 고르기 화면이 Next.js 오류 화면으로 찍혔고, 그 그림이 개발
+# 일지 첫 장면에 들어갔다. 찍기 도구가 찍기 직전 화면 글자·스크립트 오류·응답 코드로 거른다.
+@pytest.mark.parametrize("text, errors, status, why", [
+    ("This page couldn’t load\nReload to try again, or go back.", [], 200, "This page couldn’t load"),
+    ("Application error: a client-side exception has occurred", [], 200, "Application error"),
+    ("Unhandled Runtime Error\nTypeError: x is undefined", [], 200, "Unhandled Runtime Error"),
+    ("404\nThis page could not be found.", [], 404, "응답 404"),
+    ("프로그램 · --:--:--:--\n프로젝트를\n찾을 수 없어요\n주소가 잘못되었거나", [], 200, "프로젝트를 찾을 수 없어요"),
+    ("주인공을 골라 주세요 AI가 영상에서 3명을 찾았어요", ["TypeError: p.members is undefined"], 200, "스크립트 오류"),
+    ("  \n ", [], 200, "빈 화면"),
+])
+def test_shoot_flags_error_and_empty_screens(text, errors, status, why):
+    from devlog.capture.shoot import broken
+
+    assert why in broken(text, errors, status)
+
+
+def test_shoot_passes_normal_screen():
+    from devlog.capture.shoot import broken
+
+    assert broken("주인공을 골라 주세요\nAI가 영상에서 3명을 찾았어요. 같은 사람 합치기", [], 200) is None
+
+
+def test_capture_keeps_only_good_shots_and_logs_failures(monkeypatch, tmp_path, capsys):
+    good = _png(tmp_path / "upload.png")
+    monkeypatch.setattr(screens, "media", lambda folder, run: folder)
+    monkeypatch.setattr(screens, "_copy", lambda src, dest: dest)
+    monkeypatch.setattr(screens, "_serve", lambda frontend, run, popen: None)
+    monkeypatch.setattr(screens, "_stop", lambda server: None)
+
+    def run(cmd, **kw):
+        return subprocess.CompletedProcess(cmd, 0, stdout=f"{good}\n",
+                                           stderr="캡처 실패 protagonist: 오류 화면 글자 'This page couldn’t load'\n")
+
+    kept = screens.capture(tmp_path / "root", run=run)
+    assert [p.name for p in kept] == ["upload.png"]
+    assert not (tmp_path / "root" / screens.OUT / "protagonist.png").exists()
+    assert "캡처 실패 protagonist" in capsys.readouterr().err
