@@ -119,3 +119,21 @@ def test_first_scene_pushes_in_and_later_scenes_hold(tmp_path):
     assert np.abs(_frame(out, 0.05) - _frame(out, 1.9)).mean() > 2  # 첫 2초에 움직인다
     assert np.abs(_frame(out, 2.1) - _frame(out, 2.5)).mean() < 1  # 그 뒤 멈춘다
     assert np.abs(_frame(out, 3.5) - _frame(out, 5.0)).mean() < 1  # 둘째 장면은 정지
+
+
+@pytest.mark.parametrize("text", ["같은 사람이 둘로 나뉘던 문제, 오늘 고쳤어요",
+                                  "얼굴이 조금만 돌아가도 다른 사람으로 봤던 인물 묶기를 오늘 처음부터 다시 고쳐 썼어요"])
+def test_hook_head_and_subtitle_stay_in_instagram_safe_area(text):
+    from PIL import ImageDraw
+
+    def drawn(paint):
+        img = Image.new("RGBA", (frames.W, frames.H), (0, 0, 0, 0))
+        paint(img)
+        return img.getchannel("A").getbbox()
+
+    hook = drawn(lambda img: frames._hook(img, text))
+    head = drawn(lambda img: frames._running_head(ImageDraw.Draw(img), text))
+    sub = drawn(lambda img: frames._subtitle(ImageDraw.Draw(img), text, []))
+    assert hook[1] >= 220 and head[1] >= 220  # 인스타 위 UI 아래
+    assert sub[3] <= 1540  # 인스타 아래 UI(약 380px) 위
+    assert max(hook[2], head[2], sub[2]) <= frames.W - frames.RIGHT_SAFE

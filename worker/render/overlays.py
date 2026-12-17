@@ -19,7 +19,6 @@ WHITE, BLACK, YELLOW = (255, 255, 255, 255), (0, 0, 0, 255), (0xF2, 0xC1, 0x4E, 
 HOOK_BAND = (160, 460)  # 위쪽 반투명 띠의 세로 범위
 SUB_TOP = H * 2 // 3  # 자막은 아래쪽 1/3 안에만
 SUB_CENTER = 1460  # 자막 덩어리의 세로 가운데(화면 맨 아래 앱 버튼을 피한다)
-CAPTION_TOP_CENTER = sum(HOOK_BAND) // 2  # 홍보 영상 위쪽 문구의 세로 가운데: 훅 띠 자리(훅은 첫 1.5초뿐, 첫 장면 문구는 늘 아래). 사진 자리(460~)를 가리지 않는다
 SUB_STROKE = 10
 SUB_SHADOW = (6, 10, 0.6)  # 자막 그림자: 아래로 6px, 흐림 반경 10, 진하기 60%
 
@@ -234,25 +233,5 @@ def end_card_png(text: str, dest: Path) -> Path:
     img = Image.new("RGBA", (W, H), (0, 0, 0, 190))
     font, lines = _fit(_clean(text), W - 2 * 80, 5, 80, 40)
     _draw_block(ImageDraw.Draw(img), lines, font, H / 2)
-    img.save(dest)
-    return dest
-
-
-AI_BADGE_TOP = 660  # "AI 음성" 표시 윗변: 훅 띠(160~460, 위쪽 문구도 이 안) 아래, 인스타 상단 UI 밖
-AI_BADGE_RIGHT = 40
-
-
-def ai_voice_badge_png(dest: Path) -> Path:
-    """오른쪽 위 작은 "AI 음성" 글자, 반투명 어두운 둥근 바탕."""
-    img = _canvas()
-    draw = ImageDraw.Draw(img)
-    font = _font(34)
-    text = "AI 음성"
-    left, top, right, bottom = draw.textbbox((0, 0), text, font=font)
-    pad_x, pad_y = 22, 12
-    box_w, box_h = right - left + 2 * pad_x, bottom - top + 2 * pad_y
-    x0, y0 = W - AI_BADGE_RIGHT - box_w, AI_BADGE_TOP
-    draw.rounded_rectangle((x0, y0, x0 + box_w, y0 + box_h), radius=box_h // 2, fill=(0, 0, 0, 150))
-    draw.text((x0 + pad_x - left, y0 + pad_y - top), text, font=font, fill=WHITE)
     img.save(dest)
     return dest

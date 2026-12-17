@@ -61,16 +61,34 @@ def mono_or_text(text: str, size: int) -> ImageFont.FreeTypeFont:
     return font("mono" if text.isascii() else "text", size)
 
 
+DEPENDENT = ("수", "것", "때", "줄", "적", "듯", "만큼")  # 의존명사: 앞 낱말과 떼어 줄을 넘기지 않는다
+JOSA = ("", "이", "가", "을", "를", "은", "는", "도", "만", "에", "로", "으로", "에서", "이다", "예요", "이에요", "처럼", "이라")
+AUXILIARY = ("있", "없", "하", "되")  # 보조 용언 첫 글자(있어서·없다·하는·되는)
+
+
+def _bad_break(word: str) -> bool:
+    """이 낱말 앞에서 줄을 바꾸면 어색한가: 의존명사(+조사)나 보조 용언으로 시작한다."""
+    word = word.strip("\"'“”‘’()[]")
+    return any(word == d + j for d in DEPENDENT for j in JOSA) or word.startswith(AUXILIARY)
+
+
 def balance(lines: list[str], text: str, f: ImageFont.FreeTypeFont, max_w: int) -> list[str]:
-    """두 줄로 나뉜 한 문단은 두 줄 길이가 가장 비슷한 띄어쓰기에서 다시 나눈다(뒷줄에 낱말 하나만 남지 않게)."""
+    """두 줄로 나뉜 한 문단은 두 줄 길이가 가장 비슷한 띄어쓰기에서 다시 나눈다(뒷줄에 낱말 하나만 남지 않게).
+    의존명사·보조 용언 앞은 피하고(벌점 max_w의 1/4), 쉼표 뒤를 고른다(가산점 max_w의 1/10)."""
     if len(lines) != 2 or "\n" in text:
         return lines
     words = text.split()
-    splits = [(" ".join(words[:k]), " ".join(words[k:])) for k in range(1, len(words))]
-    fits = [pair for pair in splits if max(f.getlength(p) for p in pair) <= max_w]
+    splits = [(k, " ".join(words[:k]), " ".join(words[k:])) for k in range(1, len(words))]
+    fits = [s for s in splits if max(f.getlength(p) for p in s[1:]) <= max_w]
     if not fits:
         return lines
-    return list(min(fits, key=lambda pair: max(f.getlength(p) for p in pair)))
+
+    def score(split: tuple[int, str, str]) -> float:
+        k, head, tail = split
+        return (max(f.getlength(head), f.getlength(tail)) + max_w / 4 * _bad_break(words[k])
+                - max_w / 10 * head.endswith(","))
+
+    return list(min(fits, key=score)[1:])
 
 
 def fit(text: str, role: str, max_w: int, max_lines: int, size: int, min_size: int) -> tuple[ImageFont.FreeTypeFont, list[str]]:
@@ -163,14 +181,14 @@ def end_card_png(title: str, sub: str, dest: Path, foot: str = "") -> Path:
     draw.rectangle((MARGIN, END_RULE_Y, MARGIN + 64, END_RULE_Y + 6), fill=COBALT)
     y = END_RULE_Y + 64
     if title.strip():
-        f, lines = fit(_clean(title), "display", W - 2 * MARGIN, 2, 112, 56)
+        f, lines = fit(_clean(title), "display", W - MARGIN - RIGHT_SAFE, 2, 112, 56)
         top, bottom = _ink_box(f)
         for line in lines:
             draw.text((MARGIN, y - top), line, font=f, fill=WHITE)
             y += round((bottom - top) * 1.3)
         y += 20
     if sub.strip():
-        f, lines = fit(_clean(sub), "text", W - 2 * MARGIN, 3, 50, 34)
+        f, lines = fit(_clean(sub), "text", W - MARGIN - RIGHT_SAFE, 3, 50, 34)
         top, bottom = _ink_box(f)
         for line in lines:
             draw.text((MARGIN, y - top), line, font=f, fill=SOFT)
@@ -186,7 +204,7 @@ def _draw_foot(draw: ImageDraw.ImageDraw, text: str) -> None:
     f, lines = fit(text, "mono" if text.isascii() else "text", W - MARGIN - RIGHT_SAFE, 2, 34, 26)
     top, bottom = _ink_box(f)
     y = END_FOOT_Y
-    draw.line((MARGIN, y - 28, W - RIGHT_SAFE, y - 28), fill=(51, 65, 85), width=2)
+    draw.line((MARGIN, y - 28, W - RIGHT_SAFE - 1, y - 28), fill=(51, 65, 85), width=2)  # 끝 화소 899(상자 오른쪽 900)
     for line in lines:
         draw.text((MARGIN, y - top), line, font=f, fill=SOFT)
         y += round((bottom - top) * 1.5)
