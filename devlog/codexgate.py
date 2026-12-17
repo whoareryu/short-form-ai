@@ -6,14 +6,15 @@
   기준: 문장이 자연스러운가, AI가 만든 티가 나는 디자인인가, 첫 2초가 주의를 끄는가, 오탈자·잘린 글자가 있는가.
 - 화면 글자와 대본(timeline)이 같은지는 기계가 정한다(devlog/ocrcheck.py, 2026-12-17 사용자 결정). OCR 불일치는 그
   자체로 실패다. codex가 '오탈자·대본 불일치'를 짚으면 기대 글자(expected)와 보인 글자(seen) 인용을 요구하고, 둘이
-  정규화 뒤 같거나 인용이 비면 근거 없는 지적으로 보고 판정을 한 번 다시 받는다(고치기 횟수와 따로). 다시 받아도
-  근거 없는 지적이 남으면 그 지적만 빼고 나머지 막는(blocking) 지적으로 판정한다. 다른 기준의 지적은 그대로 센다.
+  둘 다 있고 정규화 뒤 같으면 근거 없는 지적으로 보고 판정을 한 번 다시 받는다(고치기 횟수와 따로). 다시 받아도
+  근거 없는 지적이 남으면 그 지적만 빼고, 남은 지적이 하나라도 있으면(제안 포함) 실패다. 다른 기준의 지적은 그대로
+  센다. OCR에 웹 오류 문구(깨진 화면 캡처)가 읽혀도 실패다.
 - 통과하지 못하면 고칠 수 있는 종류(개발 일지, 가상 상품)는 지적을 대본·구성표 재생성(claude -p)에 넣어 다시 만들고
   다시 묻는다. 판정은 최대 MAX_ROUNDS번. 전후 비교와 커머스 변형(var-)은 고치지 않는다(var는 캡션 바이트·영상 sha256이
   게시 전 검사 gate.json과 같아야 해서 다시 만들면 그 검사를 다시 거쳐야 한다).
 - codex를 찾지 못하거나 실행·응답이 잘못되면 올리지 않는다(fail closed).
 - 판정마다 out/codex.jsonl에 한 줄(at, kind, folder, source, round, pass, issues, error, video_sha256, caption_sha256,
-  ocr(장면별 일치 점수), dropped(뺀 근거 없는 지적), rejudged(다시 받은 횟수)).
+  ocr(장면별 일치 점수), ocr_errors(오류 문구), dropped(실제로 뺀 근거 없는 지적), rejudged(다시 받은 횟수)).
   통과하면 항목 폴더에 codex.json(그 영상·캡션 sha256)을 남긴다.
 - 예전 방식(배경음악)으로 만든 편은 고칠 수 있는 종류면 판정 전에 새 방식으로 다시 만든다(그 밖은 소리 칸에 '알 수 없음').
 """
@@ -46,7 +47,7 @@ LATER = 7  # 그 뒤 고르게 뽑는 장 수
 CELL = (270, 480)
 COLS = 4
 MISMATCH = "오탈자·대본 불일치"  # 이 기준의 지적만 인용(expected·seen)이 근거가 된다
-CRITERIA = ("문장", "디자인", "첫 2초", "잘림·겹침·깨짐", MISMATCH, "소리", "기타")
+CRITERIA = ("문장", "디자인", "첫 2초", "잘림·겹침·깨짐", MISMATCH, "화면 오류", "소리", "기타")
 ISSUE = {"type": "object", "additionalProperties": False,
          "required": ["criterion", "blocking", "text", "expected", "seen"],
          "properties": {"criterion": {"type": "string", "enum": list(CRITERIA)}, "blocking": {"type": "boolean"},
@@ -83,6 +84,8 @@ PROMPT = """너는 인스타그램 릴스를 게시 직전에 검수하는 한�
 3. 첫 2초: 첫 다섯 칸과 첫 음성 문장만으로 넘기지 않고 멈추게 하는가.
 4. 글자: 오탈자, 화면 밖으로 잘리거나 겹친 글자, 깨진 글자가 있는가.
 5. 소리: 배경음악 없이 음성과 효과음만 있는 것이 정상이다. 통합 크기는 -14 LUFS 안팎이 정상이다.
+6. 화면 오류: 오류 화면(예: "This page couldn't load", "Application error", "404"), 빈 화면·빈 캡처, 브라우저
+   개발자 도구, 영어 오류 문구가 한 칸이라도 보이면 criterion "화면 오류", blocking true로 막는다.
 "AI 생성"·"가상 상품" 같은 표시 배지와 캡션 첫 줄 안내는 법적 표시라 빼라고 하지 않는다.
 
 화면 글자와 timeline 글이 같은지는 기계 OCR이 이미 확인했다(texts_json의 ocr_check: 장면 번호, 대본 글, 일치 여부).
@@ -96,8 +99,8 @@ issues에는 고칠 점을 구체적으로(어느 글·어느 시각, 어떻게 
 {note}JSON 하나만 출력한다: {{"pass": true|false, "issues": [{{"criterion": "...", "blocking": true|false, "text": "...",
 "expected": "", "seen": ""}}]}}
 """
-REJUDGE_NOTE = """참고: 앞 판정의 아래 지적은 기대 글자와 보인 글자가 정규화(공백·문장 부호 제외) 뒤 같거나 인용이 없어
-근거가 없다고 보고 뺐다. 같은 글자를 다르다고 하지 말고, 화면을 다시 보고 판정한다.
+REJUDGE_NOTE = """참고: 앞 판정의 아래 지적은 기대 글자와 보인 글자가 정규화(공백·문장 부호 제외) 뒤 같아 근거가 없다고
+보고 뺐다. 같은 글자를 다르다고 하지 말고, 화면을 다시 보고 판정한다.
 <dropped_json>
 {dropped}
 </dropped_json>
@@ -112,10 +115,9 @@ class CodexError(RuntimeError):
 @dataclass
 class Verdict:
     passed: bool
-    issues: list[str]  # 근거 없는 지적을 뺀 지적(OCR 불일치 포함)
+    issues: list[str]  # 지적(OCR 불일치 포함). 근거 없는 지적은 review가 뺐을 때만 빠진다
     error: str | None = None
-    groundless: list[str] = field(default_factory=list)  # 근거 없는 '오탈자·대본 불일치' 지적
-    blocking: bool = False  # issues에 막는 지적이 있는가(codex)
+    groundless: list[str] = field(default_factory=list)  # issues 가운데 근거 없는 '오탈자·대본 불일치' 지적
 
 
 def find_codex(home: Path | None = None) -> Path | None:
@@ -214,11 +216,11 @@ def music_free(folder: Path, kind: str) -> bool:
 
 
 def groundless(issue: dict) -> bool:
-    """'오탈자·대본 불일치' 지적인데 기대 글자와 보인 글자가 정규화 뒤 같거나 한쪽 인용이 비었다."""
+    """'오탈자·대본 불일치' 지적인데 기대 글자와 보인 글자가 둘 다 있고 정규화 뒤 같다(한쪽이 비면 실제 지적이다)."""
     if issue["criterion"] != MISMATCH:
         return False
     expected, seen = ocrcheck.normalize(issue["expected"]), ocrcheck.normalize(issue["seen"])
-    return not expected or not seen or expected == seen
+    return bool(expected) and expected == seen
 
 
 def issue_line(issue: dict) -> str:
@@ -230,7 +232,7 @@ def issue_line(issue: dict) -> str:
 
 def _valid_issue(i) -> bool:
     return (isinstance(i, dict) and i.get("criterion") in CRITERIA and isinstance(i.get("blocking"), bool)
-            and all(isinstance(i.get(k), str) for k in ("text", "expected", "seen")))
+            and all(isinstance(i.get(k), str) for k in ("text", "expected", "seen")) and bool(i["text"].strip()))
 
 
 def judge_with_codex(sheet: Path, texts: dict, audio: dict, kind: str, codex: Path | None = None,
@@ -265,10 +267,8 @@ def judge_with_codex(sheet: Path, texts: dict, audio: dict, kind: str, codex: Pa
     if not (isinstance(data, dict) and isinstance(data.get("pass"), bool) and isinstance(data.get("issues"), list)
             and all(_valid_issue(i) for i in data["issues"])):
         raise CodexError(f"codex 응답 형식이 틀렸다: {str(data)[:200]}")
-    issues = [i for i in data["issues"] if i["text"].strip()]
-    real = [i for i in issues if not groundless(i)]
-    return Verdict(data["pass"], [issue_line(i) for i in real], groundless=[issue_line(i) for i in issues if groundless(i)],
-                   blocking=any(i["blocking"] for i in real))
+    return Verdict(data["pass"], [issue_line(i) for i in data["issues"]],
+                   groundless=[issue_line(i) for i in data["issues"] if groundless(i)])
 
 
 def kind_of(folder: Path, kind: str) -> str:
@@ -372,14 +372,15 @@ def review(folder: Path, video: str, kind: str, base: Path, *, judge: Judge = ju
         path = folder / video
         row = {"at": now().isoformat(timespec="seconds"), "kind": kind, "folder": folder.name, "round": n,
                "video_sha256": sha256(path), "caption_sha256": sha256(folder / "caption.txt")}
-        extra = {"ocr": None, "dropped": [], "rejudged": 0}
+        extra = {"ocr": None, "ocr_errors": [], "dropped": [], "rejudged": 0}
         try:
             texts = texts_for(folder, video, kind, variants_dir)
             fades = fades_for(folder, kind, variants_dir)
-            checks = ocrcheck.check(path, texts.get("timeline") or [], duration(path), fades)
-            extra["ocr"] = [{"scene": c.scene, "at": c.at, "score": c.score, "seen": c.seen[:120]} for c in checks]
-            if checks:  # 일치 여부만 보여 준다(OCR이 잘못 읽은 글자를 codex가 오탈자 증거로 옮겨 적지 않게)
-                texts["ocr_check"] = [{"scene": c.scene, "text": c.expected, "match": c.ok} for c in checks]
+            ocr = ocrcheck.check(path, texts.get("timeline") or [], duration(path), fades)
+            extra["ocr"] = [{"scene": c.scene, "at": c.at, "score": c.score, "seen": c.seen[:120]} for c in ocr.scenes]
+            extra["ocr_errors"] = [{"at": t, "line": line} for t, line in ocr.errors]
+            if ocr.scenes:  # 일치 여부만 보여 준다(OCR이 잘못 읽은 글자를 codex가 오탈자 증거로 옮겨 적지 않게)
+                texts["ocr_check"] = [{"scene": c.scene, "text": c.expected, "match": c.ok} for c in ocr.scenes]
             with tempfile.TemporaryDirectory(prefix="cutpick-review-") as tmp:
                 sheet = contact_sheet(path, Path(tmp) / "sheet.jpg", fades, texts.get("timeline") or [])
                 audio = audio_facts(path, music_free(folder, kind))
@@ -387,13 +388,13 @@ def review(folder: Path, video: str, kind: str, base: Path, *, judge: Judge = ju
                 if not verdict.passed and verdict.groundless:  # 근거 없는 글자 지적: 한 번만 다시 받는다
                     extra["rejudged"] = 1
                     verdict = judge(sheet, texts, audio, kind, note=verdict.groundless)
-                if not verdict.passed and verdict.groundless:  # 그래도 남으면 그 지적만 빼고 판정한다
-                    verdict = Verdict(not verdict.blocking, verdict.issues, groundless=verdict.groundless,
-                                      blocking=verdict.blocking)
-            extra["dropped"] = verdict.groundless
-            ocr_issues = ocrcheck.issues(checks)
-            if ocr_issues:  # OCR 불일치는 그 자체로 실패다
-                verdict = Verdict(False, ocr_issues + verdict.issues, groundless=verdict.groundless, blocking=True)
+                if not verdict.passed and verdict.groundless:  # 그래도 남으면 그 지적만 빼고, 남은 지적이 있으면 실패
+                    rest = [i for i in verdict.issues if i not in verdict.groundless]
+                    extra["dropped"] = verdict.groundless
+                    verdict = Verdict(not rest, rest)
+            ocr_issues = ocrcheck.issues(ocr)
+            if ocr_issues:  # OCR 불일치·오류 화면은 그 자체로 실패다
+                verdict = Verdict(False, ocr_issues + verdict.issues, groundless=verdict.groundless)
         except (CodexError, ocrcheck.OcrError, OSError, ValueError, KeyError, subprocess.SubprocessError) as e:
             verdict = Verdict(False, [], f"{type(e).__name__}: {e}")
         _log(base, {**row, "source": texts_source(folder, kind), "pass": verdict.passed, "issues": verdict.issues,

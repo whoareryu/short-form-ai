@@ -27,7 +27,7 @@
 - `frames.py`: 장면 정지 화면, 글자·숫자·기록 카드, 안내 화면
 - `make.py`, `video.py`: 장면 잇기·음성 FFmpeg 명령, 음성 길이에 장면 맞추기, 효과음(worker `render.sfx`)
 - `codexgate.py`: 게시 전 codex 교차검증(접촉 시트·글·소리 측정 → 판정 JSON, 근거 없는 글자 지적은 한 번 다시 받고 빼기, 고칠 수 있으면 다시 만들기, 최대 3번, 안 되면 올리지 않음)
-- `ocrcheck.py`: 화면 글자 OCR 대조(장면마다 프레임 → RapidOCR 한국어 → 대본과 일치 점수, 0.8 미만이면 실패)
+- `ocrcheck.py`: 화면 글자 OCR 대조(장면마다 프레임 → RapidOCR 한국어 → 자막 단위 일치 점수, 0.8 미만이면 실패, 웹 오류 문구가 읽히면 실패). 배포 때 `python -m devlog.ocrcheck`로 모델을 미리 받는다
 - `hashtags.py`: 해시태그 묶음 돌려 쓰기(고르기, 3일 뒤 인사이트 모으기, 낮은 묶음 교체)
 - `publish.py`: 인스타그램 릴스 게시(R2 서명 주소 → 컨테이너 → 상태 확인 → 게시), 인사이트 조회, 만료 없는 시스템 사용자 토큰
 - `unpublish.py`: 계정 릴스 목록에서 중복 후보 찾기(`posts.json` 같은 kind+source, 캡션 첫 줄), 지정한 릴스 지우기(`DELETE /<IG_MEDIA_ID>`)
