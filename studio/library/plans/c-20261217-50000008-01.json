@@ -1,0 +1,165 @@
+{
+  "concept": {
+    "id": "c-20261217-50000008-01",
+    "taxonomy_version": 4,
+    "brand": {
+      "kind": "virtual",
+      "name": "온결담"
+    },
+    "product": {
+      "name": "온결담 유약 물결 도자기 머그컵",
+      "category": "생활/건강",
+      "asset_ids": []
+    },
+    "target": "연말 선물이나 나를 위한 머그컵을 찾는 사람",
+    "angle": "겹겹이 감싼 포장을 차례로 풀어 마지막에 물결 유약 머그가 드러나는 개봉기",
+    "hook": "unboxing_open",
+    "format": "unboxing",
+    "cta": "search",
+    "evidence": [
+      "yt:c_P4gAlXBzg",
+      "yt:lZ21O-gyyx0",
+      "yt:VwgqIyNvAaY",
+      "naver:50000008:도자기 머그컵"
+    ],
+    "disclosure": {
+      "ai": true,
+      "ad": false,
+      "affiliate": false
+    }
+  },
+  "script": {
+    "concept_id": "c-20261217-50000008-01",
+    "prompt_ref": "plan@v1",
+    "lines": [
+      {
+        "beat": "hook",
+        "text": "상자 뚜껑, 지금 열립니다",
+        "seconds": 2.0
+      },
+      {
+        "beat": "context",
+        "text": "열었더니 종이 포장이 또 한 겹",
+        "seconds": 2.5
+      },
+      {
+        "beat": "product_reveal",
+        "text": "마지막 겹 속엔 물결무늬 머그컵",
+        "seconds": 3.0
+      },
+      {
+        "beat": "demo",
+        "text": "따뜻한 차를 담으니 김이 솔솔",
+        "seconds": 3.0
+      },
+      {
+        "beat": "result",
+        "text": "연말 책상 분위기가 포근해졌어요",
+        "seconds": 2.5
+      },
+      {
+        "beat": "cta",
+        "text": "온결담 머그컵, 검색해 보세요",
+        "seconds": 2.5
+      }
+    ]
+  },
+  "storyboard": {
+    "concept_id": "c-20261217-50000008-01",
+    "reference_id": null,
+    "shots": [
+      {
+        "n": 1,
+        "beat": "hook",
+        "seconds": 2.0,
+        "camera": "push_in",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-gift-box-lid-opening"
+        },
+        "render": "i2v",
+        "prompt_ref": null
+      },
+      {
+        "n": 2,
+        "beat": "context",
+        "seconds": 2.5,
+        "camera": "tilt_down",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-kraft-paper-layers"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 3,
+        "beat": "product_reveal",
+        "seconds": 3.0,
+        "camera": "pull_out",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-open-box-linen"
+        },
+        "render": "i2v",
+        "prompt_ref": null
+      },
+      {
+        "n": 4,
+        "beat": "demo",
+        "seconds": 3.0,
+        "camera": "static",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-wood-table-steam"
+        },
+        "render": "i2v",
+        "prompt_ref": null
+      },
+      {
+        "n": 5,
+        "beat": "result",
+        "seconds": 2.5,
+        "camera": "pan_right",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-winter-desk-warm-light"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 6,
+        "beat": "cta",
+        "seconds": 2.5,
+        "camera": "push_in",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-winter-desk-warm-light"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      }
+    ]
+  },
+  "meta": {
+    "prompt_ref": "plan@v1",
+    "attempts": 1,
+    "created_at": "2026-12-17T19:26:54+09:00",
+    "inputs": [
+      "yt:c_P4gAlXBzg",
+      "yt:Tj-fltJZBfA",
+      "yt:lZ21O-gyyx0",
+      "yt:1Qbd83Go8vg",
+      "yt:vRHkHhbo230",
+      "yt:VwgqIyNvAaY",
+      "naver:50000008:도자기 머그컵"
+    ]
+  }
+}

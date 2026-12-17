@@ -1,0 +1,165 @@
+{
+  "concept": {
+    "id": "c-20261217-50000008-03",
+    "taxonomy_version": 4,
+    "brand": {
+      "kind": "virtual",
+      "name": "온결담"
+    },
+    "product": {
+      "name": "온결담 물결 도자기 머그컵",
+      "category": "생활/건강",
+      "asset_ids": []
+    },
+    "target": "겨울철 집이나 책상에서 따뜻한 음료를 자주 마시는 사람",
+    "angle": "요즘 살림템처럼 '따라 사고 싶은' 분위기를 머그 하나의 유약 물결과 김 오르는 장면으로 보여 준다",
+    "hook": "social_proof",
+    "format": "product_showcase",
+    "cta": "search",
+    "evidence": [
+      "naver:50000008:도자기 머그컵",
+      "yt:9_cnIBd9TCY",
+      "yt:ScEIr3LiOio",
+      "yt:AEu47lBMCf8"
+    ],
+    "disclosure": {
+      "ai": true,
+      "ad": false,
+      "affiliate": false
+    }
+  },
+  "script": {
+    "concept_id": "c-20261217-50000008-03",
+    "prompt_ref": "plan@v1",
+    "lines": [
+      {
+        "beat": "hook",
+        "text": "한 명 사면 옆자리도 따라 산대요",
+        "seconds": 2.0
+      },
+      {
+        "beat": "product_reveal",
+        "text": "물결 무늬를 두른 도자기 머그예요",
+        "seconds": 2.5
+      },
+      {
+        "beat": "demo",
+        "text": "따끈한 차를 담으면 김이 솔솔",
+        "seconds": 2.8
+      },
+      {
+        "beat": "proof",
+        "text": "빛 따라 유약 색이 은은하게 달라져요",
+        "seconds": 3.0
+      },
+      {
+        "beat": "result",
+        "text": "책상 한 칸이 겨울 카페가 됐어요",
+        "seconds": 2.7
+      },
+      {
+        "beat": "cta",
+        "text": "온결담 머그, 검색해 보세요",
+        "seconds": 2.0
+      }
+    ]
+  },
+  "storyboard": {
+    "concept_id": "c-20261217-50000008-03",
+    "reference_id": null,
+    "shots": [
+      {
+        "n": 1,
+        "beat": "hook",
+        "seconds": 2.0,
+        "camera": "pan_right",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-office-desk-row"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 2,
+        "beat": "product_reveal",
+        "seconds": 2.5,
+        "camera": "push_in",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-warm-wood-table"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 3,
+        "beat": "demo",
+        "seconds": 2.8,
+        "camera": "static",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-warm-wood-table"
+        },
+        "render": "i2v",
+        "prompt_ref": null
+      },
+      {
+        "n": 4,
+        "beat": "proof",
+        "seconds": 3.0,
+        "camera": "pan_left",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-window-sunlight"
+        },
+        "render": "i2v",
+        "prompt_ref": null
+      },
+      {
+        "n": 5,
+        "beat": "result",
+        "seconds": 2.7,
+        "camera": "pull_out",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-winter-desk"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 6,
+        "beat": "cta",
+        "seconds": 2.0,
+        "camera": "push_in",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-winter-desk"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      }
+    ]
+  },
+  "meta": {
+    "prompt_ref": "plan@v1",
+    "attempts": 1,
+    "created_at": "2026-12-17T19:27:32+09:00",
+    "inputs": [
+      "yt:9_cnIBd9TCY",
+      "yt:ZzkY9U6ZGf4",
+      "yt:0uU1MSSoIXY",
+      "yt:ScEIr3LiOio",
+      "yt:J8WMu_GTiBw",
+      "yt:AEu47lBMCf8",
+      "naver:50000008:도자기 머그컵"
+    ]
+  }
+}

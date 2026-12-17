@@ -1,0 +1,181 @@
+{
+  "concept": {
+    "id": "c-20261217-50000008-07",
+    "taxonomy_version": 4,
+    "brand": {
+      "kind": "virtual",
+      "name": "온결담"
+    },
+    "product": {
+      "name": "온결담 도자기 머그컵",
+      "category": "생활/건강",
+      "asset_ids": []
+    },
+    "target": "집이나 책상에서 따뜻한 음료를 자주 마시는 사람",
+    "angle": "머그컵 오래 깔끔하게 쓰는 순서를 마지막 한 가지를 감춘 채 알려 준다",
+    "hook": "curiosity_gap",
+    "format": "how_to",
+    "cta": "search",
+    "evidence": [
+      "yt:8BpicBhJQmI",
+      "yt:-qr66zHTl1E",
+      "naver:50000008:도자기 머그컵"
+    ],
+    "disclosure": {
+      "ai": true,
+      "ad": false,
+      "affiliate": false
+    }
+  },
+  "script": {
+    "concept_id": "c-20261217-50000008-07",
+    "prompt_ref": "plan@v2",
+    "lines": [
+      {
+        "beat": "hook",
+        "text": "머그컵, 마지막 순서에서 갈려요",
+        "seconds": 2.0
+      },
+      {
+        "beat": "product_reveal",
+        "text": "기준은 이 온결담 도자기 머그컵",
+        "seconds": 2.5
+      },
+      {
+        "beat": "demo",
+        "text": "첫째, 다 마시면 바로 물에 헹구기",
+        "seconds": 3.0
+      },
+      {
+        "beat": "demo",
+        "text": "둘째, 부드러운 스펀지로 닦기",
+        "seconds": 3.0
+      },
+      {
+        "beat": "twist",
+        "text": "마지막은 엎기 전에 바닥 굽 확인",
+        "seconds": 3.0
+      },
+      {
+        "beat": "result",
+        "text": "굽에 고인 물까지 말려야 끝이에요",
+        "seconds": 3.0
+      },
+      {
+        "beat": "cta",
+        "text": "온결담 머그컵, 검색해 보세요",
+        "seconds": 2.5
+      }
+    ]
+  },
+  "storyboard": {
+    "concept_id": "c-20261217-50000008-07",
+    "reference_id": null,
+    "shots": [
+      {
+        "n": 1,
+        "beat": "hook",
+        "seconds": 2.0,
+        "camera": "push_in",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-kitchen-counter"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 2,
+        "beat": "product_reveal",
+        "seconds": 2.5,
+        "camera": "pull_out",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-kitchen-counter"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 3,
+        "beat": "demo",
+        "seconds": 3.0,
+        "camera": "pan_right",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-sink-side"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 4,
+        "beat": "demo",
+        "seconds": 3.0,
+        "camera": "pan_left",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-sink-side"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 5,
+        "beat": "twist",
+        "seconds": 3.0,
+        "camera": "tilt_down",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-drying-shelf"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 6,
+        "beat": "result",
+        "seconds": 3.0,
+        "camera": "tilt_up",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-drying-shelf"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 7,
+        "beat": "cta",
+        "seconds": 2.5,
+        "camera": "static",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-kitchen-counter"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      }
+    ]
+  },
+  "meta": {
+    "prompt_ref": "plan@v2",
+    "attempts": 1,
+    "created_at": "2026-12-17T20:09:08+09:00",
+    "inputs": [
+      "yt:-qr66zHTl1E",
+      "yt:R4Mj42zu19o",
+      "yt:8BpicBhJQmI",
+      "yt:PXE5JqyPgYs",
+      "yt:7-IojKBu7vw",
+      "naver:50000008:도자기 머그컵"
+    ]
+  }
+}
