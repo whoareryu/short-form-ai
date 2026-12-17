@@ -4,8 +4,8 @@
   (통합 크기·최고 크기, 효과음 자리).
 - 판정은 JSON `{"pass": bool, "issues": [...]}`(codex exec --output-schema). 기준: 문장이 자연스러운가, AI가 만든 티가
   나는 디자인인가, 첫 2초가 주의를 끄는가, 오탈자·잘린 글자가 있는가.
-- 통과하지 못하면 고칠 수 있는 종류(개발 일지, 가상 상품)는 지적을 대본·구성표 재생성(claude -p)에 넣어 다시 만들고
-  다시 묻는다. 판정은 최대 MAX_ROUNDS번. 전후 비교와 커머스 변형(var-)은 고치지 않는다(var는 캡션 바이트·영상 sha256이
+- 통과하지 못하면 고칠 수 있는 종류(개발 일지, 가상 상품, 전후 비교)는 지적을 대본·구성표·문구 재생성(claude -p)에 넣어
+  다시 만들고 다시 묻는다. 판정은 최대 MAX_ROUNDS번. 커머스 변형(var-)은 고치지 않는다(var는 캡션 바이트·영상 sha256이
   게시 전 검사 gate.json과 같아야 해서 다시 만들면 그 검사를 다시 거쳐야 한다).
 - codex를 찾지 못하거나 실행·응답이 잘못되면 올리지 않는다(fail closed).
 - 판정마다 out/codex.jsonl에 한 줄(at, kind, folder, source, round, pass, issues, error, video_sha256, caption_sha256).
@@ -285,7 +285,7 @@ def texts_for(folder: Path, video: str, kind: str, variants_dir: Path | None = N
     if storyboard:
         out.update(_storyboard_texts(storyboard))
     if kind == "beforeafter":
-        out.update({k: meta[k] for k in ("label", "hook_title") if meta.get(k)})
+        out.update({k: meta[k] for k in ("label", "hook_title", "narration", "timeline") if meta.get(k)})
     return out
 
 
@@ -353,7 +353,8 @@ def texts_source(folder: Path, kind: str) -> str | None:
 
 
 def default_fixer(folder: Path, kind: str) -> Fixer | None:
-    """개발 일지는 그날을 고칠 점과 함께 다시 만들고, 가상 상품은 같은 사진으로 구성표를 다시 쓴다. 나머지는 없음."""
+    """개발 일지는 그날을 고칠 점과 함께 다시 만들고, 가상 상품은 같은 사진으로 구성표를, 전후 비교는 같은 원본·장면으로
+    문구를 다시 쓴다. 나머지(var)는 없음."""
     if kind == "devlog":
         from devlog.make import make
 
@@ -363,4 +364,8 @@ def default_fixer(folder: Path, kind: str) -> Fixer | None:
         from devlog.promoreel import rework
 
         return lambda issues: rework(folder, issues)
+    if kind == "beforeafter":
+        from devlog.beforeafter import rework as rework_beforeafter
+
+        return lambda issues: rework_beforeafter(folder, issues)
     return None

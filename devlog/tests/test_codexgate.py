@@ -263,3 +263,21 @@ def test_promo_rework_with_fake_claude_then_pass(tmp_path, gpu_lock_file, monkey
     assert meta["audio"]["music"] is False and meta["audio"]["sfx"][0]["name"] == "pop"
     assert codexgate.sha256(folder / "reel.mp4") != before and (folder / "caption.txt").read_bytes() == caption
     assert judge.seen[1][0]["hook_title"] == "차 한 잔으로 밤이 달라져요"
+
+
+def test_beforeafter_texts_and_fixer(tmp_path, monkeypatch):
+    """전후 비교는 음성 대본·장면 목록을 codex에 넘기고, 지적을 받으면 beforeafter.rework로 다시 만든다."""
+    folder = tmp_path / reelqueue.QUEUE / "ba-x-short-1"
+    folder.mkdir(parents=True)
+    (folder / "caption.txt").write_text("원본 4분 → 숏폼 27초\n", encoding="utf-8")
+    timeline = [{"from": 0.0, "to": 2.6, "text": "4분 드론 영상, 27초만 남겼어요"}]
+    (folder / "meta.json").write_text(json.dumps({"source": "ba-x", "label": "원본 4분 → 숏폼 27초",
+                                                  "narration": ["4분 드론 영상, 27초만 남겼어요"], "timeline": timeline},
+                                                 ensure_ascii=False), encoding="utf-8")
+    texts = codexgate.texts_for(folder, "reel.mp4", "beforeafter")
+    assert texts["narration"] == ["4분 드론 영상, 27초만 남겼어요"] and texts["timeline"] == timeline
+    seen = []
+    monkeypatch.setattr("devlog.beforeafter.rework", lambda f, issues: seen.append((f, issues)))
+    codexgate.default_fixer(folder, "beforeafter")(["첫 2초가 약하다"])
+    assert seen == [(folder, ["첫 2초가 약하다"])]
+    assert codexgate.default_fixer(folder, "var") is None

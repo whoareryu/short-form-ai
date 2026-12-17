@@ -27,6 +27,7 @@
 - `frames.py`: 장면 정지 화면, 글자·숫자·기록 카드, 안내 화면
 - `make.py`, `video.py`: 장면 잇기·음성 FFmpeg 명령, 음성 길이에 장면 맞추기, 효과음(worker `render.sfx`)
 - `codexgate.py`: 게시 전 codex 교차검증(접촉 시트·글·소리 측정 → 판정 JSON, 고칠 수 있으면 다시 만들기, 최대 3번, 안 되면 올리지 않음)
+- `beforeafter.py`: 전후 비교 릴스(원본 화면 가득 훑기·음성 훅 → CutPick이 고른 장면 화면 가득 → 마무리 카드), 워터마크 원본 제외(`WATERMARKED`)·글자 없는 구간(`CLEAN`), 교차검증 지적으로 문구만 다시 쓰는 `rework`
 - `hashtags.py`: 해시태그 묶음 돌려 쓰기(고르기, 3일 뒤 인사이트 모으기, 낮은 묶음 교체)
 - `publish.py`: 인스타그램 릴스 게시(R2 서명 주소 → 컨테이너 → 상태 확인 → 게시), 인사이트 조회, 만료 없는 시스템 사용자 토큰
 - `unpublish.py`: 계정 릴스 목록에서 중복 후보 찾기(`posts.json` 같은 kind+source, 캡션 첫 줄), 지정한 릴스 지우기(`DELETE /<IG_MEDIA_ID>`)

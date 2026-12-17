@@ -1,4 +1,10 @@
 import importlib.util
+import json
+import os
+import subprocess
+import sys
+
+from PIL import Image
 
 from devlog import ROOT
 
@@ -18,7 +24,64 @@ def test_graph_mute_short_uses_silence_only():
 
 
 def test_cues_whoosh_at_both_cuts_and_ding_at_outro():
-    assert demo_reel.cues(30.0) == [("pop", 0.0), ("whoosh", 4.0), ("whoosh", 34.0), ("ding", 34.4)]
+    assert demo_reel.cues(30.0) == [("pop", 0.0), ("whoosh", 3.0), ("whoosh", 33.0), ("ding", 33.4)]
+    assert demo_reel.cues(30.0, 2.6, 3.3) == [("pop", 0.0), ("whoosh", 2.6), ("whoosh", 32.6), ("ding", 33.0)]
+
+
+def test_graph_mixes_voices_at_their_starts_and_moves_playhead():
+    graph = demo_reel.filter_graph(600.0, 30.0, False, True, 2.6, 3.3, [0.15, 3.0], (900, 20))
+    assert "[7:a]" in graph and "[8:a]" in graph and "adelay=150:all=1" in graph and "adelay=3000:all=1" in graph
+    assert "amix=inputs=3" in graph and "[6:v]" in graph and "t/2.6" in graph
+    assert "[7:a]" not in demo_reel.filter_graph(600.0, 30.0, False, True)
+
+
+def test_recut_command_cuts_each_span_full_screen(tmp_path):
+    cmd = demo_reel.recut_command(tmp_path / "s.mp4", [{"start": 1.0, "end": 4.0}, {"start": 10.0, "end": 12.5}],
+                                  tmp_path / "o.mp4")
+    assert cmd.count("-i") == 2 and cmd[cmd.index("-ss") + 1] == "1.000" and "2.500" in cmd
+    graph = cmd[cmd.index("-filter_complex") + 1]
+    assert "crop=1080:1920" in graph and "concat=n=2" in graph and "-an" in cmd
+
+
+def test_playhead_fills_from_left(tmp_path):
+    width, height = demo_reel.playhead(tmp_path / "bar.png")
+    with Image.open(tmp_path / "bar.png") as im:
+        assert im.size == (2 * width, height)
+        assert im.getpixel((0, 5))[3] == 255 and im.getpixel((2 * width - 1, 5))[3] == 0
+
+
+def _video(path, seconds, size="320x180", audio=True):
+    cmd = ["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", f"testsrc2=s={size}:d={seconds}:r=25"]
+    if audio:
+        cmd += ["-f", "lavfi", "-i", f"sine=frequency=300:duration={seconds}", "-shortest", "-c:a", "aac"]
+    subprocess.run(cmd + ["-c:v", "libx264", "-pix_fmt", "yuv420p", str(path)], check=True)
+    return path
+
+
+def _seconds(path):
+    return float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0",
+                                 str(path)], capture_output=True, text=True, check=True).stdout)
+
+
+def test_script_renders_full_screen_recut_with_voice(tmp_path, fake_sfx_dir):
+    """실제 FFmpeg로: 원본 일부 구간 훑기 2.6초 + EDL 두 구간(3초+2초)을 화면 가득 + 마무리 3.3초, 음성 하나."""
+    source = _video(tmp_path / "src.mp4", 20)
+    short = _video(tmp_path / "short.mp4", 4, "108x192")
+    voice = tmp_path / "v.wav"
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "sine=frequency=500:duration=1",
+                    str(voice)], check=True)
+    edl = tmp_path / "edl.json"
+    edl.write_text(json.dumps({"cuts": [{"start": 2.0, "end": 5.0}, {"start": 10.0, "end": 12.0}]}), encoding="utf-8")
+    out = tmp_path / "reel.mp4"
+    subprocess.run([sys.executable, str(ROOT / "devlog/scripts/demo_reel.py"), str(source), str(short), str(out),
+                    "--source-label", "20초 영상, 5초만 남겼어요", "--credit", "원본: 시험", "--cuts", str(edl),
+                    "--pick-label", "두 장면만 골라 이었어요", "--intro", "2.6", "--outro-seconds", "3.3",
+                    "--voice", str(voice), "0.15", "--scan", "1", "18"],
+                   check=True, env={**os.environ, "CUTPICK_SFX_DIR": str(fake_sfx_dir)})
+    assert abs(_seconds(out) - (2.6 + 5.0 + 3.3)) < 0.15
+    info = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height",
+                           "-of", "csv=p=0", str(out)], capture_output=True, text=True, check=True).stdout.strip()
+    assert info == "1080,1920"
 
 
 def test_long_credit_wraps_inside_screen():
