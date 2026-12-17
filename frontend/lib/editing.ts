@@ -96,6 +96,7 @@ export function uploadToStorage(
 export const MULTIPART_THRESHOLD = 100 * 1024 * 1024;
 const PART_CONCURRENCY = 4;
 const PART_ATTEMPTS = 4; // 파트마다 처음 + 재시도 3번(1·2·4초 뒤)
+const COMPLETE_ATTEMPTS = 3; // 합치기는 일시 오류면 2번 더(2·4초 뒤)
 
 /**
  * 파트 하나를 올리고 ETag를 돌려준다. R2 CORS가 ETag 헤더를 노출해야 읽을 수 있다.
@@ -133,6 +134,13 @@ export async function uploadMultipart(
 ): Promise<Project> {
   const started = await startMultipartUpload(id);
   const { upload_id, part_size, parts } = started;
+  /** 사용자가 취소했으면 올린 파트를 버리고 멈춘다. 시작을 기다리는 사이에 취소할 수 있어 리스너만으로는 모자란다. */
+  const throwIfCancelled = () => {
+    if (!signal.aborted) return;
+    abortMultipartUpload(id, { upload_id }).catch(() => {}); // 못 버려도 버킷 수명 규칙이 하루 뒤 지운다
+    throw new DOMException("aborted", "AbortError");
+  };
+  throwIfCancelled();
   const stop = new AbortController(); // 한 파트가 끝내 실패하면 나머지 파트도 멈춘다
   const onOuterAbort = () => stop.abort();
   signal.addEventListener("abort", onOuterAbort, { once: true });
@@ -171,13 +179,22 @@ export async function uploadMultipart(
     if (stop.signal.aborted) throw new DOMException("aborted", "AbortError");
   } catch (e) {
     stop.abort();
-    abortMultipartUpload(id, { upload_id }).catch(() => {}); // 못 버려도 버킷 수명 규칙이 하루 뒤 지운다
+    abortMultipartUpload(id, { upload_id }).catch(() => {});
     throw e;
   } finally {
     signal.removeEventListener("abort", onOuterAbort);
   }
-  return completeMultipartUpload(id, {
-    upload_id,
-    parts: parts.map((p, i) => ({ part_number: p.part_number, etag: etags[i] })),
-  });
+  throwIfCancelled();
+  const req = { upload_id, parts: parts.map((p, i) => ({ part_number: p.part_number, etag: etags[i] })) };
+  // 합치기가 오래 걸려 503(저장소)이나 502·504·524(터널 시간 초과)가 나면 다시 부른다.
+  // 이미 합쳤으면 서버가 크기 확인으로 이어 가므로 안전하다
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await completeMultipartUpload(id, req);
+    } catch (e) {
+      const transient = e instanceof ApiError && [502, 503, 504, 524].includes(e.status);
+      if (!transient || attempt >= COMPLETE_ATTEMPTS || signal.aborted) throw e;
+      await sleep(2000 * attempt);
+    }
+  }
 }

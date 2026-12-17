@@ -95,3 +95,28 @@ def test_unconfigured_storage_fails_multipart_with_storage_unavailable():
         storage.start_multipart(KEY, content_type="video/mp4")
     with pytest.raises(StorageUnavailable):
         storage.abort_multipart(KEY, "u1")
+
+
+def test_complete_uses_separate_long_timeout_client_without_retries():
+    """합치기는 큰 파일에서 오래 걸린다. 다른 호출(15초, 재시도 2번)과 따로, Cloudflare 응답 제한(약 100초) 안에서 기다린다."""
+    client = create_r2_client("https://acc.r2.cloudflarestorage.com", "key-id", "secret")
+    slow = create_r2_client("https://acc.r2.cloudflarestorage.com", "key-id", "secret", read_timeout=80, max_retries=0)
+    assert (slow.meta.config.read_timeout, slow.meta.config.retries["total_max_attempts"]) == (80, 1)
+    storage = R2ObjectStorage(client, "bucket", complete_client=slow)
+    with Stubber(slow) as stub:
+        stub.add_response("complete_multipart_upload", {})
+        storage.complete_multipart(KEY, "u1", [(1, '"a"')])
+        stub.assert_no_pending_responses()
+
+
+def test_multipart_storage_dependency_requires_both_ports():
+    from apps.editing.dependencies.editing_dependencies import get_multipart_storage
+
+    storage = UnconfiguredObjectStorage()
+    assert get_multipart_storage(storage) is storage
+
+    class OnlyObjectStorage:
+        pass
+
+    with pytest.raises(TypeError):
+        get_multipart_storage(OnlyObjectStorage())

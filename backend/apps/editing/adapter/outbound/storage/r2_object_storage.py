@@ -14,31 +14,33 @@ _NOT_FOUND = {"404", "NoSuchKey", "NotFound"}
 _NO_UPLOAD = {"NoSuchUpload"}  # 이미 합쳤거나 취소한 멀티파트 업로드
 _BAD_PARTS = {"InvalidPart", "InvalidPartOrder", "EntityTooSmall"}  # 사용자가 보낸 파트 목록이 틀렸다
 
+
 # complete·업로드 완료는 DB 행 잠금을 잡은 채 head를 부른다. 기본값(60초+60초, 재시도)이면 R2가 느릴 때
 # 커넥션 풀이 마른다. 재시도 2번이면 최악 3 × (5 + 15)초에 대기 시간이 더해진다
-_CLIENT_CONFIG = Config(
-    signature_version="s3v4",
-    connect_timeout=5,
-    read_timeout=15,
-    retries={"max_attempts": 2, "mode": "standard"},
-)
-
-
-def create_r2_client(endpoint_url: str, access_key_id: str, secret_access_key: str) -> Any:
-    """R2용 boto3 S3 클라이언트."""
+def create_r2_client(endpoint_url: str, access_key_id: str, secret_access_key: str, *,
+                     read_timeout: int = 15, max_retries: int = 2) -> Any:
+    """R2용 boto3 S3 클라이언트. 기본은 짧게 끊는다. 멀티파트 합치기용은 길게, 재시도 없이 만든다."""
+    config = Config(
+        signature_version="s3v4",
+        connect_timeout=5,
+        read_timeout=read_timeout,
+        retries={"max_attempts": max_retries, "mode": "standard"},
+    )
     return boto3.client(
         "s3",
         endpoint_url=endpoint_url,
         aws_access_key_id=access_key_id,
         aws_secret_access_key=secret_access_key,
         region_name="auto",
-        config=_CLIENT_CONFIG,
+        config=config,
     )
 
 
 class R2ObjectStorage(ObjectStorage, MultipartUploadStorage):
-    def __init__(self, client: Any, bucket: str) -> None:
+    def __init__(self, client: Any, bucket: str, *, complete_client: Any = None) -> None:
+        """complete_client는 멀티파트 합치기만 쓴다(큰 파일은 오래 걸린다). 없으면 client."""
         self._client = client
+        self._complete_client = complete_client or client
         self._bucket = bucket
 
     def presign_put(self, key: str, *, content_type: str | None, content_length: int | None,
@@ -88,15 +90,15 @@ class R2ObjectStorage(ObjectStorage, MultipartUploadStorage):
     def complete_multipart(self, key: str, upload_id: str, parts: list[tuple[int, str]]) -> None:
         upload = {"Parts": [{"PartNumber": n, "ETag": etag} for n, etag in parts]}
         self._call("complete_multipart_upload", Bucket=self._bucket, Key=key, UploadId=upload_id,
-                   MultipartUpload=upload)
+                   MultipartUpload=upload, client=self._complete_client)
 
     def abort_multipart(self, key: str, upload_id: str) -> None:
         self._call("abort_multipart_upload", Bucket=self._bucket, Key=key, UploadId=upload_id)
 
-    def _call(self, operation: str, **params: Any) -> dict:
+    def _call(self, operation: str, *, client: Any = None, **params: Any) -> dict:
         """멀티파트 호출. 업로드가 없으면 빈 응답, 파트가 틀리면 InvalidUpload, 나머지는 저장소 장애."""
         try:
-            return getattr(self._client, operation)(**params)
+            return getattr(client or self._client, operation)(**params)
         except ClientError as error:
             code = error.response.get("Error", {}).get("Code")
             if code in _NO_UPLOAD:
