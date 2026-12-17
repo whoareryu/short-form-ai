@@ -179,7 +179,7 @@ def test_build_voices_hook_pick_and_outro(tmp_path):
     assert call["label"] == "10분 캠핑 영상에서 건진 장면이에요" and call["strong"] == (20.0, 23.0)
     meta = reelqueue._meta(made[0])
     assert meta["audio"]["voice"]["style"] == "M1" and meta["narration"] == voice.said
-    assert [c["at"] for c in meta["audio"]["sfx"]] == [0.0, 0.8, 2.6, 32.6, 33.0]
+    assert [c["at"] for c in meta["audio"]["sfx"]] == [0.0, 2.0, 2.6, 32.6, 33.0]  # 2초에 맞대기로 넘어가는 whoosh
     assert meta["render"]["cut_count"] == 9 and meta["render"]["strong"] == {"start": 20.0, "end": 23.0}
     assert [t["from"] for t in meta["timeline"]] == [0.0, 2.6, 11.6, 23.6, 32.6]
     assert meta["timeline"][0] == {"from": 0.0, "to": 2.6, "text": "10분 캠핑 영상에서 건진 장면이에요",

@@ -30,6 +30,11 @@ def test_cues_whoosh_at_both_cuts_and_ding_at_outro():
     assert demo_reel.cues(30.0, 2.6, 3.3, True)[1] == ("whoosh", demo_reel.STRONG_FULL)
 
 
+def test_strong_scene_fills_first_two_seconds():
+    """첫 2초는 가장 센 장면만 화면 가득(맞대기는 그 뒤, codex 지적 2026-12-18)."""
+    assert demo_reel.STRONG_FULL >= 2.0
+
+
 def test_graph_strong_opens_full_then_splits():
     graph = demo_reel.filter_graph(247.0, 27.0, False, True, 3.2, 3.3, [0.15], (900, 20), strong=True)
     assert "[7:v]" in graph and "[8:v]" in graph and "[9:a]" in graph and "[7:a]" not in graph

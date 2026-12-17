@@ -37,7 +37,7 @@ TRACK_X0, TRACK_X1 = MARGIN, W - 180
 TRACK = (51, 65, 85)
 PANEL = INK + (TAPE_ALPHA,)  # 막대 뒤 잉크 판(테이프와 같은 불투명도, 어떤 화면 위에서도 읽히게)
 HALF = H // 2  # 위아래 맞대기의 이음매
-STRONG_FULL = 0.8  # 가장 센 장면을 화면 가득 보이는 길이(초), 그 뒤 위아래 맞대기
+STRONG_FULL = 2.0  # 가장 센 장면을 화면 가득 보이는 길이(초), 그 뒤 위아래 맞대기. 첫 2초는 그 장면만(codex 지적, 2026-12-18)
 SPLIT_TRACK_Y = 640  # 맞대기 위 절반 안 원본 길이 막대(이음매의 큰 제목 테이프보다 위)
 LABEL = 48  # 화면 글자 최소 크기(px). 끝 화면 출처 표기(크레딧)만 예외로 작게 둔다
 CREDIT = 28
@@ -332,6 +332,8 @@ def main() -> None:
         short_len = probe_seconds(short)
         mute = a.mute_short or bool(a.cuts)
         if a.strong:
+            if a.intro <= STRONG_FULL:
+                raise SystemExit(f"--intro({a.intro})가 가장 센 장면 길이 {STRONG_FULL}초보다 길어야 맞대기를 보인다")
             split_overlay(a.source_label, t / "intro.png", dur, short_len, scan_to - scan_from, a.intro - STRONG_FULL)
             full_overlay(a.source_label, t / "full.png")
         else:
