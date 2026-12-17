@@ -207,12 +207,15 @@ def _session(ort, path, providers):
 
 def load_plate_detector() -> DetectPlates | None:
     vehicle, plate = models.MODEL_DIR / VEHICLE_MODEL, models.MODEL_DIR / PLATE_MODEL  # 테스트가 MODEL_DIR을 바꾼다
-    if not (vehicle.is_file() and plate.is_file()):
+    missing = [p.name for p in (vehicle, plate) if not p.is_file()]
+    if missing:
+        log.warning("번호판 모델이 없어 번호판을 가리지 않는다(scripts/fetch_models.sh): %s", ", ".join(missing))
         return None
     try:
         import cv2
         import onnxruntime as ort
-    except ImportError:
+    except ImportError as e:
+        log.warning("onnxruntime·cv2를 불러오지 못해 번호판을 가리지 않는다: %s", e)
         return None
     providers = [CUDA, "CPUExecutionProvider"] if CUDA in ort.get_available_providers() else ["CPUExecutionProvider"]
     vs, ps = _session(ort, vehicle, providers), _session(ort, plate, providers)

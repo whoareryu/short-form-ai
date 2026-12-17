@@ -155,14 +155,18 @@ def test_decode_rtdetr_sigmoid_threshold_and_corner_boxes():
     assert b == pytest.approx((0.4, 0.45, 0.2, 0.1, 0.1), abs=1e-5)
 
 
-def test_load_plate_detector_none_without_model_files(tmp_path, monkeypatch):
+def test_load_plate_detector_none_without_model_files(tmp_path, monkeypatch, caplog):
     monkeypatch.setattr(models, "MODEL_DIR", tmp_path)
     assert load_plate_detector() is None
     (tmp_path / plates.VEHICLE_MODEL).write_bytes(b"x")
+    caplog.clear()
     assert load_plate_detector() is None  # 둘 다 있어야 한다
+    [record] = caplog.records  # 어떤 파일이 없는지 경고 한 줄
+    assert record.levelname == "WARNING" and plates.PLATE_MODEL in record.getMessage()
+    assert plates.VEHICLE_MODEL not in record.getMessage()
 
 
-def test_load_plate_detector_none_without_onnxruntime(tmp_path, monkeypatch):
+def test_load_plate_detector_none_without_onnxruntime(tmp_path, monkeypatch, caplog):
     for name in plates.MODELS:
         (tmp_path / name).write_bytes(b"x")
     monkeypatch.setattr(models, "MODEL_DIR", tmp_path)
@@ -175,6 +179,7 @@ def test_load_plate_detector_none_without_onnxruntime(tmp_path, monkeypatch):
 
     monkeypatch.setattr(builtins, "__import__", no_ort)
     assert load_plate_detector() is None
+    assert any("onnxruntime" in r.getMessage() for r in caplog.records if r.levelname == "WARNING")
 
 
 needs_models = pytest.mark.skipif(not all((models.MODEL_DIR / n).is_file() for n in plates.MODELS),

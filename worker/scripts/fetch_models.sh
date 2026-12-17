@@ -32,7 +32,7 @@ keep() {
 }
 
 fetch() {
-  curl -fL --retry 3 -o "$DIR/$2.part" "$1"
+  curl -fL --retry 3 --connect-timeout 10 --max-time 600 -o "$DIR/$2.part" "$1"
   keep "$2" "$3"
 }
 

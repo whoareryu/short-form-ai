@@ -49,6 +49,10 @@ done
 git merge --ff-only -q "$sha"
 
 (cd worker && uv pip install -q --python .venv/bin/python -r requirements-gpu.txt --excludes excludes-gpu.txt)
+# 번호판 모델이 없을 때만 받는다. 실패해도 배포는 이어 가고 작업자는 번호판 없이 돈다(docs/design/worker-plate-blur.md)
+m=worker/assets/models
+[ -f $m/object_detection_yolox_2022nov.onnx ] && [ -f $m/license_plate_rtdetr_v2_r18vd.onnx ] ||
+  worker/scripts/fetch_models.sh || echo "경고: 번호판 모델을 받지 못했다. 번호판은 가려지지 않는다"
 
 compose=(docker compose -f backend/docker-compose.prod.yml)
 if [ -n "$("${compose[@]}" ps -q)" ]; then
