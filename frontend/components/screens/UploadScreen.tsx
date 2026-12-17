@@ -12,7 +12,15 @@ import { ACCEPT, contentTypeOf, hintOf, issuesOf, readMeta, type Issue, type Vid
 import { LoginRequiredDialog } from "@/components/upload/LoginRequiredDialog";
 import { ApiError } from "@/lib/api";
 import { loadMe, useMe } from "@/lib/auth";
-import { completeUpload, createProject, projectLimitMessage, reissueUploadUrl, uploadToStorage } from "@/lib/editing";
+import {
+  completeUpload,
+  createProject,
+  MULTIPART_THRESHOLD,
+  projectLimitMessage,
+  reissueUploadUrl,
+  uploadMultipart,
+  uploadToStorage,
+} from "@/lib/editing";
 import { bytes, clock2 } from "@/lib/format";
 
 type Picked = { file: File; type: string; url: string; meta: VideoMeta };
@@ -20,7 +28,7 @@ type View =
   | { k: "idle" }
   | { k: "checking" }
   | { k: "uploading"; p: Picked }
-  | { k: "failed"; p: Picked }
+  | { k: "failed"; p: Picked; reason?: string }
   | { k: "invalid"; name: string; issues: Issue[]; hint: string };
 type Progress = { loaded: number; total: number; start: number };
 
@@ -70,23 +78,25 @@ export function UploadScreen() {
     ctrl.current = c;
     setProgress({ loaded: 0, total: p.file.size, start: performance.now() });
     setView({ k: "uploading", p });
+    let sending = false; // 프로젝트를 만든 뒤(올리는 중)의 422는 파일 문제가 아니라 전송 문제다
     try {
       const prev = createdRef.current?.file === p.file ? createdRef.current : null;
       const created = prev
         ? await reissueUploadUrl(prev.id)
         : await createProject({ filename: p.file.name, content_type: p.type, size_bytes: p.file.size, training_consent: consent });
       createdRef.current = { file: p.file, id: created.project.id };
+      sending = true;
       if (c.signal.aborted) return;
       const start = performance.now();
-      await uploadToStorage(
-        created.upload_url,
-        created.upload_headers,
-        p.file,
-        (loaded, total) => setProgress({ loaded, total, start }),
-        c.signal,
-      );
-      if (c.signal.aborted) return;
-      await completeUpload(created.project.id);
+      const onProgress = (loaded: number, total: number) => setProgress({ loaded, total, start });
+      if (p.file.size > MULTIPART_THRESHOLD) {
+        // 큰 파일은 나눠 올린다(파트 병렬, 실패한 파트만 다시). 업로드 완료까지 함께 부른다
+        await uploadMultipart(created.project.id, p.file, onProgress, c.signal);
+      } else {
+        await uploadToStorage(created.upload_url, created.upload_headers, p.file, onProgress, c.signal);
+        if (c.signal.aborted) return;
+        await completeUpload(created.project.id);
+      }
       if (c.signal.aborted) return;
       router.push(`/projects/${created.project.id}`);
     } catch (e) {
@@ -108,6 +118,9 @@ export function UploadScreen() {
       if (limit) {
         setView({ k: "invalid", name: p.file.name, issues: [{ label: "프로젝트 수", reason: limit }], hint: "" });
         dropUrl();
+      } else if (e instanceof ApiError && e.status === 422 && sending) {
+        // 나눠 올린 조각이 맞지 않았다(InvalidUpload). 다시 시도하면 처음부터 새로 올린다
+        setView({ k: "failed", p, reason: "올린 영상 조각이 맞지 않았어요. 다시 시도하면 처음부터 올려요." });
       } else if (e instanceof ApiError && e.status === 422) {
         setView({
           k: "invalid",
@@ -201,7 +214,7 @@ export function UploadScreen() {
   else if (view.k === "uploading" || view.k === "failed") {
     const pct = progress.total ? Math.floor((progress.loaded / progress.total) * 100) : 0;
     panel = (
-      <Uploading p={view.p} pct={pct} text={eta(progress)} failed={view.k === "failed"} onCancel={cancel} onRetry={() => void upload(view.p)} />
+      <Uploading p={view.p} pct={pct} text={eta(progress)} failed={view.k === "failed"} failedText={view.k === "failed" ? view.reason : undefined} onCancel={cancel} onRetry={() => void upload(view.p)} />
     );
   } else if (view.k === "invalid") panel = <Invalid {...view} onPick={pick} />;
   else panel = <Idle onPick={pick} disabled={view.k === "checking"} loggedOut={me === null} />;
@@ -225,7 +238,7 @@ export function UploadScreen() {
               숏폼 2~5편으로 편집해 드려요.
             </p>
             <ul aria-label="올릴 수 있는 영상" className="m-0 flex list-none flex-wrap gap-x-4 gap-y-1 p-0 text-[14px] text-fg-subtle">
-              {["10분 이하", "1080p 이하", "처리 약 5~15분"].map((t) => (
+              {["30분 이하", "1080p 이하", "처리 약 5~15분"].map((t) => (
                 <li key={t} className="flex items-center gap-2">
                   <span aria-hidden="true" className="size-1 rounded-full bg-fg-subtle" />
                   {t}
@@ -371,7 +384,7 @@ export function EntryCards({ active }: { active: "video" | "photo" }) {
 }
 
 const FAQ: [string, string][] = [
-  ["어떤 영상을 올릴 수 있나요?", "MP4, MOV, WEBM 형식의 10분 이하, 1080p 이하 영상을 하나씩 올릴 수 있어요."],
+  ["어떤 영상을 올릴 수 있나요?", "MP4, MOV, WEBM 형식의 30분 이하, 1080p 이하 영상을 하나씩 올릴 수 있어요."],
   ["만드는 데 얼마나 걸리나요?", "보통 5~15분 걸려요. 창을 닫아도 처리 페이지 링크로 다시 들어오면 이어서 볼 수 있어요."],
   ["다른 사람 얼굴이 나와도 괜찮나요?", "주인공이 아닌 얼굴은 기본으로 흐리게 가려져요. 원하면 끌 수도 있어요. 자동차 번호판은 가리지 않으니 공유 전에 확인해 주세요."],
   ["올린 영상은 어떻게 되나요?", "영상을 만드는 데만 쓰고, 일정 기간이 지나면 자동으로 삭제돼요."],
@@ -422,10 +435,11 @@ function Uploading(props: {
   pct: number;
   text: string;
   failed: boolean;
+  failedText?: string; // 없으면 기본 실패 문구
   onCancel: () => void;
   onRetry: () => void;
 }) {
-  const { p, pct, text, failed, onCancel, onRetry } = props;
+  const { p, pct, text, failed, failedText, onCancel, onRetry } = props;
   return (
     <div className="flex flex-1 flex-col gap-6 p-2 md:p-3">
       <div className="flex items-center gap-[18px]">
@@ -448,7 +462,7 @@ function Uploading(props: {
         </div>
       </div>
       <ul className="m-0 flex list-none flex-wrap gap-x-4 gap-y-1 p-0">
-        {["길이 10분 이하", "해상도 1080p"].map((t) => (
+        {["길이 30분 이하", "해상도 1080p"].map((t) => (
           <li key={t} className="text-[13px] font-semibold text-fg-muted">
             <span aria-hidden="true" className="text-accent-text">✓ </span>
             {t}
@@ -459,7 +473,7 @@ function Uploading(props: {
       {failed ? (
         <div role="alert" className="flex flex-col gap-3">
           <span className="text-[15px] font-semibold text-danger">
-            <span aria-hidden="true">✕ </span>업로드를 시작하지 못했어요. 잠시 뒤 다시 시도해 주세요.
+            <span aria-hidden="true">✕ </span>{failedText ?? "업로드를 시작하지 못했어요. 잠시 뒤 다시 시도해 주세요."}
           </span>
           <button type="button" className={PRIMARY} onClick={onRetry}>
             다시 시도

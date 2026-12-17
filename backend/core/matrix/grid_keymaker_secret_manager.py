@@ -24,7 +24,8 @@ class Settings(BaseSettings):
     r2_secret_access_key: SecretStr = SecretStr("")
     r2_bucket: str = ""
     worker_token: SecretStr = SecretStr("")
-    max_upload_bytes: int = 2 * 1024**3
+    # 30분 1080p(휴대폰 16~20Mbps면 3.6~4.5GB)에 여유. S3·R2 단일 PUT 상한(5GiB)과 같아 작은 파일 경로도 그대로 된다
+    max_upload_bytes: int = 5 * 1024**3
     presign_expires_seconds: int = 3600  # 다운로드·작업자 산출물·원본 읽기 URL
     upload_presign_expires_seconds: int = Field(1800, gt=0)  # 사용자 업로드(원본 영상·사진) PUT URL
     job_lease_seconds: int = 1800

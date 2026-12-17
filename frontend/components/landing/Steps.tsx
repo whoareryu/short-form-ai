@@ -16,7 +16,7 @@ const v = (vars: Record<string, string>) => vars as CSSProperties;
 const STEPS: { title: string; desc: string; label: string; bar: string; mock: ReactNode; alt: string }[] = [
   {
     title: "긴 영상을 올려요",
-    desc: "브이로그, 강의, 인터뷰처럼 10분 이하 영상이면 돼요. 올리는 동안 다른 일을 해도 괜찮아요.",
+    desc: "브이로그, 강의, 인터뷰처럼 30분 이하 영상이면 돼요. 올리는 동안 다른 일을 해도 괜찮아요.",
     label: "올리기",
     bar: "bg-clip-1",
     mock: <UploadMock />,
