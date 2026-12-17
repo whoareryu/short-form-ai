@@ -79,6 +79,9 @@ class _Draft(_Strict):
     shots: list[_DraftShot]
 
 
+ONE_PHOTO_SINCE = 2  # plan@v2부터 프롬프트에 "상품 사진 한 장과 배경으로 보여 줄 수 있는 기획만" 조건이 있다
+
+
 def one_photo(hook: str, fmt: str) -> bool:
     """상품 사진 한 장과 배경으로 보여 줄 수 있는 훅·포맷인가."""
     return hook not in NOT_ONE_PHOTO["hook"] and fmt not in NOT_ONE_PHOTO["format"]

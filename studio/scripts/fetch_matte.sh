@@ -24,8 +24,9 @@ if [ -f "$dest" ]; then
     exit 1
   fi
 else
-  # 큰 파일이라 전체 시간은 넉넉히 두고, 1분 넘게 초당 50KB보다 느리면 끊는다
-  curl -sSfL --connect-timeout 10 --max-time 1800 --speed-limit 51200 --speed-time 60 --retry 3 -o "$dest.part" "$URL"
+  # 한 번에 15분, 다시 받기까지 모두 18분 안(deploy.sh는 20분에 끊는다). 1분 넘게 초당 50KB보다 느리면 끊는다
+  curl -sSfL --connect-timeout 10 --max-time 900 --speed-limit 51200 --speed-time 60 --retry 3 --retry-max-time 1080 \
+    -o "$dest.part" "$URL"
   got=$(sha256 "$dest.part")
   if [ "$got" != "$SHA" ]; then
     rm -f "$dest.part"

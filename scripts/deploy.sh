@@ -69,9 +69,10 @@ if [ ! -f worker/assets/sfx/whoosh.wav ] || [ ! -f worker/assets/sfx/pop.wav ] |
   worker/scripts/fetch_sfx.sh || echo "경고: 릴스 효과음을 받지 못했다. 효과음 없이 만든다(worker/scripts/fetch_sfx.sh를 다시 실행한다)"
 fi
 
-# 변형 배경 제거 모델(BiRefNet, git 밖)도 없을 때만 받는다. 받지 못해도 배포는 계속한다(없으면 밤 변형이 게시 전 검사에서 떨어진다)
+# 변형 배경 제거 모델(BiRefNet 224MB, git 밖)도 없을 때만 받는다. 받지 못해도 배포는 계속한다(없으면 밤 변형이 게시 전 검사에서 떨어진다)
+# 자동 배포 한도(90분) 안에서 백엔드 갱신까지 가도록 20분에서 끊는다
 if [ ! -f studio/data/models/BiRefNet-general-bb_swin_v1_tiny-epoch_232.onnx ]; then
-  studio/scripts/fetch_matte.sh || echo "경고: 배경 제거 모델을 받지 못했다. 변형이 검사에서 떨어진다(studio/scripts/fetch_matte.sh를 다시 실행한다)"
+  timeout 1200 studio/scripts/fetch_matte.sh || echo "경고: 배경 제거 모델을 받지 못했다. 변형이 검사에서 떨어진다(studio/scripts/fetch_matte.sh를 다시 실행한다)"
 fi
 
 compose=(docker compose -f backend/docker-compose.prod.yml)

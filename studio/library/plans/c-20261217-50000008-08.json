@@ -1,0 +1,165 @@
+{
+  "concept": {
+    "id": "c-20261217-50000008-08",
+    "taxonomy_version": 4,
+    "brand": {
+      "kind": "virtual",
+      "name": "담온결"
+    },
+    "product": {
+      "name": "담온결 데일리 스테인리스 텀블러",
+      "category": "생활/건강",
+      "asset_ids": []
+    },
+    "target": "텀블러를 매일 쓰는데 남는 냄새가 신경 쓰이는 직장인·학생",
+    "angle": "텀블러 냄새 고민을 짚고 매일 지킬 수 있는 관리 요령 세 단계를 알려 준다",
+    "hook": "pain_point",
+    "format": "how_to",
+    "cta": "search",
+    "evidence": [
+      "naver:50000008:스테인리스 텀블러",
+      "yt:NHJjK03mIxw",
+      "yt:Fs7qXCXkpcw",
+      "yt:8wiAjvr296E"
+    ],
+    "disclosure": {
+      "ai": true,
+      "ad": false,
+      "affiliate": false
+    }
+  },
+  "script": {
+    "concept_id": "c-20261217-50000008-08",
+    "prompt_ref": "plan@v2",
+    "lines": [
+      {
+        "beat": "hook",
+        "text": "텀블러 열 때 어제 커피 냄새 나요?",
+        "seconds": 2.0
+      },
+      {
+        "beat": "product_reveal",
+        "text": "담온결 스텐 텀블러, 관리는 세 단계",
+        "seconds": 2.5
+      },
+      {
+        "beat": "demo",
+        "text": "하나, 다 마시면 바로 물로 헹구기",
+        "seconds": 2.8
+      },
+      {
+        "beat": "demo",
+        "text": "둘, 뚜껑 패킹까지 따로 씻어 주기",
+        "seconds": 2.8
+      },
+      {
+        "beat": "demo",
+        "text": "셋, 뚜껑 열고 완전히 말려 두기",
+        "seconds": 2.8
+      },
+      {
+        "beat": "cta",
+        "text": "담온결 텀블러, 검색해 보세요",
+        "seconds": 2.1
+      }
+    ]
+  },
+  "storyboard": {
+    "concept_id": "c-20261217-50000008-08",
+    "reference_id": null,
+    "shots": [
+      {
+        "n": 1,
+        "beat": "hook",
+        "seconds": 2.0,
+        "camera": "push_in",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-office-desk"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 2,
+        "beat": "product_reveal",
+        "seconds": 2.5,
+        "camera": "tilt_up",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-office-desk"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 3,
+        "beat": "demo",
+        "seconds": 2.8,
+        "camera": "pan_right",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-kitchen-sink"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 4,
+        "beat": "demo",
+        "seconds": 2.8,
+        "camera": "push_in",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-kitchen-sink"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 5,
+        "beat": "demo",
+        "seconds": 2.8,
+        "camera": "pan_left",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-sunny-kitchen-shelf"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 6,
+        "beat": "cta",
+        "seconds": 2.1,
+        "camera": "pull_out",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-sunny-kitchen-shelf"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      }
+    ]
+  },
+  "meta": {
+    "prompt_ref": "plan@v2",
+    "attempts": 1,
+    "created_at": "2026-12-17T20:09:16+09:00",
+    "inputs": [
+      "yt:yzpwl2_dS54",
+      "yt:NHJjK03mIxw",
+      "yt:Fs7qXCXkpcw",
+      "yt:8wiAjvr296E",
+      "yt:kZmwv4a3hqY",
+      "yt:OFbTdFOBwOY",
+      "naver:50000008:스테인리스 텀블러"
+    ]
+  }
+}

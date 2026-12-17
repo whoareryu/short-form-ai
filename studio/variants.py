@@ -54,7 +54,7 @@ from PIL import Image
 from studio import ROOT
 from studio.gen import scene
 from studio.matrix import sample
-from studio.plan import one_photo
+from studio.plan import ONE_PHOTO_SINCE, one_photo
 from studio.rights import AD_BADGE, AD_CAPTION, AI_BADGE, NEEDS_REVIEW, VIRTUAL_BADGE, load_manifest
 from studio.schema import PLANS, Plan
 
@@ -205,15 +205,29 @@ def plan_category(plan: Plan) -> str:
     return plan.concept.product.category
 
 
+def photo_plan(plan: Plan, product: dict) -> bool:
+    """변형(상품 사진 한 장 합성)에 쓸 수 있는 기획: 사진 한 장 조건이 있는 프롬프트(plan@v2 이상)로 만들었고, 훅·포맷이
+    한 장으로 보여 줄 수 있고(studio.plan.NOT_ONE_PHOTO), 각도·대사·상품 이름에 기준 사진과 어긋나는 말(상품
+    plan_avoid, 예: 불 켜지 않은 향초에 "불꽃")이 없다(2026-12-17 QA: v1 how_to 기획의 사용 과정·불 켠 향초)."""
+    ref = plan.meta.prompt_ref if plan.meta else ""
+    if not ref.startswith("plan@v") or int(ref.removeprefix("plan@v")) < ONE_PHOTO_SINCE:
+        return False
+    c = plan.concept
+    if not one_photo(c.hook, c.format):
+        return False
+    text = " ".join([c.angle, c.product.name, *(line.text for line in plan.script.lines)])
+    return not any(word in text for word in product.get("plan_avoid", []))
+
+
 def match_plans(library: dict, plans: dict[str, Plan]) -> tuple[dict[str, list[str]], list[dict]]:
     """(상품 id → 카테고리가 같은 기획 id들, 맞는 기획이 없어 건너뛸 상품 기록). 상품에 category가 없으면 건너뛴다.
-    상품 사진 한 장으로 보여 줄 수 없는 훅·포맷(studio.plan.NOT_ONE_PHOTO)의 기획은 붙이지 않는다.
+    변형에 쓸 수 없는 기획(photo_plan이 거짓)은 붙이지 않는다.
     같은 카테고리 안에서 기획 상품 이름에 상품의 plan_word(예: 텀블러)가 든 기획이 있으면 그것만 고른다(머그 기획이
     텀블러에 붙지 않게). 없으면 카테고리가 같은 기획 전부."""
     matched, skipped = {}, []
     for p in library["product"]:
         ids = [pid for pid, plan in plans.items() if p.get("category") and plan_category(plan) == p["category"]
-               and one_photo(plan.concept.hook, plan.concept.format)]  # 개봉기·하울·비교는 사진 한 장으로 못 보여 준다
+               and photo_plan(plan, p)]  # 개봉기·하울·비교, v1 기획, 기준 사진과 어긋나는 기획은 쓰지 않는다
         named = [pid for pid in ids if p.get("plan_word") and p["plan_word"] in plans[pid].concept.product.name]
         ids = named or ids
         if ids:

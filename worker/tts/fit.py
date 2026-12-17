@@ -19,7 +19,8 @@ def end_card_line(card: dict[str, Any]) -> str:
     2026-12-17 codex 지적). 화면 글(end_card_png)은 칸별로 그대로 그린다."""
     if not card.get("cta"):
         return card["title"]
-    return " ".join(t if t[-1:] in ".?!" else f"{t}." for t in (card["title"].strip(), card["cta"].strip()))
+    parts = [t for t in (card["title"].strip(), card["cta"].strip()) if t]  # 비어 있는 칸은 읽지 않는다
+    return " ".join(t if t[-1:] in ".?!" else f"{t}." for t in parts)
 
 
 def _ceil_tenth(x: float) -> float:

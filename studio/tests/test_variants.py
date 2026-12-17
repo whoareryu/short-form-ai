@@ -18,6 +18,7 @@ from studio.schema import PLANS, Plan, plan_values
 from studio.tests.test_schema import PLAN
 
 LIB = variants.load_library()
+V2_META = {"prompt_ref": "plan@v2", "attempts": 1, "created_at": "2026-12-17T19:00:00+09:00", "inputs": []}  # 사진 한 장 조건
 
 
 def nolock():
@@ -327,6 +328,7 @@ def _cat_plan(folder: Path, pid: str, category: str, name: str = "상품") -> st
     data = json.loads(json.dumps(PLAN))
     data["concept"]["id"], data["concept"]["product"]["category"] = pid, category
     data["concept"]["format"] = "product_showcase"  # 사진 한 장으로 보여 줄 수 있는 포맷(PLAN은 comparison_test)
+    data["meta"] = V2_META
     data["concept"]["product"]["name"] = name
     data["script"]["concept_id"] = data["storyboard"]["concept_id"] = pid
     return _plan_file(folder, data)
@@ -347,6 +349,7 @@ def test_match_plans_keeps_serum_away_from_knit_brush():
     knit_data["concept"]["product"] = {"name": "결고운 니트 정돈 브러시", "category": "패션의류", "asset_ids": []}
     beauty_data["concept"]["product"] = {"name": "모레결 수분 젤크림", "category": "화장품/미용", "asset_ids": []}
     knit_data["concept"]["format"] = beauty_data["concept"]["format"] = "how_to"
+    knit_data["meta"] = beauty_data["meta"] = V2_META
     knit, beauty = Plan.model_validate(knit_data), Plan.model_validate(beauty_data)
     matched, skipped = variants.match_plans(LIB, {"c-knit": knit, "c-beauty": beauty})
     assert matched == {"p-serum": ["c-beauty"]}
@@ -364,6 +367,7 @@ def test_match_plans_prefers_plan_word_within_category():
         data = json.loads(json.dumps(PLAN))
         data["concept"]["product"] = {"name": name, "category": category, "asset_ids": []}
         data["concept"]["hook"], data["concept"]["format"] = hook, fmt
+        data["meta"] = V2_META
         return Plan.model_validate(data)
 
     plans = {"c-mug": plan("물결 도자기 머그컵"), "c-tumbler": plan("스테인리스 텀블러"), "c-misc": plan("욕실 수건")}
@@ -379,6 +383,7 @@ def test_match_plans_drops_plans_one_photo_cannot_show():
         data = json.loads(json.dumps(PLAN))
         data["concept"]["product"] = {"name": name, "category": "생활/건강", "asset_ids": []}
         data["concept"]["hook"], data["concept"]["format"] = hook, fmt
+        data["meta"] = V2_META
         return Plan.model_validate(data)
 
     plans = {"c-haul": plan("curiosity_gap", "haul", "스테인리스 텀블러 4종 세트"),
@@ -390,6 +395,32 @@ def test_match_plans_drops_plans_one_photo_cannot_show():
     matched, skipped = variants.match_plans(LIB, {k: v for k, v in plans.items() if k != "c-ok"})
     assert "p-tumbler" not in matched and "p-mug" not in matched
     assert {"p-tumbler", "p-mug"} <= {s["product"] for s in skipped}
+
+
+def test_photo_plan_needs_v2_and_no_words_against_the_photo():
+    """QA(2026-12-17): v1 how_to 기획(파우치 세 칸에 케이블·영수증, 불 켠 향초)이 변형에 붙었다. v2 조건으로 만든 기획만,
+    기준 사진과 어긋나는 말(상품 plan_avoid)이 없는 것만 쓴다."""
+    candle = next(p for p in LIB["product"] if p["id"] == "p-candle")
+    assert "unlit" in candle["prompt"] and "불꽃" in candle["plan_avoid"]
+
+    def plan(lines, meta=V2_META, angle="선반 위 향초 하나로 연말 분위기"):
+        data = json.loads(json.dumps(PLAN))
+        data["concept"].update({"format": "product_showcase", "angle": angle,
+                                "product": {"name": "온결담 유리 향초", "category": "가구/인테리어", "asset_ids": []}})
+        data["script"]["lines"] = [{"beat": "hook", "text": lines[0], "seconds": 2.0},
+                                   *({"beat": "demo", "text": t, "seconds": 3.0} for t in lines[1:-1]),
+                                   {"beat": "cta", "text": lines[-1], "seconds": 3.0}]
+        if meta:
+            data["meta"] = meta
+        return Plan.model_validate(data)
+
+    ok = ["연말 선반에 자꾸 보이는 그 향초", "원목 선반 위에 하나만 올려도", "온결담, 검색해 보세요"]
+    assert variants.photo_plan(plan(ok), candle)
+    assert not variants.photo_plan(plan(ok, meta=None), candle)  # 생성 기록이 없으면 v1로 본다
+    assert not variants.photo_plan(plan(ok, meta=V2_META | {"prompt_ref": "plan@v1"}), candle)
+    assert not variants.photo_plan(plan([ok[0], "셋째, 불 켜고 조명은 낮추기", ok[-1]]), candle)  # 불 켜지 않은 사진
+    assert not variants.photo_plan(plan(ok, angle="촛불이 번지는 테이블"), candle)
+    assert variants.photo_plan(plan([ok[0], "셋째, 불 켜고 조명은 낮추기", ok[-1]]), {"id": "p-x"})  # 금지어 없는 상품
 
 
 def test_run_plan_next_only_category_plans_and_records_skipped(tmp_path, monkeypatch):

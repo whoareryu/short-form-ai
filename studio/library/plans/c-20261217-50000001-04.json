@@ -1,0 +1,179 @@
+{
+  "concept": {
+    "id": "c-20261217-50000001-04",
+    "taxonomy_version": 4,
+    "brand": {
+      "kind": "virtual",
+      "name": "온결담"
+    },
+    "product": {
+      "name": "내추럴 리넨 스트링 파우치",
+      "category": "패션잡화",
+      "asset_ids": []
+    },
+    "target": "가방 속 소지품을 깔끔하게 나눠 담고 싶은 사람",
+    "angle": "정돈된 완성 모습부터 보여 주고 리넨 파우치 고르는 요령 세 단계를 알려 준다",
+    "hook": "result_first",
+    "format": "how_to",
+    "cta": "search",
+    "evidence": [
+      "naver:50000001:리넨 파우치",
+      "yt:EBKyr1hVPCI",
+      "yt:AfLvrxqBHVQ"
+    ],
+    "disclosure": {
+      "ai": true,
+      "ad": false,
+      "affiliate": false
+    }
+  },
+  "script": {
+    "concept_id": "c-20261217-50000001-04",
+    "prompt_ref": "plan@v2",
+    "lines": [
+      {
+        "beat": "hook",
+        "text": "가방 속이 단정해지는 파우치예요",
+        "seconds": 2.0
+      },
+      {
+        "beat": "product_reveal",
+        "text": "온결담 리넨 스트링 파우치",
+        "seconds": 2.2
+      },
+      {
+        "beat": "demo",
+        "text": "첫째, 담을 물건 크기부터 떠올려요",
+        "seconds": 2.8
+      },
+      {
+        "beat": "demo",
+        "text": "둘째, 입구 여밈 방식을 살펴봐요",
+        "seconds": 2.8
+      },
+      {
+        "beat": "demo",
+        "text": "셋째, 가방과 어울리는 색을 골라요",
+        "seconds": 2.8
+      },
+      {
+        "beat": "result",
+        "text": "이 세 가지면 고르기가 쉬워져요",
+        "seconds": 2.4
+      },
+      {
+        "beat": "cta",
+        "text": "온결담 리넨 파우치, 검색해 보세요",
+        "seconds": 2.4
+      }
+    ]
+  },
+  "storyboard": {
+    "concept_id": "c-20261217-50000001-04",
+    "reference_id": null,
+    "shots": [
+      {
+        "n": 1,
+        "beat": "hook",
+        "seconds": 2.0,
+        "camera": "pull_out",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-tidy-tote-table"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 2,
+        "beat": "product_reveal",
+        "seconds": 2.2,
+        "camera": "push_in",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-linen-beige"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 3,
+        "beat": "demo",
+        "seconds": 2.8,
+        "camera": "pan_right",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-wood-desk"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 4,
+        "beat": "demo",
+        "seconds": 2.8,
+        "camera": "tilt_up",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-window-light"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 5,
+        "beat": "demo",
+        "seconds": 2.8,
+        "camera": "pan_left",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-neutral-bag-corner"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 6,
+        "beat": "result",
+        "seconds": 2.4,
+        "camera": "pull_out",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-tidy-tote-table"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 7,
+        "beat": "cta",
+        "seconds": 2.4,
+        "camera": "static",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-linen-beige"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      }
+    ]
+  },
+  "meta": {
+    "prompt_ref": "plan@v2",
+    "attempts": 1,
+    "created_at": "2026-12-17T20:09:31+09:00",
+    "inputs": [
+      "yt:EBKyr1hVPCI",
+      "yt:lYJ65eaT4ZM",
+      "yt:AfLvrxqBHVQ",
+      "naver:50000001:리넨 파우치"
+    ]
+  }
+}
