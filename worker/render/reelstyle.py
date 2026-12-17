@@ -42,7 +42,8 @@ TAPE_ALPHA = 235  # 잉크 테이프 불투명도
 BOTTOM_CENTER = 1180  # 아래 자막 덩어리의 세로 가운데(인스타 아래 UI·설명 글보다 위, 두 줄이면 약 1110~1250)
 TOP_CENTER = 372  # 위 자막: 인스타 위 UI(약 280px까지) 아래, 훅 자리(160~460) 안이라 사진 자리(460~)를 가리지 않는다
 TAG_TOP = 700  # 표시 꼬리표 윗변(훅·위 자막 아래, 인스타 위 UI 밖). 왼쪽 열에 위부터 법적 표시, "AI 음성"
-TAG_STEP = 60  # 꼬리표 한 줄 간격
+TAG_STEP = 66  # 꼬리표 한 줄 간격(TAG_SIZE 꼬리표 높이보다 조금 넓게)
+TAG_SIZE = 34  # 표시 꼬리표 글자 크기(가상 상품·AI 음성 표시, 2026-12-17 30·28에서 키움)
 END_RULE_Y = 900  # 끝 카드 코발트 선 위치(표시 꼬리표 TAG_TOP 아래)
 HOOK_TOP_MIN = 300  # 훅 첫 줄 윗변의 최소(인스타 위 UI 아래)
 END_FOOT_Y = 1240  # 끝 카드 아래쪽 한 줄(만든 곳·계정) 윗변
@@ -64,6 +65,7 @@ def mono_or_text(text: str, size: int) -> ImageFont.FreeTypeFont:
 DEPENDENT = ("수", "것", "때", "줄", "적", "듯", "만큼")  # 의존명사: 앞 낱말과 떼어 줄을 넘기지 않는다
 JOSA = ("", "이", "가", "을", "를", "은", "는", "도", "만", "에", "로", "으로", "에서", "이다", "예요", "이에요", "처럼", "이라")
 AUXILIARY = ("있", "없", "하", "되")  # 보조 용언 첫 글자(있어서·없다·하는·되는)
+DEMONSTRATIVE = ("이", "그", "저", "이런", "그런", "저런")  # 지시어: 뒤 낱말과 떼어 줄 끝에 남기지 않는다
 
 
 def _bad_break(word: str) -> bool:
@@ -72,9 +74,14 @@ def _bad_break(word: str) -> bool:
     return any(word == d + j for d in DEPENDENT for j in JOSA) or word.startswith(AUXILIARY)
 
 
+def _dangling(word: str) -> bool:
+    """이 낱말 뒤에서 줄을 바꾸면 어색한가: 지시어(이·그·저)가 줄 끝에 홀로 남는다("니트 늙는 건 이 / 순서 때문이에요")."""
+    return word.strip("\"'“”‘’()[]") in DEMONSTRATIVE
+
+
 def balance(lines: list[str], text: str, f: ImageFont.FreeTypeFont, max_w: int) -> list[str]:
     """두 줄로 나뉜 한 문단은 두 줄 길이가 가장 비슷한 띄어쓰기에서 다시 나눈다(뒷줄에 낱말 하나만 남지 않게).
-    의존명사·보조 용언 앞은 피하고(벌점 max_w의 1/4), 쉼표 뒤를 고른다(가산점 max_w의 1/10)."""
+    의존명사·보조 용언 앞과 지시어 뒤는 피하고(벌점 max_w의 1/4), 쉼표 뒤를 고른다(가산점 max_w의 1/10)."""
     if len(lines) != 2 or "\n" in text:
         return lines
     words = text.split()
@@ -85,10 +92,17 @@ def balance(lines: list[str], text: str, f: ImageFont.FreeTypeFont, max_w: int) 
 
     def score(split: tuple[int, str, str]) -> float:
         k, head, tail = split
-        return (max(f.getlength(head), f.getlength(tail)) + max_w / 4 * _bad_break(words[k])
-                - max_w / 10 * head.endswith(","))
+        return (max(f.getlength(head), f.getlength(tail))
+                + max_w / 4 * (_bad_break(words[k]) or _dangling(words[k - 1])) - max_w / 10 * head.endswith(","))
 
     return list(min(fits, key=score)[1:])
+
+
+def sentence_end(text: str) -> str:
+    """화면 글자(훅·자막)의 문장 끝 모양을 하나로: 끝 마침표 한 개는 뺀다(물음표·느낌표·말줄임은 둔다). 음성 대본은
+    그대로 두고 화면에 그릴 때만 쓴다."""
+    text = text.rstrip()
+    return text[:-1].rstrip() if text.endswith(".") and not text.endswith("..") else text
 
 
 def fit(text: str, role: str, max_w: int, max_lines: int, size: int, min_size: int) -> tuple[ImageFont.FreeTypeFont, list[str]]:
@@ -141,7 +155,7 @@ def hook_png(text: str, dest: Path, top: int = HOOK_BAND[0]) -> Path:
     """훅: 잉크 테이프에 밝은 글자(큰 제목), 왼쪽 정렬, 두 줄까지, 위에 강조색 짧은 선. 훅 자리(top부터 HOOK_BAND
     두께) 위에서부터 놓되 인스타 위 UI를 피해 HOOK_TOP_MIN보다 위로 올리지 않는다."""
     img = _canvas()
-    f, lines = fit(_clean(text), "display", W - MARGIN - RIGHT_SAFE - 2 * TAPE_PAD[0], 2, 80, 52)
+    f, lines = fit(sentence_end(_clean(text)), "display", W - MARGIN - RIGHT_SAFE - 2 * TAPE_PAD[0], 2, 80, 52)
     height = block_height(f, len(lines))
     draw = ImageDraw.Draw(img)
     start = max(top, HOOK_TOP_MIN)
@@ -166,7 +180,7 @@ def _emphasis(text: str, words: list[str], base: tuple, hit: tuple):
 def caption_png(text: str, emphasis_words: list[str], dest: Path, center_y: int = BOTTOM_CENTER) -> Path:
     """자막: 잉크 테이프에 밝은 글자(강조 낱말은 밝은 강조색), 왼쪽 정렬, 두 줄까지. 오른쪽 버튼 열을 비운다."""
     img = _canvas()
-    clean = " ".join(_clean(text).split())  # 조각 나누기가 넣은 줄바꿈은 풀고 테이프 폭에 맞춰 다시 나눈다
+    clean = sentence_end(" ".join(_clean(text).split()))  # 조각 나누기가 넣은 줄바꿈은 풀고 테이프 폭에 맞춰 다시 나눈다
     f, lines = fit(clean, "text", W - MARGIN - RIGHT_SAFE - 2 * TAPE_PAD[0], 2, 58, 42)
     tape_block(ImageDraw.Draw(img), lines, f, MARGIN - TAPE_PAD[0], center_y, INK + (TAPE_ALPHA,),
                _emphasis(clean, emphasis_words, PAPER, COBALT_HI))
@@ -218,7 +232,7 @@ def foot_png(text: str, dest: Path) -> Path:
     return dest
 
 
-def tag_png(text: str, dest: Path, top: int = TAG_TOP, left: int | None = None, size: int = 28,
+def tag_png(text: str, dest: Path, top: int = TAG_TOP, left: int | None = None, size: int = TAG_SIZE,
             fg: tuple = PAPER) -> Path:
     """작은 표시 꼬리표: 반투명 잉크 직사각형(모서리 4px)에 한 줄. left가 없으면 가운데."""
     img = _canvas()

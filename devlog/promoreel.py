@@ -26,7 +26,7 @@ from devlog.privacy import redact
 from devlog.sources import KST
 from llm.claude_cli import LlmOutputError, run_claude
 from render import sfx
-from render.reelstyle import MARGIN, TAG_TOP, foot_png, tag_png
+from render.reelstyle import MARGIN, TAG_SIZE, TAG_TOP, foot_png, tag_png
 from render.promo import build_promo_command, narration_plan, promo_overlays, scene_frame, total_seconds
 # 작업자와 같은 잠금 파일. 30분 안에 못 잡으면 GpuBusy(promoreel.GpuBusy로도 부른다)
 from runner.gpu_lock import GpuBusy, gpu_lock_wait as gpu_lock  # noqa: F401
@@ -127,7 +127,7 @@ def make_photos(c: Concept, folder: Path, run=subprocess.run, lock=gpu_lock) -> 
     return photos
 
 
-def _pill(text: str, top: int, dest: Path, left: int | None = None, size: int = 30) -> Path:
+def _pill(text: str, top: int, dest: Path, left: int | None = None, size: int = TAG_SIZE) -> Path:
     """반투명 잉크 꼬리표에 노란 한 줄(worker render.reelstyle.tag_png, studio.variants._pill과 같다). left가 없으면 가운데."""
     return tag_png(text, dest, top, left=left, size=size, fg=YELLOW)
 
