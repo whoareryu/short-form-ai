@@ -1,5 +1,4 @@
 import json
-from datetime import date
 from pathlib import Path
 
 import pytest
@@ -7,7 +6,6 @@ import pytest
 from devlog import beforeafter, reelqueue
 from llm.claude_cli import LlmError
 
-TODAY = date(2026, 12, 10)
 
 
 def test_label_rounds_minutes_and_seconds():
@@ -16,22 +14,21 @@ def test_label_rounds_minutes_and_seconds():
 
 
 CREDIT = "A, B · youtu.be/x · CC BY"
-MUSIC = "음악: T - X (CC0, Free Music Archive)"
 
 
 def test_caption_layout():
-    assert beforeafter.caption("원본 10분 → 숏폼 35초", "노을만 골랐어요.", CREDIT, MUSIC) == (
+    assert beforeafter.caption("원본 10분 → 숏폼 35초", "노을만 골랐어요.", CREDIT) == (
         "원본 10분 → 숏폼 35초 ✂️\n\n"
         "노을만 골랐어요.\n\n"
         "긴 영상 한 편 넣으면 숏폼이 나오는 CutPick을 혼자 만들고 있어요.\n"
         "매일 개발 일지는 @cutpick.devlog\n\n"
         "#CutPick #개발일지 #숏폼편집 #영상편집자동화 #자동편집\n\n"
-        f"🎥 원본 영상(CutPick으로 편집): {CREDIT}\n"
-        f"🎵 {MUSIC}\n")
+        f"🎥 원본 영상(CutPick으로 편집): {CREDIT}\n")
+    assert "🎵" not in beforeafter.caption("x", "", CREDIT)  # 배경음악을 넣지 않는다
 
 
 def test_caption_without_blurb():
-    text = beforeafter.caption("원본 10분 → 숏폼 35초", "", CREDIT, MUSIC)
+    text = beforeafter.caption("원본 10분 → 숏폼 35초", "", CREDIT)
     assert text.startswith("원본 10분 → 숏폼 35초 ✂️\n\n긴 영상 한 편")
 
 
@@ -75,7 +72,7 @@ class Env:
         (out_dir / "report.json").write_text(json.dumps({"shorts": items}), encoding="utf-8")
         return [out_dir / i["file"] for i in items]
 
-    def reel(self, source, short, out, source_label, credit, music):
+    def reel(self, source, short, out, source_label, credit):
         out.parent.mkdir(parents=True, exist_ok=True)
         out.write_bytes(b"reel")
         return out
@@ -83,8 +80,7 @@ class Env:
     def run(self, face=lambda v: False, name="silent-camping", **kw):
         return beforeafter.build(name, self.base, root=self.root, local=self.local, face=face, reel=self.reel,
                                  blurb=lambda credit, hook: "한 줄", seconds=lambda p: 600.0 if "camping" in p.name else 30.0,
-                                 song=lambda track: Path(track.file),
-                                 today=TODAY, **kw)
+                                 **kw)
 
 
 def queued(base):
@@ -166,5 +162,5 @@ def test_build_rejects_source_with_face(tmp_path, capsys):
 def test_make_reel_mutes_short_audio(tmp_path, monkeypatch):
     calls = []
     monkeypatch.setattr(beforeafter.subprocess, "run", lambda cmd, **k: calls.append(cmd))
-    beforeafter.make_reel(tmp_path / "s.mp4", tmp_path / "c.mp4", tmp_path / "o" / "r.mp4", "원본 10분", "A", tmp_path / "m.mp3")
-    assert len(calls) == 1 and "--mute-short" in calls[0]
+    beforeafter.make_reel(tmp_path / "s.mp4", tmp_path / "c.mp4", tmp_path / "o" / "r.mp4", "원본 10분", "A")
+    assert len(calls) == 1 and "--mute-short" in calls[0] and "--music" not in calls[0]

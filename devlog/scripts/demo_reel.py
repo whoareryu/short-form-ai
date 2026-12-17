@@ -1,19 +1,23 @@
 """인스타 데모 릴스: 원본 빨리 훑기(4초) → CutPick 숏폼 → 마무리 카드(3초), 1080x1920.
 
 사용(저장소 루트): worker/.venv/bin/python devlog/scripts/demo_reel.py <원본> <숏폼 mp4> <출력 mp4> \
-    --source-label "말 없는 10분 캠핑 영상" --credit "원본: ... (CC BY)" [--music devlog/music/doodles.mp3]
-    말 영상은 --music-volume 0.08 --pick-label "AI가 말을 듣고 고른" --pick-top 470 --pick-scale 0.72처럼
-    음악을 낮추고, 문구 상자를 훅 제목 아래 빈 띠로 옮긴다.
+    --source-label "말 없는 10분 캠핑 영상" --credit "원본: ... (CC BY)" [--mute-short]
+    말 영상은 --pick-label "AI가 말을 듣고 고른" --pick-top 470 --pick-scale 0.72처럼 문구 상자를 훅 제목 아래 빈 띠로
+    옮긴다. 배경음악은 넣지 않는다(2026-12-17 사용자 결정). 소리는 숏폼 소리(--mute-short면 없음)에 장면 전환·끝 화면
+    효과음을 작게 섞어 −14 LUFS로 맞춘다(worker render.sfx).
 """
 
 import argparse
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "worker"))
+from render import sfx  # noqa: E402
 FONT = ROOT / "worker/assets/fonts/Pretendard-ExtraBold.otf"
 LOGO = ROOT / "frontend/app/icon.png"
 W, H, FPS = 1080, 1920, 30
@@ -79,17 +83,15 @@ def outro_card(last_frame: Path, credit: str, path: Path,
     im.save(path)
 
 
-def filter_graph(dur: float, short_len: float, music_volume: float, blur_intro: bool, mute_short: bool) -> str:
-    """ffmpeg 그래프. 입력 0 원본, 1 숏폼, 2~4 겹칠 그림, 5 음악. mute_short면 숏폼 소리를 빼고 음악만 쓴다."""
+def filter_graph(dur: float, short_len: float, blur_intro: bool, mute_short: bool) -> str:
+    """ffmpeg 그래프. 입력 0 원본, 1 숏폼, 2~4 겹칠 그림, 5 무음. mute_short면 숏폼 소리를 빼고 무음(효과음은 뒤에 섞는다)."""
     total = INTRO + short_len + OUTRO
     rate = INTRO * FPS / dur  # 원본을 INTRO초에 고르게 훑는다
-    music = (f"[5:a]aresample=48000,volume='if(between(t,{INTRO},{INTRO + short_len}),{music_volume},0.35)':eval=frame,"
-             f"atrim=duration={total},afade=t=in:d=0.5,afade=t=out:st={total - 1.5}:d=1.5")
     if mute_short:
-        audio = f"{music},loudnorm=I=-16:TP=-2[a]"
+        audio = f"[5:a]atrim=duration={total}[a]"
     else:
-        audio = (f"[1:a]aresample=48000,adelay={int(INTRO * 1000)}:all=1,apad[amb];{music}[mus];"
-                 f"[amb][mus]amix=inputs=2:duration=longest:normalize=0,atrim=duration={total},loudnorm=I=-16:TP=-2[a]")
+        audio = (f"[1:a]aresample=48000,adelay={int(INTRO * 1000)}:all=1,apad,"
+                 f"aformat=channel_layouts=stereo,atrim=duration={total}[a]")
     return (
         f"[0:v]fps={rate:.6f},settb=1/{FPS},setpts=N,scale={W}:-2,setsar=1{',boxblur=10' if blur_intro else ''}[src];"
         f"[src]split[s1][s2];"
@@ -103,6 +105,12 @@ def filter_graph(dur: float, short_len: float, music_volume: float, blur_intro: 
     )
 
 
+def cues(short_len: float) -> list[tuple[str, float]]:
+    """훑기 → 숏폼, 숏폼 → 마무리 카드 전환에 whoosh, 마무리 카드에 ding."""
+    end = INTRO + short_len
+    return sfx.cues([INTRO, end], end, end + OUTRO)
+
+
 def main() -> None:
     p = argparse.ArgumentParser()
     p.add_argument("source", type=Path)
@@ -110,15 +118,13 @@ def main() -> None:
     p.add_argument("out", type=Path)
     p.add_argument("--source-label", required=True)
     p.add_argument("--credit", required=True)
-    p.add_argument("--music", type=Path, default=ROOT / "devlog/music/projector-screen.mp3")
-    p.add_argument("--music-volume", type=float, default=0.35, help="숏폼이 나오는 동안의 음악 크기(앞뒤 카드는 0.35)")
     p.add_argument("--pick-label", default="AI가 장면을 보고 고른")
     p.add_argument("--pick-top", type=int, default=250, help="숏폼 위 문구 상자의 위쪽 y(훅 제목을 피한다)")
     p.add_argument("--pick-scale", type=float, default=1.0)
     p.add_argument("--result-label", default="예고편", help="문구 상자 둘째 줄의 'N초' 뒤 낱말(사진 홍보 영상은 '홍보 영상')")
     p.add_argument("--outro", nargs=2, default=["긴 영상 하나만 올리세요", "숏츠는 CutPick이 만들어요"],
                    metavar=("큰줄", "작은줄"), help="마무리 카드 문구 두 줄")
-    p.add_argument("--mute-short", action="store_true", help="숏폼 소리(원본 음악이 섞일 수 있다)를 빼고 우리 음악만")
+    p.add_argument("--mute-short", action="store_true", help="숏폼 소리(원본 음악이 섞일 수 있다)를 빼고 효과음만")
     p.add_argument("--blur-intro", action="store_true", help="원본 훑기를 흐리게(사람 얼굴이 나오는 원본)")
     a = p.parse_args()
     dur = float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0",
@@ -133,13 +139,16 @@ def main() -> None:
                         str(t / "last.png")], check=True)
         outro_card(t / "last.png", a.credit, t / "outro.png", tuple(a.outro))
         total = INTRO + short_len + OUTRO
-        graph = filter_graph(dur, short_len, a.music_volume, a.blur_intro, a.mute_short)
+        graph = filter_graph(dur, short_len, a.blur_intro, a.mute_short)
+        raw = t / "raw.mp4"
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(a.source), "-i", str(a.short),
                         "-i", str(t / "intro.png"), "-i", str(t / "short.png"), "-i", str(t / "outro.png"),
-                        "-i", str(a.music), "-filter_complex", graph, "-map", "[v]", "-map", "[a]",
+                        "-f", "lavfi", "-t", f"{total}", "-i", "anullsrc=r=48000:cl=stereo",
+                        "-filter_complex", graph, "-map", "[v]", "-map", "[a]",
                         "-c:v", "libx264", "-preset", "medium", "-crf", "19", "-pix_fmt", "yuv420p",
                         "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-movflags", "+faststart",
-                        "-t", f"{total}", str(a.out)], check=True)
+                        "-t", f"{total}", str(raw)], check=True)
+        sfx.finish(raw, a.out, cues(short_len), total, not a.mute_short)
     print(a.out)
 
 

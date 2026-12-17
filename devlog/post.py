@@ -3,6 +3,8 @@
 - devlog(19:00, 기본): 그날 개발 일지를 devlog.daily로 만든 뒤 바로 올린다(2026-12-11 사용자 결정).
 - beforeafter(12:00): 전후 비교 대기열에서 하나를 올린다.
 종류마다 그날 이미 올렸으면 아무것도 하지 않는다. 기록은 posts.json.
+올리기 직전 모든 종류를 codex로 교차검증한다(devlog/codexgate.py). 통과하지 못하면 올리지 않고 알린다(대기열 항목은
+queue/failed/로). var-는 기존 gate.json 재확인을 먼저 하고 그 뒤에 교차검증한다.
 """
 
 import argparse
@@ -15,7 +17,7 @@ from pathlib import Path
 
 import httpx
 
-from devlog import ROOT, daily, reelqueue, variantqueue
+from devlog import ROOT, codexgate, daily, reelqueue, variantqueue
 from devlog.publish import PublishError, load_config, publish
 from devlog.sources import KST
 
@@ -26,6 +28,12 @@ LINK_KEYS = ("plan_id", "tags")  # 대기열 meta에 있으면 posts.json에 옮
 def _send(folder: Path, video: str) -> str | None:
     with httpx.Client(timeout=120) as client:
         return publish(folder, load_config(), client, video=video)
+
+
+def _review(folder: Path, video: str, kind: str, base: Path) -> codexgate.Verdict:
+    k = codexgate.kind_of(folder, kind)
+    return codexgate.review(folder, video, k, base, fixer=codexgate.default_fixer(folder, k),
+                            variants_dir=ROOT / "studio" / "data" / "variants")
 
 
 def _read(base: Path) -> list[dict]:
@@ -135,7 +143,8 @@ def _recover(base: Path, records: list[dict]) -> list[dict]:
 
 
 def run(today: date, base: Path, send: Callable[[Path, str], str | None] = _send, kind: str = "devlog",
-        notify: Callable[[str, str], None] = daily._notify) -> int:
+        notify: Callable[[str, str], None] = daily._notify,
+        review: Callable[[Path, str, str, Path], codexgate.Verdict] | None = None) -> int:
     try:
         records = _recover(base, _read(base))
     except FileExistsError as e:
@@ -164,6 +173,13 @@ def run(today: date, base: Path, send: Callable[[Path, str], str | None] = _send
             print(f"게시 막음: {folder.name}: {problem}. {dest}로 옮김", file=sys.stderr)
             notify("CutPick 3A: 게시 직전 재확인 실패", f"{folder.name}: {problem}. queue/failed/로 옮겼다")
             return 1
+    verdict = (review or _review)(folder, video, kind, base)
+    if not verdict.passed:  # codex 교차검증 실패·실행 불가면 올리지 않는다(fail closed)
+        why = verdict.error or "; ".join(verdict.issues[:5]) or "통과하지 못했다"
+        where = f"{reelqueue.reject(folder)}로 옮김" if kind == "beforeafter" else "폴더는 그대로"
+        print(f"게시 막음(교차검증): {folder.name}: {why}. {where}", file=sys.stderr)
+        notify("CutPick: 게시 전 교차검증 실패", f"{folder.name}: {why[:500]}. {where}. 기록 out/{codexgate.LOG}")
+        return 1
     try:
         media_id = send(folder, video)
     except (PublishError, httpx.HTTPError) as e:

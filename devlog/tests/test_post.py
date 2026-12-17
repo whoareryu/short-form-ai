@@ -2,12 +2,33 @@ import json
 from datetime import date
 
 import httpx
+import pytest
 
-from devlog import post, reelqueue
+from devlog import codexgate, post, reelqueue
 from devlog.publish import PublishError
 
 TODAY = date(2026, 12, 12)
 DAY = "2026-12-12"  # 19:00에 그날 일지를 올린다
+
+
+class Reviews:
+    """가짜 교차검증: 정해 둔 판정을 돌려주고 부른 항목을 적는다."""
+
+    def __init__(self, verdict=None):
+        self.verdict = verdict or codexgate.Verdict(True, [])
+        self.calls = []
+
+    def __call__(self, folder, video, kind, base):
+        self.calls.append((folder.name, video, kind))
+        return self.verdict
+
+
+@pytest.fixture(autouse=True)
+def reviews(monkeypatch):
+    """기본은 통과(실제 codex를 부르지 않는다). 막는 경우는 각 테스트가 run(review=...)으로 준다."""
+    r = Reviews()
+    monkeypatch.setattr(post, "_review", r)
+    return r
 
 
 def _devlog(base, name=DAY, published=False):
@@ -461,3 +482,40 @@ def test_post_pause_var_skips_var_but_posts_others(tmp_path):
     send = Sender()
     assert post.run(TODAY, tmp_path, send, kind="beforeafter") == 0
     assert send.calls == [("ba-x-1", "reel.mp4")]
+
+
+def test_every_post_is_reviewed_right_before_sending(tmp_path, reviews):
+    _devlog(tmp_path)
+    send = Sender()
+    assert post.run(TODAY, tmp_path, send) == 0
+    assert reviews.calls == [(DAY, "devlog.mp4", "devlog")] and send.calls == [(DAY, "devlog.mp4")]
+
+
+def test_failed_review_blocks_devlog_and_notifies(tmp_path):
+    folder = _devlog(tmp_path)
+    send, notes = Sender(), []
+    bad = Reviews(codexgate.Verdict(False, ["훅이 명사로 끝난다"]))
+    assert post.run(TODAY, tmp_path, send, review=bad, notify=lambda t, b: notes.append((t, b))) == 1
+    assert send.calls == [] and folder.is_dir()  # 개발 일지 폴더는 그대로
+    assert "교차검증" in notes[0][0] and "훅이 명사로 끝난다" in notes[0][1]
+    assert not (tmp_path / post.POSTS).exists()
+
+
+def test_codex_error_blocks_queue_item_and_moves_it_to_failed(tmp_path):
+    folder = _queue(tmp_path, source="promo-x")
+    send, notes = Sender(), []
+    broken = Reviews(codexgate.Verdict(False, [], "CodexError: codex를 찾지 못했다"))
+    assert post.run(TODAY, tmp_path, send, kind="beforeafter", review=broken,
+                    notify=lambda t, b: notes.append((t, b))) == 1
+    assert send.calls == [] and not folder.exists()
+    assert (tmp_path / reelqueue.QUEUE / reelqueue.FAILED / folder.name).is_dir()
+    assert "codex를 찾지 못했다" in notes[0][1]
+
+
+def test_var_gate_recheck_runs_before_codex(tmp_path, monkeypatch):
+    folder = _queue(tmp_path, source="var-row")
+    monkeypatch.setattr(post.variantqueue, "gate_problem", lambda f: "gate.json이 없다")
+    review = Reviews()
+    assert post.run(TODAY, tmp_path, Sender(), kind="beforeafter", review=review, notify=lambda *a: None) == 1
+    assert review.calls == []  # 기존 재확인에서 막히면 codex까지 가지 않는다
+    assert (tmp_path / reelqueue.QUEUE / reelqueue.FAILED / folder.name).is_dir()

@@ -112,7 +112,7 @@ def test_second_answer_is_used_after_bad_first():
 def test_secret_in_answer_is_removed_with_warning():
     m = materials()
     scenes = answer()["scenes"]
-    scenes[1] = scene("i2", subtitle="문의는 me@example.com 으로")
+    scenes[1] = scene("i2", subtitle="문의는 me@example.com 으로 해요")
     script = write_script(m, FakeRun(answer(scenes=scenes, caption="키는 sk-ant-api03-abcdefghijk 예요")))
     assert "@" not in script.scenes[1].subtitle and "sk-ant" not in script.caption
     assert len(m.warnings) == 2

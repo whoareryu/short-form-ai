@@ -80,11 +80,11 @@ def test_concept_rejects_bad_answer_twice():
 
 def test_caption_marks_fictional_brand_first_and_keeps_core_tags():
     c = promoreel.Concept.model_validate(concept())
-    text = promoreel.caption(c, 3, "calm")
+    text = promoreel.caption(c, 3)
     lines = text.splitlines()
     assert lines[0] == promoreel.DISCLOSURE
     assert CORE in text and "#가상상품" in text
-    assert "Projector Screen" in text and "CC0" in text
+    assert "🎵" not in text  # 배경음악을 넣지 않는다
     assert "사진 3장" in text
 
 

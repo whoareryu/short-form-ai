@@ -25,13 +25,14 @@
 - `gen/i2v.py`: Wan2.2 TI2V-5B 이미지→영상 한 클립 측정(`i2v_seconds_per_clip`, `i2v_peak_vram_gib`). 텍스트 인코더를 먼저 돌려 내린 뒤 영상 모델을 올린다(시스템 메모리 23GB). torch·diffusers는 생성할 때만 불러와 테스트는 `worker/.venv`에서 돈다
 - `shots.py`: 컷(silent 표본 10fps 하드 컷 + 검은 화면 페이드 + 색 히스토그램 디졸브), 샷 표, `claude -p` 슬롯·카메라·비트 라벨(`shot-label@v1`), 정답 다수결 `vote`. 화면 내용은 남기지 않는다
 - `matrix.py`: 슬롯 후보(캐릭터 ≤ 3, 제품 ≤ 5, 배경 ≤ 6)로 중복 없고 값별 횟수 차이 ≤ 1인 조합 N개
-- `variants.py`, `gen/scene.py`, `library/variants.json`: 2B 밤 배치. 행마다 FLUX 배경 3장(`devlog/imagegen/gen.py`)에 잘라 낸 가상 상품(2C BiRefNet)을 붙이고 흰 배경 기준 사진을 더해 `still_motion` 홍보 렌더. GPU 잠금은 편마다 잡고 놓는다(FLUX·음성 CUDA·NVENC 렌더가 모두 GPU를 쓴다). 장면 구성표는 `claude -p`(내 로그인) `compose_storyboard`. 표시는 영상 내내 배지와 캡션 첫 줄: 대가 없는 가상 상품(상품 `ad` 기본 거짓)은 `AI 생성 · 가상 상품`, 실제 광고주 영상(`ad` 참)만 `광고`를 더한다(2026-12-16, 사용자. 광고 문구는 공정위 원문 확인 전 임시). 캐릭터 슬롯은 2D 전까지 비운다
+- `variants.py`, `gen/scene.py`, `library/variants.json`: 2B 밤 배치. 행마다 FLUX 배경 3장(`devlog/imagegen/gen.py`)에 잘라 낸 가상 상품(2C BiRefNet)을 붙이고 흰 배경 기준 사진을 더해 `still_motion` 홍보 렌더(배경음악 없이 릴스 목소리와 효과음, −14 LUFS, 2026-12-17). GPU 잠금은 편마다 잡고 놓는다(FLUX·음성 CUDA·NVENC 렌더가 모두 GPU를 쓴다). 장면 구성표는 `claude -p`(내 로그인) `compose_storyboard`. 표시는 영상 내내 배지와 캡션 첫 줄: 대가 없는 가상 상품(상품 `ad` 기본 거짓)은 `AI 생성 · 가상 상품`, 실제 광고주 영상(`ad` 참)만 `광고`를 더한다(2026-12-16, 사용자. 광고 문구는 공정위 원문 확인 전 임시). 캐릭터 슬롯은 2D 전까지 비운다
+- `wording.py`: 우리 계정 릴스 문장 규칙(`COPY_RULES`, 좋은 예·나쁜 예)과 기계 검사(길이, 번역투·과장 문구, 서술어 끝, 쉼표 수), 규칙을 붙여 구성표를 받는 `compose_reel`, 효과음 자리 `cut_times`. devlog도 부른다
 - `gen/matte.py`: 제품 배경 제거 BiRefNet(ONNX, CPU, sha256 확인)과 자르기 `cutout`. 2B 장면과 2C 검사·보정(`harness/checks/variant_check.py`, `harness/tools/variant_calib.py`)이 같이 쓴다
 - `library/shots/<id>.gold.json`: 레퍼런스 정답 컷(페르소나 3명 다수결, 기록 `docs/review-verification/commerce-ax.md` 2A)
 - 분류 체계·태깅(1B), 기획 스키마·생성(1C, `schema.py`·`plan.py`·`library/`)은 따로 들어온다
 
 ## 규칙
-- `harness`와 `devlog`를 import하지 않는다(함수 안 늦은 import 포함, `harness/tests/test_import_direction.py`). 검사와 같은 판정이 필요하면 그 코드를 studio로 옮기고 harness가 가져다 쓴다. devlog와 같은 것(배지 그림, 끝 문구, 곡 출처)은 studio 안에 두고(`variants.py`), GPU 잠금은 devlog와 함께 worker의 `runner.gpu_lock.gpu_lock_wait`를 쓴다(`gen/i2v.py`가 `gpu_lock`·`GpuBusy`로 다시 내보낸다). FLUX 스크립트 `devlog/imagegen/`은 경로로만 부른다.
+- `harness`와 `devlog`를 import하지 않는다(함수 안 늦은 import 포함, `harness/tests/test_import_direction.py`). 검사와 같은 판정이 필요하면 그 코드를 studio로 옮기고 harness가 가져다 쓴다. devlog와 같은 것(배지 그림, 끝 문구)은 studio 안에 두고(`variants.py`), GPU 잠금은 devlog와 함께 worker의 `runner.gpu_lock.gpu_lock_wait`를 쓴다(`gen/i2v.py`가 `gpu_lock`·`GpuBusy`로 다시 내보낸다). FLUX 스크립트 `devlog/imagegen/`은 경로로만 부른다.
 - devlog처럼 `worker/.venv`를 쓰고 worker 모듈을 import해 재사용한다(`studio/__init__.py`가 경로를 넣는다). worker 파일은 여기서 고치지 않는다.
 - 외부 데이터는 공식 API로만 받는다. 스크래핑, 남의 영상 내려받기는 하지 않는다. 쇼핑인사이트 비율은 관심 추세이고 판매량이 아니다.
 - 키는 `studio/.env`(git 무시)에서만 읽고 출력·오류·기록 파일에 넣지 않는다.

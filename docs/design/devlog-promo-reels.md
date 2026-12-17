@@ -22,7 +22,7 @@
 - 목표
   - 15~30초 세로 1080×1920. 서비스와 같은 순서: 훅 → 사진 장면들(확대·이동, 장점 문구, AI 음성) → 가게 이름 카드. 그 뒤에 우리 끝 카드 2.5초("이 광고, 사진 N장으로 CutPick이 만들었어요").
   - 영상 내내 왼쪽 위에 "가상 상품 · AI 예시" 표시. 캡션 첫 줄에 "AI로 만든 가상 브랜드 예시 광고입니다".
-  - 비용 0원: Claude는 내 로그인, 사진은 로컬 GPU, 음성은 Supertonic, 음악은 CC0.
+  - 비용 0원: Claude는 내 로그인, 사진은 로컬 GPU, 음성은 Supertonic(릴스 목소리 M1 1.2배), 효과음은 CC0. 배경음악은 넣지 않는다(2026-12-17 사용자 결정).
 - 안 할 것
   - 실제로 파는 상품, 가격, 할인, 링크. 사람(얼굴·손 포함)이 나오는 사진.
   - 사람 확인 단계. 게시는 개발 일지처럼 자동이다(사용자 결정 2026-12-10을 이 종류에도 적용). 첫 편은 만든 뒤 사용자에게 먼저 보인다.
@@ -36,9 +36,9 @@
 [매일 23:55 devlog.daily]  인사이트 모으기 → 개발 일지 만들기 → 대기열 항목이 2개 미만이면 가상 상품 릴스 1편
   1. 구상    claude -p → {brand, product, category, prompt, shots[3~4], caption} (최근 30편과 겹치지 않게)
   2. 사진    devlog/imagegen/.venv/bin/python devlog/imagegen/gen.py <spec.json> <폴더>  (별도 프로세스, 끝나면 VRAM 반환)
-  3. 구성표  worker llm.compose.compose_storyboard(prompt, 사진들)            ← 서비스 compose 처리기와 같다
-  4. 렌더    worker render.promo + tts (음성 길이에 장면 맞추기)            ← 서비스 promo_render 처리기와 같다
-  5. 감싸기  "가상 상품 · AI 예시" 표시 + 끝 카드 → reel.mp4, cover.jpg, caption.txt
+  3. 구성표  studio.wording.compose_reel → worker compose_storyboard(+문장 규칙)  ← 서비스 compose 처리기 + 우리 릴스 문장 규칙
+  4. 렌더    worker render.promo(곡 없이) + tts 릴스 목소리 (음성 길이에 장면 맞추기)
+  5. 감싸기  "가상 상품 · AI 예시" 표시 + 끝 카드, 효과음·−14 LUFS(render.sfx) → reel.mp4, cover.jpg, caption.txt
   6. 대기열  reelqueue.add(source="promo-<slug>", short_id="1", meta.kind="promo")
 [매일 12:00 devlog.post --kind beforeafter]  그대로. 만든 순서라 전후 비교가 먼저 나간다
 ```
@@ -48,7 +48,8 @@
 ## 5. 구상 (`claude -p`)
 - 범주를 돌려 쓴다(카페 음료, 디저트, 스킨케어, 향초, 캠핑 용품, 반려동물 간식, 문구, 차, 주방용품, 운동 용품). 최근 쓴 브랜드·범주를 넘겨 겹치지 않게 한다.
 - 브랜드는 한글 2~6자, 지어낸 이름. 실존 브랜드처럼 들리는 이름, 실존 인물 이름을 쓰지 않는다.
-- `prompt`: 서비스 사용자가 쓰는 홍보 설명처럼(무엇을, 누구에게, 분위기). 사진에 보일 것만.
+- `prompt`: 서비스 사용자가 쓰는 홍보 설명처럼(무엇을, 누구에게, 무엇이 다른지). 분위기 말만 늘어놓지 않는다. 사진에 보일 것만.
+- 문장(캡션·훅·장면 문구)은 `studio/wording.py` 규칙을 따르고 기계 검사를 통과해야 한다(예전 편의 '고소함이 스르르, 흑임자 크림 라테', '조용한 오후를 좋아하는 당신께' 같은 명사 나열·번역투를 막는다). 구성표가 어기면 이유를 붙여 한 번 다시 묻는다.
 - `shots`: 영어 이미지 프롬프트 3~4개. 상품 사진 스타일(스튜디오·생활 장면), 사람·손·글자·로고 없음을 프로그램이 덧붙인다.
 - 응답은 pydantic으로 검사하고 틀리면 한 번만 다시 묻는다(개발 일지 대본과 같은 규칙).
 
@@ -57,6 +58,10 @@
 - 시드는 브랜드 이름에서 정해 같은 구상이면 같은 사진.
 - 모델은 Hugging Face 캐시(`~/.cache/huggingface`)에 받는다. 약관 동의(자동 승인)와 로그인은 사람이 한다. 출처·라이선스는 `docs/design/third-party-assets.md`.
 
-## 7. 확인
+## 7. 소리와 게시 전 교차검증
+- 소리는 개발 일지와 같다(`docs/design/devlog-shorts.md` 5절): 배경음악 없음, 릴스 목소리, pop·whoosh·ding 효과음, −14 LUFS. 캡션의 곡 출처 줄은 뺐다. meta.json의 `audio`(`music: false`, 목소리, 효과음 자리)가 새 방식 표시다.
+- 12:00 게시 직전 codex 교차검증을 거친다(같은 문서 10절). 통과하지 못하면 같은 사진·구상으로 구성표를 다시 받아(`promoreel.rework`, 지적이 프롬프트에 들어간다) 다시 렌더한다. 최대 3번 판정, 끝내 안 되면 `queue/failed/`.
+
+## 8. 확인
 - 테스트: 가짜 claude·가짜 사진 생성기와 실제 FFmpeg로 구상 검사, 대기열 항목(세 파일, meta), 표시·끝 카드가 든 영상 길이, 캡션 첫 줄과 해시태그. 모델 없이 돈다.
 - 실제 한 편: 이 PC에서 만들어 사용자에게 보이고, 표시·글자·사진에 사람·로고가 없는지 직접 본다. 결과는 `docs/review-verification/`.

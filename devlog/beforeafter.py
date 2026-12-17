@@ -4,11 +4,10 @@
 import json
 import subprocess
 import sys
-from datetime import date, datetime
 from pathlib import Path
 
-from devlog import ROOT, music, reelqueue
-from devlog.sources import KST, SOURCE_CREDITS
+from devlog import ROOT, reelqueue
+from devlog.sources import SOURCE_CREDITS
 from llm.claude_cli import LlmError, run_claude
 
 MAX_PER_SOURCE = 1  # 원본당 1편(사용자 결정 2026-12-15, 같은 원본이 피드에 반복돼 보였다)
@@ -31,14 +30,13 @@ def label(source_seconds: float, short_seconds: float) -> str:
     return f"원본 {minutes}분 → 숏폼 {round(short_seconds)}초"
 
 
-def caption(label: str, blurb: str, credit: str, music_credit: str) -> str:
+def caption(label: str, blurb: str, credit: str) -> str:
     middle = f"{blurb}\n\n" if blurb else ""
     return (f"{label} ✂️\n\n{middle}"
             "긴 영상 한 편 넣으면 숏폼이 나오는 CutPick을 혼자 만들고 있어요.\n"
             "매일 개발 일지는 @cutpick.devlog\n\n"
             f"{TAGS}\n\n"
-            f"🎥 원본 영상(CutPick으로 편집): {credit}\n"
-            f"🎵 {music_credit}\n")
+            f"🎥 원본 영상(CutPick으로 편집): {credit}\n")
 
 
 def has_face(video: Path, models=None, frames=None) -> bool:
@@ -84,11 +82,11 @@ def duration(path: Path) -> float:
     return float(out.strip())
 
 
-def make_reel(source: Path, short: Path, out: Path, source_label: str, credit: str, music: Path) -> Path:
+def make_reel(source: Path, short: Path, out: Path, source_label: str, credit: str) -> Path:
+    """배경음악 없이 효과음만(demo_reel.py, 2026-12-17 사용자 결정)."""
     out.parent.mkdir(parents=True, exist_ok=True)
     subprocess.run([sys.executable, str(ROOT / "devlog/scripts/demo_reel.py"), str(source), str(short), str(out),
-                    "--source-label", source_label, "--credit", f"원본: {credit}", "--music", str(music),
-                    "--mute-short"],
+                    "--source-label", source_label, "--credit", f"원본: {credit}", "--mute-short"],
                    check=True)
     return out
 
@@ -99,7 +97,7 @@ def _run_local(video: Path, out_dir: Path):
 
 
 def build(name: str, base: Path, *, root: Path = ROOT, local=_run_local, face=has_face, reel=make_reel,
-          blurb=write_blurb, seconds=duration, song=music.path, today: date | None = None) -> list[Path]:
+          blurb=write_blurb, seconds=duration) -> list[Path]:
     """원본 하나에서 남은 몫만큼 릴스를 대기열에 넣는다. 넣은 항목 폴더를 돌려준다."""
     if name not in SOURCE_CREDITS:
         raise SystemExit(f"{name}은 출처 목록(devlog/sources.py의 SOURCE_CREDITS)에 없다. 라이선스를 확인하고 먼저 적는다")
@@ -116,8 +114,6 @@ def build(name: str, base: Path, *, root: Path = ROOT, local=_run_local, face=ha
     work = root / WORK / name
     local(source, work)
     shorts = json.loads((work / "report.json").read_text(encoding="utf-8")).get("shorts", [])
-    day = today or datetime.now(KST).date()
-    track = music.pick(day)
     credit, source_seconds = SOURCE_CREDITS[name], seconds(source)
     taken, made = reelqueue.used(base), []
     for item in shorts:
@@ -132,10 +128,10 @@ def build(name: str, base: Path, *, root: Path = ROOT, local=_run_local, face=ha
             continue
         short_seconds = seconds(short)
         text = label(source_seconds, short_seconds)
-        out = reel(source, short, work / "reels" / f"{short_id}.mp4", text, credit, song(track))
+        out = reel(source, short, work / "reels" / f"{short_id}.mp4", text, credit)
         meta = {"source_seconds": source_seconds, "short_seconds": short_seconds, "label": text,
-                "hook_title": item.get("hook_title"), "music": track.title}
-        body = caption(text, blurb(credit, item.get("hook_title")), credit, track.credit())
+                "hook_title": item.get("hook_title")}
+        body = caption(text, blurb(credit, item.get("hook_title")), credit)
         made.append(reelqueue.add(base, name, short_id, out, body, meta))
     return made
 
