@@ -7,7 +7,7 @@ from typing import Any
 from apps.editing.adapter.outbound.orms.project_orm import ProjectOrm
 from apps.editing.domain.entities.project import Project
 from apps.editing.domain.value_objects.end_card import EndCard
-from apps.editing.domain.value_objects.person import Person
+from apps.editing.domain.value_objects.person import Person, PersonTrack
 from apps.editing.domain.value_objects.photo import Photo
 from apps.editing.domain.value_objects.short import Short
 from apps.editing.domain.value_objects.statuses import FailureCode, JobKind, MediaKind, ProjectKind, ProjectStatus, SubtitleStyle
@@ -54,11 +54,23 @@ def _short_from_dict(d: dict[str, Any]) -> Short:
 
 
 def _person_to_dict(p: Person) -> dict[str, Any]:
-    """합치지 않은 인물은 예전 모양 그대로 둔다(merged_into는 합친 인물에만)."""
+    """없는 값은 키를 두지 않아 예전 모양 그대로 둔다(merged_into는 합친 인물에만, split_from은 나눈 인물에만,
+    tracks는 트랙 목록을 준 작업자 결과에만)."""
     d: dict[str, Any] = {"person_id": p.person_id, "thumbnail_name": p.thumbnail_name}
     if p.merged_into is not None:
         d["merged_into"] = p.merged_into
+    if p.split_from is not None:
+        d["split_from"] = p.split_from
+    if p.tracks is not None:
+        d["tracks"] = [{"track_id": t.track_id, "thumbnail_name": t.thumbnail_name} for t in p.tracks]
     return d
+
+
+def _person_from_dict(d: dict[str, Any]) -> Person:
+    tracks = d.get("tracks")
+    return Person(d["person_id"], d["thumbnail_name"], d.get("merged_into"),
+                  tracks=None if tracks is None else tuple(PersonTrack(t["track_id"], t["thumbnail_name"]) for t in tracks),
+                  split_from=d.get("split_from"))
 
 
 def to_orm(project: Project) -> ProjectOrm:
@@ -108,7 +120,7 @@ def to_entity(row: ProjectOrm) -> Project:
         size_bytes=row.size_bytes,
         status=ProjectStatus(row.status),
         media_kind=MediaKind(row.media_kind) if row.media_kind else None,
-        persons=[Person(p["person_id"], p["thumbnail_name"], p.get("merged_into")) for p in row.persons],
+        persons=[_person_from_dict(p) for p in row.persons],
         protagonist_person_ids=row.protagonist_person_ids,
         blur_enabled=row.blur_enabled,
         reframe_enabled=row.reframe_enabled,

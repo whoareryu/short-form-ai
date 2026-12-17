@@ -48,6 +48,7 @@ from apps.editing.app.ports.input.project_use_cases import (
     RetryProject,
     SelectProtagonist,
     SetTrainingConsent,
+    SplitPerson,
 )
 from apps.editing.app.ports.input.worker_use_cases import (
     ClaimJob,
@@ -88,6 +89,7 @@ from apps.editing.app.use_cases.project_use_cases import (
     RetryProjectService,
     SelectProtagonistService,
     SetTrainingConsentService,
+    SplitPersonService,
 )
 from apps.editing.app.use_cases.worker_use_cases import (
     ClaimJobService,
@@ -194,6 +196,11 @@ def get_set_training_consent(session: SessionDep, storage: StorageDep, clock: Cl
 def get_reset_persons(session: SessionDep, storage: StorageDep, clock: ClockDep,
                       settings: SettingsDep) -> ResetPersons:
     return ResetPersonsService(SqlAlchemyProjectRepository(session), storage, clock, settings)
+
+
+def get_split_person(session: SessionDep, storage: StorageDep, clock: ClockDep,
+                     settings: SettingsDep) -> SplitPerson:
+    return SplitPersonService(SqlAlchemyProjectRepository(session), storage, clock, settings)
 
 
 def get_select_protagonist(session: SessionDep, storage: StorageDep, clock: ClockDep,

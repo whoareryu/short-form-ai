@@ -16,6 +16,7 @@ from apps.editing.app.dtos.project_dtos import (
     ProjectPageDto,
     SelectProtagonistCommand,
     SetTrainingConsentCommand,
+    SplitPersonCommand,
     ShortDto,
     TranscriptSegmentDto,
 )
@@ -49,6 +50,11 @@ class ListProjects(ABC):
 class MergePersons(ABC):
     @abstractmethod
     def execute(self, cmd: MergePersonsCommand) -> ProjectDto: ...
+
+
+class SplitPerson(ABC):
+    @abstractmethod
+    def execute(self, cmd: SplitPersonCommand) -> ProjectDto: ...
 
 
 class ResetPersons(ABC):
