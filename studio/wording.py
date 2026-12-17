@@ -16,6 +16,13 @@ HYPE = ("완벽한", "최고의", "역대급", "놀라운", "혁신적", "인생
         "감성 가득", "특별한 경험", "새로운 경험", "선사", "만끽", "단 하나뿐", "강력 추천")
 # 서술어 끝(입말 문장으로 끝났는지). 마지막 한글 글자로 본다
 ENDINGS = set("요다까죠네게어아야지래걸데나니라자군고봐줘해돼와워세")
+# 훅과 첫 문장이 같은 말을 되풀이하는지: 낱말 안 두 글자 묶음(뒷글자 받침은 떼어 합칠·합치면을 같게 본다)이
+# 짧은 쪽의 이만큼 이상(그리고 REPEAT_MIN개 이상) 겹치면
+REPEAT_SHARE = 0.4
+REPEAT_MIN = 2
+# 어느 문장에나 나오는 말끝 묶음은 겹침으로 세지 않는다
+FILLER = {"있어", "어요", "해요", "돼요", "에요", "예요", "이에", "까요", "세요", "줘요", "워요", "봐요", "네요", "지요",
+          "니다", "습니", "없어", "아요", "져요", "할수", "수있"}
 
 COPY_RULES = (
     "문장 규칙(제목·자막·음성 대본·캡션 모두):\n"
@@ -26,6 +33,8 @@ COPY_RULES = (
     "- 번역투 금지: '~하는 것의', '~를 통해', '~에 있어', '~을 위한', '당신'.\n"
     "- 과장 광고 문구 금지: '완벽한', '최고의', '역대급', '놀라운', '힐링', '스르르', '특별한 경험'.\n"
     "- 같은 말을 되풀이하지 않는다. 분위기만 있는 문장보다 무엇이 어떻게 되는지를 쓴다.\n"
+    "- 훅 바로 다음 문장(첫 자막·첫 장면 문구)은 훅을 다른 말로 다시 하지 않는다. 훅이 말한 결과의 다음 정보"
+    "(어떻게, 언제, 무엇이 달라지는지)를 말한다.\n"
     "좋은 예:\n"
     "  - 사진 네 장이 광고가 됐어요\n"
     "  - 말 없는 영상도 이제 잘라 줘요\n"
@@ -38,6 +47,9 @@ COPY_RULES = (
     "  - 조용한 오후를 좋아하는 당신께 (번역투 '당신')\n"
     "  - 오늘 CutPick, 뭐가 달라졌게요? (매번 같은 틀, 어색한 말끝)\n"
 )
+
+
+SCENE_RULES = "장면 규칙: 같은 사진을 이어지는 두 장면에 쓰지 않는다. 둘째 장면은 첫 장면과 다른 사진으로 시작한다.\n"
 
 
 def _last_hangul(text: str) -> str | None:
@@ -61,6 +73,27 @@ def line_problems(text: str, where: str, *, sentence: bool = True, max_len: int 
     return out
 
 
+def _open(ch: str) -> str:
+    """받침을 뗀 글자(칠 → 치)."""
+    code = ord(ch) - 0xAC00
+    return chr(0xAC00 + code - code % 28)
+
+
+def _pairs(text: str) -> set[str]:
+    pairs = {w[i:i + 2] for w in re.findall(r"[가-힣]+", text) for i in range(len(w) - 1)} - FILLER
+    return {p[0] + _open(p[1]) for p in pairs}
+
+
+def repeat_problems(hook: str, first: str, where: str) -> list[str]:
+    """훅과 바로 다음 문장이 같은 낱말을 크게 겹쳐 쓰면(같은 말 되풀이) 문제."""
+    a, b = _pairs(hook), _pairs(first)
+    common = a & b
+    if a and b and len(common) >= REPEAT_MIN and len(common) >= REPEAT_SHARE * min(len(a), len(b)):
+        return [f"{where}: 훅과 같은 말을 되풀이한다(겹친 말: {', '.join(sorted(common))}). 훅 다음 정보를 말한다: "
+                f"{' '.join(first.split())}"]
+    return []
+
+
 def body_problems(text: str, where: str) -> list[str]:
     """캡션 본문처럼 여러 문장인 글: 번역투·과장 문구만 본다."""
     return ([f"{where}: 번역투 '{w.strip()}'" for w in TRANSLATIONESE if w in text]
@@ -68,12 +101,17 @@ def body_problems(text: str, where: str) -> list[str]:
 
 
 def storyboard_problems(storyboard: dict) -> list[str]:
-    """사진 홍보 구성표(worker llm.compose)의 훅·장면 문구. 끝 카드 제목은 브랜드 이름이라 보지 않는다."""
+    """사진 홍보 구성표(worker llm.compose)의 훅·장면 문구와 장면 사진 순서. 끝 카드 제목은 브랜드 이름이라 보지 않는다.
+    훅은 첫 장면 사진 위에 뜨므로, 같은 사진이 이어지면 첫 몇 초가 한 장면으로 멈춰 보인다."""
     out = line_problems(storyboard["hook_title"], "훅", max_len=MAX_HOOK)
-    for n, scene in enumerate(storyboard["scenes"], 1):
+    scenes = storyboard["scenes"]
+    for n, scene in enumerate(scenes, 1):
         if scene["caption"].strip():
             out += line_problems(scene["caption"], f"{n}번째 장면 문구")
-    return out
+        if n > 1 and scene["photo"] == scenes[n - 2]["photo"]:
+            out.append(f"{n - 1}번째와 {n}번째 장면이 같은 사진({scene['photo']}번)이다. 이어지는 장면은 다른 사진을 쓴다")
+    first = next((s["caption"] for s in scenes if s["caption"].strip()), "")
+    return out + repeat_problems(storyboard["hook_title"], first, "첫 장면 문구")
 
 
 def feedback(issues: list[str]) -> str:
@@ -90,7 +128,7 @@ def compose_reel(prompt: str, photos: list, *, run, voice, end_cta: str, notes: 
 
     issues = list(notes or [])
     for attempt in range(2):
-        style = COPY_RULES + (f"\n{feedback(issues)}" if issues else "")
+        style = COPY_RULES + SCENE_RULES + (f"\n{feedback(issues)}" if issues else "")
         storyboard = compose_storyboard(prompt, photos, run=run, voice_seconds=voice.seconds if voice else None,
                                         auth="login", style=style)  # 내 계정 콘텐츠라 구독 로그인
         storyboard["end_card"]["cta"] = end_cta

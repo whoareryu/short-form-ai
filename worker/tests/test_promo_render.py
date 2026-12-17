@@ -346,3 +346,33 @@ def test_render_without_model_has_no_voice(tmp_path, caplog):
     assert result["outputs"][0]["duration"] == 16.0
     assert info.duration == pytest.approx(16.0, abs=0.2)
     assert "음성 모델" in caplog.text
+
+
+def _gray(path, t):
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-ss", str(t), "-i", str(path), "-frames:v", "1", "-vf",
+                          "scale=90:160,format=gray", "-f", "rawvideo", "-"], check=True, capture_output=True).stdout
+    return [float(b) for b in raw]
+
+
+def _diff(a, b):
+    return sum(abs(x - y) for x, y in zip(a, b)) / len(a)
+
+
+def test_first_scene_cuts_to_new_framing_by_1_5_seconds(tmp_path):
+    """첫 장면 사진이 훅부터 3초 넘게 같은 구도로 머물지 않는다. 앞 장면과 같은 사진인 장면도 구도를 바꾼다."""
+    img = Image.new("RGB", (1080, 1920), "white")
+    for y in range(0, 1920, 160):  # 구도가 바뀌면 줄 위치가 달라진다
+        img.paste((20, 20, 20), (0, y, 1080, y + 60))
+    img.save(tmp_path / "p1.png")
+    photo(tmp_path / "p2.png", (1080, 1920), "green")
+    board = storyboard(["static"] * 3, seconds=2.0)
+    board["hook_seconds"] = 1.4
+    for scene, n in zip(board["scenes"], (1, 1, 2)):
+        scene["photo"] = n
+    out = tmp_path / "o.mp4"
+    subprocess.run(build_promo_command(board, [tmp_path / "p1.png", tmp_path / "p2.png"], [], None, out), check=True,
+                   capture_output=True)
+    assert probe(out).duration == pytest.approx(1.4 + 6.0 + 2.5, abs=0.2)
+    assert _diff(_gray(out, 0.2), _gray(out, 1.2)) < 1  # 훅 동안은 한 구도(static)
+    assert _diff(_gray(out, 1.2), _gray(out, 1.6)) > 10  # 1.5초 안에 다른 구도로 자른다
+    assert _diff(_gray(out, 1.6), _gray(out, 4.2)) > 10  # 같은 사진을 쓰는 둘째 장면은 첫 장면 끝과 다른 구도

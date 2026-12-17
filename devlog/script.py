@@ -13,7 +13,8 @@ from devlog.privacy import redact
 from devlog.sources import Materials
 from llm.claude_cli import LlmOutputError, run_claude
 from plan.subtitles import has_word
-from studio.wording import COPY_RULES, MAX_HOOK, body_problems, feedback, line_problems
+from devlog.frames import SUB_MIN, subtitle_fits
+from studio.wording import COPY_RULES, MAX_HOOK, body_problems, feedback, line_problems, repeat_problems
 
 MIN_SCENES, MAX_SCENES = 4, 6
 MIN_SECONDS, MAX_SECONDS = 3, 5
@@ -83,6 +84,9 @@ SYSTEM = (
     "쓰지 않는다.\n"
     f"- scenes: 장면 {MIN_SCENES}~{MAX_SCENES}개. 가장 눈에 띄는 변화부터 보여 준다. 장면마다 image 또는 card 중 "
     "하나만 채운다.\n"
+    "  - 첫 장면은 영상의 첫 2초다. pictures에 우리 화면 캡처(label이 'worker/out/screens/'로 시작)가 있으면 첫 장면 "
+    "image는 pictures의 id(실제 화면이나 만든 결과)로 한다. 글자 카드(card, card:explain, card:stats, card:log)를 "
+    "첫 장면에 두지 않는다.\n"
     "  - image: pictures의 id나 built_in_cards의 id. 한 영상에서 같은 id를 두 번 쓰지 않는다. pictures는 label(파일 "
     "경로, 숏츠의 훅 제목)로 내용을 짐작한다. 그 장면이 말하는 변화를 실제로 보여 주는 이미지만 쓴다(예: 제목 "
     "고치기는 그 화면 캡처). '만든 숏츠 프레임'은 숏츠를 골라 만들어 준다는 장면에만 "
@@ -151,11 +155,16 @@ def check(raw: Any, m: Materials, voiced_total: Callable[[Script], float] | None
             raise LlmOutputError(f"{n}번째 장면: points의 items는 3개 이하여야 한다")
         if s.subtitle.count("\n") > 1:
             raise LlmOutputError(f"{n}번째 장면 자막이 두 줄을 넘는다")
+        if not subtitle_fits(s.subtitle):
+            raise LlmOutputError(f"{n}번째 장면 자막이 {SUB_MIN}px 글자로 두 줄에 들어가지 않는다. 줄인다: {s.subtitle!r}")
         bad = [w for w in s.emphasis if not has_word(s.subtitle, w)]
         if bad:
             raise LlmOutputError(f"{n}번째 장면 강조 단어가 자막에 없다: {bad}")
     if len(used) != len(set(used)):
         raise LlmOutputError("같은 image를 두 번 썼다")
+    real = {p.id for p in m.pictures}
+    if any(p.credit is None for p in m.pictures) and script.scenes[0].image not in real:
+        raise LlmOutputError("우리 화면 캡처가 있는데 첫 장면이 글자 카드다. 첫 장면 image는 pictures의 id로 한다")
     total = total_seconds(script.scenes)
     if not MIN_TOTAL <= total <= MAX_TOTAL:
         raise LlmOutputError(f"완성 길이가 {total:.1f}초다({MIN_TOTAL}~{MAX_TOTAL}초여야 한다)")
@@ -168,10 +177,12 @@ def check(raw: Any, m: Materials, voiced_total: Callable[[Script], float] | None
 
 
 def wording_problems(script: Script) -> list[str]:
-    """훅·자막은 서술어로 끝나는 입말 문장, 캡션은 번역투·과장 문구만 본다(studio/wording.py)."""
+    """훅·자막은 서술어로 끝나는 입말 문장, 첫 자막은 훅을 되풀이하지 않고, 캡션은 번역투·과장 문구만 본다
+    (studio/wording.py)."""
     out = line_problems(script.hook, "훅", max_len=MAX_HOOK)
     for n, s in enumerate(script.scenes, 1):
         out += line_problems(s.subtitle, f"{n}번째 자막")
+    out += repeat_problems(script.hook, script.scenes[0].subtitle, "첫 자막")
     return out + body_problems(script.caption, "캡션")
 
 

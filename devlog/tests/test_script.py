@@ -120,9 +120,43 @@ def test_secret_in_answer_is_removed_with_warning():
 
 def test_explain_cards_can_repeat_and_are_scrubbed():
     m = materials()
-    scenes = [ex_scene(), ex_scene(kind="steps", items=("올리기", "고르기", "받기"), title="me@ex.io 흐름"),
-              scene("i1"), scene("i2"), scene("card:stats")]
+    scenes = [scene("i1"), ex_scene(), ex_scene(kind="steps", items=("올리기", "고르기", "받기"), title="me@ex.io 흐름"),
+              scene("i2"), scene("card:stats")]
     script = write_script(m, FakeRun(answer(scenes=scenes)))
-    assert [s.image for s in script.scenes][:2] == ["card:explain", "card:explain"]
-    assert script.scenes[0].explain.items == ["색이 바램", "원래 색 그대로"]
-    assert "@" not in script.scenes[1].explain.title
+    assert [s.image for s in script.scenes][1:3] == ["card:explain", "card:explain"]
+    assert script.scenes[1].explain.items == ["색이 바램", "원래 색 그대로"]
+    assert "@" not in script.scenes[2].explain.title
+
+
+@pytest.mark.parametrize("first", [ex_scene(), scene("card:stats"), scene(card="오늘의 변화")])
+def test_first_scene_is_real_screen_when_captures_exist(first):
+    """우리 화면 캡처가 있으면 첫 장면에 글자 카드를 두지 않는다(다시 묻고, 또 그러면 실패)."""
+    bad = answer(scenes=[first, scene("i1"), scene("i2"), scene("card:log"), scene(card="b")])
+    run = FakeRun(bad, bad)
+    with pytest.raises(LlmOutputError, match="첫 장면"):
+        write_script(materials(), run)
+    assert "첫 장면" in run.calls[1][0][run.calls[1][0].index("--system-prompt") + 1].split("고칠 점")[-1]
+
+
+def test_card_first_is_fine_without_captures():
+    m = materials()
+    m.pictures = [m.pictures[0].__class__("i1", Path("/x/a.jpg"), "만든 숏츠 프레임(worker/out/x/shorts/short-1.mp4)",
+                                          (1080, 1920), credit="출처")]
+    scenes = [ex_scene(), scene("i1"), scene("card:stats"), scene("card:log"), scene(card="b")]
+    assert write_script(m, FakeRun(answer(scenes=scenes))).scenes[0].image == "card:explain"
+
+
+def test_first_subtitle_repeating_hook_is_asked_again():
+    scenes = answer()["scenes"]
+    scenes[0] = scene("i1", subtitle="자막 모양을 이제\n바꿀 수 있어요")
+    bad = answer(hook="자막 모양을 바꿀 수 있어요", scenes=scenes)
+    run = FakeRun(bad, answer())
+    write_script(materials(), run)
+    assert "되풀이" in run.calls[1][0][run.calls[1][0].index("--system-prompt") + 1]
+
+
+def test_subtitle_too_long_for_big_letters_is_rejected():
+    scenes = answer()["scenes"]
+    scenes[1] = scene("i2", subtitle="얼얼얼얼얼얼얼얼얼얼얼얼얼얼얼얼얼얼얼얼\n얼얼얼얼얼얼얼얼얼요")
+    with pytest.raises(LlmOutputError, match="두 줄에 들어가지"):
+        write_script(materials(), FakeRun(answer(scenes=scenes), answer(scenes=scenes)))

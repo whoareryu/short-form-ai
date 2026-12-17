@@ -42,7 +42,14 @@ def project(pid: str, status: str, **kw) -> dict:
     return p
 
 
-PERSONS = [{"person_id": f"p{i}", "thumbnail_url": f"{MEDIA}/person-{i}.png"} for i in (1, 2, 3)]
+def _member(i: int) -> dict:
+    thumb = f"{MEDIA}/person-{i}.png"
+    return {"person_id": f"p{i}", "thumbnail_url": thumb, "split_from": None,
+            "tracks": [{"track_id": f"t{i}-{k}", "thumbnail_url": thumb} for k in (1, 2)]}
+
+
+# frontend/contracts/editing.ts의 Person(members·tracks). 빠지면 인물 고르기 화면이 오류 화면으로 찍힌다
+PERSONS = [{"person_id": f"p{i}", "thumbnail_url": f"{MEDIA}/person-{i}.png", "members": [_member(i)]} for i in (1, 2, 3)]
 # (파일 이름, 주소, 프로젝트 또는 None, 로그인 여부). 파일 이름 첫 마디가 다르면 일지에서 따로 쓰인다(sources._family).
 SCENES = [
     ("upload", "/video", None, True),

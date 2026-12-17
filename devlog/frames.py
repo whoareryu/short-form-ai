@@ -14,9 +14,9 @@ from PIL import Image, ImageDraw, ImageOps
 
 from devlog.sources import Commit
 from render.compose import FG_BOTTOM, FG_TOP
-from render.overlays import W, H, _clean, _font
+from render.overlays import W, H, _clean, _font, _wrap
 from render.reelstyle import (BRAND, COBALT, COBALT_HI, DECK, INK, LINE, MARGIN, MUTED, PAPER, RIGHT_SAFE, SOFT, TAPE_PAD,
-                              WHITE, block_height, end_card_png, fit, font, tape_block)
+                              WHITE, block_height, end_card_png, fit, font, sentence_end, tape_block)
 
 STAGE_BOTTOM = 1380  # 무대 아랫변(무대 460~1380, 자막 1406~1531, 아래 380px 인스타 UI 위)
 FG_W, FG_H = W, STAGE_BOTTOM - FG_TOP  # 1080×920
@@ -27,6 +27,8 @@ HOOK_TOP = 248  # 첫 장면 훅 첫 테이프 윗변(인스타 위 UI 아래, �
 SHOT_W = 760  # 세로 화면 캡처는 이 폭으로 키워 위쪽부터 보여 준다(작은 UI 글자가 읽히게)
 SUB_TOP = STAGE_BOTTOM + 20  # 자막 첫 줄 윗변(두 줄 56px이 인스타 아래 UI 1540 위에서 끝난다)
 FOOT_TOP = 1580  # 바닥 띠 윗변(인스타 아래 UI가 가리는 자리라 꼭 읽혀야 할 것은 두지 않는다)
+SUB_SIZE, SUB_MIN = 56, 48  # 자막 글자 크기(두 줄이 안 들어가면 SUB_MIN까지 줄인다)
+SUB_W = W - MARGIN - RIGHT_SAFE  # 자막 폭
 
 
 def _contain(img: Image.Image, size: tuple[int, int]) -> Image.Image:
@@ -148,7 +150,7 @@ def log_card(commits: list[Commit]) -> Image.Image:
 
 def _hook(img: Image.Image, hook: str) -> None:
     """첫 장면 훅: 강조색 짧은 선 + 잉크 테이프에 밝은 큰 글자, 왼쪽 정렬, 두 줄까지(사진 홍보 영상 훅과 같은 모양). 무대 바로 위."""
-    f, lines = fit(_clean(hook), "display", W - MARGIN - RIGHT_SAFE - 2 * TAPE_PAD[0], 2, 80, 56)
+    f, lines = fit(sentence_end(_clean(hook)), "display", W - MARGIN - RIGHT_SAFE - 2 * TAPE_PAD[0], 2, 80, 56)
     layer = Image.new("RGBA", img.size, (0, 0, 0, 0))
     draw = ImageDraw.Draw(layer)
     draw.rectangle((MARGIN - TAPE_PAD[0], HOOK_TOP - 18, MARGIN - TAPE_PAD[0] + 63, HOOK_TOP - 13), fill=COBALT)  # 홍보 훅과 같은 짧은 선
@@ -159,7 +161,7 @@ def _hook(img: Image.Image, hook: str) -> None:
 
 def _running_head(draw: ImageDraw.ImageDraw, hook: str) -> None:
     """둘째 장면부터: 같은 훅을 작은 머리 줄로(중간부터 본 사람도 주제를 안다). 무대 위 왼쪽, 잉크 글자."""
-    f, lines = fit(_clean(hook), "text", W - MARGIN - RIGHT_SAFE, 2, 46, 40)
+    f, lines = fit(sentence_end(_clean(hook)), "text", W - MARGIN - RIGHT_SAFE, 2, 46, 40)
     _lines(draw, lines, f, MARGIN, FG_TOP - 34 - _block_height(f, len(lines), 1.3), INK, 1.3)
 
 
@@ -167,8 +169,8 @@ def _subtitle(draw: ImageDraw.ImageDraw, text: str, emphasis: list[str]) -> None
     """자막: 무대 아래, 잉크 글자 왼쪽 정렬, 강조 낱말은 강조색(밝은 바탕이라 노랑 대신)."""
     from render.reelstyle import _emphasis
 
-    clean = _clean(text)
-    f, lines = fit(clean, "text", W - MARGIN - RIGHT_SAFE, 2, 56, 40)
+    clean = sentence_end(_clean(text))
+    f, lines = fit(clean, "text", SUB_W, 2, SUB_SIZE, SUB_MIN)
     _, top, _, bottom = f.getbbox("한Ag")
     colorize = _emphasis(clean, emphasis, INK, COBALT)
     y = SUB_TOP
@@ -178,6 +180,11 @@ def _subtitle(draw: ImageDraw.ImageDraw, text: str, emphasis: list[str]) -> None
             draw.text((x, y - top), part, font=f, fill=color)
             x += f.getlength(part)
         y += round((bottom - top) * 1.4)
+
+
+def subtitle_fits(text: str) -> bool:
+    """자막이 가장 작은 크기(SUB_MIN)로 두 줄 안에 드는가(넘치면 fit이 뒷줄을 버린다)."""
+    return len(_wrap(sentence_end(_clean(text)), font("text", SUB_MIN), SUB_W)) <= 2
 
 
 def _foot(draw: ImageDraw.ImageDraw) -> None:
@@ -212,13 +219,8 @@ def end_still(last: Path, day_number: int, work: Path) -> Path:
     return dest
 
 
-def _arrow_down(draw: ImageDraw.ImageDraw, x: int, y0: int, y1: int) -> None:
-    draw.line((x, y0, x, y1), fill=COBALT, width=4)
-    draw.line((x - 14, y1 - 14, x, y1, x + 14, y1 - 14), fill=COBALT, width=4, joint="curve")
-
-
 def explain_card(kind: str, title: str, items: list[str], number: int) -> Image.Image:
-    """그날 변화를 그림으로: before_after(위 전·아래 후), steps(번호 목록), points(표시 목록).
+    """그날 변화를 그림으로: before_after(옅은 '이전' 판 위에 잉크 '이제' 판이 겹침), steps(번호 목록), points(표시 목록).
     밝은 바탕 무대(위아래 가는 선), 제목과 글은 왼쪽 정렬."""
     img, draw = _stage(PAPER)
     draw.line((0, 1, FG_W, 1), fill=LINE, width=2)
@@ -227,19 +229,20 @@ def explain_card(kind: str, title: str, items: list[str], number: int) -> Image.
     _lines(draw, lines, head, MARGIN, 52, INK)
     top, bottom, left, right = 180, FG_H - 56, MARGIN, FG_W - MARGIN
     body = font("text", 34)
-    if kind == "before_after":
-        h = (bottom - top - 80) // 2
-        for k, (tag, text, y0) in enumerate([("전", items[0], top), ("후", items[1], bottom - h)]):
-            after = k == 1
-            box = (left, y0, right, y0 + h)
-            if after:
-                draw.rectangle(box, fill=(234, 240, 255), outline=COBALT, width=3)
-            else:
-                draw.rectangle(box, outline=(203, 213, 225), width=2)
-            draw.text((left + 28, y0 + 22), tag, font=body, fill=COBALT if after else MUTED)
-            f, ls = fit(_clean(text), "display" if after else "text", right - left - 120, 2, 66 if after else 58, 40)
-            _lines(draw, ls, f, left + 28, y0 + (h - _block_height(f, len(ls))) / 2 + 14, INK if after else MUTED)
-        _arrow_down(draw, left + 40, top + h + 12, bottom - h - 12)
+    if kind == "before_after":  # 전은 옅은 판에 흐린 글자로 작게, 후는 잉크 판에 굵은 흰 글자로 크게 전 판을 조금 덮는다
+        label = font("text", 30)
+        split = top + (bottom - top) * 2 // 5
+        before = (left, top, right - 72, split + 40)
+        draw.rectangle(before, fill=(241, 245, 249))
+        draw.text((before[0] + 32, before[1] + 24), "이전", font=label, fill=MUTED)
+        f, ls = fit(_clean(items[0]), "text", before[2] - before[0] - 64, 2, 54, 40)
+        _lines(draw, ls, f, before[0] + 32, top + 70 + (split - top - 70 - _block_height(f, len(ls))) / 2, MUTED)
+        after = (left + 72, split, right, bottom)
+        draw.rectangle(after, fill=INK)
+        draw.rectangle((after[0], after[1], after[0] + 9, after[3]), fill=COBALT)
+        draw.text((after[0] + 48, after[1] + 30), "이제", font=label, fill=COBALT_HI)
+        f, ls = fit(_clean(items[1]), "display", after[2] - after[0] - 96, 2, 76, 48)
+        _lines(draw, ls, f, after[0] + 48, after[1] + (after[3] - after[1] - _block_height(f, len(ls))) / 2 + 20, WHITE)
     elif kind == "steps":
         n = len(items)
         h = (bottom - top) // n
