@@ -116,6 +116,22 @@ export type Short = {
   cuts?: Cut[];
   /** 내 평가. 없으면 null */
   feedback: ShortFeedback | null;
+  /** 함께 내는 글. 작업자가 만들지 않았으면 null */
+  post: Post | null;
+};
+export type PostSection = { heading: string; text: string };
+/**
+ * 숏폼 글. 제목 1~40자, 캡션 1~300자, 해시태그 10개 이하·각 1~30자이고 # 없이 담는다(보여 줄 때 붙인다, 공백·#·제어 문자 금지, 합성 이모지는 된다).
+ * body(1~3000자)·sections(1~10개, 소제목 1~40자, 글 1~1000자)는 긴 글에만 있고 없으면 null.
+ * 고치기는 PUT /api/v1/projects/{id}/shorts/{short_id}/post에 같은 형식을 보낸다(통째로 바꾸고 다시 렌더하지 않는다).
+ * 결과 영상이 없으면 409, 없는 short_id나 규칙 위반은 422. 응답은 저장한 Post.
+ */
+export type Post = {
+  title: string;
+  caption: string;
+  hashtags: string[];
+  body?: string | null;
+  sections?: PostSection[] | null;
 };
 /** 앞뒤 공백을 뗀 1~40자. 같은 값이면 아무것도 하지 않고 done 그대로, 다르면 그 숏폼만 다시 만들어 rendering이 된다. */
 export type EditHookTitleRequest = { hook_title: string };

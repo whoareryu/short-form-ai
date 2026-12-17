@@ -4,6 +4,7 @@ from collections.abc import Callable
 from datetime import datetime
 from uuid import UUID, uuid4
 
+from apps.editing.app.dtos.post import PostDto
 from apps.editing.app.dtos.project_dtos import (
     ConfirmTranscriptCommand,
     CutDto,
@@ -12,6 +13,7 @@ from apps.editing.app.dtos.project_dtos import (
     CreatePhotoProjectCommand,
     CreateProjectCommand,
     EditHookTitleCommand,
+    EditPostCommand,
     EditSubtitleStyleCommand,
     MergePersonsCommand,
     PersonDto,
@@ -34,6 +36,7 @@ from apps.editing.app.ports.input.project_use_cases import (
     CreatePhotoProject,
     CreateProject,
     EditHookTitle,
+    EditPost,
     EditSubtitleStyle,
     GetProject,
     GetTranscript,
@@ -424,6 +427,7 @@ class ListShortsService(ListShorts):
                 if s.output_name
                 else None,
                 feedback=to_feedback_dto(feedbacks[s.short_id]) if s.short_id in feedbacks else None,
+                post=PostDto.of(s.post) if s.post else None,
             )
             for s in project.shorts
         ]
@@ -443,6 +447,21 @@ class EditHookTitleService(EditHookTitle):
     def execute(self, cmd: EditHookTitleCommand) -> ProjectDto:
         return _rerender_short(self._projects, self._jobs, self._storage, self._clock, self._settings,
                                cmd.project_id, cmd.owner_id, lambda project, now: project.edit_hook_title(cmd.short_id, cmd.hook_title, now))
+
+
+class EditPostService(EditPost):
+    """숏폼 하나의 글을 통째로 바꾼다. 영상은 다시 만들지 않는다."""
+
+    def __init__(self, projects: ProjectRepository, clock: Clock) -> None:
+        self._projects = projects
+        self._clock = clock
+
+    def execute(self, cmd: EditPostCommand) -> PostDto:
+        project = load_project(self._projects, cmd.project_id, for_update=True, owner_id=cmd.owner_id)
+        post = cmd.post.to_post()
+        project.edit_post(cmd.short_id, post, self._clock.now())
+        self._projects.save(project)
+        return PostDto.of(post)
 
 
 class EditSubtitleStyleService(EditSubtitleStyle):
