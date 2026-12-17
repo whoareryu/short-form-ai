@@ -13,6 +13,7 @@ from devlog.hashtags import CORE
 from devlog.sources import KST
 from llm.claude_cli import LlmOutputError
 from render.promo import total_seconds
+from render.reelstyle import MARGIN, TAG_TOP
 
 NOW = datetime(2026, 12, 15, 23, 55, tzinfo=KST)
 
@@ -80,11 +81,11 @@ def test_concept_rejects_bad_answer_twice():
 
 def test_caption_marks_fictional_brand_first_and_keeps_core_tags():
     c = promoreel.Concept.model_validate(concept())
-    text = promoreel.caption(c, 3, "calm")
+    text = promoreel.caption(c, 3)
     lines = text.splitlines()
     assert lines[0] == promoreel.DISCLOSURE
     assert CORE in text and "#가상상품" in text
-    assert "Projector Screen" in text and "CC0" in text
+    assert "🎵" not in text  # 배경음악을 넣지 않는다
     assert "사진 3장" in text
 
 
@@ -207,7 +208,7 @@ def test_marked_frames_show_badge(tmp_path):
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", "5", "-i", str(folder / "reel.mp4"), "-frames:v", "1",
                     str(frame)], check=True)
     with Image.open(frame) as img:
-        left_badge = img.convert("RGB").crop((40, 670, 300, 710))
+        left_badge = img.convert("RGB").crop((MARGIN, TAG_TOP + 10, MARGIN + 260, TAG_TOP + 40))
         # 단색 사진 위에 노란 글자가 있으면 빨강 채널이 큰 화소가 생긴다
         assert left_badge.getchannel("R").getextrema()[1] > 220
 

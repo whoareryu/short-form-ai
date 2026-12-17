@@ -6,7 +6,7 @@
 
 ## 명령
 - 만들기: `worker/.venv/bin/python -m devlog.make --date YYYY-MM-DD [--out DIR]`(저장소 루트에서, 기본 오늘·한국 시간). 결과는 `devlog/out/<날짜>/`(git 무시)
-- 곡 받기: `devlog/scripts/fetch_music.sh`(sha256 확인)
+- 효과음·목소리 받기: `worker/scripts/fetch_sfx.sh`, `worker/scripts/fetch_tts.sh`(sha256 확인, 파일은 git 무시). 운영은 `scripts/deploy.sh`가 파일이 없을 때 부르고, 못 받으면 경고만 남긴다(효과음이 없으면 빼고 만든다)
 - 데모 릴스: `worker/.venv/bin/python devlog/scripts/demo_reel.py <원본> <숏폼> <출력> --source-label ... --credit ...`(예시는 `devlog/copy/intro-posts.md`)
 - 소개 카드뉴스: `worker/.venv/bin/python devlog/scripts/intro_cards.py "$PWD" devlog/out/intro-cards`(문구는 `devlog/copy/intro-posts.md`)
 - 게시: 19:00 그날 개발 일지 만들기+게시 `worker/.venv/bin/python -m devlog.post`, 12:00 전후 비교 `-m devlog.post --kind beforeafter`(`[--date YYYY-MM-DD]`). 23:55 `-m devlog.daily`는 인사이트 모으기와 만들기만(운영 WSL PC의 systemd `deploy/cutpick-devlog-{post,beforeafter,daily}.timer`, 로그는 `journalctl -u <단위>`)
@@ -17,15 +17,16 @@
 - 인사이트 보고: `worker/.venv/bin/python -m devlog.insights_report [--date YYYY-MM-DD] [--weekly] [--dry-run] [--offline] [--base DIR]`(09:00 `deploy/cutpick-devlog-report.timer`, 최근 14일 게시물 스냅숏 `out/insights/`, 보고서 `out/reports/`, 슬랙은 `devlog/.env`의 `SLACK_REPORT_WEBHOOK`, 월요일은 주간 보고도, 주간에는 기획 연결 게시물의 태그별 표·다음 기획 제안과 `weekly-<주>.json`). 설계 `docs/design/devlog-insights-report.md`
 - 성과 연결 판정(로드맵 3B): `worker/.venv/bin/python -m harness.checks.loop_check [--base devlog/out] [--plans studio/library/plans] [--date YYYY-MM-DD] [--json OUT]`(`insights_coverage`, `loop_report`, `suggestion_hit`, 분모 규칙은 설계 8.3)
 - 커머스 변형 대기열 넣기(로드맵 3A): `worker/.venv/bin/python -m devlog.variantqueue [배치 폴더] [--dry-run] [--no-scope] [--no-lock] [--timeout 초]`(기본 `studio/data/variants/`에서 `batch.json`이 있는 가장 늦은 배치). 편마다 `harness.checks.prepost_check`를 하위 프로세스로 `systemd-run --user --scope -p MemoryMax=17G -p MemorySwapMax=0` 안에서, GPU 잠금을 잡고 돌려 통과한 편만 `var-<행 id>`(short_id는 배치)로 12:00 대기열에 넣는다. 운영에서는 `studio/deploy/cutpick-studio-variants.service`가 밤 배치 뒤 `--no-scope`로 부른다(메모리 한도는 단위가 건다). 설계 `docs/design/commerce-3a-posting.md`
-- 테스트: `worker/.venv/bin/python -m pytest -q devlog/tests`(`scripts/check.sh`가 돌린다)
+- 게시 전 교차검증: `devlog.post`가 올리기 직전 `codexgate.review`로 부른다(codex는 `CUTPICK_CODEX` 또는 VS Code 서버 확장 안 가장 새 판, 기록 `out/codex.jsonl`). 설계 `docs/design/devlog-shorts.md` 10절
+- 테스트: `worker/.venv/bin/python -m pytest -q devlog/tests`(`scripts/check.sh`가 돌린다. 효과음은 `tests/conftest.py`가 가짜를 끼운다)
 
 ## 파일
 - `sources.py`: 재료(그날 커밋, N일차, 우리 화면 캡처, 출처 목록에 있는 원본의 숏츠 프레임)와 원본 출처 목록 `SOURCE_CREDITS`
-- `script.py`: `claude -p` 대본과 응답 검증
+- `script.py`: `claude -p` 대본과 응답 검증(문장 규칙·기계 검사는 `studio/wording.py`)
 - `privacy.py`: 비밀처럼 보이는 문자열 거름, 허용 폴더 검사, 얼굴 흐림(worker `faces` 검출기)
 - `frames.py`: 장면 정지 화면, 글자·숫자·기록 카드, 안내 화면
-- `video.py`: 장면 잇기·배경음악 FFmpeg 명령
-- `music.py`, `music/LICENSES.txt`: 곡 목록과 라이선스(곡 파일은 git 무시)
+- `make.py`, `video.py`: 장면 잇기·음성 FFmpeg 명령, 음성 길이에 장면 맞추기, 효과음(worker `render.sfx`)
+- `codexgate.py`: 게시 전 codex 교차검증(접촉 시트·글·소리 측정 → 판정 JSON, 고칠 수 있으면 다시 만들기, 최대 3번, 안 되면 올리지 않음)
 - `hashtags.py`: 해시태그 묶음 돌려 쓰기(고르기, 3일 뒤 인사이트 모으기, 낮은 묶음 교체)
 - `publish.py`: 인스타그램 릴스 게시(R2 서명 주소 → 컨테이너 → 상태 확인 → 게시), 인사이트 조회, 만료 없는 시스템 사용자 토큰
 - `unpublish.py`: 계정 릴스 목록에서 중복 후보 찾기(`posts.json` 같은 kind+source, 캡션 첫 줄), 지정한 릴스 지우기(`DELETE /<IG_MEDIA_ID>`)
@@ -33,7 +34,7 @@
 - `variantqueue.py`: 변형 편 게시 전 검사(하위 프로세스) → 대기열 넣기, `gate.json`·`gate.jsonl` 기록, 게시 직전 재확인 함수 `gate_problem`
 - `post.py`: 종류별 하루 한 편 게시(19:00 그날 개발 일지, 12:00 전후 비교 대기열(`var-` 항목 먼저, 올리기 전 `gate.json` 재확인), `posts.json` 기록. 대기열 `meta.json`의 `plan_id`·`tags`가 있으면 기록에 옮긴다)
 - `screens.py`, `capture/`: 화면 자동 캡처(가짜 API로 우리 화면을 찍고 달라진 것만 `worker/out/screens/auto/`에)
-- `promoreel.py`, `imagegen/`: 가상 상품 홍보 릴스(구상 `claude -p` → FLUX 사진 → 서비스 홍보 영상 코드 → 12:00 대기열)
+- `promoreel.py`, `imagegen/`: 가상 상품 홍보 릴스(구상 `claude -p` → FLUX 사진 → 서비스 홍보 영상 코드 → 12:00 대기열), 교차검증 지적으로 같은 사진에서 다시 만들기 `rework`
 - `deploy/`: 매일 실행 설정(systemd 서비스·타이머)
 
 ## 규칙
@@ -43,5 +44,7 @@
 - 그날 커밋은 운영 폴더(`~/srv/short-form`) git 기록으로 센다. 운영 단위는 `git pull`을 하지 않고 운영 폴더 갱신은 `scripts/deploy.sh`로만 하므로, 배포하지 않은 커밋은 세지 않는다.
 - 게시는 사람 확인 없이 자동이다(사용자 결정 2026-12-10). 캡션에 `#CutPick #개발일지`가 없으면 올리지 않는다.
 - 변형(`var-`)은 게시 전 검사를 통과한 편만 넣는다. 통과·실패 모두 `out/gate.jsonl`에 한 줄(`at, batch, row, source, pass, failed, metrics, video_sha256, caption_sha256`, `harness/checks/post_check.py`가 읽는다), 실패는 `scripts/notify.sh`로 알리고 편 폴더는 그대로 둔다. 같은 배치의 같은 편이 `gate.jsonl`에 이미 있으면 다시 검사·알리지 않는다(다시 보려면 그 줄을 지운다). 항목 폴더의 `gate.json`과 sha256이 다르거나 없으면 `post.py`가 올리지 않고 `queue/failed/`로 옮긴 뒤 알린다. 넣을 때 캡션 바이트를 바꾸지 않는다. `out/queue/PAUSE-var` 파일이 있으면 넣지도 고르지도 않는다(다른 항목은 그대로, 지우면 다시 돈다). 3A 기간에는 `reelqueue.pick`이 `var-`를 먼저 고른다(하루 게시 수는 그대로)
-- 배경음악은 CC0 곡만 넣는다. 다른 곡을 넣을 때는 곡 페이지의 라이선스를 직접 확인해 `music/LICENSES.txt`에 적는다.
+- 배경음악은 넣지 않는다(2026-12-17 사용자 결정). 소리는 릴스 목소리(`tts.voice.REEL_STYLE`)와 짧은 효과음만이고 효과음은 음성보다 작게, 전체 −14 LUFS. 효과음은 CC0만 쓰고, 더할 때는 페이지의 라이선스를 직접 확인해 `worker/assets/sfx/LICENSES.txt`와 `fetch_sfx.sh`(sha256)에 적는다.
+- 문장(훅·자막·장면 문구·캡션)은 `studio/wording.py` 규칙(입말, 한 줄 한 생각, 서술어로 끝, 번역투·명사 나열·과장 금지)을 프롬프트에 넣고 기계 검사를 통과해야 한다.
+- 모든 릴스는 올리기 직전 codex 교차검증을 통과해야 올린다. codex를 찾지 못하거나 실행이 실패해도 올리지 않는다(fail closed). var-는 `gate.json` 재확인 뒤에 하고, 지적을 받아도 다시 만들지 않는다.
 - 테스트는 가짜 git·가짜 claude 실행기와 실제 FFmpeg로 돈다.

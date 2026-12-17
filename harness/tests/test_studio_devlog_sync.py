@@ -1,4 +1,5 @@
-"""studio가 devlog를 import하지 않으려고 따로 둔 배지 그림·끝 문구·곡 출처·고정 해시태그가 devlog 원본과 같은지 본다.
+"""studio가 devlog를 import하지 않으려고 따로 둔 배지 그림·끝 문구·고정 해시태그가 devlog 원본과 같은지, 두 쪽 모두
+배경음악 출처 줄이 없는지(배경음악을 넣지 않는다, 2026-12-17) 본다.
 
 harness만 두 쪽을 함께 부를 수 있어 여기서 비교한다. 한쪽만 고치면 실패한다.
 """
@@ -7,12 +8,10 @@ from pathlib import Path
 
 import pytest
 
-from devlog import music as devlog_music
 from devlog import promoreel, reelqueue, variantqueue
 from devlog.frames import YELLOW as DEVLOG_YELLOW
 from devlog.hashtags import CORE
 from devlog.publish import check_caption
-from render.music import _TRACKS
 from studio import variants
 
 
@@ -32,12 +31,12 @@ def test_pill_colors_and_end_cta_match_devlog():
     assert variants.END_CTA == promoreel.END_CTA
 
 
-def test_every_worker_track_has_same_credit_as_devlog():
-    devlog_credits = {t.file: t.credit() for t in devlog_music.TRACKS}
-    for mood, (file, _start) in _TRACKS.items():
-        assert file in variants.MUSIC_CREDITS, f"{mood} 곡 {file}의 studio 출처가 없다"
-        assert variants.MUSIC_CREDITS[file] == devlog_credits[file], file
-    assert set(variants.MUSIC_CREDITS) == {file for file, _ in _TRACKS.values()}
+def test_neither_caption_has_a_music_line():
+    lib = variants.load_library()
+    c = promoreel.Concept.model_validate({"brand": "달무리", "product": "유자차", "prompt": "달무리 유자차를 소개해요. 따뜻해요.",
+                                          "shots": ["a cup of yuzu tea on a table"] * 3, "caption": "따뜻한 유자차예요."})
+    for text in (variants.caption(lib["product"][0], lib["background"][0]), promoreel.caption(c, 3)):
+        assert "🎵" not in text and "음악" not in text
 
 
 def test_variant_tag_line_has_devlog_core_tags():
@@ -47,7 +46,7 @@ def test_variant_tag_line_has_devlog_core_tags():
     assert all(tag in tags for tag in CORE.split()), f"{variants.TAGS}에 {CORE}가 다 있지 않다"
     lib = variants.load_library()
     for product in lib["product"]:
-        check_caption(variants.caption(product, lib["background"][0], "calm"))  # 실패하면 PublishError
+        check_caption(variants.caption(product, lib["background"][0]))  # 실패하면 PublishError
 
 
 def test_used_rows_reads_same_queue_and_posts_as_reelqueue(tmp_path: Path):

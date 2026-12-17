@@ -20,12 +20,16 @@ def sha(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
+AUDIO = {"music": False, "voice": {"style": "M1", "speed": 1.2}, "sfx": [{"name": "pop", "at": 0.0}], "loudness": -14.0}
+
+
 def piece(batch, row, video=b"video", caption=CAPTION, link=True):
     d = batch / row
     d.mkdir(parents=True)
     (d / "video.mp4").write_bytes(video + row.encode())
     (d / "caption.txt").write_bytes(caption)
-    meta = {"disclosure": {"ad": False}, **({"plan_id": "c-20261217-mug-01", "tags": TAGS} if link else {})}
+    meta = {"disclosure": {"ad": False}, "audio": AUDIO,
+            **({"plan_id": "c-20261217-mug-01", "tags": TAGS} if link else {})}
     (d / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
     return d
 
@@ -73,6 +77,9 @@ def test_pass_enqueues_with_gate_and_log(setup):
     meta = reelqueue.read_meta(item)
     assert meta["source"] == "var-p-mug__bg-studio" and meta["short_id"] == "20261217-0100"
     assert meta["plan_id"] == "c-20261217-mug-01" and meta["tags"] == TAGS
+    assert meta["audio"] == AUDIO  # 편 meta의 소리 표시를 옮긴다(교차검증 music_free)
+    from devlog import codexgate
+    assert codexgate.music_free(item, "var")
     gate = json.loads((item / vq.GATE).read_text(encoding="utf-8"))
     assert gate["pass"] is True and gate["video_sha256"] == sha((src / "video.mp4").read_bytes())
     assert vq.gate_problem(item) is None

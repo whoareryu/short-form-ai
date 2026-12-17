@@ -13,7 +13,7 @@
 | 같은 사람 판정 | SFace `face_recognition_sface_2021dec.onnx` | opencv_zoo | Apache 2.0 | `worker/scripts/fetch_models.sh` |
 | 번호판 찾기(차량 거르기) | YOLOX-s `object_detection_yolox_2022nov.onnx`(COCO 80종, 차·오토바이·버스·트럭만 씀) | opencv_zoo `models/object_detection_yolox` | Apache 2.0(폴더 README·`LICENSE`, 2026-12-17 확인) | `worker/scripts/fetch_models.sh` |
 | 번호판 찾기 | RT-DETRv2 R18 번호판 `plate_rtdetr.onnx`(받은 뒤 이름 `license_plate_rtdetr_v2_r18vd.onnx`), revision `aecb24a78e31cea03f59b83156d55dde84f20d94` | huggingface.co/Topurrra/rtdetr-license-plate-detection-onnx(동의 절차 없음) | Apache 2.0(모델 카드 메타데이터와 "License & attribution" 절, 2026-12-17 확인). 기반 `PekingU/rtdetr_v2_r18vd` Apache 2.0, 학습 데이터 Open Images V7 "Vehicle registration plate"(이미지 CC BY 2.0, 주석 CC BY 4.0) | `worker/scripts/fetch_models.sh` |
-| 홍보 영상 AI 음성 | Supertonic 3 (onnx 4개, 설정 2개, 목소리 F1) | huggingface.co/supertone-oss-archive/supertonic-3 | BigScience Open RAIL-M (사용 제한 조항, 원문 `worker/tts/MODEL_LICENSE.txt`) | `worker/scripts/fetch_tts.sh` |
+| 홍보 영상 AI 음성 | Supertonic 3 (onnx 4개, 설정 2개, 목소리 F1~F5·M1~M5. 서비스 F1, 우리 계정 릴스 M1) | huggingface.co/supertone-oss-archive/supertonic-3 | BigScience Open RAIL-M (사용 제한 조항, 원문 `worker/tts/MODEL_LICENSE.txt`) | `worker/scripts/fetch_tts.sh` |
 | 받아쓰기(맥) | `mlx-community/whisper-large-v3-turbo` | Hugging Face(mlx-whisper가 처음 쓸 때 받음) | MIT(OpenAI Whisper 가중치) | 고정 없음. 받은 캐시를 그대로 씀 |
 | 받아쓰기(리눅스 GPU, CPU 비교) | faster-whisper `large-v3-turbo`(CTranslate2 변환본, 파일 5개) | huggingface.co/dropbox-dash/faster-whisper-large-v3-turbo(옛 이름 mobiuslabsgmbh/…, 이동 안내로 연결) | MIT(모델 카드) | `worker/scripts/fetch_whisper.sh` |
 | 받아쓰기(CPU) | faster-whisper `small`(CTranslate2 변환본, 파일 4개) | huggingface.co/Systran/faster-whisper-small | MIT(모델 카드) | `worker/scripts/fetch_whisper.sh` |
@@ -43,10 +43,21 @@
 
 | 곡 | 작가 | 쓰는 곳 | 목록·해시 |
 | --- | --- | --- | --- |
-| Doodles | HoliznaCC0 | 홍보 영상, 개발 일지 | `worker/assets/music/LICENSES.txt`, `devlog/music/LICENSES.txt` |
-| Projector Screen | HoliznaCC0 | 홍보 영상, 개발 일지 | 위와 같음 |
-| Pop City | Komiku | 홍보 영상, 개발 일지 | 위와 같음 |
-| Bubbles | HoliznaCC0 | 개발 일지 | `devlog/music/LICENSES.txt` |
+| Doodles | HoliznaCC0 | 홍보 영상(서비스) | `worker/assets/music/LICENSES.txt` |
+| Projector Screen | HoliznaCC0 | 홍보 영상(서비스) | 위와 같음 |
+| Pop City | Komiku | 홍보 영상(서비스) | 위와 같음 |
+
+우리 계정 릴스(개발 일지, 전후 비교, 가상 상품, 커머스 변형)는 2026-12-17부터 배경음악을 넣지 않는다(사용자 결정). 그때까지 개발 일지가 쓰던 `devlog/music/`(위 셋과 Bubbles)은 지웠다.
+
+## 3.1 효과음
+
+모두 OpenGameArt.org의 CC0 1.0 소리다. 페이지의 License(s) 칸이 CC0 하나뿐인 것을 2026-12-17에 직접 확인했다. 우리 계정 릴스에만 쓴다.
+
+| 소리 | 올린 사람 | 쓰는 곳 | 목록·해시 |
+| --- | --- | --- | --- |
+| Air whoosh | pyranostudios | 장면 전환 | `worker/assets/sfx/LICENSES.txt`(받기 `worker/scripts/fetch_sfx.sh`) |
+| pop! | 0f9ran | 첫 화면 | 위와 같음 |
+| Pleasing Bell Sound Effect | Spring Spring | 끝 화면 | 위와 같음 |
 
 ## 4. 스티커
 

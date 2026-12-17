@@ -27,7 +27,8 @@ def fake_run(calls):
     def run(cmd, **kw):
         calls.append(cmd)
         if cmd[0] == "ffmpeg":
-            Path(cmd[-1]).write_bytes(b"mp4")
+            if cmd[-1] != "-":  # 소리 크기 재기(효과음 섞기 첫 단계)는 파일을 쓰지 않는다
+                Path(cmd[-1]).write_bytes(b"mp4")
         else:  # FLUX: spec의 프롬프트 수만큼 사진
             spec, folder = Path(cmd[2]), Path(cmd[3])
             for n in range(1, len(json.loads(spec.read_text())["prompts"]) + 1):
@@ -74,24 +75,29 @@ def test_make_variant(tmp_path, monkeypatch):
     Image.new("RGB", (768, 1024), "white").save(root / "p" / "p-mug.png")
     Image.new("RGBA", (100, 200), (200, 180, 150, 255)).save(root / "p" / "p-mug-cut.png")
     products = {"p-mug": {"photo": "p/p-mug.png", "cut": "p/p-mug-cut.png", "box": [0.3, 0.2, 0.4, 0.6], "sha256": "x"}}
-    sb = {"hook_title": "아침 한 잔", "music": "calm", "end_card": {"title": "포근담", "cta": "지금"},
-          "scenes": [{"photo": n, "seconds": 2.0, "caption": f"장면 {n}", "caption_at": "bottom", "motion": "zoom_in"}
+    sb = {"hook_title": "아침에 이 잔 어때요?", "music": "calm", "end_card": {"title": "포근담", "cta": "지금"},
+          "scenes": [{"photo": n, "seconds": 2.0, "caption": f"장면 {n}이에요", "caption_at": "bottom", "motion": "zoom_in"}
                      for n in (1, 2, 3, 4)]}
     seen = {}
 
     def compose(prompt, photos, **kw):
-        seen["prompt"], seen["photos"], seen["auth"] = prompt, photos, kw["auth"]
+        seen["prompt"], seen["photos"], seen["auth"], seen["style"] = prompt, photos, kw["auth"], kw["style"]
         return json.loads(json.dumps(sb))
 
-    monkeypatch.setattr(variants, "compose_storyboard", compose)
+    monkeypatch.setattr("llm.compose.compose_storyboard", compose)
     calls = []
     folder = tmp_path / "out" / "p-mug__bg-cafe"
     timing = variants.make_variant({"product": "p-mug", "background": "bg-cafe"}, LIB, products, folder,
                                    run=fake_run(calls), lock=nolock, voice_loader=lambda: None)
     assert seen["auth"] == "login" and len(seen["photos"]) == 4 and "가상 상품" in seen["prompt"]
-    assert [c[0] for c in calls][-1] == "ffmpeg" and len(calls) == 2
+    assert seen["style"].startswith("문장 규칙")  # 우리 릴스 문장 규칙을 덧붙인다
+    # FLUX, 렌더(음성만), 효과음 섞기 두 번(재기, 쓰기). 배경음악 곡은 넣지 않는다
+    assert len(calls) == 4 and [c[0] for c in calls][1:] == ["ffmpeg"] * 3
+    assert not any(str(a).endswith(".mp3") for c in calls for a in c)
     meta = json.loads((folder / "meta.json").read_text(encoding="utf-8"))
     assert meta["storyboard"]["end_card"]["cta"] == variants.END_CTA
+    assert meta["audio"]["music"] is False and meta["audio"]["voice"] is None  # 음성 모델 없이 만든 편
+    assert meta["audio"]["sfx"][0]["name"] == "pop"
     badge = meta["disclosure"]["badges"][0]
     assert badge["start"] == 0.0 and badge["end"] == meta["duration"]
     assert {r["kind"] for r in meta["rights"]} == {"background", "generated", "product_photo"}
@@ -102,7 +108,7 @@ def test_make_variant(tmp_path, monkeypatch):
     assert [r["prompt_ref"] for r in made] == [f"bg/spec.json#{k}" for k in range(3)] * 2
     assert all(r["model"] == variants.IMAGE_MODEL and r["source"] for r in made)
     lines = (folder / "caption.txt").read_text(encoding="utf-8").splitlines()
-    assert lines[0] == variants.VIRTUAL_CAPTION and "광고" not in "".join(lines)
+    assert lines[0] == variants.VIRTUAL_CAPTION and "광고" not in "".join(lines) and "🎵" not in "".join(lines)
     manifest = json.loads((folder / "variant.json").read_text(encoding="utf-8"))
     assert manifest["characters"] == [] and len(manifest["shots"]) == 3
     assert all((folder / s["image"]).is_file() for s in manifest["shots"])
@@ -175,8 +181,8 @@ def _one_variant(tmp_path, monkeypatch, **kw) -> tuple[dict, dict]:
     Image.new("RGB", (768, 1024), "white").save(root / "p" / "p-mug.png")
     Image.new("RGBA", (100, 200), (200, 180, 150, 255)).save(root / "p" / "p-mug-cut.png")
     products = {"p-mug": {"photo": "p/p-mug.png", "cut": "p/p-mug-cut.png", "box": [0.3, 0.2, 0.4, 0.6], "sha256": "x"}}
-    sb = {"hook_title": "아침 한 잔", "music": "calm", "end_card": {"title": "포근담", "cta": "지금"},
-          "scenes": [{"photo": n, "seconds": 2.0, "caption": f"장면 {n}", "caption_at": "bottom", "motion": "zoom_in"}
+    sb = {"hook_title": "아침에 이 잔 어때요?", "music": "calm", "end_card": {"title": "포근담", "cta": "지금"},
+          "scenes": [{"photo": n, "seconds": 2.0, "caption": f"장면 {n}이에요", "caption_at": "bottom", "motion": "zoom_in"}
                      for n in (1, 2, 3, 4)]}
     seen = {}
 
@@ -184,7 +190,7 @@ def _one_variant(tmp_path, monkeypatch, **kw) -> tuple[dict, dict]:
         seen["prompt"] = prompt
         return json.loads(json.dumps(sb))
 
-    monkeypatch.setattr(variants, "compose_storyboard", compose)
+    monkeypatch.setattr("llm.compose.compose_storyboard", compose)
     folder = tmp_path / "out" / "p-mug__bg-cafe"
     variants.make_variant({"product": "p-mug", "background": "bg-cafe"}, LIB, products, folder, run=fake_run([]),
                           lock=nolock, voice_loader=lambda: None, **kw)
@@ -363,10 +369,10 @@ def test_run_without_new_rows_ends_zero_and_makes_nothing(tmp_path, monkeypatch,
 
 
 def test_voice_ready_needs_every_file(tmp_path):
-    from tts.voice import MODEL_FILES
+    from tts.voice import REEL_STYLE, model_files
 
     assert not variants.voice_ready(tmp_path)
-    for name in MODEL_FILES:
+    for name in model_files(REEL_STYLE):  # 릴스 목소리 파일까지
         (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path / name).write_bytes(b"")
     assert variants.voice_ready(tmp_path)

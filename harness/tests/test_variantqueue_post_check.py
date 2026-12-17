@@ -6,7 +6,7 @@ import json
 from contextlib import nullcontext
 from datetime import date, datetime
 
-from devlog import post, variantqueue
+from devlog import codexgate, post, variantqueue
 from devlog.sources import KST
 from harness.checks import post_check
 
@@ -39,7 +39,8 @@ def test_enqueue_then_post_is_gated(tmp_path):
     assert variantqueue.run(base, batch, checker, lock=nullcontext, notify=lambda t, b: None,
                             now=lambda: datetime(2026, 12, 17, 7, 10, tzinfo=KST)) == 0
     for day in ("2026-12-17", "2026-12-18"):
-        assert post.run(date.fromisoformat(day), base, sender, kind="beforeafter", notify=lambda t, b: None) == 0
+        assert post.run(date.fromisoformat(day), base, sender, kind="beforeafter", notify=lambda t, b: None,
+                        review=lambda *a: codexgate.Verdict(True, [])) == 0  # 실제 codex는 부르지 않는다
     records = json.loads((base / "posts.json").read_text(encoding="utf-8"))
     assert [r["source"] for r in records] == ["var-r1", "var-r2"]
     assert all(r["plan_id"] == "c-a" for r in records)

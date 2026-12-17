@@ -10,8 +10,10 @@
 - run: 후보(캐릭터는 2D 전까지 없음)로 studio.matrix 행 N개를 뽑아 한 편씩 만든다. 편마다 GPU 잠금
   (runner.gpu_lock.gpu_lock_wait)을 잡고 끝나면 놓는다(운영 작업자가 편 사이에 끼어든다).
   --until 시각까지 끝내지 못할 편은 시작하지 않는다(가장 오래 걸린 편 기준). 장면 구성표는 claude -p(구독 로그인,
-  devlog 가상 상품 릴스와 같은 compose_storyboard)가 쓰고 호출 수·비용을 남긴다. 음성 모델(worker/assets/models/
-  supertonic, git 무시)이 없으면 시작하지 않는다: 음성이 없으면 장면 길이를 음성에 맞추지 못해 20초를 넘는다(3A D8).
+  devlog 가상 상품 릴스와 같은 compose_storyboard, 문장 규칙 studio/wording.py)가 쓰고 호출 수·비용을 남긴다. 음성
+  모델(worker/assets/models/supertonic, git 무시, 릴스 목소리 tts.voice.REEL_STYLE)이 없으면 시작하지 않는다: 음성이
+  없으면 장면 길이를 음성에 맞추지 못해 20초를 넘는다(3A D8). 배경음악은 넣지 않고 효과음만 작게 섞어 −14 LUFS로
+  맞춘다(worker render.sfx, 2026-12-17 사용자 결정).
 - --plan ID: 기획(studio/library/plans/<ID>.json, 1C)을 읽어 기획의 angle과 훅 대사를 구성표 입력에 넣고, 편 meta.json에
   plan_id(concept.id)와 tags(기획의 hook·format·cta)를 적는다(3B 성과 연결, docs/design/commerce-3a-posting.md).
   --plan next는 지금까지 배치(<out>/*/batch.json의 plan_id)에 가장 적게 쓰인 기획을 고른다(같으면 id 순 첫째, 3A D10).
@@ -44,7 +46,7 @@ from collections import Counter
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from PIL import Image, ImageDraw
+from PIL import Image
 
 from studio import ROOT
 from studio.gen import scene
@@ -52,12 +54,11 @@ from studio.matrix import sample
 from studio.rights import AD_BADGE, AD_CAPTION, AI_BADGE, NEEDS_REVIEW, VIRTUAL_BADGE, load_manifest
 from studio.schema import PLANS, Plan
 
-from llm.compose import compose_storyboard  # noqa: E402
-from render.music import _TRACKS, track_for  # noqa: E402
-from render.overlays import AI_BADGE_TOP, W, _canvas, _font  # noqa: E402
+from studio.wording import audio_meta, compose_reel, cut_times
+from render import sfx  # noqa: E402
+from render.reelstyle import MARGIN, TAG_TOP, tag_png  # noqa: E402
 from render.promo import build_promo_command, narration_plan, promo_overlays, scene_frame, total_seconds  # noqa: E402
-from tts.fit import fit_storyboard  # noqa: E402
-from tts.voice import MODEL_DIR as VOICE_DIR, MODEL_FILES as VOICE_FILES, load_voice  # noqa: E402
+from tts.voice import MODEL_DIR as VOICE_DIR, REEL_STYLE, load_reel_voice, model_files  # noqa: E402
 
 log = logging.getLogger(__name__)
 
@@ -68,7 +69,7 @@ VAR = "var-"  # 변형 대기열 앞머리(devlog/reelqueue.py VAR와 같다)
 QUEUE_FILES = ("reel.mp4", "caption.txt", "meta.json")  # 다 쓴 대기열 항목(devlog/reelqueue.py _FILES와 같다)
 QUEUE_KEYS = ("source", "short_id", "made_at")  # 대기열 meta 필수 키(devlog/reelqueue.py _KEYS와 같다)
 PRODUCT_SEED = 20261216
-BADGE_PLACE = {"top": AI_BADGE_TOP, "left": 40, "size": 34}  # "AI 음성"(오른쪽)과 같은 높이 왼쪽
+BADGE_PLACE = {"top": TAG_TOP, "left": MARGIN, "size": 30}  # 왼쪽 꼬리표 열 맨 위("AI 음성"은 바로 아래)
 VIRTUAL_CAPTION = f"※ {AI_BADGE} 영상 · {VIRTUAL_BADGE} 예시예요. 지어낸 브랜드이고 실제로 팔지 않아요."
 AD_CAPTION_FIRST = f"{AD_CAPTION} AI로 만든 장면이 들어 있습니다."  # 실제 광고주 영상. 공정위 원문 확인 전 임시
 TAGS = "#가상상품 #AI생성 #CutPick #개발일지"  # devlog 게시 고정 해시태그(devlog/hashtags.py CORE)를 포함한다(3A D4)
@@ -76,12 +77,6 @@ IMAGE_MODEL = "FLUX.1-schnell(devlog/imagegen/gen.py)"
 DEFAULT_ESTIMATE = 15 * 60.0  # 첫 편 전에는 한 편을 15분으로 어림한다
 END_CTA = "실제로 팔지 않는 가상 상품이에요"  # devlog 가상 상품 릴스와 같은 끝 문구
 YELLOW = (0xF2, 0xC1, 0x4E)  # 배지 글자 색(devlog/frames.py와 같다)
-# worker 곡(render.music._TRACKS 파일 이름) -> 캡션 출처. 곡·라이선스는 worker/assets/music/LICENSES.txt
-MUSIC_CREDITS = {
-    "doodles.mp3": "음악: Doodles - HoliznaCC0 (CC0, Free Music Archive)",
-    "projector-screen.mp3": "음악: Projector Screen - HoliznaCC0 (CC0, Free Music Archive)",
-    "pop-city.mp3": "음악: Pop City - Komiku (CC0, Free Music Archive)",
-}
 
 
 def disclosure(product: dict) -> tuple[bool, bool, str, str]:
@@ -96,19 +91,9 @@ def disclosure(product: dict) -> tuple[bool, bool, str, str]:
 BADGE = {"text": disclosure({})[2], **BADGE_PLACE}  # 대가 없는 가상 상품(기본)
 
 
-def _pill(text: str, top: int, dest: Path, left: int | None = None, size: int = 34) -> Path:
-    """반투명 어두운 둥근 바탕의 한 줄 글자(서비스 "AI 음성" 표시, devlog/promoreel.py와 같은 모양). left가 없으면 가운데."""
-    img = _canvas()
-    draw = ImageDraw.Draw(img)
-    font = _font(size)
-    l, t, r, b = draw.textbbox((0, 0), text, font=font)
-    pad_x, pad_y = 22, 12
-    box_w, box_h = r - l + 2 * pad_x, b - t + 2 * pad_y
-    x0 = (W - box_w) // 2 if left is None else left
-    draw.rounded_rectangle((x0, top, x0 + box_w, top + box_h), radius=box_h // 2, fill=(0, 0, 0, 170))
-    draw.text((x0 + pad_x - l, top + pad_y - t), text, font=font, fill=YELLOW)
-    img.save(dest)
-    return dest
+def _pill(text: str, top: int, dest: Path, left: int | None = None, size: int = 30) -> Path:
+    """반투명 잉크 꼬리표에 노란 한 줄(worker render.reelstyle.tag_png, devlog/promoreel.py와 같다). left가 없으면 가운데."""
+    return tag_png(text, dest, top, left=left, size=size, fg=YELLOW)
 
 
 def badge_png(dest: Path, spec: dict = BADGE) -> Path:
@@ -257,14 +242,13 @@ def describe(product: dict, background: dict, plan: Plan | None = None) -> str:
 
 def voice_ready(folder: Path = VOICE_DIR) -> bool:
     """음성 모델 파일이 다 있는지(불러오지는 않는다. 불러오면 GPU 잠금 밖에서 CUDA를 쓴다)."""
-    return all((folder / name).is_file() for name in VOICE_FILES)
+    return all((folder / name).is_file() for name in model_files(REEL_STYLE))
 
 
-def caption(product: dict, background: dict, mood: str) -> str:
+def caption(product: dict, background: dict) -> str:
     ad, _, _, first = disclosure(product)
     return "\n".join([first, "", f"{product['brand']} '{product['name']}' · {background['ko']}",
-                      "가상 브랜드·가상 상품으로 만든 변형 영상 예시예요.", "", "#광고 " * ad + TAGS, "",
-                      f"🎵 {MUSIC_CREDITS[_TRACKS[mood][0]]}"]) + "\n"
+                      "가상 브랜드·가상 상품으로 만든 변형 영상 예시예요.", "", "#광고 " * ad + TAGS]) + "\n"
 
 
 def make_variant(row: dict, library: dict, products: dict, folder: Path, *, lock=scene.gpu_lock, **kw) -> dict:
@@ -279,7 +263,7 @@ def make_variant(row: dict, library: dict, products: dict, folder: Path, *, lock
 
 
 def _make(row: dict, library: dict, products: dict, folder: Path, *, run=subprocess.run, llm=None,
-          voice_loader=load_voice, plan: Plan | None = None) -> dict:
+          voice_loader=load_reel_voice, plan: Plan | None = None) -> dict:
     t0 = time.monotonic()
     product = next(p for p in library["product"] if p["id"] == row["product"])
     background = next(b for b in library["background"] if b["id"] == row["background"])
@@ -304,11 +288,8 @@ def _make(row: dict, library: dict, products: dict, folder: Path, *, run=subproc
     photos = [folder / s["image"] for s in shots] + [ROOT / ref["photo"]]  # 마지막은 흰 배경 기준 사진
     t_compose = time.monotonic()
     voice = voice_loader()
-    storyboard = compose_storyboard(describe(product, background, plan), photos, run=llm or run,
-                                    voice_seconds=voice.seconds if voice else None, auth="login")
-    storyboard["end_card"]["cta"] = END_CTA
-    if voice:
-        storyboard = fit_storyboard(storyboard, voice.seconds)
+    storyboard = compose_reel(describe(product, background, plan), photos, run=llm or run, voice=voice,
+                              end_cta=END_CTA)
     compose_s = time.monotonic() - t_compose
     total = total_seconds(storyboard)
     video = folder / "video.mp4"
@@ -320,9 +301,11 @@ def _make(row: dict, library: dict, products: dict, folder: Path, *, run=subproc
         overlays.append((badge_png(work / "badge.png", badge), 0.0, total))
         narration = [(voice.synth(text, work / f"voice-{k}.wav"), start)
                      for k, (text, _, start, _) in enumerate(narration_plan(storyboard))] if voice else []
-        cmd = build_promo_command(storyboard, frames, overlays, track_for(storyboard["music"]), video, narration)
+        cmd = build_promo_command(storyboard, frames, overlays, None, work / "voice.mp4", narration)
         got = time.monotonic()
         run(cmd, check=True, capture_output=True)
+        cuts, end_at, _ = cut_times(storyboard)
+        sfx.finish(work / "voice.mp4", video, sfx.cues(cuts, end_at, total), total, bool(narration), run=run)
         rendered = time.monotonic()
     timing = {"flux_seconds": round(gen, 1), "compose_seconds": round(compose_s, 1), "render_seconds": round(rendered - got, 1),
               "total_seconds": round(time.monotonic() - t0, 1)}
@@ -332,7 +315,7 @@ def _make(row: dict, library: dict, products: dict, folder: Path, *, run=subproc
               "source": f"bg/shot-{k + 1}.png에 기준 사진({ref['photo']})을 잘라 붙인 합성(studio/gen/scene.place)",
               "prompt_ref": f"bg/spec.json#{k}"} for k, s in enumerate(shots)]
     meta = {"id": rid, "row": row, "product": product, "background": background, "storyboard": storyboard,
-            "duration": round(total, 2), "voice": bool(voice),
+            "duration": round(total, 2), "voice": bool(voice), "audio": audio_meta(storyboard, bool(voice)),
             "disclosure": {"ai": True, "ad": ad, "virtual": virtual, "badges": [{**badge, "start": 0.0, "end": round(total, 2)}],
                            "caption_first_line": first, "needs_review": list(NEEDS_REVIEW) if ad else []},
             "rights": [{**m, "sha256": _sha256(ROOT / m["path"]), "license": "ai_generated", "model": IMAGE_MODEL,
@@ -342,7 +325,7 @@ def _make(row: dict, library: dict, products: dict, folder: Path, *, run=subproc
             "timing": timing, "created_at": datetime.now().astimezone().isoformat(timespec="seconds"),
             **(plan_link(plan) if plan else {})}
     (folder / "meta.json").write_text(json.dumps(meta, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-    (folder / "caption.txt").write_text(caption(product, background, storyboard["music"]), encoding="utf-8")
+    (folder / "caption.txt").write_text(caption(product, background), encoding="utf-8")
     shutil.copy(ROOT / ref["photo"], folder / "product.png")
     manifest = {"product": {"image": "product.png", "box": ref["box"]}, "shots": shots, "video": "video.mp4",
                 "characters": []}  # 2C variant_check 목록. 캐릭터 없음 = 사람이 나오면 안 된다

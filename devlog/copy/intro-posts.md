@@ -79,7 +79,7 @@ youtu.be/6eSgPriznPQ · CutPick으로 잘라 편집하고 얼굴을 흐리게 �
 20분 영상 → 숏츠 자동 편집. 혼자 만드는 CutPick의 개발 일지 📓
 
 ### 데모 릴스 영상
-- 파일: `devlog/out/demo-reel/camping.mp4`(37초, 1080×1920). 원본 10분 훑기 4초 → CutPick이 고른 30초 예고편 → 마무리 카드 3초. 배경음악은 CC0(`devlog/music/LICENSES.txt`).
+- 파일: `devlog/out/demo-reel/camping.mp4`(37초, 1080×1920). 원본 10분 훑기 4초 → CutPick이 고른 30초 예고편 → 마무리 카드 3초. 배경음악은 CC0였다(2026-12-17부터 넣지 않는다).
 - 다시 만들기(저장소 루트): `worker/.venv/bin/python devlog/scripts/demo_reel.py worker/samples/silent-camping.mp4 <숏폼 mp4> devlog/out/demo-reel/camping.mp4 --source-label "말 없는 10분 캠핑 영상" --credit "원본 영상: Andrei Lazăr, Silent Camping & Sunrise Hike⏎YouTube · CC BY"`(⏎는 줄바꿈)
 - 인터뷰: `devlog/out/demo-reel/interview.mp4`(41초). 원본 `worker/samples/6eSgPriznPQ.mp4`를 `python -m runner.local`로 돌린 short-1(34초)을 얼굴 흐림을 켜고(`blur_enabled`, 주인공 없음) 다시 렌더해 쓴다. 로컬 실행기는 흐림을 켜지 않으므로 render 처리기를 `{"blur_enabled": true, "protagonist_person_ids": []}`로 따로 부른다. 다시 만들기: `worker/.venv/bin/python devlog/scripts/demo_reel.py worker/samples/6eSgPriznPQ.mp4 <흐림 숏폼 mp4> devlog/out/demo-reel/interview.mp4 --source-label "6분짜리 강사 인터뷰 브이로그" --credit "원본 영상: 퇴사말고강사, CS강사 인터뷰 촬영 브이로그⏎youtu.be/6eSgPriznPQ · CC BY⏎CutPick으로 잘라 편집하고 얼굴을 흐리게 함" --music-volume 0.08 --pick-label "AI가 말을 듣고 고른" --pick-top 470 --pick-scale 0.72 --blur-intro`. 말소리를 가리지 않게 숏폼 구간만 음악을 낮추고, 문구 상자를 훅 제목 아래로 옮기고, 원본 훑기도 흐린다. 흐림 뒤 0.5초 간격 얼굴 검출 0건(흐림 전 74건)을 확인했다.
 - 원본은 CC BY(재사용 허용)라 영상 끝 카드와 캡션에 작가·제목·라이선스를 밝힌다. 인스타 업로드는 10MB 이하로 다시 인코딩한 `*-upload.mp4`를 쓴다.

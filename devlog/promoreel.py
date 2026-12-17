@@ -2,6 +2,7 @@
 12:00 대기열(전후 비교와 같은 queue/)에 넣는다. python -m devlog.promoreel [--count N]
 
 설계: docs/design/devlog-promo-reels.md. 영상 내내 "가상 상품 · AI 예시" 표시, 캡션 첫 줄에 가상 브랜드 안내를 넣는다.
+배경음악은 넣지 않는다(2026-12-17 사용자 결정). 릴스 목소리로 읽고 효과음을 작게 섞어 −14 LUFS로 맞춘다(render.sfx).
 """
 
 import argparse
@@ -15,23 +16,22 @@ from datetime import datetime
 from pathlib import Path
 from typing import Annotated, Any
 
-from PIL import Image, ImageDraw
+from PIL import Image
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError
 
-from devlog import ROOT, music, reelqueue
+from devlog import ROOT, reelqueue
 from devlog.frames import ACCOUNT, YELLOW
 from devlog.hashtags import CORE
 from devlog.privacy import redact
 from devlog.sources import KST
 from llm.claude_cli import LlmOutputError, run_claude
-from llm.compose import compose_storyboard
-from render.music import _TRACKS, track_for
-from render.overlays import AI_BADGE_TOP, W, H, _canvas, _font
+from render import sfx
+from render.reelstyle import MARGIN, TAG_TOP, foot_png, tag_png
 from render.promo import build_promo_command, narration_plan, promo_overlays, scene_frame, total_seconds
 # 작업자와 같은 잠금 파일. 30분 안에 못 잡으면 GpuBusy(promoreel.GpuBusy로도 부른다)
 from runner.gpu_lock import GpuBusy, gpu_lock_wait as gpu_lock  # noqa: F401
-from tts.fit import fit_storyboard
-from tts.voice import load_voice
+from studio.wording import COPY_RULES, audio_meta, body_problems, compose_reel, cut_times
+from tts.voice import load_reel_voice
 
 PREFIX = "promo-"  # 대기열 source 앞머리. 12:00 자리를 전후 비교와 함께 쓴다
 MIN_QUEUE = 2  # 대기열이 이보다 적으면 23:55에 한 편 더 만든다
@@ -67,12 +67,13 @@ SYSTEM = (
     "- brand: 한글 2~8자 가상 브랜드 이름. 실존 브랜드·회사·가게 이름이나 그것과 헷갈릴 이름, 사람 이름을 쓰지 "
     "않는다.\n"
     "- product: 상품 이름 20자 이하(예: 유자 캐모마일 블렌드).\n"
-    "- prompt: 가게 주인이 홍보 영상 서비스에 적는 설명처럼 2~3문장 200자 이하. 무엇을, 누구에게, 어떤 분위기로. "
+    "- prompt: 가게 주인이 홍보 영상 서비스에 적는 설명처럼 2~3문장 200자 이하. 무엇을, 누구에게, 무엇이 다른지(맛·질감·쓰는 순간). '조용한', '포근한' 같은 분위기 말만 늘어놓지 않는다. "
     "가격, 할인, 효능, 수치, 수상, 1등 같은 주장은 쓰지 않는다. 브랜드 이름을 넣는다.\n"
     "- shots: 그 상품의 사진을 만들 영어 이미지 프롬프트 3~4개. 첫 장은 상품이 화면 가운데 잘 보이는 대표 사진, "
     "나머지는 질감 클로즈업이나 어울리는 생활 장면. 사람, 손, 글자, 상표, 로고를 넣지 않는다. 장면마다 배경과 "
     "구도를 바꾼다.\n"
-    "- caption: 인스타그램 캡션에 넣을 상품 소개 1~2문장(200자 이하). 주장 없이 분위기만.\n"
+    "- caption: 인스타그램 캡션에 넣을 상품 소개 1~2문장(200자 이하). 주장 없이, 무엇이 어떤지 입말로.\n"
+    + COPY_RULES +
     '형식: {"brand": "브랜드", "product": "상품 이름", "prompt": "설명", "shots": ["...", "...", "..."], '
     '"caption": "소개"}'
 )
@@ -97,6 +98,8 @@ def concept(category: str, avoid: list[str], run=subprocess.run) -> Concept:
             raise LlmOutputError(f"구상 응답 형식 오류: {e.errors(include_url=False)}") from None
         if c.brand in avoid:
             raise LlmOutputError(f"최근에 쓴 브랜드다: {c.brand}")
+        if problems := body_problems(c.caption, "caption"):
+            raise LlmOutputError("문장 규칙 위반: " + "; ".join(problems))
         return c
     try:
         return ask()
@@ -124,54 +127,64 @@ def make_photos(c: Concept, folder: Path, run=subprocess.run, lock=gpu_lock) -> 
     return photos
 
 
-def _pill(text: str, top: int, dest: Path, left: int | None = None, size: int = 34) -> Path:
-    """반투명 어두운 둥근 바탕의 한 줄 글자(서비스 "AI 음성" 표시와 같은 모양). left가 없으면 가운데."""
-    img = _canvas()
-    draw = ImageDraw.Draw(img)
-    font = _font(size)
-    l, t, r, b = draw.textbbox((0, 0), text, font=font)
-    pad_x, pad_y = 22, 12
-    box_w, box_h = r - l + 2 * pad_x, b - t + 2 * pad_y
-    x0 = (W - box_w) // 2 if left is None else left
-    draw.rounded_rectangle((x0, top, x0 + box_w, top + box_h), radius=box_h // 2, fill=(0, 0, 0, 170))
-    draw.text((x0 + pad_x - l, top + pad_y - t), text, font=font, fill=YELLOW)
-    img.save(dest)
-    return dest
+def _pill(text: str, top: int, dest: Path, left: int | None = None, size: int = 30) -> Path:
+    """반투명 잉크 꼬리표에 노란 한 줄(worker render.reelstyle.tag_png, studio.variants._pill과 같다). left가 없으면 가운데."""
+    return tag_png(text, dest, top, left=left, size=size, fg=YELLOW)
 
 
-def render(c: Concept, photos: list[Path], work: Path, out: Path, run=subprocess.run, voice_loader=load_voice) -> dict:
-    """서비스 compose → promo_render와 같은 순서로 영상 한 편. 표시와 끝 문구 PNG를 덧씌우기에 더한다."""
+def render(c: Concept, photos: list[Path], work: Path, out: Path, run=subprocess.run, voice_loader=load_reel_voice,
+           notes: list[str] | None = None, finish=sfx.finish) -> dict:
+    """서비스 compose → promo_render와 같은 순서로 영상 한 편(배경음악 없이). 표시와 끝 문구 PNG를 덧씌우기에 더하고,
+    효과음을 섞는다. notes는 고칠 점(게시 전 교차검증 지적)."""
     voice = voice_loader()
-    storyboard = compose_storyboard(c.prompt, photos, run=run, voice_seconds=voice.seconds if voice else None,
-                                    auth="login")  # 내 계정 콘텐츠라 구독 로그인(작업자 단계와 다르다)
-    storyboard["end_card"]["cta"] = END_CTA
-    if voice:  # 바꾼 끝 카드 문장까지 음성에 다시 맞춘다(훅 길이·장면 줄이기 포함)
-        storyboard = fit_storyboard(storyboard, voice.seconds)
+    storyboard = compose_reel(c.prompt, photos, run=run, voice=voice, end_cta=END_CTA, notes=notes)
     frames = [scene_frame(p, work / f"frame-{n}.png") for n, p in enumerate(photos, 1)]
     overlays = promo_overlays(storyboard, work, voice.seconds if voice else None,
                               frames[storyboard["scenes"][0]["photo"] - 1])
     total = total_seconds(storyboard)
     end = storyboard["end_card"]["seconds"]
-    overlays += [(_pill(BADGE, AI_BADGE_TOP, work / "badge.png", left=40), 0.0, total),
-                 (_pill(f"사진 {len(photos)}장으로 CutPick이 만든 광고 · {ACCOUNT}", H // 2 + 330, work / "made-by.png",
-                        size=36), total - end, total)]
+    overlays += [(_pill(BADGE, TAG_TOP, work / "badge.png", left=MARGIN), 0.0, total),
+                 (foot_png(f"사진 {len(photos)}장으로 CutPick이 만든 광고 · {ACCOUNT}", work / "made-by.png"),
+                  total - end, total)]
     narration = [(voice.synth(text, work / f"voice-{k}.wav"), start)
                  for k, (text, _, start, _) in enumerate(narration_plan(storyboard))] if voice else []
-    run(build_promo_command(storyboard, frames, overlays, track_for(storyboard["music"]), out, narration),
-        check=True, capture_output=True)
+    raw = work / "voice.mp4"
+    run(build_promo_command(storyboard, frames, overlays, None, raw, narration), check=True, capture_output=True)
+    cuts, end_at, total = cut_times(storyboard)
+    finish(raw, out, sfx.cues(cuts, end_at, total), total, bool(narration), run=run)
     return storyboard
 
 
-def caption(c: Concept, photos: int, mood: str) -> str:
-    song = next(t for t in music.TRACKS if t.file == _TRACKS[mood][0])
+def caption(c: Concept, photos: int) -> str:
     text, _ = redact(c.caption)
     return "\n".join([DISCLOSURE, "", f"{c.brand} '{c.product}' 홍보 영상을 사진 {photos}장과 설명 몇 줄로 CutPick이 "
-                      "만들었어요.", text, "", f"매일 개발 일지는 {ACCOUNT}", f"{CORE} {EXTRA_TAGS}", "",
-                      f"🎵 {song.credit()}"]) + "\n"
+                      "만들었어요.", text, "", f"매일 개발 일지는 {ACCOUNT}", f"{CORE} {EXTRA_TAGS}"]) + "\n"
+
+
+def rework(folder: Path, notes: list[str], run=subprocess.run, voice_loader=load_reel_voice, lock=gpu_lock) -> None:
+    """대기열 항목을 고칠 점을 넣어 다시 만든다(같은 사진·구상, 구성표만 새로). reel.mp4, meta의 storyboard·audio를
+    바꾸고 캡션은 구상에서 다시 쓴다(LLM 없이 같은 규칙, 예전 편의 곡 출처 줄이 빠진다). 음성·인코딩이 GPU를 쓰므로
+    잠금을 잡는다."""
+    meta = reelqueue.read_meta(folder)
+    c = Concept.model_validate(meta["concept"])
+    photos = sorted((folder / "photos").glob("shot-*.png"), key=lambda p: int(p.stem.split("-")[1]))
+    work = folder.parent.parent / "promo-work" / f"rework-{folder.name}"
+    shutil.rmtree(work, ignore_errors=True)
+    work.mkdir(parents=True)
+    try:
+        with lock():
+            storyboard = render(c, photos, work, work / "reel.mp4", run, voice_loader, notes)
+        os.replace(work / "reel.mp4", folder / "reel.mp4")
+        (folder / "caption.txt").write_text(caption(c, len(photos)), encoding="utf-8")
+        meta.update(storyboard=storyboard, audio=audio_meta(storyboard), reworks=meta.get("reworks", 0) + 1,
+                    notes=notes)
+        reelqueue._write_meta(folder, meta)
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
 
 
 def make_one(base: Path, now: datetime | None = None, run=subprocess.run, photo_maker=make_photos,
-             voice_loader=load_voice) -> Path:
+             voice_loader=load_reel_voice) -> Path:
     now = now or datetime.now(KST)
     done = recent(base)
     category = CATEGORIES[len(done) % len(CATEGORIES)]
@@ -185,8 +198,8 @@ def make_one(base: Path, now: datetime | None = None, run=subprocess.run, photo_
     reel = work / "reel.mp4"
     storyboard = render(c, photos, work, reel, run, voice_loader)
     meta = {"kind": "promo", "brand": c.brand, "product": c.product, "category": category, "concept": c.model_dump(),
-            "storyboard": storyboard}
-    folder = reelqueue.add(base, f"{PREFIX}{slug}", "1", reel, caption(c, len(photos), storyboard["music"]), meta)
+            "storyboard": storyboard, "audio": audio_meta(storyboard)}
+    folder = reelqueue.add(base, f"{PREFIX}{slug}", "1", reel, caption(c, len(photos)), meta)
     with Image.open(work / "frame-1.png") as first:
         first.convert("RGB").save(folder / "cover.jpg", quality=90)
     shutil.copytree(work / "photos", folder / "photos", ignore=shutil.ignore_patterns("spec.json"))

@@ -84,6 +84,10 @@
 ### 4.3 게시 직전 재확인(두 번째 문)
 `devlog/post.py`가 `var-` 항목을 고르면 올리기 전에 항목 폴더의 `gate.json`을 읽어 `pass` 참이고 `video_sha256`·`caption_sha256`이 지금 `reel.mp4`·`caption.txt`와 같은지 본다. 다르거나 없으면 올리지 않고 `queue/failed/`로 옮긴 뒤 알린다. 검사 뒤 파일이 바뀌거나 손으로 넣은 항목이 올라가는 일을 막는다. 검사를 다시 돌리지 않고 해시만 비교하므로 `devlog`가 `harness`를 import하지 않는다.
 
+### 4.4 codex 교차검증(세 번째 문, 2026-12-17 사용자 결정)
+- 4.3 재확인을 통과한 뒤 올리기 직전에 codex 판정을 받는다(모든 종류 공통, `docs/design/devlog-shorts.md` 10절). 4.3을 약화하지 않고 그 뒤에 더한다.
+- 변형은 codex가 지적해도 다시 만들지 않고 바로 `queue/failed/`로 옮기고 알린다. 다시 만들면 영상·캡션 sha256이 `gate.json`과 달라져 4.1 검사를 다시 거쳐야 하기 때문이다. 판정은 `devlog/out/codex.jsonl`.
+
 ## 5. 표시 자동 삽입
 | 자리 | 넣는 곳 | 문구(초안) |
 | --- | --- | --- |
@@ -91,7 +95,7 @@
 | 영상 위 오른쪽 위 | 기존 렌더(`worker/render/promo.py`) | `AI 음성`(음성이 있을 때) |
 | 캡션 첫 줄 | 이미 `studio/variants.py` `caption` | `※ AI 생성 영상 · 가상 상품 예시예요. 지어낸 브랜드이고 실제로 팔지 않아요.` |
 | 캡션 태그 줄 | `studio/variants.py` `TAGS` 상수를 고친다(9장 D4) | `#가상상품 #AI생성 #CutPick #개발일지` |
-| 캡션 끝 | 이미 있음 | 곡 출처 줄(`MUSIC_CREDITS`) |
+| 캡션 끝 | 이미 있음 | 곡 출처 줄은 2026-12-17에 뺐다(배경음악을 넣지 않는다) |
 
 - 대기열 넣기 단계는 캡션을 고치지 않는다. 캡션 sha256을 검사 기록에 묶었기 때문이다. 문구는 생산 단계 한곳(`studio/variants.py`)에만 둔다.
 - `TAGS`를 고치면 `harness/tests/test_studio_devlog_sync.py`에 "변형 태그 줄에 `devlog.hashtags.CORE`가 들어 있다"를 더해 한쪽만 바뀌면 실패하게 한다.
