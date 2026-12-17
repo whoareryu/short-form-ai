@@ -35,6 +35,13 @@ def llm_route(monkeypatch):
         monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-test")
 
 
+@pytest.fixture(autouse=True)
+def llm_cost():
+    """앞 테스트가 쌓은 claude 비용이 글 만들기 작업 예산(llm.caption)을 건드리지 않게 비운다."""
+    from llm.claude_cli import take_llm_cost
+    take_llm_cost()
+
+
 @pytest.fixture
 def make_video(tmp_path):
     counter = {"n": 0}

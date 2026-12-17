@@ -46,6 +46,12 @@ def take_llm_cost() -> float:
     return spent
 
 
+def spent_llm_cost() -> float:
+    """비우지 않고 지금까지 쌓인 claude 비용(USD). 글 만들기(llm.caption)가 작업 예산을 볼 때 쓴다."""
+    with _cost_lock:
+        return _cost_usd
+
+
 def _add_cost(envelope: Any) -> None:
     global _cost_usd
     cost = envelope.get("total_cost_usd") if isinstance(envelope, dict) else None
