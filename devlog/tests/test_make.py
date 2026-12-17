@@ -52,7 +52,7 @@ def _stub_heavy(monkeypatch, tmp_path):
     monkeypatch.setattr(make_mod, "gather", lambda root, day, work, run: m)
     monkeypatch.setattr(make_mod, "write_script", lambda m, run, voiced, notes: _script([None, None, None]))
     monkeypatch.setattr(make_mod, "picture_for", lambda *a: Image.new("RGB", (8, 8)))
-    monkeypatch.setattr(make_mod.frames, "scene_still", lambda *a: jpg)
+    monkeypatch.setattr(make_mod.frames, "scene_still", lambda *a, **k: jpg)
     monkeypatch.setattr(make_mod.frames, "end_still", lambda *a: jpg)
     monkeypatch.setattr(make_mod.video, "build_command", lambda *a: ["ffmpeg"])
 
@@ -86,8 +86,9 @@ def test_picture_for_draws_explain_card():
     from devlog.make import picture_for
     from devlog.script import Explain
     ex = Explain.model_validate({"kind": "steps", "title": "흐름", "items": ["올리기", "받기"]})
+    from devlog.frames import FG_H, FG_W
     img = picture_for("card:explain", None, 2, None, ex)
-    assert img.size == (1080, 820)
+    assert img.size == (FG_W, FG_H)
 
 
 class FakeVoice:

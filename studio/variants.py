@@ -46,7 +46,7 @@ from collections import Counter
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from PIL import Image, ImageDraw
+from PIL import Image
 
 from studio import ROOT
 from studio.gen import scene
@@ -56,7 +56,7 @@ from studio.schema import PLANS, Plan
 
 from studio.wording import compose_reel, cut_times
 from render import sfx  # noqa: E402
-from render.overlays import AI_BADGE_TOP, W, _canvas, _font  # noqa: E402
+from render.reelstyle import MARGIN, TAG_TOP, tag_png  # noqa: E402
 from render.promo import build_promo_command, narration_plan, promo_overlays, scene_frame, total_seconds  # noqa: E402
 from tts.voice import MODEL_DIR as VOICE_DIR, REEL_STYLE, load_reel_voice, model_files  # noqa: E402
 
@@ -69,7 +69,7 @@ VAR = "var-"  # 변형 대기열 앞머리(devlog/reelqueue.py VAR와 같다)
 QUEUE_FILES = ("reel.mp4", "caption.txt", "meta.json")  # 다 쓴 대기열 항목(devlog/reelqueue.py _FILES와 같다)
 QUEUE_KEYS = ("source", "short_id", "made_at")  # 대기열 meta 필수 키(devlog/reelqueue.py _KEYS와 같다)
 PRODUCT_SEED = 20261216
-BADGE_PLACE = {"top": AI_BADGE_TOP, "left": 40, "size": 34}  # "AI 음성"(오른쪽)과 같은 높이 왼쪽
+BADGE_PLACE = {"top": TAG_TOP, "left": MARGIN, "size": 30}  # 왼쪽 꼬리표 열 맨 위("AI 음성"은 바로 아래)
 VIRTUAL_CAPTION = f"※ {AI_BADGE} 영상 · {VIRTUAL_BADGE} 예시예요. 지어낸 브랜드이고 실제로 팔지 않아요."
 AD_CAPTION_FIRST = f"{AD_CAPTION} AI로 만든 장면이 들어 있습니다."  # 실제 광고주 영상. 공정위 원문 확인 전 임시
 TAGS = "#가상상품 #AI생성 #CutPick #개발일지"  # devlog 게시 고정 해시태그(devlog/hashtags.py CORE)를 포함한다(3A D4)
@@ -91,19 +91,9 @@ def disclosure(product: dict) -> tuple[bool, bool, str, str]:
 BADGE = {"text": disclosure({})[2], **BADGE_PLACE}  # 대가 없는 가상 상품(기본)
 
 
-def _pill(text: str, top: int, dest: Path, left: int | None = None, size: int = 34) -> Path:
-    """반투명 어두운 둥근 바탕의 한 줄 글자(서비스 "AI 음성" 표시, devlog/promoreel.py와 같은 모양). left가 없으면 가운데."""
-    img = _canvas()
-    draw = ImageDraw.Draw(img)
-    font = _font(size)
-    l, t, r, b = draw.textbbox((0, 0), text, font=font)
-    pad_x, pad_y = 22, 12
-    box_w, box_h = r - l + 2 * pad_x, b - t + 2 * pad_y
-    x0 = (W - box_w) // 2 if left is None else left
-    draw.rounded_rectangle((x0, top, x0 + box_w, top + box_h), radius=box_h // 2, fill=(0, 0, 0, 170))
-    draw.text((x0 + pad_x - l, top + pad_y - t), text, font=font, fill=YELLOW)
-    img.save(dest)
-    return dest
+def _pill(text: str, top: int, dest: Path, left: int | None = None, size: int = 30) -> Path:
+    """반투명 잉크 꼬리표에 노란 한 줄(worker render.reelstyle.tag_png, devlog/promoreel.py와 같다). left가 없으면 가운데."""
+    return tag_png(text, dest, top, left=left, size=size, fg=YELLOW)
 
 
 def badge_png(dest: Path, spec: dict = BADGE) -> Path:

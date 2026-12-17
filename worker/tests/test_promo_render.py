@@ -10,8 +10,9 @@ import pytest
 from PIL import Image
 
 from media.probe import probe
-from render.overlays import CAPTION_TOP_CENTER, HOOK_BAND, SUB_TOP
+from render.overlays import HOOK_BAND, SUB_TOP, H, W
 import render.promo as promo
+from render.reelstyle import BOTTOM_CENTER, HOOK_TOP_MIN, MARGIN, RIGHT_SAFE, TOP_CENTER
 from render.promo import (MOTIONS, build_promo_command, hook_band_top, narration_plan, promo_overlays,
                           scene_frame)
 from runner.handlers import HANDLERS
@@ -119,11 +120,14 @@ def test_caption_positions(tmp_path):
     times = {png.name: (start, end) for png, start, end in overlays}
     assert times == {"hook.png": (0.0, 1.5), "caption-0.png": (1.5, 5.5), "caption-1.png": (5.5, 9.5),
                      "end.png": (13.5, 16.0)}
-    assert text_center_y(tmp_path / "caption-0.png") == pytest.approx(CAPTION_TOP_CENTER, abs=80)  # 훅 뒤라 top
-    assert text_center_y(tmp_path / "caption-1.png") > 1300  # bottom은 지금 자막 위치
+    assert text_center_y(tmp_path / "caption-0.png") == pytest.approx(TOP_CENTER, abs=80)  # 훅 뒤라 top
+    assert text_center_y(tmp_path / "caption-1.png") == pytest.approx(BOTTOM_CENTER, abs=80)  # bottom
+    with Image.open(tmp_path / "caption-1.png") as img:
+        left, top, right, bottom = img.getchannel("A").getbbox()
+    assert bottom <= H - 380 and right <= W - RIGHT_SAFE + 20 and left < MARGIN  # 인스타 아래 UI·버튼 열 밖, 왼쪽 정렬
     board["scenes"][1]["caption_at"] = "top"
     promo_overlays(board, tmp_path)
-    assert text_center_y(tmp_path / "caption-1.png") == pytest.approx(CAPTION_TOP_CENTER, abs=80)
+    assert text_center_y(tmp_path / "caption-1.png") == pytest.approx(TOP_CENTER, abs=80)
     for text in ("장면 2", "구간 고르기부터 자막까지 알아서 해 드리는 서비스예요"):  # 한 줄, 두 줄 모두
         board["scenes"][1]["caption"] = text
         promo_overlays(board, tmp_path)
@@ -168,7 +172,7 @@ def test_promo_overlays_moves_hook_off_first_scene_face(tmp_path, monkeypatch):
     assert seen == [first] and box[1] >= 400  # 얼굴(200~400) 아래로
     promo_overlays(board, tmp_path)  # 첫 장면 화면을 주지 않으면 기본 자리
     with Image.open(tmp_path / "hook.png") as img:
-        assert img.getchannel("A").getbbox()[1] == HOOK_BAND[0]
+        assert img.getchannel("A").getbbox()[1] == HOOK_TOP_MIN  # 인스타 위 UI를 피한 첫 줄 자리
 
 def test_end_card_blurs_scene_behind(tmp_path):
     board = storyboard(["static"] * 2)
@@ -223,7 +227,7 @@ def test_first_scene_caption_after_hook(tmp_path, voice):
     assert [(s, e) for png, s, e in overlays if png.name == "hook.png"] == [(0.0, 2.4)]
     first = [(png, start, end) for png, start, end in overlays if png.name.startswith("caption-0")]
     assert first[0][1] == 2.4
-    assert all(text_center_y(png) == pytest.approx(CAPTION_TOP_CENTER, abs=80) for png, _, _ in first)
+    assert all(text_center_y(png) == pytest.approx(TOP_CENTER, abs=80) for png, _, _ in first)
 
 
 def test_voice_caption_chunks_fill_slot(tmp_path):

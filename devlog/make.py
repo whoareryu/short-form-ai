@@ -106,7 +106,7 @@ def make(day: date, out: Path, run=subprocess.run, voice_loader=load_reel_voice,
         durations, plan = fit_durations(script, voice.seconds if voice else None)
         narration = [(voice.synth(text, work / f"voice-{k}.wav"), start) for k, (text, start) in enumerate(plan)]
         stills = [frames.scene_still(picture_for(s.image, s.card, i, m, s.explain), script.hook, s.subtitle, s.emphasis,
-                                     work, f"scene-{i}") for i, s in enumerate(script.scenes, 1)]
+                                     work, f"scene-{i}", lead=i == 1) for i, s in enumerate(script.scenes, 1)]
         stills.append(frames.end_still(stills[-1], m.day_number, work))
         durations.append(END_SECONDS + FADE)
         total = video.total(durations, FADE)

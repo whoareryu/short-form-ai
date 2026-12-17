@@ -10,12 +10,13 @@ VOICE_DELAY에 읽고(docs/design/promo-curiosity.md 4.1), 배경음악은 음�
 from collections.abc import Callable
 from pathlib import Path
 
-from PIL import Image, ImageFilter, ImageOps
+from PIL import Image, ImageOps
 
 from plan.subtitles import chunk_sentence
 from render.compose import FG_BOTTOM, FG_TOP, THREADS, _finish, _num, video_encoder
-from render.overlays import (CAPTION_TOP_CENTER, HOOK_BAND, SUB_CENTER, SUB_TOP, H, W, ai_voice_badge_png, end_card_png,
-                             hook_title_png, subtitle_png)
+from render.overlays import HOOK_BAND, SUB_TOP, H, W
+from render.reelstyle import (BOTTOM_CENTER, DECK, HOOK_TOP_MIN, MARGIN, TAG_STEP, TAG_TOP, TOP_CENTER, caption_png,
+                              end_card_png, hook_png, tag_png)
 from tts.fit import END_CARD_DEFAULT, HOOK_DEFAULT, VOICE_DELAY, end_card_line
 
 FPS = 30
@@ -32,8 +33,9 @@ MOTIONS = ["zoom_in", "zoom_out", "pan_left", "pan_right", "pan_up", "pan_down",
 
 
 def scene_frame(photo: Path, dest: Path) -> Path:
-    """EXIF 회전을 반영해 1080×1920 PNG로. 세로에 가까우면 가운데를 잘라 채우고, 아니면 흐린 배경 위
-    훅 띠와 자막 영역 사이(y 460~1280)에 통째로 둔다(devlog/frames.py place와 같은 방식). 투명한 곳은 흰색이다."""
+    """EXIF 회전을 반영해 1080×1920 PNG로. 세로에 가까우면 가운데를 잘라 채우고, 아니면 어두운 미리보기 바탕(#0B0F17,
+    서비스 화면과 같은 값) 위 훅 자리와 자막 영역 사이(y 460~1280)에 통째로 둔다. 같은 사진을 흐려 깔지 않는다.
+    투명한 곳은 흰색이다."""
     with Image.open(photo) as raw:
         img = ImageOps.exif_transpose(raw).convert("RGBA")
     white = Image.new("RGBA", img.size, (255, 255, 255, 255))
@@ -42,8 +44,7 @@ def scene_frame(photo: Path, dest: Path) -> Path:
     if img.width <= img.height * PORTRAIT_MAX:
         frame = ImageOps.fit(img, (W, H), Image.Resampling.LANCZOS)
     else:
-        small = ImageOps.fit(img, (W // 4, H // 4), Image.Resampling.LANCZOS).filter(ImageFilter.GaussianBlur(8))
-        frame = small.resize((W, H), Image.Resampling.BILINEAR).point(lambda v: int(v * 0.6))
+        frame = Image.new("RGB", (W, H), DECK)
         fg = ImageOps.contain(img, (W, FG_BOTTOM - FG_TOP), Image.Resampling.LANCZOS)
         frame.paste(fg, ((W - fg.width) // 2, min(max((H - fg.height) // 2, FG_TOP), FG_BOTTOM - fg.height)))
     frame.save(dest)
@@ -102,8 +103,10 @@ def hook_band_top(faces: list[Face], motion: str) -> int:
     height = HOOK_BAND[1] - HOOK_BAND[0]
 
     def cost(top: int) -> float:
+        start = max(top, HOOK_TOP_MIN)  # 훅 글자는 인스타 위 UI를 피해 여기부터 그린다(render.reelstyle.hook_png)
+
         def cover(a: float, b: float) -> float:
-            return max(0.0, min(b, top + height) - max(a, top))
+            return max(0.0, min(b, start + height) - max(a, start))
 
         return sum(cover(*face) + EYE_WEIGHT * cover(*eyes) for face, eyes in spans)
 
@@ -151,23 +154,23 @@ def promo_overlays(storyboard: dict, work: Path, voice_seconds: Callable[[str], 
     top = HOOK_BAND[0]
     if first_frame is not None:
         top = hook_band_top(face_spans(first_frame), storyboard["scenes"][0]["motion"])
-    overlays = [(hook_title_png(storyboard["hook_title"], work / "hook.png", top), 0.0, _hook_seconds(storyboard))]
+    overlays = [(hook_png(storyboard["hook_title"], work / "hook.png", top), 0.0, _hook_seconds(storyboard))]
     scenes = [(i, s) for i, s in enumerate(storyboard["scenes"]) if s["caption"].strip()]
     for (i, scene), (text, start, voice_start, end) in zip(scenes, narration_plan(storyboard)[1:]):
-        center = CAPTION_TOP_CENTER if scene["caption_at"] == "top" else SUB_CENTER
+        center = TOP_CENTER if scene["caption_at"] == "top" else BOTTOM_CENTER
         if voice_seconds is None:
-            overlays.append((subtitle_png(text, [], work / f"caption-{i}.png", center), start, end))
+            overlays.append((caption_png(text, [], work / f"caption-{i}.png", center), start, end))
             continue
         cues = chunk_sentence(text, voice_start, voice_start + voice_seconds(text), None)
         for k, cue in enumerate(cues):  # 첫 조각은 문구가 뜨는 때부터, 마지막 조각은 장면 끝까지
-            overlays.append((subtitle_png(cue.text, cue.emphasis_words, work / f"caption-{i}-{k}.png", center),
+            overlays.append((caption_png(cue.text, cue.emphasis_words, work / f"caption-{i}-{k}.png", center),
                              start if k == 0 else cue.start, end if k == len(cues) - 1 else cue.end))
     card = storyboard["end_card"]
-    text = "\n".join(t for t in (card["title"], card["cta"]) if t.strip())
     total = total_seconds(storyboard)
-    overlays.append((end_card_png(text, work / "end.png"), total - _end_card_seconds(storyboard), total))
+    overlays.append((end_card_png(card["title"], card["cta"], work / "end.png"), total - _end_card_seconds(storyboard),
+                     total))
     if voice_seconds is not None:
-        overlays.append((ai_voice_badge_png(work / "ai-voice.png"), 0.0, total))
+        overlays.append((tag_png("AI 음성", work / "ai-voice.png", TAG_TOP + TAG_STEP, left=MARGIN), 0.0, total))
     return overlays
 
 
