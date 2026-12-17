@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { ConfirmDialog } from "@/components/result/ConfirmDialog";
+import { PostCard } from "@/components/result/PostCard";
 import { ShortCard } from "@/components/result/ShortCard";
 import { ShortFeedbackRow } from "@/components/result/ShortFeedbackRow";
 import { TrainingConsentToggle } from "@/components/result/TrainingConsentToggle";
@@ -145,6 +146,7 @@ export function ResultScreen({ project, onChange }: ScreenProps) {
                     {s.hook_title !== null && (
                       <HookTitle projectId={project.id} short={s} hookTitle={s.hook_title} onChange={onChange} />
                     )}
+                    <PostCard projectId={project.id} shortId={s.short_id} shortTitle={s.title} initial={s.post} />
                     <ShortFeedbackRow projectId={project.id} shortId={s.short_id} shortTitle={s.title} initial={s.feedback} photo={photo} />
                   </div>
                 ))}
