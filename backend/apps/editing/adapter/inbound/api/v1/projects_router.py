@@ -3,7 +3,7 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, Query, Response, status
 
 from apps.editing.adapter.inbound.api.schemas.error_schemas import ErrorResponse, ValidationErrorResponse
 from apps.editing.adapter.inbound.api.schemas.project_schemas import (
@@ -19,10 +19,17 @@ from apps.editing.adapter.inbound.api.schemas.project_schemas import (
     ProjectResponse,
     SelectProtagonistRequest,
     SplitPersonRequest,
+    ShortFeedbackResponse,
     ShortsResponse,
+    SubmitShortFeedbackRequest,
     TranscriptResponse,
 )
 from apps.editing.adapter.inbound.mappers import project_mappers as m
+from apps.editing.app.ports.input.feedback_use_cases import (
+    DeleteShortFeedback,
+    RecordShortDownload,
+    SubmitShortFeedback,
+)
 from apps.editing.app.ports.input.project_use_cases import (
     CompleteUpload,
     ConfirmTranscript,
@@ -47,6 +54,7 @@ from apps.editing.dependencies.editing_dependencies import (
     get_confirm_transcript,
     get_create_photo_project,
     get_create_project,
+    get_delete_short_feedback,
     get_edit_hook_title,
     get_edit_subtitle_style,
     get_get_project,
@@ -56,9 +64,11 @@ from apps.editing.dependencies.editing_dependencies import (
     get_list_shorts,
     get_merge_persons,
     get_reset_persons,
+    get_record_short_download,
     get_retry_project,
     get_select_protagonist,
     get_split_person,
+    get_submit_short_feedback,
 )
 
 router = APIRouter(prefix="/api/v1/projects", tags=["projects"])
@@ -212,6 +222,38 @@ def edit_subtitle_style(
 ) -> ProjectResponse:
     """숏폼 하나의 자막 스타일을 바꾸고 그 숏폼만 다시 렌더한다(영상 프로젝트만, 사진 프로젝트는 409)."""
     return m.to_project_response(use_case.execute(m.to_style_command(project_id, short_id, user_id, req)))
+
+
+@router.put("/{project_id}/shorts/{short_id}/feedback", responses=_errors(404, 409, 422))
+def submit_short_feedback(
+    project_id: UUID, short_id: str, user_id: CurrentUserIdDep,
+    req: SubmitShortFeedbackRequest,
+    use_case: Annotated[SubmitShortFeedback, Depends(get_submit_short_feedback)],
+) -> ShortFeedbackResponse:
+    """숏폼 하나를 평가한다(결과 영상이 있을 때: done, 재렌더 중). 다시 보내면 덮어쓴다."""
+    return m.to_feedback_response(use_case.execute(m.to_feedback_command(project_id, short_id, user_id, req)))
+
+
+@router.delete("/{project_id}/shorts/{short_id}/feedback", status_code=status.HTTP_204_NO_CONTENT,
+               responses=_errors(404, 422))
+def delete_short_feedback(
+    project_id: UUID, short_id: str, user_id: CurrentUserIdDep,
+    use_case: Annotated[DeleteShortFeedback, Depends(get_delete_short_feedback)],
+) -> Response:
+    """내 평가를 지운다. 없어도 204."""
+    use_case.execute(project_id, short_id, user_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post("/{project_id}/shorts/{short_id}/download", status_code=status.HTTP_204_NO_CONTENT,
+             responses=_errors(404, 409, 422))
+def record_short_download(
+    project_id: UUID, short_id: str, user_id: CurrentUserIdDep,
+    use_case: Annotated[RecordShortDownload, Depends(get_record_short_download)],
+) -> Response:
+    """다운로드를 눌렀다고 기록한다(횟수, 처음·마지막 시각). 주소는 GET /shorts의 download_url을 쓴다."""
+    use_case.execute(project_id, short_id, user_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.post("/{project_id}/retry", responses=_errors(404, 409, 422, 429, 503))

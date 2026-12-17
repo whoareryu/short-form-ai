@@ -333,7 +333,7 @@ def test_complete_preprocess_requires_uploaded_track_thumbnails(env):
                                               "tracks": [{"track_id": "t1", "thumbnail_name": "x.jpg", "x": 1}]}]},
         {"media_kind": "speech", "persons": [{"person_id": "p1", "thumbnail_name": "p1.jpg",
                                               "tracks": [{"track_id": "t1"}]}]},  # thumbnail_name은 null이라도 적는다
-        tracked_result(("p1", [(f"t{i}", True) for i in range(201)])),  # 트랙 썸네일 200장 초과
+        tracked_result(("p1", [(f"t{i}", True) for i in range(41)])),  # 트랙 썸네일 40장 초과
         tracked_result(("p1", [("t0", True)] + [(f"t{i}", False) for i in range(1, 2001)])),  # 트랙 2000개 초과
     ],
 )

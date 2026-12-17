@@ -32,9 +32,10 @@ class JobResult(BaseModel):
     llm_cost_usd: LlmCostUsd | None = None
 
 
-# 인물 트랙 상한(계약 3장). 트랙 썸네일은 결과를 받을 때 저장소에 있는지 하나씩 확인하므로 장수를 더 작게 둔다
+# 인물 트랙 상한(계약 4장). 트랙 썸네일은 complete가 프로젝트 행을 잠근 채 저장소에 하나씩 확인하므로(인물 썸네일 20장과
+# 합쳐 HEAD 60번 이하) 장수를 작게 둔다. 화면 입력이 10분 이하라 고객이 얼굴을 보고 고르기에는 40장이면 충분하다
 MAX_TRACKS = 2000
-MAX_TRACK_THUMBNAILS = 200
+MAX_TRACK_THUMBNAILS = 40
 
 
 def _optional_artifact_name(name: str | None) -> str | None:

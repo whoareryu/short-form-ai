@@ -323,7 +323,7 @@ class Project:
         떼는 쪽과 남는 쪽 모두 얼굴 썸네일이 있는 트랙이 하나 이상이어야 한다. 나눠 만든 인물의 트랙 전부를 다시 보내면
         (같은 요청의 재전송) 바꾸지 않고 False."""
         self._require(S.AWAITING_PROTAGONIST)
-        if not self._persons or any(p.tracks is None for p in self._persons):
+        if any(p.tracks is None for p in self._persons):  # 인물이 없으면 아래에서 UnknownTrack
             raise TracksUnavailable("이 영상은 인물별 트랙 목록이 없어 인물을 나눌 수 없다")
         if not track_ids:
             raise InvalidValue("나눌 트랙이 하나 이상 있어야 한다")
@@ -442,7 +442,7 @@ class Project:
         updated = []
         for s in self._shorts:
             if s.short_id in outputs:
-                s = s.with_output(outputs[s.short_id])
+                s = s.with_output(outputs[s.short_id], now)
                 if s.short_id in edls:
                     s = replace(s, edl=edls[s.short_id])
                 if s.short_id in styles:
@@ -475,6 +475,15 @@ class Project:
             return None
         self._start_rerender(now)
         return replace(target, style=style)
+
+    def finished_short(self, short_id: str) -> Short:
+        """결과 영상이 있는 숏폼. done이거나, 재렌더 중이라 예전 영상이 남아 있을 때만 있다(평가·다운로드 기록)."""
+        if not (self._status == S.DONE or self._is_rerendering()):
+            raise InvalidStateTransition(f"결과 영상이 아직 없다({self._status})")
+        target = next((s for s in self._shorts if s.short_id == short_id), None)
+        if target is None:
+            raise UnknownShort("없는 숏폼 id다")
+        return target
 
     def _short_to_rerender(self, short_id: str) -> Short:
         self._require(S.DONE)

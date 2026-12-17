@@ -375,6 +375,10 @@ def test_split_needs_tracks_from_worker():
     with pytest.raises(TracksUnavailable):
         p.split_person(["t1"], T1)
     assert p.tracks_of("p1") == ()
+    nobody = at(S.PREPROCESSING)  # 인물이 없는 결과는 나눌 트랙이 없다(예전 결과로 보지 않는다)
+    nobody.record_preprocessing(MediaKind.SPEECH, [], T1)
+    with pytest.raises(UnknownTrack):
+        nobody.split_person(["t1"], T1)
 
 
 @pytest.mark.parametrize("status", [S.PREPROCESSING, S.ANALYZING, S.DONE])
@@ -807,3 +811,39 @@ def test_record_render_updates_end_from_duration():
     q = rendering()
     q.record_render({"promo-1": "shorts/promo-1.mp4"}, T1)
     assert q.shorts[0].end == 16
+
+
+# 결과가 있는 숏폼(평가·다운로드 기록)
+
+
+def test_record_render_stamps_rendered_at_only_on_rendered_shorts():
+    p = at(S.DONE)
+    assert [s.rendered_at for s in p.shorts] == [T1, T1]
+    T2 = T1 + timedelta(minutes=1)
+    p.edit_hook_title("sh1", "새 제목", T2)
+    p.record_render({"sh1": "out/1.mp4"}, T2)  # 재렌더도 같은 출력 이름을 쓴다
+    assert [s.rendered_at for s in p.shorts] == [T1, T2]
+
+
+def test_finished_short_in_done_and_while_rerendering():
+    p = at(S.DONE)
+    assert p.finished_short("sh1").output_name == "out/1.mp4"
+    p.edit_hook_title("sh1", "새 제목", T1)
+    assert p.status == S.RENDERING
+    assert p.finished_short("sh1").output_name == "out/1.mp4"  # 예전 영상이 남아 있다
+    with pytest.raises(UnknownShort):
+        p.finished_short("zz")
+
+
+@pytest.mark.parametrize("status", [S.PLANNING, S.RENDERING, S.AWAITING_TRANSCRIPT_REVIEW])
+def test_finished_short_needs_a_result(status):
+    p = at(status)
+    with pytest.raises(InvalidStateTransition):
+        p.finished_short("sh0")  # 처음 렌더 중에는 영상이 없다
+
+
+def test_finished_short_rejects_failed_project():
+    p = at(S.RENDERING)
+    p.fail(FailureCode.JOB_FAILED, JobKind.RENDER, T1)
+    with pytest.raises(InvalidStateTransition):
+        p.finished_short("sh0")

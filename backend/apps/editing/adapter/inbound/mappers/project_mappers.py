@@ -15,11 +15,14 @@ from apps.editing.adapter.inbound.api.schemas.project_schemas import (
     ProjectResponse,
     SelectProtagonistRequest,
     SplitPersonRequest,
+    ShortFeedbackResponse,
     ShortResponse,
     ShortsResponse,
+    SubmitShortFeedbackRequest,
     TranscriptResponse,
     TranscriptSegmentResponse,
 )
+from apps.editing.app.dtos.feedback_dtos import ShortFeedbackDto, SubmitShortFeedbackCommand
 from apps.editing.app.dtos.project_dtos import (
     ConfirmTranscriptCommand,
     CreatedPhotoProjectDto,
@@ -78,6 +81,16 @@ def to_hook_title_command(project_id: UUID, short_id: str, owner_id: UUID,
 def to_style_command(project_id: UUID, short_id: str, owner_id: UUID,
                      req: EditSubtitleStyleRequest) -> EditSubtitleStyleCommand:
     return EditSubtitleStyleCommand(project_id=project_id, owner_id=owner_id, short_id=short_id, style=req.style)
+
+
+def to_feedback_command(project_id: UUID, short_id: str, owner_id: UUID,
+                        req: SubmitShortFeedbackRequest) -> SubmitShortFeedbackCommand:
+    return SubmitShortFeedbackCommand(project_id=project_id, owner_id=owner_id, short_id=short_id,
+                                      rating=req.rating, reasons=req.reasons, note=req.note)
+
+
+def to_feedback_response(dto: ShortFeedbackDto) -> ShortFeedbackResponse:
+    return ShortFeedbackResponse.model_validate(dto.model_dump())
 
 
 def to_project_response(dto: ProjectDto) -> ProjectResponse:

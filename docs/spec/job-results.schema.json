@@ -21,7 +21,7 @@
       "type": "number", "minimum": 0, "maximum": 1000
     },
     "preprocess": {
-      "description": "person_id는 결과 안에서 중복 금지. tracks는 모든 person에 있거나 모두 없다. track_id는 인물을 건너 결과 안에서 중복 금지. 트랙은 모두 2000개 이하, 그중 thumbnail_name이 있는 트랙은 200개 이하.",
+      "description": "person_id는 결과 안에서 중복 금지. tracks는 모든 person에 있거나 모두 없다. track_id는 인물을 건너 결과 안에서 중복 금지. 트랙은 모두 2000개 이하, 그중 thumbnail_name이 있는 트랙은 40개 이하.",
       "type": "object",
       "additionalProperties": false,
       "required": ["media_kind", "persons"],
