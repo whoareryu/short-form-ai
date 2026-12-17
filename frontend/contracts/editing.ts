@@ -22,7 +22,9 @@ export type SubtitleStyle = "full_subtitle" | "highlight";
 export type FailureCode = "job_failed" | "lease_expired" | "worker_unavailable" | "source_too_long";
 export type JobKind = "preprocess" | "analyze" | "plan" | "render" | "compose" | "promo_render";
 
-export type Person = { person_id: string; thumbnail_url: string };
+export type PersonMember = { person_id: string; thumbnail_url: string };
+// members: 합친 묶음의 원래 인물(대표 포함, 목록 순서). 합치지 않은 인물은 자기 자신만
+export type Person = { person_id: string; thumbnail_url: string; members: PersonMember[] };
 
 export type Project = {
   id: string;
@@ -61,6 +63,8 @@ export type CreatedPhotoProject = {
 
 /** person_ids 여러 개 = 같은 인물로 합친다. 빈 목록 = 주인공 없음. */
 export type SelectProtagonistRequest = { person_ids: string[]; blur_enabled: boolean; reframe_enabled: boolean };
+/** 인물 선택 단계에서 같은 사람인데 갈린 인물 2~20명을 한 인물로 합친다. 대표는 목록 앞쪽 인물. 펼친 수가 20을 넘으면 422 TooManyMergedPersons. */
+export type MergePersonsRequest = { person_ids: string[] };
 
 export type TranscriptSegment = { segment_id: string; start: number; end: number; text: string };
 /** 준비 전 상태에서도 200 + 빈 목록이다. status(awaiting_transcript_review 이후)를 먼저 보고 읽는다. */

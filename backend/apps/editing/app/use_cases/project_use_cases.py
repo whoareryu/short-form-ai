@@ -13,7 +13,9 @@ from apps.editing.app.dtos.project_dtos import (
     CreateProjectCommand,
     EditHookTitleCommand,
     EditSubtitleStyleCommand,
+    MergePersonsCommand,
     PersonDto,
+    PersonMemberDto,
     PhotoUploadDto,
     ProjectDto,
     ProjectPageDto,
@@ -35,6 +37,8 @@ from apps.editing.app.ports.input.project_use_cases import (
     IssueUploadUrl,
     ListProjects,
     ListShorts,
+    MergePersons,
+    ResetPersons,
     RetryProject,
     SelectProtagonist,
 )
@@ -60,19 +64,24 @@ from apps.editing.app.use_cases._shared import (
 from apps.editing.domain.entities.project import Project
 from apps.editing.domain.errors import InvalidStateTransition, InvalidValue, JobNotFound
 from apps.editing.domain.value_objects.end_card import EndCard
+from apps.editing.domain.value_objects.person import Person
 from apps.editing.domain.value_objects.short import Short
 from apps.editing.domain.value_objects.statuses import JobKind, ProjectKind, ProjectStatus
 
 
 def _to_project_dto(project: Project, storage: ObjectStorage, settings: EditingSettings) -> ProjectDto:
+    def thumbnail_url(p: Person) -> str:
+        return storage.presign_get(project.artifact_key(p.thumbnail_name),
+                                   expires_seconds=settings.presign_expires_seconds)
+
     persons = [
         PersonDto(
             person_id=p.person_id,
-            thumbnail_url=storage.presign_get(
-                project.artifact_key(p.thumbnail_name), expires_seconds=settings.presign_expires_seconds
-            ),
+            thumbnail_url=thumbnail_url(p),
+            members=[PersonMemberDto(person_id=m.person_id, thumbnail_url=thumbnail_url(m))
+                     for m in project.members_of(p.person_id)],
         )
-        for p in project.persons
+        for p in project.visible_persons
     ]
     source_url = None
     # 업로드 전에는 원본이 없다. 사진 프로젝트는 원본 영상이 없다
@@ -246,6 +255,40 @@ class GetProjectService(GetProject):
         load_project(self._projects, project_id, owner_id=owner_id)  # 남의 프로젝트면 정리하기 전에 404
         reap_stale_jobs_for_project(self._projects, self._jobs, project_id, self._clock.now(), self._settings)
         return _to_project_dto(load_project(self._projects, project_id), self._storage, self._settings)
+
+
+class MergePersonsService(MergePersons):
+    """인물 선택 단계에서 인물을 합친다. 작업을 만들지 않아 진행 중 한도를 보지 않는다."""
+
+    def __init__(self, projects: ProjectRepository, storage: ObjectStorage, clock: Clock,
+                 settings: EditingSettings) -> None:
+        self._projects = projects
+        self._storage = storage
+        self._clock = clock
+        self._settings = settings
+
+    def execute(self, cmd: MergePersonsCommand) -> ProjectDto:
+        project = load_project(self._projects, cmd.project_id, for_update=True, owner_id=cmd.owner_id)
+        if project.merge_persons(cmd.person_ids, self._clock.now()):
+            self._projects.save(project)
+        return _to_project_dto(project, self._storage, self._settings)
+
+
+class ResetPersonsService(ResetPersons):
+    """합친 인물을 전처리가 묶은 그대로 되돌린다."""
+
+    def __init__(self, projects: ProjectRepository, storage: ObjectStorage, clock: Clock,
+                 settings: EditingSettings) -> None:
+        self._projects = projects
+        self._storage = storage
+        self._clock = clock
+        self._settings = settings
+
+    def execute(self, project_id: UUID, owner_id: UUID) -> ProjectDto:
+        project = load_project(self._projects, project_id, for_update=True, owner_id=owner_id)
+        if project.reset_persons(self._clock.now()):
+            self._projects.save(project)
+        return _to_project_dto(project, self._storage, self._settings)
 
 
 class SelectProtagonistService(SelectProtagonist):

@@ -29,6 +29,10 @@ class UnknownPerson(EditingError):
     pass
 
 
+class TooManyMergedPersons(EditingError):
+    """합친 인물 묶음의 원래 인물 수가 주인공 상한을 넘는다(그 묶음은 주인공으로 고를 수 없다)."""
+
+
 class UnknownSegment(EditingError):
     pass
 

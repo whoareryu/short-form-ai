@@ -11,7 +11,7 @@ from apps.editing.domain.errors import StorageUnavailable
 from core.matrix.grid_oracle_database_manager import get_session_factory
 from core.matrix.grid_zion_session_manager import SESSION_COOKIE, create_session, revoke_session
 from main import app
-from tests.integration.editing.conftest import AUTH, JOBS, OWNER, PROJECTS, claim, create_uploaded_project
+from tests.integration.editing.conftest import AUTH, JOBS, OWNER, PROJECTS, claim, complete, create_uploaded_project
 
 
 @pytest.fixture
@@ -57,6 +57,25 @@ def test_heartbeat_lease_is_committed_when_storage_unavailable(client, storage, 
             saved = session.execute(text("SELECT lease_expires_at FROM editing_jobs WHERE id = :id"),
                                     {"id": job["job_id"]}).scalar_one()
         assert saved == datetime.fromisoformat(res.json()["lease_expires_at"])
+    finally:
+        with get_session_factory().begin() as session:
+            session.execute(text("DELETE FROM editing_jobs WHERE project_id = :id"), {"id": project_id})
+            session.execute(text("DELETE FROM editing_projects WHERE id = :id"), {"id": project_id})
+
+
+def test_merged_persons_are_committed(client, storage):
+    """합친 인물은 다음 요청(새 세션)에서도 한 인물로 보이고, 주인공 id는 묶음 전부로 저장된다."""
+    project_id = create_uploaded_project(client, storage)
+    try:
+        complete(client, storage, claim(client), {"media_kind": "speech", "persons": [
+            {"person_id": p, "thumbnail_name": f"persons/{p}.jpg"} for p in ("p1", "p2", "p3")]})
+        assert client.post(f"{PROJECTS}/{project_id}/persons/merge", json={"person_ids": ["p1", "p3"]}).status_code == 200
+        assert [p["person_id"] for p in client.get(f"{PROJECTS}/{project_id}").json()["persons"]] == ["p1", "p2"]
+        client.post(f"{PROJECTS}/{project_id}/protagonist", json={"person_ids": ["p1"]})
+        with get_session_factory().begin() as session:
+            saved = session.execute(text("SELECT protagonist_person_ids FROM editing_projects WHERE id = :id"),
+                                    {"id": project_id}).scalar_one()
+        assert saved == ["p1", "p3"]
     finally:
         with get_session_factory().begin() as session:
             session.execute(text("DELETE FROM editing_jobs WHERE project_id = :id"), {"id": project_id})

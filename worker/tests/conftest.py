@@ -16,6 +16,16 @@ def gpu_lock_path(tmp_path, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def analysis_cache_dir(tmp_path, monkeypatch):
+    """테스트가 실제 분석 캐시(~/.cache/cutpick/analysis)를 읽거나 쓰지 않게 한다."""
+    path = tmp_path / "analysis-cache"
+    monkeypatch.setenv("CUTPICK_ANALYSIS_CACHE_DIR", str(path))
+    monkeypatch.delenv("CUTPICK_ANALYSIS_CACHE_MB", raising=False)
+    monkeypatch.delenv("CUTPICK_ANALYSIS_CACHE_DAYS", raising=False)
+    return path
+
+
+@pytest.fixture(autouse=True)
 def llm_route(monkeypatch):
     """가짜 claude 실행기 테스트가 실제 로컬 Ollama를 부르지 않게 모든 작업을 claude로 보낸다.
 

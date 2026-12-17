@@ -6,7 +6,7 @@ faster_whisper·ctranslate2는 함수 안에서만 import한다(패키지 없는
 
 from pathlib import Path
 
-from stt.whisper import SttSegment, Transcriber, Word, drop_non_speech
+from stt.whisper import SttSegment, Transcriber, Word, dist_version, drop_non_speech
 
 MODELS_DIR = Path(__file__).resolve().parent.parent / "assets" / "models" / "faster-whisper"
 # CPU도 turbo int8: small int8보다 mlx와 일치 CER이 낮고(10.0% 대 18.2%) 시간은 1.8배뿐이다
@@ -24,6 +24,17 @@ def _model_path(model: str) -> str:
     """scripts/fetch_whisper.sh로 받아 둔 폴더가 있으면 그 경로, 없으면 이름(faster-whisper가 HF 캐시에 받는다)."""
     local = MODELS_DIR / model
     return str(local) if local.is_dir() else model
+
+
+def model_id(model: str) -> str:
+    """분석 캐시 키의 모델 부분. 받아 둔 폴더면 파일마다 이름·크기·수정 시각(가중치 1.6GB를 매번 해시하지 않는다),
+    아니면 이름(HF 캐시가 고른 판)이다."""
+    path = Path(_model_path(model))
+    if not path.is_dir():
+        return model
+    files = sorted(f for f in path.rglob("*") if f.is_file())
+    stats = [f"{f.relative_to(path)}:{f.stat().st_size}:{f.stat().st_mtime_ns}" for f in files]
+    return f"{model}[{','.join(stats)}]"
 
 
 def _load(model: str, device: str, compute_type: str):
@@ -50,4 +61,7 @@ def faster_transcriber(model: str, device: str, compute_type: str, *, vad_filter
             segs.append(SttSegment(f"s{i}", float(s["start"]), float(s["end"]), s["text"].strip(), words))
         return segs
 
+    # 분석 캐시 키에 들어가는 받아쓰기 버전(runner/analysis_cache.py)
+    libs = f"faster-whisper={dist_version('faster-whisper')}:ctranslate2={dist_version('ctranslate2')}"
+    transcribe.cache_id = f"faster:{model_id(model)}:{device}:{compute_type}:vad={vad_filter}:{libs}"
     return transcribe
