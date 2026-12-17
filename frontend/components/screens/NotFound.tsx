@@ -5,7 +5,7 @@ import { WorkPage, WorkScene } from "@/components/WorkScene";
 export function NotFound({ path }: { path?: string }) {
   return (
     <WorkPage>
-      <AppHeader light />
+      <AppHeader light nav />
       <WorkScene className="grid content-center items-center gap-16 px-5 py-16 md:px-16 md:py-24 lg:grid-cols-2">
         {/* 신호 없는 모니터: 편집기 판 안 빈 화면과 비어 있는 타임코드 */}
         <div aria-hidden="true" className="deck flex aspect-video w-full max-w-[560px] flex-col justify-between rounded-2xl border border-white/10 p-4 md:p-5">
