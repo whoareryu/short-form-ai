@@ -14,6 +14,7 @@ from apps.editing.adapter.inbound.api.schemas.project_schemas import (
     ProjectListResponse,
     ProjectResponse,
     SelectProtagonistRequest,
+    SplitPersonRequest,
     ShortFeedbackResponse,
     ShortResponse,
     ShortsResponse,
@@ -37,6 +38,7 @@ from apps.editing.app.dtos.project_dtos import (
     ProjectPageDto,
     SegmentEdit,
     SelectProtagonistCommand,
+    SplitPersonCommand,
     ShortDto,
     TranscriptSegmentDto,
 )
@@ -53,6 +55,10 @@ def to_create_photo_command(req: CreatePhotoProjectRequest, owner_id: UUID) -> C
 
 def to_merge_command(project_id: UUID, owner_id: UUID, req: MergePersonsRequest) -> MergePersonsCommand:
     return MergePersonsCommand(project_id=project_id, owner_id=owner_id, person_ids=req.person_ids)
+
+
+def to_split_command(project_id: UUID, owner_id: UUID, req: SplitPersonRequest) -> SplitPersonCommand:
+    return SplitPersonCommand(project_id=project_id, owner_id=owner_id, track_ids=req.track_ids)
 
 
 def to_select_command(project_id: UUID, owner_id: UUID, req: SelectProtagonistRequest) -> SelectProtagonistCommand:

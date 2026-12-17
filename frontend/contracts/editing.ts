@@ -22,7 +22,10 @@ export type SubtitleStyle = "full_subtitle" | "highlight";
 export type FailureCode = "job_failed" | "lease_expired" | "worker_unavailable" | "source_too_long";
 export type JobKind = "preprocess" | "analyze" | "plan" | "render" | "compose" | "promo_render";
 
-export type PersonMember = { person_id: string; thumbnail_url: string };
+// tracks: 지금 트랙(나눠 간 트랙 제외). 또렷한 얼굴이 없는 트랙은 thumbnail_url이 null. 트랙 목록이 없는 예전 결과는 빈 목록이고 나눌 수 없다
+export type PersonTrack = { track_id: string; thumbnail_url: string | null };
+// split_from: 사용자가 나눠 만든 인물이면 떼어 낸 인물 id
+export type PersonMember = { person_id: string; thumbnail_url: string; tracks: PersonTrack[]; split_from: string | null };
 // members: 합친 묶음의 원래 인물(대표 포함, 목록 순서). 합치지 않은 인물은 자기 자신만
 export type Person = { person_id: string; thumbnail_url: string; members: PersonMember[] };
 
@@ -78,6 +81,8 @@ export type CreatedPhotoProject = {
 export type SelectProtagonistRequest = { person_ids: string[]; blur_enabled: boolean; reframe_enabled: boolean };
 /** 인물 선택 단계에서 같은 사람인데 갈린 인물 2~20명을 한 인물로 합친다. 대표는 목록 앞쪽 인물. 펼친 수가 20을 넘으면 422 TooManyMergedPersons. */
 export type MergePersonsRequest = { person_ids: string[] };
+/** 인물 선택 단계에서 한 인물(구성원)의 트랙 일부를 떼어 새 인물로 만든다. 떼는 쪽·남는 쪽 모두 썸네일 트랙이 있어야 한다(422 InvalidValue). 트랙 목록이 없는 예전 결과는 409 TracksUnavailable. */
+export type SplitPersonRequest = { track_ids: string[] };
 
 export type TranscriptSegment = { segment_id: string; start: number; end: number; text: string };
 /** 준비 전 상태에서도 200 + 빈 목록이다. status(awaiting_transcript_review 이후)를 먼저 보고 읽는다. */

@@ -7,7 +7,7 @@
 
 ## 1. 범위
 
-- 포함: 영상 업로드(R2 presigned, 업로드 URL 재발급, 큰 파일 나눠 올리기), 프로젝트 상태 머신, 주인공 선택(인물 합치기·되돌리기), 자막 검토, 숏폼 목록·다운로드 URL, 실패 단계 재시도, Postgres 작업 큐(재시도 대기), 작업자용 내부 API(작업 받기·리스 연장·완료·실패·산출물 URL).
+- 포함: 영상 업로드(R2 presigned, 업로드 URL 재발급, 큰 파일 나눠 올리기), 프로젝트 상태 머신, 주인공 선택(인물 합치기·나누기·되돌리기), 자막 검토, 숏폼 목록·다운로드 URL, 실패 단계 재시도, Postgres 작업 큐(재시도 대기), 작업자용 내부 API(작업 받기·리스 연장·완료·실패·산출물 URL).
 - 작업자와의 계약(payload, 결과, 산출물 이름, EDL v0)은 `docs/spec/editing-worker-contract.md`와 `docs/spec/*.schema.json`이 원본이다.
 - 제외: AI 모델, 렌더러, 작업자 코드, 로그인·사용자 계정(`identity` BC, `docs/design/identity-auth.md`), 스타일 재선택 후 재렌더. editing은 로그인 사용자 ID(`CurrentUserIdDep`)만 받아 프로젝트를 `owner_id`로 저장하고, 소유자가 아니면 없는 프로젝트처럼 404로 답한다(`_shared.load_project`).
 
@@ -26,7 +26,7 @@ Aggregate 두 개:
 ```
 awaiting_upload ─complete_upload→ uploaded ─(즉시)→ preprocessing
 preprocessing ─preprocess 결과→ awaiting_protagonist
-awaiting_protagonist ─인물 합치기·되돌리기(상태 유지)→ awaiting_protagonist
+awaiting_protagonist ─인물 합치기·나누기·되돌리기(상태 유지)→ awaiting_protagonist
 awaiting_protagonist ─주인공 선택(person_ids 0~20개)→ analyzing
 analyzing ─analyze 결과─┬─ speech → awaiting_transcript_review ─자막 확정→ planning
                         └─ silent → planning
@@ -112,7 +112,16 @@ Project.create(*, project_id: UUID, owner_id: UUID, filename: str, content_type:
     # 합친 뒤 묶음의 원래 인물이 20명(주인공 상한)을 넘으면 TooManyMergedPersons(그런 묶음은 고를 때 거절돼 이유를 알 수 없으므로 합칠 때 막는다)
     # 이미 한 묶음이면 바꾸지 않고 False. 상태는 그대로이고 updated_at만 바꾼다
 .members_of(person_id) -> tuple[Person, ...]   # 대표 인물 묶음의 원래 인물(대표 포함, 목록 순서). 합치지 않은 인물은 자기 자신만
-.reset_persons(now) -> bool   # awaiting_protagonist에서만. 모든 merged_into를 지워 전처리 묶음으로 되돌린다. 합친 것이 없으면 False
+.split_person(track_ids: Sequence[str], now) -> bool
+    # awaiting_protagonist에서만. 트랙 목록이 없는 예전 결과면 TracksUnavailable. 빈 목록·중복·두 인물에 걸친 트랙이면 InvalidValue, 없는 트랙이면 UnknownTrack
+    # 한 인물의 지금 트랙 일부를 떼어 새 인물 s{n}(split_from = 떼어 낸 인물)을 그 인물 바로 뒤에 만든다. 새 인물은 묶음 밖에 따로 선다
+    # 떼는 쪽과 남는 쪽 모두 썸네일 있는 트랙이 하나 이상이어야 한다(InvalidValue). 나눈 인물의 트랙 전부를 다시 보내면(재전송) False
+    # 작업자가 만든 인물의 tracks는 바꾸지 않고 나눈 인물이 가져간 트랙을 빼서 계산한다(되돌리기가 순서를 잃지 않게). 나눈 인물의 tracks는 직접 줄인다
+.tracks_of(person_id) -> tuple[PersonTrack, ...]   # 지금 트랙. 트랙 목록이 없는 예전 결과는 빈 튜플
+.thumbnail_of(person_id) -> str   # 트랙을 떼어 낸 인물은 남은 첫 썸네일 트랙의 것(원래 썸네일이 떼어 낸 얼굴일 수 있다)
+.protagonist_targets() -> (person_ids, track_ids)
+    # 작업자에게 보낼 주인공. 트랙을 떼어 내지 않은 작업자 인물은 person_id, 나눈 인물·트랙을 떼어 낸 인물은 지금 트랙 id
+.reset_persons(now) -> bool   # awaiting_protagonist에서만. 나눈 인물을 지우고 모든 merged_into를 지워 전처리 묶음으로 되돌린다. 바꾼 것이 없으면 False
 .record_analysis(transcript: Sequence[TranscriptSegment], now)
     # speech → awaiting_transcript_review / silent → planning(transcript는 비어 있어야 함). segment_id 중복 금지
 .confirm_transcript(edits: Mapping[str, str], now)   # awaiting_transcript_review → planning, 없는 id면 UnknownSegment, 텍스트만 바꾼다
@@ -234,9 +243,11 @@ Job.enqueue(*, job_id: UUID, project_id: UUID, kind: JobKind, payload: Mapping[s
   - `GET "/{project_id}"` → 200 `ProjectResponse`
   - `POST "/{project_id}/protagonist"` body `{person_ids: [str(1~100자)](20개 이하, 필수), blur_enabled: bool = true}` → 200. 합친 인물을 고르면 응답·작업 payload의 `protagonist_person_ids`는 그 묶음의 원래 id 전부다
   - `POST "/{project_id}/persons/merge"` body `{person_ids: [str(1~100자)](2~20개)}` → 200 `ProjectResponse`. awaiting_protagonist가 아니면 409, 없는 id는 422 `UnknownPerson`, 중복은 422 `InvalidValue`, 합친 묶음의 원래 인물이 20명을 넘으면 422 `TooManyMergedPersons`. 작업을 만들지 않아 진행 중 한도(429)를 보지 않는다. 같은 묶음 재전송은 그대로 200
-  - `POST "/{project_id}/persons/reset"` → 200 `ProjectResponse`. 합친 인물을 전처리 묶음으로 되돌린다. awaiting_protagonist가 아니면 409
+  - `POST "/{project_id}/persons/split"` body `{track_ids: [str(1~100자)](1~2000개)}` → 200 `ProjectResponse`. 한 인물(합친 묶음의 구성원도 된다)의 트랙 일부를 떼어 새 인물로 만든다. awaiting_protagonist가 아니면 409 `InvalidStateTransition`, 트랙 목록이 없는 예전 작업자 결과면 409 `TracksUnavailable`, 없는 트랙(인물이 0명인 결과 포함)은 422 `UnknownTrack`, 중복·두 인물에 걸침·한쪽에 썸네일 트랙이 없음은 422 `InvalidValue`. 작업을 만들지 않는다. 같은 요청 재전송은 그대로 200
+  - `POST "/{project_id}/persons/reset"` → 200 `ProjectResponse`. 합치고 나눈 인물을 전처리 묶음으로 되돌린다. awaiting_protagonist가 아니면 409
   - 인물 합치기는 JSONB `persons` 안에서만 한다(마이그레이션 없음). 합친 인물은 `{person_id, thumbnail_name, merged_into}`로 남고 응답 `persons`에는 대표만 보인다(썸네일은 대표의 것). 대표마다 `members: [{person_id, thumbnail_url}]`에 묶음의 원래 인물을 대표 포함, 목록 순서로 담는다. 합치지 않은 인물은 자기 자신 하나다. 사용자가 잘못 합친 낯선 얼굴(주인공으로 고르면 블러되지 않는다)을 화면에서 알아보게 하려는 것이다. 작업자는 faces.json의 원래 person_id로 블러·리프레이밍을 정하므로 주인공 id를 원래 id로 펼쳐 보내면 계약을 바꾸지 않아도 된다. 고르지 않은 묶음의 원래 id는 주인공 id에 하나도 들어가지 않아 모두 블러 대상으로 남는다
-  - 인물 나누기(한 인물의 트랙 일부를 새 인물로 떼기)는 아직 없다. preprocess 결과에 인물별 트랙 목록·트랙별 썸네일이 없고, render가 인물 단위로만 주인공을 판정하기 때문이다(작업자 계약 변경이 먼저다)
+  - 인물 나누기도 JSONB `persons` 안에서만 한다(마이그레이션 없음). 작업자 인물은 `tracks: [{track_id, thumbnail_name}]`(preprocess 결과의 선택 키, 계약 4장)를 그대로 두고, 나눈 인물은 `{person_id: "s1", thumbnail_name, split_from, tracks}`로 목록에 더해진다. 응답 `members[]`마다 `tracks: [{track_id, thumbnail_url | null}]`(지금 트랙)과 `split_from`을 담는다
+  - 블러 안전: `protagonist_person_ids`(DB·응답)는 고른 묶음의 인물 id(나눈 인물 포함)로 남고, 작업 payload는 `protagonist_targets()`로 바꿔 보낸다. 트랙을 떼어 낸 인물의 person_id를 보내면 작업자가 떼어 낸 낯선 트랙과 `near_person_id` 트랙까지 흐리지 않으므로, 그 인물은 남은 트랙 id(`protagonist_track_ids`)로만 보낸다. 나누기·되돌리기는 awaiting_protagonist에서만 되고 주인공 선택은 곧바로 analyzing으로 넘어가므로 선택 뒤 묶음이 바뀌지 않는다. 화면은 합치기와 같이 나누기·되돌리기가 성공하면 바뀐 묶음에 걸린 주인공 선택을 비운다
   - `ProjectResponse`는 `protagonist_person_ids: [str]`, `failure_code`, `failed_stage`(`JobKind` 값 또는 null), `source_url`(원본 presigned GET, `awaiting_upload`에서는 null. 자막 검토 플레이어용)을 포함한다.
   - `POST "/{project_id}/retry"` → 200 `ProjectResponse`. failed가 아니면 409, 프로젝트마다 `max_project_retries`(기본 3)번을 넘으면 429 `RetryLimitExceeded`(영상을 다시 올리라는 문구, `worker_unavailable` 실패의 다시 시도는 세지 않는다). 프로젝트 응답의 `retries_left`가 남은 횟수다
   - 공개 요청 모델은 모르는 키를 422로 거부한다(`extra="forbid"`). 오류 문구는 고정 문구이고 요청 값을 되돌려 주지 않는다.
@@ -258,7 +269,7 @@ Job.enqueue(*, job_id: UUID, project_id: UUID, kind: JobKind, payload: Mapping[s
   - `POST "/{job_id}/complete"` body `{worker_id, result}` → 204
   - `POST "/{job_id}/fail"` body `{worker_id, error, retryable=false, reason=null}`(`reason`은 `source_too_long`만) → 204
   - `POST "/{job_id}/artifact-urls"` body `{worker_id, put: [], get: []}` → 200 `{put: {}, get: {}}`
-- `api/v1/error_handlers.py`: `register_error_handlers(app)`. 매핑: `ProjectNotFound`·`JobNotFound` 404, `InvalidStateTransition`·`UploadIncomplete`·`LeaseLost` 409, `RetryLimitExceeded`·`TooManyActiveProjects`·`DailyProjectLimitReached`·`ServiceBusy` 429, `StorageUnavailable` 503, 나머지 `EditingError` 422. 본문 `{"error": 클래스명, "detail": 메시지}`.
+- `api/v1/error_handlers.py`: `register_error_handlers(app)`. 매핑: `ProjectNotFound`·`JobNotFound` 404, `InvalidStateTransition`·`UploadIncomplete`·`LeaseLost`·`TracksUnavailable` 409, `RetryLimitExceeded`·`TooManyActiveProjects`·`DailyProjectLimitReached`·`ServiceBusy` 429, `StorageUnavailable` 503, 나머지 `EditingError` 422. 본문 `{"error": 클래스명, "detail": 메시지}`.
 - `api/schemas/`: 요청·응답 pydantic 모델. `mappers/`: schema ↔ dto 함수. 상태값은 `Literal`로 선언해 OpenAPI에 enum으로 나온다: `ProjectStatusName`, `MediaKindName`, `SubtitleStyleName`, `FailureCodeName`, `FeedbackRatingName`, `FeedbackReasonName`(`project_schemas.py`), `JobKindName`(`job_schemas.py`). inbound는 domain 열거형을 import할 수 없어 값을 복사하고, `tests/pure/editing/test_schema_literals.py`가 열거형과 같은지 검사한다.
 
 ### dependencies/editing_dependencies.py

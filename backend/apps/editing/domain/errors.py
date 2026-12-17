@@ -75,3 +75,11 @@ class ServiceBusy(EditingError):
 
 class StorageUnavailable(EditingError):
     """객체 저장소에 접근할 수 없다(일시 장애)."""
+
+
+class UnknownTrack(EditingError):
+    pass
+
+
+class TracksUnavailable(EditingError):
+    """전처리 결과에 인물별 트랙 목록이 없어(예전 작업자) 인물을 나눌 수 없다."""

@@ -57,7 +57,7 @@ from apps.editing.domain.errors import (
     JobNotFound,
     StorageUnavailable,
 )
-from apps.editing.domain.value_objects.person import Person
+from apps.editing.domain.value_objects.person import Person, PersonTrack
 from apps.editing.domain.value_objects.short import Short
 from apps.editing.domain.value_objects.statuses import (
     FailureCode,
@@ -192,8 +192,14 @@ class CompleteJobService(CompleteJob):
 
     def _record_preprocess(self, project: Project, job: Job, data: dict, now) -> None:
         result = parse_job_result(PreprocessResult, data)
-        self._require_artifacts(project, [p.thumbnail_name for p in result.persons])
-        persons = [Person(p.person_id, p.thumbnail_name) for p in result.persons]
+        names = [p.thumbnail_name for p in result.persons]
+        names += [t.thumbnail_name for p in result.persons for t in p.tracks or () if t.thumbnail_name is not None]
+        self._require_artifacts(project, names)
+        persons = [
+            Person(p.person_id, p.thumbnail_name,
+                   tracks=None if p.tracks is None else tuple(PersonTrack(t.track_id, t.thumbnail_name) for t in p.tracks))
+            for p in result.persons
+        ]
         project.record_preprocessing(MediaKind(result.media_kind), persons, now)
 
     def _record_analyze(self, project: Project, job: Job, data: dict, now) -> None:
