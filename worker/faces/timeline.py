@@ -36,10 +36,11 @@ def smooth(boxes: Boxes) -> Boxes:
 
 def blur_tracks(doc: dict, protagonist_ids: list[str]) -> list[Boxes]:
     """주인공이 아닌 트랙(person_id가 null인 트랙 포함)의 상자 목록(떨림을 줄인 것). null이어도 near_person_id가 주인공이면
-    (주인공의 잘린 얼굴) 흐리지 않는다."""
+    (주인공의 잘린 얼굴) 흐리지 않는다. 번호판 트랙(plates, docs/design/worker-plate-blur.md)은 모두 흐린다."""
     keep = set(protagonist_ids)
-    return [smooth(sorted(t["boxes"])) for t in doc.get("tracks", [])
-            if t["boxes"] and t.get("person_id") not in keep and t.get("near_person_id") not in keep]
+    faces = [smooth(sorted(t["boxes"])) for t in doc.get("tracks", [])
+             if t["boxes"] and t.get("person_id") not in keep and t.get("near_person_id") not in keep]
+    return faces + [smooth(sorted(t["boxes"])) for t in doc.get("plates", []) if t["boxes"]]
 
 
 def box_at(boxes: Boxes, t: float) -> tuple[float, float, float, float] | None:

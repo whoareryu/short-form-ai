@@ -271,6 +271,13 @@ def test_blur_tracks_skip_protagonists_keep_unknown():
     assert len(blur_tracks(DOC, [])) == 3
 
 
+def test_blur_tracks_always_include_plates():
+    plate = [[0.0, 0.3, 0.6, 0.1, 0.05], [0.4, 0.32, 0.6, 0.1, 0.05]]
+    doc = {**DOC, "plates": [{"track_id": "plate-1", "boxes": plate}, {"track_id": "plate-2", "boxes": []}]}
+    assert len(blur_tracks(doc, ["p1", "p2"])) == len(blur_tracks(DOC, ["p1", "p2"])) + 1
+    assert blur_tracks(doc, ["p1", "p2"])[-1] == plate  # 0.4초 간격이라 섞지 않는다(smooth의 NEXT 0.25초)
+
+
 def test_box_at_expands_interpolates_and_holds():
     boxes = DOC["tracks"][1]["boxes"]
     # 사방 10% 확대: w 0.2 → 0.24, x 0.0 → -0.02

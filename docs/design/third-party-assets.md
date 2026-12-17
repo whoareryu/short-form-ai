@@ -11,6 +11,8 @@
 | 얼굴 찾기 | YuNet `face_detection_yunet_2023mar.onnx` | opencv_zoo | MIT | `worker/scripts/fetch_models.sh` |
 | 얼굴 찾기(GPU용 사본) | YuNet 사본 `face_detection_yunet_2023mar_dyn.onnx`(입력을 가변 크기 uint8 RGB로 받는 앞단을 붙임, 가중치 같음) | 위 파일에서 `worker/scripts/yunet_dynamic.py`로 만듦 | MIT | `worker/scripts/fetch_models.sh` |
 | 같은 사람 판정 | SFace `face_recognition_sface_2021dec.onnx` | opencv_zoo | Apache 2.0 | `worker/scripts/fetch_models.sh` |
+| 번호판 찾기(차량 거르기) | YOLOX-s `object_detection_yolox_2022nov.onnx`(COCO 80종, 차·오토바이·버스·트럭만 씀) | opencv_zoo `models/object_detection_yolox` | Apache 2.0(폴더 README·`LICENSE`, 2026-12-17 확인) | `worker/scripts/fetch_models.sh` |
+| 번호판 찾기 | RT-DETRv2 R18 번호판 `plate_rtdetr.onnx`(받은 뒤 이름 `license_plate_rtdetr_v2_r18vd.onnx`), revision `aecb24a78e31cea03f59b83156d55dde84f20d94` | huggingface.co/Topurrra/rtdetr-license-plate-detection-onnx(동의 절차 없음) | Apache 2.0(모델 카드 메타데이터와 "License & attribution" 절, 2026-12-17 확인). 기반 `PekingU/rtdetr_v2_r18vd` Apache 2.0, 학습 데이터 Open Images V7 "Vehicle registration plate"(이미지 CC BY 2.0, 주석 CC BY 4.0) | `worker/scripts/fetch_models.sh` |
 | 홍보 영상 AI 음성 | Supertonic 3 (onnx 4개, 설정 2개, 목소리 F1) | huggingface.co/supertone-oss-archive/supertonic-3 | BigScience Open RAIL-M (사용 제한 조항, 원문 `worker/tts/MODEL_LICENSE.txt`) | `worker/scripts/fetch_tts.sh` |
 | 받아쓰기(맥) | `mlx-community/whisper-large-v3-turbo` | Hugging Face(mlx-whisper가 처음 쓸 때 받음) | MIT(OpenAI Whisper 가중치) | 고정 없음. 받은 캐시를 그대로 씀 |
 | 받아쓰기(리눅스 GPU, CPU 비교) | faster-whisper `large-v3-turbo`(CTranslate2 변환본, 파일 5개) | huggingface.co/dropbox-dash/faster-whisper-large-v3-turbo(옛 이름 mobiuslabsgmbh/…, 이동 안내로 연결) | MIT(모델 카드) | `worker/scripts/fetch_whisper.sh` |
@@ -26,7 +28,7 @@
 - InsightFace는 가중치가 비상업 라이선스라 쓰지 않는다(`docs/design/worker-face-blur.md` 2장).
 - CLIP(`openai/clip-vit-base-patch32`, `laion/CLIP-ViT-B-32-laion2B-s34B-b79K`)은 받지 않았다. 라이선스 표시(앞은 메타데이터 없음, 뒤는 MIT)와 달리 두 모델 카드 모두 "Any deployed use case of the model - whether commercial or not - is currently out of scope"라고 적어 상업 서비스 검사에 쓸 수 있는지 불분명하다(2026-12-15 확인). 로드맵의 CLIP-I 보조 기록은 같은 계열(이미지·글 대조 학습)인 SigLIP으로 대신한다.
 - 배경 제거는 BiRefNet 공식 ONNX만 쓴다. Hugging Face판(`ZhengPeng7/BiRefNet`, 허브 API `license:mit`)은 `timm`·`kornia`·`einops`(지금 venv에 없음)를 부르는 원격 코드라 쓰지 않는다. RMBG(`briaai/RMBG-1.4`·`2.0`)는 자체 라이선스(`license:other`)이고 1.4 카드가 "source-available model for non-commercial use"라고 적어 쓰지 않는다(2026-12-15 확인).
-- GPU 장비용 받아쓰기(faster-whisper)와 번호판 모델은 아직 없다. 들일 때 이 표에 더한다.
+- 번호판 후보 중 쓰지 않은 것(`docs/design/worker-plate-blur.md` 2장): `ankandrew/open-image-models`의 YOLOv9 번호판 가중치는 코드는 MIT지만 GPL-3.0인 `WongKinYiu/yolov9` 포크로 학습했고 저자가 가중치 라이선스를 확답하지 않았다(이슈 #20·#22). Ultralytics(YOLOv5·v8·v11)로 학습한 가중치는 MIT 표시가 있어도 AGPL-3.0 파생일 수 있어 쓰지 않는다.
 - 모델 파일을 R2 `models/`에 버전별로 올려 두는 일은 GPU 장비 설치 때 한다(planA 10장).
 
 ## 2. 폰트

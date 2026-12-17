@@ -411,8 +411,29 @@ def test_preprocess_second_run_skips_face_scan_with_same_outputs(tmp_path, monke
     run(tmp_path / "o6")
     assert len(scans) == 4 * n
 
+    def detect_plates(frame):
+        return []
+
+    detect_plates.cache_id = "plates:cpu"  # 번호판 모델을 설치했다: 번호판 없이 만든 항목을 쓰지 않는다
+    monkeypatch.setattr(preprocess, "load_plate_detector", lambda: detect_plates)
+    run(tmp_path / "o7")
+    assert len(scans) == 5 * n
+    assert json.loads((tmp_path / "o7" / "analysis/faces.json").read_text())["plates"] == []
+    run(tmp_path / "o8")
+    assert len(scans) == 5 * n
+    (weights / preprocess.plate_models.PLATE_MODEL).write_bytes(b"plate weights")  # 번호판 가중치가 바뀌었다
+    run(tmp_path / "o9")
+    assert len(scans) == 6 * n
+    detect_plates.cache_id = "plates:gpu"  # 실행 경로가 바뀌었다
+    run(tmp_path / "o10")
+    assert len(scans) == 7 * n
+    del detect_plates.cache_id  # 가짜 번호판 검출기는 캐시를 쓰지 않는다
+    run(tmp_path / "o11")
+    run(tmp_path / "o12")
+    assert len(scans) == 9 * n
+
 
 def test_faces_code_covers_imported_helpers():
     # faces/video.py가 회전·HDR 판정과 TO_SDR을 가져오는 파일
-    assert {"media/probe.py", "render/compose.py"} <= set(preprocess.FACES_CODE)
+    assert {"media/probe.py", "render/compose.py", "faces/plates.py"} <= set(preprocess.FACES_CODE)
     assert code_id(*preprocess.FACES_CODE)  # 모두 실제로 있는 파일
