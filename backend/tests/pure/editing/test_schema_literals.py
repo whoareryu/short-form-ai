@@ -7,11 +7,14 @@ import pytest
 from apps.editing.adapter.inbound.api.schemas.job_schemas import FailReasonName, JobKindName
 from apps.editing.adapter.inbound.api.schemas.project_schemas import (
     FailureCodeName,
+    FeedbackRatingName,
+    FeedbackReasonName,
     MediaKindName,
     ProjectKindName,
     ProjectStatusName,
     SubtitleStyleName,
 )
+from apps.editing.domain.value_objects.feedback import FeedbackRating, FeedbackReason
 from apps.editing.domain.value_objects.statuses import (
     FailureCode,
     JobKind,
@@ -29,6 +32,8 @@ from apps.editing.domain.value_objects.statuses import (
     (FailureCodeName, FailureCode),
     (JobKindName, JobKind),
     (ProjectKindName, ProjectKind),
+    (FeedbackRatingName, FeedbackRating),
+    (FeedbackReasonName, FeedbackReason),
 ])
 def test_literal_matches_domain_enum(literal, enum):
     assert get_args(literal) == tuple(e.value for e in enum)

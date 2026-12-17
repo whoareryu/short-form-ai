@@ -206,6 +206,11 @@ Job.enqueue(*, job_id: UUID, project_id: UUID, kind: JobKind, payload: Mapping[s
 
 ### adapter/outbound
 - `orms/project_orm.py`: 테이블 `editing_projects`. 스칼라 컬럼(`failure_code`, `failed_stage` 포함) + JSONB(`persons`, `protagonist_person_ids`, `transcript`, `shorts`). 시간은 `DateTime(timezone=True)`.
+- `orms/short_feedback_orm.py`(마이그레이션 `b79312b91c8d`, D4 피드백 수집, 2026-12-17):
+  - 테이블 `editing_short_feedback`: 기본 키 `(project_id, short_id)`(숏폼마다 소유자의 평가 하나), `rating`(`good`|`bad`), `reasons`(JSONB 문자열 배열), `note`(Text, NULL 허용), `output_name`·`rendered_at`(평가한 렌더), `created_at`, `updated_at`(인덱스, 관리자 최근 목록).
+  - 테이블 `editing_short_downloads`: 기본 키 `(project_id, short_id)`, `count`, `first_at`, `last_at`. 한 줄 upsert(`ON CONFLICT DO UPDATE count = count + 1`)로 센다.
+  - 두 표 모두 `project_id`가 `editing_projects.id`를 FK `ON DELETE CASCADE`로 가리킨다(같은 BC라 FK를 둔다). 지금은 프로젝트 삭제 흐름이 없지만, 생기면 평가·다운로드 기록도 함께 지워진다.
+  - **개인정보처리방침 반영 필요(사람 결정)**: `note`는 사용자가 쓰는 자유 글이라 개인정보가 들어갈 수 있다. 관리자 API(`GET /api/v1/admin/feedback`)가 메모 원문을 보여 준다. 평가·메모를 품질 개선과 학습 데이터로 쓰는 것, 보관 기간, 관리자 노출 범위를 방침과 동의 문구에 반영할지 사람이 정한다(`docs/plans/develop-2026-12.md` 5절 1번).
 - `orms/job_orm.py`: 테이블 `editing_jobs`. `project_id`는 UUID 컬럼(ForeignKey 없음, 같은 BC지만 다른 Aggregate). `available_at` 컬럼. 인덱스 `(status, available_at, created_at)`, `(project_id)`. JSONB `payload`.
 - `orm_mappers/`: entity ↔ ORM 양방향 함수.
 - `repositories/`: `SqlAlchemyProjectRepository(session)`, `SqlAlchemyJobRepository(session)`. `for_update`는 `with_for_update()`, 큐 조회는 `with_for_update(skip_locked=True)`. commit하지 않는다(flush만 허용).
@@ -241,6 +246,12 @@ Job.enqueue(*, job_id: UUID, project_id: UUID, kind: JobKind, payload: Mapping[s
   - `GET "/{project_id}/shorts"` → 200 `{shorts: [...]}`. 숏폼마다 EDL의 `hook_title`(없으면 null)과 `cuts: [{start, end}]`(원본 기준, 시간순, EDL에 없으면 `[]`)를 담는다. 몽타주 숏폼은 컷이 여럿이라 `start`~`end`는 걸친 범위일 뿐이고 실제 길이는 컷 길이의 합이다
   - `POST "/{project_id}/shorts/{short_id}/hook-title"` body `{hook_title}`(앞뒤 공백을 뗀 1~40자) → 200 `ProjectResponse`. done이 아니면 409, 없는 short_id면 422 `UnknownShort`
   - `POST "/{project_id}/shorts/{short_id}/style"` body `{style: "full_subtitle" | "highlight"}` → 200 `ProjectResponse`. 그 숏폼만 다시 렌더한다. done이 아니거나 사진 프로젝트면 409, 없는 short_id면 422 `UnknownShort`, 남의·없는 프로젝트면 404. `highlight`는 자막에 `word_times`가 있어야 낱말을 칠한다(없으면 작업자가 풀자막처럼 그린다)
+  - 숏폼 평가·다운로드 기록(D4, 2026-12-17). 유스케이스는 `app/use_cases/feedback_use_cases.py`, 저장소 포트는 `ShortFeedbackRepository`·`ShortDownloadLog`. 결과 영상이 있는 숏폼(`Project.finished_short`: done, 또는 재렌더 중이라 예전 영상이 남은 숏폼)만 받는다. 처음 렌더 중·실패·작업 중이면 409 `InvalidStateTransition`, 없는 short_id면 422 `UnknownShort`(훅 제목·스타일과 같다), 남의·없는 프로젝트면 404
+    - `PUT "/{project_id}/shorts/{short_id}/feedback"` body `{rating: "good" | "bad", reasons?: [이유](중복 없이), note?: str(300자 이하) | null}` → 200 `ShortFeedbackResponse{rating, reasons, note, updated_at}`. 이유는 `bad_cut`(구간이 어색함), `bad_subtitle`(자막이 틀림), `bad_blur`(블러가 잘못됨), `bad_framing`(화면 구도), `boring`(재미없음), `other`이고 아쉬워요(`bad`)일 때만 고를 수 있다(좋아요에 이유가 있으면 422, 아쉬워요의 이유는 없어도 된다). 메모는 앞뒤 공백을 떼고 비면 null. 다시 보내면 덮어쓴다(upsert, `created_at`은 처음 값). 값은 `domain/value_objects/feedback.py`(`FeedbackRating`, `FeedbackReason`)와 `domain/entities/short_feedback.py`(`ShortFeedback`)가 검사한다
+    - 평가에는 그때 숏폼의 `output_name`과 `rendered_at`을 함께 저장한다. 재렌더는 같은 출력 이름(`shorts/{short_id}.mp4`)을 쓰므로 어느 렌더에 대한 평가인지는 `rendered_at`으로 가른다. `rendered_at`은 `Short`의 새 값으로 `record_render`가 출력이 온 숏폼에만 찍는다(`editing_projects.shorts` JSONB, 이 값이 생기기 전 숏폼은 null). 재렌더로 영상이 바뀌어도 평가는 남는다
+    - `DELETE "/{project_id}/shorts/{short_id}/feedback"` → 204. 상태와 상관없이 지우고, 없어도 204
+    - `POST "/{project_id}/shorts/{short_id}/download"` → 204. 다운로드를 누를 때 화면이 부른다(횟수, 처음·마지막 시각). 다운로드 주소는 `GET /shorts`가 목록을 받을 때마다 새로 서명하므로 그 호출로는 누른 것과 화면을 연 것을 가를 수 없어 따로 둔다
+    - `GET "/{project_id}/shorts"`의 숏폼마다 내 평가 `feedback`(`ShortFeedbackResponse` 또는 null)을 담아 화면을 다시 열어도 상태를 보인다(`ProjectResponse`에는 숏폼 목록이 없다)
 - `api/v1/internal_jobs_router.py`: prefix `/api/v1/internal/jobs`, 모든 경로에 작업자 토큰 의존성, OpenAPI에서 숨긴다(`include_in_schema=False`)
   - `POST "/claim"` body `{worker_id, kinds?}`(kinds는 `JobKind` 값만, 아니면 422 `ValidationError`) → 200 작업 / 204 없음
   - `POST "/{job_id}/heartbeat"` body `{worker_id}` → 200 `{job_id, lease_expires_at, source_url}`
@@ -248,7 +259,7 @@ Job.enqueue(*, job_id: UUID, project_id: UUID, kind: JobKind, payload: Mapping[s
   - `POST "/{job_id}/fail"` body `{worker_id, error, retryable=false, reason=null}`(`reason`은 `source_too_long`만) → 204
   - `POST "/{job_id}/artifact-urls"` body `{worker_id, put: [], get: []}` → 200 `{put: {}, get: {}}`
 - `api/v1/error_handlers.py`: `register_error_handlers(app)`. 매핑: `ProjectNotFound`·`JobNotFound` 404, `InvalidStateTransition`·`UploadIncomplete`·`LeaseLost` 409, `RetryLimitExceeded`·`TooManyActiveProjects`·`DailyProjectLimitReached`·`ServiceBusy` 429, `StorageUnavailable` 503, 나머지 `EditingError` 422. 본문 `{"error": 클래스명, "detail": 메시지}`.
-- `api/schemas/`: 요청·응답 pydantic 모델. `mappers/`: schema ↔ dto 함수. 상태값은 `Literal`로 선언해 OpenAPI에 enum으로 나온다: `ProjectStatusName`, `MediaKindName`, `SubtitleStyleName`, `FailureCodeName`(`project_schemas.py`), `JobKindName`(`job_schemas.py`). inbound는 domain 열거형을 import할 수 없어 값을 복사하고, `tests/pure/editing/test_schema_literals.py`가 열거형과 같은지 검사한다.
+- `api/schemas/`: 요청·응답 pydantic 모델. `mappers/`: schema ↔ dto 함수. 상태값은 `Literal`로 선언해 OpenAPI에 enum으로 나온다: `ProjectStatusName`, `MediaKindName`, `SubtitleStyleName`, `FailureCodeName`, `FeedbackRatingName`, `FeedbackReasonName`(`project_schemas.py`), `JobKindName`(`job_schemas.py`). inbound는 domain 열거형을 import할 수 없어 값을 복사하고, `tests/pure/editing/test_schema_literals.py`가 열거형과 같은지 검사한다.
 
 ### dependencies/editing_dependencies.py
 - `get_editing_settings() -> EditingSettings`, `get_object_storage() -> ObjectStorage`(R2, 설정이 비면 `UnconfiguredObjectStorage`, `lru_cache`), `get_clock() -> Clock`

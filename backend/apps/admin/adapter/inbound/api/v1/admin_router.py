@@ -11,6 +11,7 @@ from apps.admin.adapter.inbound.api.schemas.admin_schemas import (
     CustomerDetailResponse,
     CustomerPageResponse,
     ErrorBody,
+    FeedbackReportResponse,
     InsightRange,
     InsightsResponse,
     IpRequestsResponse,
@@ -24,6 +25,7 @@ from apps.admin.adapter.inbound.api.schemas.admin_schemas import (
 from apps.admin.adapter.inbound.mappers.admin_mappers import (
     to_customer_detail_response,
     to_customer_page_response,
+    to_feedback_report_response,
     to_insights_response,
     to_ip_requests_response,
     to_llm_costs_response,
@@ -36,12 +38,14 @@ from apps.admin.adapter.inbound.mappers.admin_mappers import (
 from apps.admin.app.dtos.customer_dtos import RevealEmail
 from apps.admin.app.ports.input.admin_use_cases import GetAdminMe, GetLlmCosts
 from apps.admin.app.ports.input.customer_use_cases import GetCustomer, ListCustomers, RevealCustomerEmail
+from apps.admin.app.ports.input.feedback_use_cases import GetFeedbackReport
 from apps.admin.app.ports.input.insight_use_cases import GetServiceInsights, GetWeeklyReports
 from apps.admin.app.ports.input.visit_use_cases import GetIpRequests, GetSecurityReport, GetVisits
 from apps.admin.dependencies.admin_dependencies import (
     CurrentAdminIdDep,
     current_admin_id,
     get_get_admin_me,
+    get_feedback_report,
     get_get_customer,
     get_get_llm_costs,
     get_ip_requests,
@@ -134,6 +138,15 @@ def llm_costs(
 ) -> LlmCostsResponse:
     """LLM 비용 합계(일별·작업 종류별, 한국 날짜). 기간은 today·7d·30d."""
     return to_llm_costs_response(use_case.execute(range_key))
+
+
+@router.get("/feedback", response_model=FeedbackReportResponse)
+def feedback(
+    use_case: Annotated[GetFeedbackReport, Depends(get_feedback_report)],
+    range_key: Annotated[InsightRange, Query(alias="range")] = "7d",
+) -> FeedbackReportResponse:
+    """숏폼 평가: 좋아요 비율, 아쉬워요 이유별 수, 최근 50개(메모 포함). 기간은 today·7d·30d(한국 날짜)."""
+    return to_feedback_report_response(use_case.execute(range_key))
 
 
 @router.get("/visits", response_model=VisitsResponse)

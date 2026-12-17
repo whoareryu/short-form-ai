@@ -4,6 +4,9 @@ from apps.admin.adapter.inbound.api.schemas.admin_schemas import (
     AdminMeResponse,
     CustomerDetailResponse,
     CustomerPageResponse,
+    FeedbackReasonCountResponse,
+    FeedbackReportResponse,
+    FeedbackRowResponse,
     InsightsResponse,
     IpRequestsResponse,
     LlmCostRowResponse,
@@ -15,6 +18,7 @@ from apps.admin.adapter.inbound.api.schemas.admin_schemas import (
 )
 from apps.admin.app.dtos.admin_dtos import AdminMe, LlmCostReport
 from apps.admin.app.dtos.customer_dtos import CustomerDetail, CustomerPage, RevealedEmail
+from apps.admin.app.dtos.feedback_dtos import FeedbackReport
 from apps.admin.app.dtos.insight_dtos import ServiceInsights, WeeklyReports
 from apps.admin.app.dtos.visit_dtos import IpRequests, SecurityReport, Visits
 
@@ -26,6 +30,15 @@ def to_me_response(me: AdminMe) -> AdminMeResponse:
 def to_llm_costs_response(report: LlmCostReport) -> LlmCostsResponse:
     return LlmCostsResponse(range=report.range, since=report.since, total_usd=report.total_usd,
                             rows=[LlmCostRowResponse(**r.model_dump()) for r in report.rows])
+
+
+def to_feedback_report_response(report: FeedbackReport) -> FeedbackReportResponse:
+    return FeedbackReportResponse(
+        range=report.range, since=report.since, total=report.total, good=report.good, bad=report.bad,
+        good_ratio=report.good_ratio,
+        reasons=[FeedbackReasonCountResponse(reason=r, count=n) for r, n in report.reasons.items()],
+        recent=[FeedbackRowResponse(**r.model_dump()) for r in report.recent],
+    )
 
 
 def to_customer_page_response(page: CustomerPage) -> CustomerPageResponse:

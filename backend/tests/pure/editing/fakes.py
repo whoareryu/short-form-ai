@@ -10,8 +10,11 @@ from apps.editing.app.ports.output.job_repository import JobRepository
 from apps.editing.app.ports.output.multipart_upload_storage import MultipartUploadStorage
 from apps.editing.app.ports.output.object_storage import ObjectStorage
 from apps.editing.app.ports.output.project_repository import ProjectRepository
+from apps.editing.app.ports.output.short_download_log import ShortDownloadLog
+from apps.editing.app.ports.output.short_feedback_repository import ShortFeedbackRepository
 from apps.editing.domain.entities.job import Job
 from apps.editing.domain.entities.project import Project
+from apps.editing.domain.entities.short_feedback import ShortFeedback
 from apps.editing.domain.value_objects.statuses import WORKING_STATUSES, JobKind, JobStatus
 
 OWNER = UUID("00000000-0000-4000-8000-000000000001")  # 테스트 프로젝트의 소유자
@@ -185,3 +188,28 @@ class FixedClock(Clock):
 
     def advance(self, seconds: float) -> None:
         self.current += timedelta(seconds=seconds)
+
+
+class InMemoryShortFeedbackRepository(ShortFeedbackRepository):
+    def __init__(self) -> None:
+        self.items: dict[tuple[UUID, str], ShortFeedback] = {}
+
+    def get(self, project_id: UUID, short_id: str) -> ShortFeedback | None:
+        return self.items.get((project_id, short_id))
+
+    def save(self, feedback: ShortFeedback) -> None:
+        self.items[(feedback.project_id, feedback.short_id)] = feedback
+
+    def delete(self, project_id: UUID, short_id: str) -> None:
+        self.items.pop((project_id, short_id), None)
+
+    def list_for_project(self, project_id: UUID) -> list[ShortFeedback]:
+        return [f for (pid, _), f in self.items.items() if pid == project_id]
+
+
+class InMemoryShortDownloadLog(ShortDownloadLog):
+    def __init__(self) -> None:
+        self.records: dict[tuple[UUID, str], list[datetime]] = {}  # 누른 시각들
+
+    def record(self, project_id: UUID, short_id: str, now: datetime) -> None:
+        self.records.setdefault((project_id, short_id), []).append(now)
