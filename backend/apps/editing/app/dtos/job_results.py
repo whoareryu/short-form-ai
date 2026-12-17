@@ -6,6 +6,7 @@ from pydantic import BaseModel, Field, ValidationError, field_validator, model_v
 
 from apps.editing.app.dtos.edl import STRICT as _STRICT
 from apps.editing.app.dtos.edl import Edl, Seconds
+from apps.editing.app.dtos.post import OptionalWorkerPost
 from apps.editing.app.dtos.storyboard import Storyboard
 from apps.editing.app.dtos.text import Text
 from apps.editing.domain.errors import InvalidArtifactName, InvalidJobResult
@@ -93,6 +94,7 @@ class ShortResult(BaseModel):
     start: Seconds
     end: Seconds
     edl: Edl
+    post: OptionalWorkerPost = None  # 선택 키. 형식이 틀리면 버린다(작업은 실패시키지 않는다)
 
     @model_validator(mode="after")
     def _cuts_within_short(self):
@@ -120,6 +122,7 @@ class RenderResult(JobResult):
 
 class ComposeResult(JobResult):
     storyboard: Storyboard
+    post: OptionalWorkerPost = None  # 선택 키. 형식이 틀리면 버린다(작업은 실패시키지 않는다)
 
 
 def parse_job_result(model: type[M], data: dict[str, Any]) -> M:

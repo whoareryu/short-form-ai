@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useRef, useState, type CSSProperties } from "react";
-import { IntroReplay } from "@/components/landing/IntroPlayer";
 import { Tilt } from "@/components/landing/Tilt";
 import { HERO, type Clip } from "@/components/landing/media";
 
@@ -10,7 +9,7 @@ const CONTROL =
   "inline-flex h-11 items-center gap-2 rounded-[10px] border border-line-strong bg-white/[0.03] px-3.5 text-[13px] font-semibold text-fg transition-[transform,background-color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97] [@media(hover:hover)]:hover:bg-raised";
 
 /**
- * 첫 화면 오른쪽: 어두운 스튜디오 창(2026-12-17 지시서). 창 막대(창 단추 점, 제목) 아래에
+ * 숏폼·릴스 카테고리 화면(/c/shorts) 오른쪽: 어두운 스튜디오 창(2026-12-17 지시서). 창 막대(창 단추 점, 제목) 아래에
  * 미디어 빈(만든 숏폼 다섯) · 9:16 프로그램 모니터(고른 숏폼 미리보기, 비율·자막 표시, 재생 조작) · 타임라인(10분 원본 위 V1 구간 블록과 A1 파형).
  * 고른 숏폼의 구간은 강조색 블록과 인/아웃 꺾쇠로 표시하고, 흰 재생 헤드가 미리보기 재생에 맞춰 그 구간 안을 지나간다(이 화면에서 움직이는 재생 헤드는 이것 하나).
  * 구간 위치는 "긴 원본에서 볼 만한 구간을 고른다"는 설명용 그림이다(카드들의 실제 원본은 여럿이다).
@@ -202,7 +201,7 @@ export function HeroDeck() {
               <span ref={cap} className="block h-full w-full origin-left rounded-full bg-accent-text" style={{ transform: "scaleX(0)" }} />
             </span>
           </div>
-          {/* 재생 조작: 재생·일시정지, 지금 타임코드, 인트로 다시 보기 */}
+          {/* 재생 조작: 재생·일시정지, 지금 타임코드 */}
           <div className="z-d2 flex w-full items-center justify-between gap-2">
             <button type="button" onClick={() => setMode(playing ? "stop" : "play")} className={CONTROL}>
               <svg aria-hidden="true" viewBox="0 0 16 16" className="size-4 fill-current">
@@ -217,7 +216,6 @@ export function HeroDeck() {
             <span ref={time} aria-hidden="true" className="hidden font-mono text-[12px] tabular-nums text-fg-muted min-[480px]:inline">
               {tc(range.start)}
             </span>
-            <IntroReplay className={CONTROL} />
           </div>
         </div>
       </div>

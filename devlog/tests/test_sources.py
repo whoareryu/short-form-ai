@@ -6,7 +6,7 @@ from datetime import date, datetime
 
 from PIL import Image
 
-from devlog.sources import KST, SOURCE_CREDITS, captures, commits, day_number, shorts
+from devlog.sources import KST, SOURCE_CREDITS, WATERMARK, captures, commits, day_number, shorts, watermark_free
 
 DAY = date(2026, 12, 10)
 LOG = (
@@ -78,7 +78,8 @@ def test_shorts_first_of_latest_result_per_credited_source_without_artifacts(tmp
              "worker/out/silent-barcelona/shorts/short-1.mp4": 1,
              "worker/out/rules2/silent-barcelona/shorts/short-1.mp4": 2,
              "worker/out/rules2/silent-barcelona/shorts/short-2.mp4": 2,
-             "worker/out/demo-voice/6eSgPriznPQ/shorts/short-1.mp4": 3}  # 출처 목록에 없는 원본(사람이 나옴)
+             "worker/out/demo-voice/6eSgPriznPQ/shorts/short-1.mp4": 3,  # 출처 목록에 없는 원본(사람이 나옴)
+             "worker/out/ba-flowers-macro/shorts/short-1.mp4": 1}  # 워터마크가 보이는 원본
     for p, hour in paths.items():
         f = tmp_path / p
         f.parent.mkdir(parents=True, exist_ok=True)
@@ -92,6 +93,13 @@ def test_shorts_first_of_latest_result_per_credited_source_without_artifacts(tmp
 def test_source_credits_name_link_and_license():
     assert set(SOURCE_CREDITS) == {"silent-camping", "silent-barcelona", "ba-wicklow-mountains", "ba-flowers-macro"}
     assert all("youtu.be/" in c and "CC BY" in c for c in SOURCE_CREDITS.values())
+
+
+def test_watermark_check_is_required():
+    """워터마크가 없다고 확인한 원본만 쓴다. 확인 기록이 없거나 보이면 쓰지 않는다(fail closed)."""
+    assert set(WATERMARK) == set(SOURCE_CREDITS)  # 출처 목록의 원본은 모두 확인 기록이 있다
+    assert watermark_free("ba-wicklow-mountains") and not watermark_free("ba-flowers-macro")
+    assert not watermark_free("never-checked")
 
 
 def test_captures_keep_one_per_name_family(tmp_path):
