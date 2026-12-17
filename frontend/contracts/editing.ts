@@ -46,11 +46,16 @@ export type Project = {
   /** 훅 제목·자막 스타일 고침(재렌더)이 실패한 시각. status는 done이고 결과는 고치기 전 그대로다. 다시 고치면 null */
   rerender_failed_at: string | null;
   source_url: string | null; // 원본 presigned GET. 업로드 전과 사진 프로젝트는 null
+  training_consent: boolean; // 내 영상과 평가를 CutPick AI 개선에 쓰는 데 동의(기본 끔)
+  training_consent_at: string | null; // 동의한 시각. 동의하지 않았거나 끄면 null
   created_at: string;
   updated_at: string;
 };
 
 export type CreateProjectRequest = { filename: string; content_type: string; size_bytes: number };
+/** 영상 프로젝트 만들기. training_consent는 선택이고 기본 false다. */
+export type CreateVideoProjectRequest = CreateProjectRequest & { training_consent?: boolean };
+export type SetTrainingConsentRequest = { consent: boolean };
 export type CreatedProject = { project: Project; upload_url: string; upload_headers: Record<string, string> };
 
 /** 사진 1~5장(jpeg·png·webp, 장당 15MB)과 프롬프트 1~500자. 어기면 422. */

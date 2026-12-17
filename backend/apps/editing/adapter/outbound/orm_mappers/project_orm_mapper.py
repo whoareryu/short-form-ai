@@ -91,6 +91,8 @@ def to_orm(project: Project) -> ProjectOrm:
         failed_stage=project.failed_stage.value if project.failed_stage else None,
         retry_count=project.retry_count,
         rerender_failed_at=project.rerender_failed_at,
+        training_consent=project.training_consent,
+        training_consent_at=project.training_consent_at,
         created_at=project.created_at,
         updated_at=project.updated_at,
     )
@@ -120,6 +122,8 @@ def to_entity(row: ProjectOrm) -> Project:
         failed_stage=JobKind(row.failed_stage) if row.failed_stage else None,
         retry_count=row.retry_count,
         rerender_failed_at=row.rerender_failed_at,
+        training_consent=row.training_consent,
+        training_consent_at=row.training_consent_at,
         created_at=row.created_at,
         updated_at=row.updated_at,
     )

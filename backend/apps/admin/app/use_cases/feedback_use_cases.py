@@ -14,12 +14,12 @@ class GetFeedbackReportService(GetFeedbackReport):
         self._feedback = feedback
         self._clock = clock
 
-    def execute(self, period: str) -> FeedbackReport:
+    def execute(self, period: str, consent_only: bool = False) -> FeedbackReport:
         since = ReportRange(period).since(self._clock.now())
-        counts = self._feedback.counts(since)
+        counts = self._feedback.counts(since, consent_only)
         total = counts.good + counts.bad
         return FeedbackReport(
-            range=period, since=since, total=total, good=counts.good, bad=counts.bad,
+            range=period, since=since, consent_only=consent_only, total=total, good=counts.good, bad=counts.bad,
             good_ratio=round(counts.good / total, 4) if total else None,
-            reasons=counts.reasons, recent=self._feedback.recent(since, RECENT_LIMIT),
+            reasons=counts.reasons, recent=self._feedback.recent(since, RECENT_LIMIT, consent_only),
         )

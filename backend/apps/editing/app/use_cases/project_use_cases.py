@@ -21,6 +21,7 @@ from apps.editing.app.dtos.project_dtos import (
     ProjectPageDto,
     ProjectSummaryDto,
     SelectProtagonistCommand,
+    SetTrainingConsentCommand,
     ShortDto,
     TranscriptSegmentDto,
 )
@@ -41,6 +42,7 @@ from apps.editing.app.ports.input.project_use_cases import (
     ResetPersons,
     RetryProject,
     SelectProtagonist,
+    SetTrainingConsent,
 )
 from apps.editing.app.ports.output.clock import Clock
 from apps.editing.app.ports.output.job_repository import JobRepository
@@ -106,6 +108,8 @@ def _to_project_dto(project: Project, storage: ObjectStorage, settings: EditingS
         retries_left=project.retries_left(settings.max_project_retries),
         rerender_failed_at=project.rerender_failed_at,
         source_url=source_url,
+        training_consent=project.training_consent,
+        training_consent_at=project.training_consent_at,
         created_at=project.created_at,
         updated_at=project.updated_at,
     )
@@ -146,6 +150,7 @@ class CreateProjectService(CreateProject):
             size_bytes=cmd.size_bytes,
             max_size_bytes=self._settings.max_upload_bytes,
             now=now,
+            training_consent=cmd.training_consent,
         )
         self._projects.add(project)
         return _to_created_dto(project, self._storage, self._settings)
@@ -287,6 +292,23 @@ class ResetPersonsService(ResetPersons):
     def execute(self, project_id: UUID, owner_id: UUID) -> ProjectDto:
         project = load_project(self._projects, project_id, for_update=True, owner_id=owner_id)
         if project.reset_persons(self._clock.now()):
+            self._projects.save(project)
+        return _to_project_dto(project, self._storage, self._settings)
+
+
+class SetTrainingConsentService(SetTrainingConsent):
+    """AI 개선 동의를 켜거나 끈다. 작업을 만들지 않아 한도를 보지 않는다."""
+
+    def __init__(self, projects: ProjectRepository, storage: ObjectStorage, clock: Clock,
+                 settings: EditingSettings) -> None:
+        self._projects = projects
+        self._storage = storage
+        self._clock = clock
+        self._settings = settings
+
+    def execute(self, cmd: SetTrainingConsentCommand) -> ProjectDto:
+        project = load_project(self._projects, cmd.project_id, for_update=True, owner_id=cmd.owner_id)
+        if project.set_training_consent(cmd.consent, self._clock.now()):
             self._projects.save(project)
         return _to_project_dto(project, self._storage, self._settings)
 

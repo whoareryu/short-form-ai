@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type DragEvent, type ReactNode } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AppHeader } from "@/components/AppHeader";
 import { Logo } from "@/components/Logo";
@@ -46,6 +47,8 @@ export function UploadScreen() {
   const [view, setView] = useState<View>({ k: "idle" });
   const [drag, setDrag] = useState<{ name?: string } | null>(null);
   const [progress, setProgress] = useState<Progress>({ loaded: 0, total: 0, start: 0 });
+  /** AI 개선 동의(선택, 기본 끔). 프로젝트를 만들 때 함께 보낸다 */
+  const [consent, setConsent] = useState(false);
 
   const dropUrl = () => {
     if (urlRef.current) URL.revokeObjectURL(urlRef.current);
@@ -71,7 +74,7 @@ export function UploadScreen() {
       const prev = createdRef.current?.file === p.file ? createdRef.current : null;
       const created = prev
         ? await reissueUploadUrl(prev.id)
-        : await createProject({ filename: p.file.name, content_type: p.type, size_bytes: p.file.size });
+        : await createProject({ filename: p.file.name, content_type: p.type, size_bytes: p.file.size, training_consent: consent });
       createdRef.current = { file: p.file, id: created.project.id };
       if (c.signal.aborted) return;
       const start = performance.now();
@@ -229,6 +232,7 @@ export function UploadScreen() {
                 </li>
               ))}
             </ul>
+            <ConsentCheck checked={consent} onChange={setConsent} disabled={busy} />
           </div>
 
           <div
@@ -309,6 +313,27 @@ export function UploadScreen() {
       </footer>
       {needLogin && <LoginRequiredDialog onLogin={() => router.push("/login?next=/video")} onClose={() => setNeedLogin(false)} />}
     </>
+  );
+}
+
+/** AI 개선 동의(선택). 파일을 고르면 바로 올라가므로 고르기 전에 보이는 자리에 둔다. */
+function ConsentCheck({ checked, onChange, disabled }: { checked: boolean; onChange: (v: boolean) => void; disabled: boolean }) {
+  return (
+    <label className="flex cursor-pointer items-start gap-2.5 text-[14px] leading-[1.6] text-fg-muted has-[:disabled]:cursor-default has-[:disabled]:opacity-60">
+      <input
+        type="checkbox"
+        checked={checked}
+        disabled={disabled}
+        onChange={(e) => onChange(e.target.checked)}
+        className="mt-1 size-4 flex-none accent-accent"
+      />
+      <span>
+        내 영상과 평가를 CutPick AI 개선에 쓰는 데 동의해요(선택). 언제든 끌 수 있어요.{" "}
+        <Link href="/privacy" className="underline underline-offset-[3px]">
+          자세히
+        </Link>
+      </span>
+    </label>
   );
 }
 

@@ -41,6 +41,7 @@ _ERRORS = {
     ("put", _P + "/{project_id}/shorts/{short_id}/feedback"): {401, 404, 409, 422},
     ("delete", _P + "/{project_id}/shorts/{short_id}/feedback"): {401, 404, 422},
     ("post", _P + "/{project_id}/shorts/{short_id}/download"): {401, 404, 409, 422},
+    ("put", _P + "/{project_id}/training-consent"): {401, 404, 422, 503},
 }
 
 

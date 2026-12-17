@@ -18,6 +18,7 @@ from apps.editing.adapter.inbound.api.schemas.project_schemas import (
     ProjectListResponse,
     ProjectResponse,
     SelectProtagonistRequest,
+    SetTrainingConsentRequest,
     ShortFeedbackResponse,
     ShortsResponse,
     SubmitShortFeedbackRequest,
@@ -45,6 +46,7 @@ from apps.editing.app.ports.input.project_use_cases import (
     ResetPersons,
     RetryProject,
     SelectProtagonist,
+    SetTrainingConsent,
 )
 from apps.editing.dependencies.editing_dependencies import (
     CurrentUserIdDep,
@@ -65,6 +67,7 @@ from apps.editing.dependencies.editing_dependencies import (
     get_record_short_download,
     get_retry_project,
     get_select_protagonist,
+    get_set_training_consent,
     get_submit_short_feedback,
 )
 
@@ -240,6 +243,16 @@ def record_short_download(
     """다운로드를 눌렀다고 기록한다(횟수, 처음·마지막 시각). 주소는 GET /shorts의 download_url을 쓴다."""
     use_case.execute(project_id, short_id, user_id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.put("/{project_id}/training-consent", responses=_errors(404, 422, 503))
+def set_training_consent(
+    project_id: UUID, user_id: CurrentUserIdDep,
+    req: SetTrainingConsentRequest,
+    use_case: Annotated[SetTrainingConsent, Depends(get_set_training_consent)],
+) -> ProjectResponse:
+    """내 영상과 평가를 AI 개선(평가 세트·학습)에 쓰는 동의를 켜거나 끈다. 상태와 상관없이 언제든 된다."""
+    return m.to_project_response(use_case.execute(m.to_consent_command(project_id, user_id, req)))
 
 
 @router.post("/{project_id}/retry", responses=_errors(404, 409, 422, 429, 503))
