@@ -113,6 +113,9 @@ class Project:
         photos: Sequence[Photo] = (),
         reframe_enabled: bool = True,
         rerender_failed_at: datetime | None = None,
+        training_consent: bool = False,
+        training_consent_at: datetime | None = None,
+        training_consent_withdrawn_at: datetime | None = None,
     ) -> None:
         self._id = id
         self._owner_id = owner_id
@@ -138,6 +141,9 @@ class Project:
         self._photos = tuple(photos)
         self._reframe_enabled = reframe_enabled
         self._rerender_failed_at = rerender_failed_at
+        self._training_consent = training_consent
+        self._training_consent_at = training_consent_at
+        self._training_consent_withdrawn_at = training_consent_withdrawn_at
 
     @classmethod
     def create(
@@ -150,6 +156,7 @@ class Project:
         size_bytes: int,
         max_size_bytes: int,
         now: datetime,
+        training_consent: bool = False,
     ) -> "Project":
         if not 1 <= len(filename) <= MAX_FILENAME_LENGTH:
             raise InvalidUpload("파일 이름은 1~255자여야 한다")
@@ -177,6 +184,8 @@ class Project:
             retry_count=0,
             created_at=now,
             updated_at=now,
+            training_consent=training_consent,
+            training_consent_at=now if training_consent else None,
         )
 
     @classmethod
@@ -249,6 +258,21 @@ class Project:
     def _require_kind(self, kind: ProjectKind) -> None:
         if self._kind != kind:
             raise InvalidStateTransition(f"{self._kind} 프로젝트에서 할 수 없는 동작")
+
+    def set_training_consent(self, consent: bool, now: datetime) -> bool:
+        """AI 개선(평가 세트·학습)에 쓰는 동의를 켜거나 끈다. 상태와 상관없이 언제든 된다.
+        켜면 동의 시각을 남기고 철회 시각을 비운다. 끄면 철회 시각을 남기고 마지막 동의 시각은 둔다(기록).
+        같은 값이면 바꾸지 않고 False."""
+        if consent == self._training_consent:
+            return False
+        self._training_consent = consent
+        if consent:
+            self._training_consent_at = now
+            self._training_consent_withdrawn_at = None
+        else:
+            self._training_consent_withdrawn_at = now
+        self._updated_at = now
+        return True
 
     def mark_uploaded(self, actual_size: int | None, now: datetime) -> None:
         self._require_kind(ProjectKind.VIDEO)
@@ -684,6 +708,18 @@ class Project:
             return 0
         left = max(0, max_retries - self._retry_count)
         return max(1, left) if self._failure_code in _FREE_RETRY_FAILURES else left
+
+    @property
+    def training_consent(self) -> bool:
+        return self._training_consent
+
+    @property
+    def training_consent_at(self) -> datetime | None:
+        return self._training_consent_at
+
+    @property
+    def training_consent_withdrawn_at(self) -> datetime | None:
+        return self._training_consent_withdrawn_at
 
     @property
     def created_at(self) -> datetime:

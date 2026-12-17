@@ -5,7 +5,7 @@ import type {
   CreatedPhotoProject,
   CreatedProject,
   CreatePhotoProjectRequest,
-  CreateProjectRequest,
+  CreateVideoProjectRequest,
   EditHookTitleRequest,
   EditSubtitleStyleRequest,
   MergePersonsRequest,
@@ -13,9 +13,11 @@ import type {
   PartUrls,
   Project,
   SelectProtagonistRequest,
+  SetTrainingConsentRequest,
   ShortFeedback,
   Shorts,
   SignPartsRequest,
+  SplitPersonRequest,
   SubmitShortFeedbackRequest,
   Transcript,
 } from "@/contracts/editing";
@@ -33,7 +35,7 @@ export function projectLimitMessage(e: unknown): string | null {
   return null;
 }
 
-export const createProject = (req: CreateProjectRequest) => api<CreatedProject>(P, post(req));
+export const createProject = (req: CreateVideoProjectRequest) => api<CreatedProject>(P, post(req));
 export const createPhotoProject = (req: CreatePhotoProjectRequest) => api<CreatedPhotoProject>(`${P}/photo`, post(req));
 export const reissueUploadUrl = (id: string) => api<CreatedProject>(`${P}/${id}/upload-url`, post());
 export const completeUpload = (id: string) => api<Project>(`${P}/${id}/upload-complete`, post());
@@ -48,6 +50,7 @@ export const getProject = (id: string) => api<Project>(`${P}/${id}`);
 export const selectProtagonist = (id: string, req: SelectProtagonistRequest) =>
   api<Project>(`${P}/${id}/protagonist`, post(req));
 export const mergePersons = (id: string, req: MergePersonsRequest) => api<Project>(`${P}/${id}/persons/merge`, post(req));
+export const splitPerson = (id: string, req: SplitPersonRequest) => api<Project>(`${P}/${id}/persons/split`, post(req));
 export const resetPersons = (id: string) => api<Project>(`${P}/${id}/persons/reset`, post());
 export const getTranscript = (id: string) => api<Transcript>(`${P}/${id}/transcript`);
 export const confirmTranscript = (id: string, req: ConfirmTranscriptRequest) =>
@@ -66,6 +69,9 @@ export const deleteShortFeedback = (id: string, shortId: string) =>
 export function recordShortDownload(id: string, shortId: string): void {
   api<void>(`${shortPath(id, shortId)}/download`, post()).catch(() => {});
 }
+/** AI 개선 동의를 켜거나 끈다(언제든). */
+export const setTrainingConsent = (id: string, req: SetTrainingConsentRequest) =>
+  api<Project>(`${P}/${id}/training-consent`, { method: "PUT", body: JSON.stringify(req) });
 export const retryProject = (id: string) => api<Project>(`${P}/${id}/retry`, post());
 
 /**
