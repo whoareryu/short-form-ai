@@ -7,6 +7,7 @@ from datetime import datetime
 from typing import Any
 
 from apps.editing.domain.errors import InvalidValue
+from apps.editing.domain.value_objects.post import Post
 from apps.editing.domain.value_objects.statuses import SubtitleStyle
 
 
@@ -23,6 +24,7 @@ class Short:
     edl: Mapping[str, Any] = field(hash=False)
     output_name: str | None = None
     rendered_at: datetime | None = None  # 출력이 마지막으로 만들어진 시각. 재렌더도 같은 output_name을 써서 이것으로 구별한다
+    post: Post | None = None  # 함께 내는 글. 작업자가 보내지 않았으면 None
 
     def __post_init__(self) -> None:
         if not self.short_id:

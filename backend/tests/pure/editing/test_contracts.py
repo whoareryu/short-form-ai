@@ -11,6 +11,7 @@ from pydantic import BaseModel, ValidationError
 
 from apps.editing.app.dtos import job_results as r
 from apps.editing.app.dtos import storyboard as sb
+from apps.editing.app.dtos.post import PostDto, PostSectionDto
 from apps.editing.app.dtos.edl import Cut, Edl, ReframeKey, StickerCue, SubtitleCue
 from tests.pure.editing.test_edl import SAMPLE
 
@@ -102,6 +103,7 @@ BOUND_PAIRS = [
     ("job-results.schema.json", "compose", r.ComposeResult),
     ("job-results.schema.json", "storyboard", sb.Storyboard), ("job-results.schema.json", "scene", sb.Scene),
     ("job-results.schema.json", "end_card_text", sb.EndCardText),
+    ("job-results.schema.json", "post", PostDto), ("job-results.schema.json", "post_section", PostSectionDto),
 ]
 
 
@@ -169,10 +171,25 @@ def test_job_results_schema_matches_models():
         ("render", r.RenderResult), ("output", r.OutputResult),
         ("compose", r.ComposeResult), ("storyboard", sb.Storyboard),
         ("scene", sb.Scene), ("end_card_text", sb.EndCardText),
+        ("post", PostDto), ("post_section", PostSectionDto),
     ]
     for name, model in pairs:
         assert_same_keys(defs[name], model)
     assert defs["short"]["properties"]["edl"] == {"$ref": "edl.schema.json"}
+    assert defs["short"]["properties"]["post"] == defs["compose"]["properties"]["post"] == {"$ref": "#/$defs/post"}
+    # 해시태그 표기 규칙(# 없이, 공백 없이)이 양쪽에서 같다
+    tag = PostDto.model_json_schema()["properties"]["hashtags"]["items"]
+    assert defs["post"]["properties"]["hashtags"]["items"]["pattern"] == tag["pattern"]
+
+
+def test_post_is_optional_and_backward_compatible():
+    """post는 선택 키다. 옛 작업자 결과(키 없음)도, 형식이 틀린 글도 결과 전체를 거부하지 않는다."""
+    short = {"short_id": "s", "title": "t", "style": "highlight", "start": 0, "end": 5, "edl": SAMPLE}
+    assert "post" not in load("job-results.schema.json")["$defs"]["short"]["required"]
+    assert r.ShortResult.model_validate(short).post is None
+    assert r.ShortResult.model_validate({**short, "post": {"title": "x" * 41, "caption": "c", "hashtags": []}}).post is None
+    post = {"title": "제목", "caption": "캡션", "hashtags": ["말차"]}
+    assert r.ShortResult.model_validate({**short, "post": post}).post.hashtags == ["말차"]
 
 
 def test_render_result_duration_bounds():

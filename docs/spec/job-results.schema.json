@@ -100,7 +100,8 @@
         "style": {"enum": ["full_subtitle", "highlight"]},
         "start": {"type": "number", "minimum": 0},
         "end": {"type": "number", "minimum": 0},
-        "edl": {"$ref": "edl.schema.json"}
+        "edl": {"$ref": "edl.schema.json"},
+        "post": {"$ref": "#/$defs/post"}
       }
     },
     "render": {
@@ -130,6 +131,7 @@
       "required": ["storyboard"],
       "properties": {
         "storyboard": {"$ref": "#/$defs/storyboard"},
+        "post": {"$ref": "#/$defs/post"},
         "llm_cost_usd": {"$ref": "#/$defs/llm_cost_usd"}
       }
     },
@@ -164,6 +166,29 @@
         "title": {"type": "string", "minLength": 1, "maxLength": 20},
         "cta": {"type": "string", "maxLength": 25},
         "seconds": {"type": "number", "minimum": 2.5, "maximum": 5, "default": 2.5}
+      }
+    },
+    "post": {
+      "description": "숏폼과 함께 내는 글(선택 키). 형식이 틀리면 백엔드는 글만 버리고(경고 로그) 작업은 완료한다. 해시태그는 # 없이 쓴다. 제목·캡션·소제목·단락은 공백만이면 안 된다.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["title", "caption", "hashtags"],
+      "properties": {
+        "title": {"type": "string", "minLength": 1, "maxLength": 40},
+        "caption": {"type": "string", "minLength": 1, "maxLength": 300},
+        "hashtags": {"type": "array", "maxItems": 10,
+                     "items": {"type": "string", "minLength": 1, "maxLength": 30, "pattern": "^[^\\s#]+$"}},
+        "body": {"type": ["string", "null"], "minLength": 1, "maxLength": 3000},
+        "sections": {"type": ["array", "null"], "minItems": 1, "maxItems": 10, "items": {"$ref": "#/$defs/post_section"}}
+      }
+    },
+    "post_section": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["heading", "text"],
+      "properties": {
+        "heading": {"type": "string", "minLength": 1, "maxLength": 40},
+        "text": {"type": "string", "minLength": 1, "maxLength": 1000}
       }
     }
   }

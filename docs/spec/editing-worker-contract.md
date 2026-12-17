@@ -66,9 +66,9 @@ payload는 작업을 만들 때의 스냅숏이다. 같은 작업을 다시 받�
 | --- | --- | --- |
 | `preprocess` | `{media_kind, persons: [{person_id, thumbnail_name, tracks?: [{track_id, thumbnail_name \| null}]}]}` | person_id 중복 금지. 모든 `thumbnail_name`(트랙 썸네일 포함)이 저장소에 있어야 한다. `tracks` 규칙은 아래 |
 | `analyze` | `{transcript: [{segment_id, start, end, text}]}`(기본 빈 목록) | silent면 빈 목록. segment_id 중복 금지. `0 <= start < end` |
-| `plan` | `{shorts: [{short_id, title, style, start, end, edl}]}` | 1~5개(`max_shorts`), 숏폼마다 출력 길이(`edl.cuts` 길이 합) `<= 180`초(`max_short_seconds`). `start`~`end`는 원본에서 컷이 걸친 범위라 이보다 길 수 있다(무음 영상은 원본 곳곳의 장면을 이어 붙인다). short_id 중복 금지. 배열 순서가 index다 |
+| `plan` | `{shorts: [{short_id, title, style, start, end, edl, post?}]}` | 1~5개(`max_shorts`), 숏폼마다 출력 길이(`edl.cuts` 길이 합) `<= 180`초(`max_short_seconds`). `start`~`end`는 원본에서 컷이 걸친 범위라 이보다 길 수 있다(무음 영상은 원본 곳곳의 장면을 이어 붙인다). short_id 중복 금지. 배열 순서가 index다 |
 | `render` | `{outputs: [{short_id, output_name, duration?}]}` | 출력의 short_id 집합이 payload `shorts`의 short_id 집합과 정확히 같아야 한다(빠지거나, 남거나, 중복이면 422). 모든 `output_name`이 저장소에 있어야 한다. `duration`은 `render`에서 보내면 422이고 `promo_render`만 보낸다(0 초과 60 이하, 초). 있으면 그 숏폼의 `end`를 `start + duration`으로 바꾼다 |
-| `compose` | `{storyboard: {hook_title, scenes: [{photo, motion, caption, caption_at, seconds}], end_card: {title, cta, seconds?}, music}}` | 사진 번호는 1~payload `photos` 수, 모든 사진이 한 번 이상. 장면 `caption` 60자 이하, 장면 `seconds` 2~8, `end_card.seconds` 2.5~5(없으면 2.5). 훅 1.5초 + 장면 합 + `end_card.seconds`가 15~30초 |
+| `compose` | `{storyboard: {hook_title, scenes: [{photo, motion, caption, caption_at, seconds}], end_card: {title, cta, seconds?}, music}, post?}` | 사진 번호는 1~payload `photos` 수, 모든 사진이 한 번 이상. 장면 `caption` 60자 이하, 장면 `seconds` 2~8, `end_card.seconds` 2.5~5(없으면 2.5). 훅 1.5초 + 장면 합 + `end_card.seconds`가 15~30초 |
 | `promo_render` | `render`와 같은 형식, `{outputs: [{short_id: "promo-1", output_name: "shorts/promo-1.mp4", duration: 18.4}]}` | `output_name`이 저장소에 있어야 한다. 음성을 넣어 영상 길이가 구성표 계산과 달라지면 `duration`(실제 길이, 초)을 보낸다 |
 
 `preprocess`의 `tracks`(선택 키, 2026-12-17 추가, 인물 나누기):
@@ -79,6 +79,13 @@ payload는 작업을 만들 때의 스냅숏이다. 같은 작업을 다시 받�
 - **배포 순서**: 백엔드를 먼저 배포하고, `tracks`를 보내는 작업자는 그 뒤에 내보낸다. 예전 백엔드는 `tracks` 키가 든 preprocess complete를 422로 거부하고, 작업자는 그 작업을 다시 시도하지 않는 실패로 보고한다(1장). `protagonist_track_ids`를 읽는 작업자는 예전 백엔드와도 동작한다(키가 없으면 빈 목록).
 
 규칙을 어기거나 산출물이 없으면 422 `InvalidJobResult`이고 작업은 running으로 남는다(고쳐서 다시 complete하거나 fail한다).
+
+`plan`의 숏폼마다(`shorts[].post`)와 `compose`의 최상위(`post`)는 숏폼과 함께 내는 글을 선택 키로 받는다(2026-12-18 추가, 스키마 `$defs/post`).
+- 형식: `{title: 1~40자, caption: 1~300자, hashtags: [1~30자] 10개 이하, body?: 1~3000자 | null, sections?: [{heading: 1~40자, text: 1~1000자}] 1~10개 | null}`. 제목·캡션·소제목·단락은 공백만이면 안 되고, 모든 문자열에 NUL 금지. `body`·`sections`는 긴 글(일기)에만 쓰고 숏폼·홍보 글은 null이나 키 없이 보낸다.
+- 해시태그는 `#` 없이 보낸다(`["말차", "성수카페"]`). 공백·`#`·제어 문자를 넣을 수 없다. 화면이 보여 줄 때 `#`을 붙인다.
+- 형식이 틀린 글은 백엔드가 그 글만 버리고(경고 로그, 받은 원문은 남기지 않는다) 작업은 그대로 완료한다. 글은 덤이라 영상 결과를 막지 않는다. 그래서 글이 틀려도 422가 나지 않으니 작업자가 먼저 검사한다.
+- 백엔드는 받은 글을 `Short.post`(`editing_projects.shorts` JSONB의 `post` 키)에 저장한다. 키가 없으면(옛 작업자) 글 없음이다.
+- 하위 호환: 옛 작업자가 키 없이 보내도 새 백엔드는 받는다. 새 작업자가 옛 백엔드에 `post`를 보내면 모르는 키라 422로 거절되므로 백엔드를 먼저 배포한다(1장).
 
 모든 종류의 `result`는 선택 키 `llm_cost_usd`(수, 0 이상 1000 이하, USD)를 더 받는다(2026-12-16 추가).
 - 값: 그 작업 시도에서 작업자가 부른 `claude -p` 봉투의 `total_cost_usd` 합이다. 실패 응답이라도 봉투에 값이 있으면 더한다. 로컬 LLM(Ollama) 호출은 0이고, LLM을 부르지 않은 작업도 0을 보낸다. 작업자는 작업마다 0부터 센다(`worker/llm/claude_cli.py`의 `take_llm_cost`, `worker/runner/loop.py`).

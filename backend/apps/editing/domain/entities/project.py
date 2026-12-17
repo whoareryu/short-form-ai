@@ -24,6 +24,7 @@ from apps.editing.domain.value_objects.artifact_name import validate_artifact_na
 from apps.editing.domain.value_objects.end_card import EndCard
 from apps.editing.domain.value_objects.person import Person, PersonTrack
 from apps.editing.domain.value_objects.photo import PHOTO_TYPES, Photo
+from apps.editing.domain.value_objects.post import Post
 from apps.editing.domain.value_objects.short import Short
 from apps.editing.domain.value_objects.statuses import (
     FailureCode,
@@ -499,6 +500,14 @@ class Project:
             return None
         self._start_rerender(now)
         return replace(target, style=style)
+
+    def edit_post(self, short_id: str, post: Post, now: datetime) -> None:
+        """결과 영상이 있는 숏폼(done, 재렌더 중)의 글을 통째로 바꾼다. 영상은 다시 만들지 않는다.
+
+        재렌더 결과가 와도 record_render는 지금 숏폼에 출력만 덮으므로 고친 글이 남는다."""
+        target = self.finished_short(short_id)
+        self._shorts = tuple(replace(s, post=post) if s is target else s for s in self._shorts)
+        self._updated_at = now
 
     def finished_short(self, short_id: str) -> Short:
         """결과 영상이 있는 숏폼. done이거나, 재렌더 중이라 예전 영상이 남아 있을 때만 있다(평가·다운로드 기록)."""

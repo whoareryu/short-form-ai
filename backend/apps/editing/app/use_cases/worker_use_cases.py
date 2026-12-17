@@ -219,16 +219,19 @@ class CompleteJobService(CompleteJob):
                     if sum(c.end - c.start for c in s.edl.cuts) > limits.max_short_seconds]
         if too_long:
             raise InvalidJobResult(f"{limits.max_short_seconds}초를 넘는 숏폼: {too_long}")
-        shorts = [Short(s.short_id, i, s.title, s.style, s.start, s.end, s.edl.model_dump())
+        shorts = [Short(s.short_id, i, s.title, s.style, s.start, s.end, s.edl.model_dump(),
+                        post=s.post.to_post() if s.post else None)
                   for i, s in enumerate(result.shorts)]
         project.record_plan(shorts, now)
         self._enqueue(project, JobKind.RENDER, render_payload(project, project.shorts))
 
     def _record_compose(self, project: Project, job: Job, data: dict, now) -> None:
         """장면 구성표를 숏폼 promo-1 하나의 edl로 둔다(훅 제목 고치기·결과 목록을 그대로 쓰게)."""
-        sb = parse_job_result(ComposeResult, data).storyboard
+        result = parse_job_result(ComposeResult, data)
+        sb = result.storyboard
         validate_storyboard(sb, len(project.photos))
-        short = Short("promo-1", 0, sb.hook_title, SubtitleStyle.HIGHLIGHT, 0, sb.duration(), sb.model_dump())
+        short = Short("promo-1", 0, sb.hook_title, SubtitleStyle.HIGHLIGHT, 0, sb.duration(), sb.model_dump(),
+                      post=result.post.to_post() if result.post else None)
         project.record_plan([short], now)
         self._enqueue(project, JobKind.PROMO_RENDER, promo_render_payload(project))
 

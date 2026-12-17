@@ -9,6 +9,7 @@ from apps.editing.domain.entities.project import Project
 from apps.editing.domain.value_objects.end_card import EndCard
 from apps.editing.domain.value_objects.person import Person, PersonTrack
 from apps.editing.domain.value_objects.photo import Photo
+from apps.editing.domain.value_objects.post import Post, PostSection
 from apps.editing.domain.value_objects.short import Short
 from apps.editing.domain.value_objects.statuses import FailureCode, JobKind, MediaKind, ProjectKind, ProjectStatus, SubtitleStyle
 from apps.editing.domain.value_objects.transcript import TranscriptSegment
@@ -25,8 +26,25 @@ def _failure_code(value: str) -> FailureCode:
         return FailureCode.JOB_FAILED
 
 
-def _short_to_dict(s: Short) -> dict[str, Any]:
+def _post_to_dict(p: Post) -> dict[str, Any]:
     return {
+        "title": p.title,
+        "caption": p.caption,
+        "hashtags": list(p.hashtags),
+        "body": p.body,
+        "sections": None if p.sections is None else [{"heading": s.heading, "text": s.text} for s in p.sections],
+    }
+
+
+def _post_from_dict(d: dict[str, Any]) -> Post:
+    sections = d.get("sections")
+    return Post(d["title"], d["caption"], d["hashtags"], d.get("body"),
+                None if sections is None else [PostSection(s["heading"], s["text"]) for s in sections])
+
+
+def _short_to_dict(s: Short) -> dict[str, Any]:
+    """글이 없으면 post 키를 두지 않아 예전 모양 그대로 둔다."""
+    d = {
         "short_id": s.short_id,
         "index": s.index,
         "title": s.title,
@@ -37,6 +55,9 @@ def _short_to_dict(s: Short) -> dict[str, Any]:
         "output_name": s.output_name,
         "rendered_at": s.rendered_at.isoformat() if s.rendered_at else None,
     }
+    if s.post is not None:
+        d["post"] = _post_to_dict(s.post)
+    return d
 
 
 def _short_from_dict(d: dict[str, Any]) -> Short:
@@ -50,6 +71,7 @@ def _short_from_dict(d: dict[str, Any]) -> Short:
         edl=d["edl"],
         output_name=d["output_name"],
         rendered_at=datetime.fromisoformat(d["rendered_at"]) if d.get("rendered_at") else None,  # 예전 행에는 없다
+        post=_post_from_dict(d["post"]) if d.get("post") else None,  # 예전 행에는 없다
     )
 
 
