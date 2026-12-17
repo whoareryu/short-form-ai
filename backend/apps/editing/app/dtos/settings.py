@@ -8,6 +8,8 @@ class EditingSettings(BaseModel):
     max_photo_bytes: int = 15 * 1024 * 1024  # 사진 한 장 상한
     presign_expires_seconds: int
     upload_presign_expires_seconds: int = 1800  # 사용자 업로드 PUT URL만. 나머지 URL은 presign_expires_seconds
+    # 나눠 올리기 파트 크기. S3·R2 최소 5MiB보다 크고, 실패한 파트를 다시 올리는 양이 작게 16MiB(5GiB면 320파트)
+    upload_part_bytes: int = 16 * 1024 * 1024
     job_lease_seconds: int
     job_max_attempts: int
     job_queue_timeout_seconds: int = 7200  # 받을 수 있게 된 뒤 이만큼 아무도 받지 않으면 작업·프로젝트 실패

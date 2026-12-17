@@ -1,7 +1,7 @@
 """editing BC 조립."""
 
 from functools import lru_cache
-from typing import Annotated
+from typing import Annotated, cast
 
 from fastapi import Depends
 
@@ -16,6 +16,12 @@ from apps.editing.adapter.outbound.storage.r2_object_storage import (
     create_r2_client,
 )
 from apps.editing.app.dtos.settings import EditingSettings
+from apps.editing.app.ports.input.multipart_upload_use_cases import (
+    AbortMultipartUpload,
+    CompleteMultipartUpload,
+    SignUploadParts,
+    StartMultipartUpload,
+)
 from apps.editing.app.ports.input.project_use_cases import (
     CompleteUpload,
     ConfirmTranscript,
@@ -42,7 +48,14 @@ from apps.editing.app.ports.input.worker_use_cases import (
     IssueArtifactUrls,
 )
 from apps.editing.app.ports.output.clock import Clock
+from apps.editing.app.ports.output.multipart_upload_storage import MultipartUploadStorage
 from apps.editing.app.ports.output.object_storage import ObjectStorage
+from apps.editing.app.use_cases.multipart_upload_use_cases import (
+    AbortMultipartUploadService,
+    CompleteMultipartUploadService,
+    SignUploadPartsService,
+    StartMultipartUploadService,
+)
 from apps.editing.app.use_cases.project_use_cases import (
     CompleteUploadService,
     ConfirmTranscriptService,
@@ -101,6 +114,11 @@ def get_object_storage() -> ObjectStorage:
     return R2ObjectStorage(client, s.r2_bucket)
 
 
+def get_multipart_storage(storage: Annotated[ObjectStorage, Depends(get_object_storage)]) -> MultipartUploadStorage:
+    """R2 구현(과 설정이 빈 구현)은 두 포트를 함께 구현한다. 같은 객체를 나눠 올리기 포트로 내준다."""
+    return cast(MultipartUploadStorage, storage)
+
+
 def get_clock() -> Clock:
     return SystemClock()
 
@@ -113,6 +131,7 @@ def get_worker_token() -> str:
 SettingsDep = Annotated[EditingSettings, Depends(get_editing_settings)]
 StorageDep = Annotated[ObjectStorage, Depends(get_object_storage)]
 ClockDep = Annotated[Clock, Depends(get_clock)]
+MultipartStorageDep = Annotated[MultipartUploadStorage, Depends(get_multipart_storage)]
 
 
 def get_create_project(session: SessionDep, storage: StorageDep, clock: ClockDep,
@@ -191,6 +210,26 @@ def get_edit_subtitle_style(session: SessionDep, storage: StorageDep, clock: Clo
 
 def get_issue_upload_url(session: SessionDep, storage: StorageDep, settings: SettingsDep) -> IssueUploadUrl:
     return IssueUploadUrlService(SqlAlchemyProjectRepository(session), storage, settings)
+
+
+def get_start_multipart_upload(session: SessionDep, storage: MultipartStorageDep,
+                               settings: SettingsDep) -> StartMultipartUpload:
+    return StartMultipartUploadService(SqlAlchemyProjectRepository(session), storage, settings)
+
+
+def get_sign_upload_parts(session: SessionDep, storage: MultipartStorageDep, settings: SettingsDep) -> SignUploadParts:
+    return SignUploadPartsService(SqlAlchemyProjectRepository(session), storage, settings)
+
+
+def get_complete_multipart_upload(
+    session: SessionDep, storage: MultipartStorageDep, settings: SettingsDep,
+    complete_upload: Annotated[CompleteUpload, Depends(get_complete_upload)],
+) -> CompleteMultipartUpload:
+    return CompleteMultipartUploadService(SqlAlchemyProjectRepository(session), storage, complete_upload, settings)
+
+
+def get_abort_multipart_upload(session: SessionDep, storage: MultipartStorageDep) -> AbortMultipartUpload:
+    return AbortMultipartUploadService(SqlAlchemyProjectRepository(session), storage)
 
 
 def get_claim_job(session: SessionDep, storage: StorageDep, clock: ClockDep,

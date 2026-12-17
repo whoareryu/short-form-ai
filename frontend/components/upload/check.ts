@@ -3,7 +3,7 @@ import { clock2 } from "@/lib/format";
 export type VideoMeta = { duration: number; width: number; height: number };
 export type Issue = { label: string; reason: string };
 
-const MAX_SEC = 600;
+const MAX_SEC = 1800;
 /** 올릴 수 있는 영상 길이(분). 실패 안내도 이 값을 쓴다(작업자 상한 60분보다 작다). */
 export const MAX_MINUTES = MAX_SEC / 60;
 const MAX_SIDE = 1080;
@@ -29,10 +29,10 @@ export function readMeta(url: string): Promise<VideoMeta> {
   });
 }
 
-/** 길이 10분 이하, 해상도 1080p 이하(세로 영상은 짧은 변 기준). */
+/** 길이 30분 이하, 해상도 1080p 이하(세로 영상은 짧은 변 기준). */
 export function issuesOf(m: VideoMeta): Issue[] {
   const out: Issue[] = [];
-  if (!(m.duration <= MAX_SEC)) out.push({ label: `길이 ${clock2(m.duration)}`, reason: "10분 이하만 올릴 수 있어요" });
+  if (!(m.duration <= MAX_SEC)) out.push({ label: `길이 ${clock2(m.duration)}`, reason: `${MAX_MINUTES}분 이하만 올릴 수 있어요` });
   if (Math.min(m.width, m.height) > MAX_SIDE)
     out.push({ label: `해상도 ${m.width}×${m.height}`, reason: "1080p 이하만 올릴 수 있어요" });
   return out;
@@ -42,8 +42,8 @@ export function issuesOf(m: VideoMeta): Issue[] {
 export function hintOf(issues: Issue[]): string {
   const len = issues.some((i) => i.label.startsWith("길이"));
   const res = issues.some((i) => i.label.startsWith("해상도"));
-  if (len && res) return "편집 앱에서 10분 이하로 자르고 1080p로 내보낸 뒤 다시 올려 주세요.";
-  if (len) return "편집 앱에서 10분 이하로 자른 뒤 다시 올려 주세요.";
+  if (len && res) return `편집 앱에서 ${MAX_MINUTES}분 이하로 자르고 1080p로 내보낸 뒤 다시 올려 주세요.`;
+  if (len) return `편집 앱에서 ${MAX_MINUTES}분 이하로 자른 뒤 다시 올려 주세요.`;
   if (res) return "편집 앱에서 1080p로 내보낸 뒤 다시 올려 주세요.";
   return "MP4 · MOV · WEBM 영상으로 내보낸 뒤 다시 올려 주세요.";
 }

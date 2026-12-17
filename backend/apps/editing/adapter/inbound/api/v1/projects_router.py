@@ -6,6 +6,13 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Query, status
 
 from apps.editing.adapter.inbound.api.schemas.error_schemas import ErrorResponse, ValidationErrorResponse
+from apps.editing.adapter.inbound.api.schemas.multipart_upload_schemas import (
+    AbortMultipartRequest,
+    CompleteMultipartRequest,
+    MultipartUploadResponse,
+    PartUrlsResponse,
+    SignPartsRequest,
+)
 from apps.editing.adapter.inbound.api.schemas.project_schemas import (
     ConfirmTranscriptRequest,
     CreatedPhotoProjectResponse,
@@ -21,7 +28,14 @@ from apps.editing.adapter.inbound.api.schemas.project_schemas import (
     ShortsResponse,
     TranscriptResponse,
 )
+from apps.editing.adapter.inbound.mappers import multipart_upload_mappers as mm
 from apps.editing.adapter.inbound.mappers import project_mappers as m
+from apps.editing.app.ports.input.multipart_upload_use_cases import (
+    AbortMultipartUpload,
+    CompleteMultipartUpload,
+    SignUploadParts,
+    StartMultipartUpload,
+)
 from apps.editing.app.ports.input.project_use_cases import (
     CompleteUpload,
     ConfirmTranscript,
@@ -41,6 +55,8 @@ from apps.editing.app.ports.input.project_use_cases import (
 )
 from apps.editing.dependencies.editing_dependencies import (
     CurrentUserIdDep,
+    get_abort_multipart_upload,
+    get_complete_multipart_upload,
     get_complete_upload,
     get_confirm_transcript,
     get_create_photo_project,
@@ -56,6 +72,8 @@ from apps.editing.dependencies.editing_dependencies import (
     get_reset_persons,
     get_retry_project,
     get_select_protagonist,
+    get_sign_upload_parts,
+    get_start_multipart_upload,
 )
 
 router = APIRouter(prefix="/api/v1/projects", tags=["projects"])
@@ -121,6 +139,43 @@ def complete_upload(
     project_id: UUID, user_id: CurrentUserIdDep, use_case: Annotated[CompleteUpload, Depends(get_complete_upload)]
 ) -> ProjectResponse:
     return m.to_project_response(use_case.execute(project_id, user_id))
+
+
+@router.post("/{project_id}/multipart-upload", responses=_errors(404, 409, 422, 503))
+def start_multipart_upload(
+    project_id: UUID, user_id: CurrentUserIdDep,
+    use_case: Annotated[StartMultipartUpload, Depends(get_start_multipart_upload)],
+) -> MultipartUploadResponse:
+    """큰 원본 영상을 파트로 나눠 올린다. 파트마다 presigned PUT URL을 준다. 작은 파일은 upload_url 하나로 올린다."""
+    return mm.to_multipart_response(use_case.execute(project_id, user_id))
+
+
+@router.post("/{project_id}/multipart-upload/parts", responses=_errors(404, 409, 422, 503))
+def sign_upload_parts(
+    project_id: UUID, user_id: CurrentUserIdDep, req: SignPartsRequest,
+    use_case: Annotated[SignUploadParts, Depends(get_sign_upload_parts)],
+) -> PartUrlsResponse:
+    """고른 파트의 URL을 다시 준다(만료됐거나 파트를 다시 올릴 때)."""
+    return mm.to_part_urls_response(use_case.execute(project_id, user_id, req.upload_id, req.part_numbers))
+
+
+@router.post("/{project_id}/multipart-upload/complete", responses=_errors(404, 409, 422, 429, 503))
+def complete_multipart_upload(
+    project_id: UUID, user_id: CurrentUserIdDep, req: CompleteMultipartRequest,
+    use_case: Annotated[CompleteMultipartUpload, Depends(get_complete_multipart_upload)],
+) -> ProjectResponse:
+    """파트를 합치고 upload-complete와 같이 크기를 확인해 전처리를 시작한다. 다시 보내면 현재 상태를 준다."""
+    return m.to_project_response(use_case.execute(mm.to_complete_multipart_command(project_id, user_id, req)))
+
+
+@router.post("/{project_id}/multipart-upload/abort", status_code=status.HTTP_204_NO_CONTENT,
+             responses=_errors(404, 409, 422, 503))
+def abort_multipart_upload(
+    project_id: UUID, user_id: CurrentUserIdDep, req: AbortMultipartRequest,
+    use_case: Annotated[AbortMultipartUpload, Depends(get_abort_multipart_upload)],
+) -> None:
+    """올리던 파트를 버린다. 없는 업로드여도 204."""
+    use_case.execute(project_id, user_id, req.upload_id)
 
 
 @router.get("/{project_id}", responses=_errors(404, 422, 503))

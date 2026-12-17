@@ -7,7 +7,7 @@
 
 ## 1. 서비스 요약
 
-사용자가 올린 롱폼 영상(최대 10분, 1080p)을 AI가 분석해 비주인공 얼굴을 블러하고(번호판은 가리지 않는다. 화면도 그렇게 안내하고 다운로드 전 확인에서 사용자가 직접 확인한다), 맥락에 따라 숏폼 2~5개(9:16)로 자르고, 분위기에 맞게 자막·스티커·필터를 입혀 주는 서비스다.
+사용자가 올린 롱폼 영상(최대 30분, 1080p)을 AI가 분석해 비주인공 얼굴을 블러하고(번호판은 가리지 않는다. 화면도 그렇게 안내하고 다운로드 전 확인에서 사용자가 직접 확인한다), 맥락에 따라 숏폼 2~5개(9:16)로 자르고, 분위기에 맞게 자막·스티커·필터를 입혀 주는 서비스다.
 
 - 프론트엔드: Next.js(App Router), TypeScript, Tailwind CSS. Vercel에 올린다. 백엔드와는 HTTP와 `frontend/contracts/` 타입으로만 만나고, 호출은 `frontend/lib/api.ts`를 거친다.
 - 백엔드: FastAPI(온프레미스, Cloudflare Tunnel로 노출). 영상은 브라우저가 Cloudflare R2에 presigned URL로 직접 올린다(Vercel·Tunnel을 거치지 않는다).
@@ -35,6 +35,7 @@ failed ─retry→ 실패한 단계의 상태
 | --- | --- |
 | `POST ""` | 프로젝트 생성. 응답에 `upload_url`, `upload_headers` |
 | `POST "/{id}/upload-complete"` | 업로드 완료 알림 → 전처리 시작 |
+| `POST "/{id}/multipart-upload"`, `.../parts`, `.../complete`, `.../abort` | 100MB가 넘는 원본 나눠 올리기. 시작하면 `{upload_id, part_size, parts[{part_number, size, upload_url}]}`, 실패한 파트는 `parts`로 새 URL을 받아 다시 올린다. `complete`는 파트 ETag를 받아 합치고 `upload-complete`와 같은 결과를 준다 |
 | `GET "/{id}"` | 프로젝트 조회(폴링용). `status`, `media_kind`, `persons[{person_id, thumbnail_url}]`, `protagonist_person_ids`, `blur_enabled`, `failure_code`, `failure_reason` |
 | `POST "/{id}/protagonist"` | body `{person_ids: [str](0~20개), blur_enabled: bool = true}`. 여러 id = 같은 인물로 합치기 |
 | `GET "/{id}/transcript"` | `{segments: [{segment_id, start, end, text}]}` |
@@ -54,7 +55,7 @@ failed ─retry→ 실패한 단계의 상태
 
 | # | 화면 | 대응 상태 | 쓰는 API | 핵심 요소 |
 | --- | --- | --- | --- | --- |
-| 1 | 업로드 (`/video`, 사진은 `/photo`) | 생성 전 → `awaiting_upload` | `POST ""` → R2 PUT → `upload-complete` | 파일 선택·끌어다 놓기, 10분·1080p 제한 사전 검사, 진행률, 블러 기본값 안내 |
+| 1 | 업로드 (`/video`, 사진은 `/photo`) | 생성 전 → `awaiting_upload` | `POST ""` → R2 PUT → `upload-complete`. 100MB가 넘으면 `multipart-upload` → 파트 PUT(동시 4개, 파트마다 4번까지 시도) → `multipart-upload/complete` | 파일 선택·끌어다 놓기, 30분·1080p 제한 사전 검사, 진행률, 블러 기본값 안내 |
 | 2 | 처리 대기 (공용) | `uploaded`, `preprocessing`, `analyzing`, `planning`, `rendering` | `GET "/{id}"` 폴링 | 현재 단계 표시, 예상 5~15분 안내, 창을 닫아도 된다는 안내 |
 | 3 | 인물 리스트·주인공 선택 | `awaiting_protagonist` | `POST "/{id}/protagonist"`, `POST "/{id}/persons/merge"`·`"/{id}/persons/reset"` | 인물 썸네일 그리드, 여러 명 선택 = 합치기, 블러 켜기/끄기, "주인공이 아닌 얼굴은 모두 블러" 안내. "같은 사람 합치기" 모드 버튼을 켜면 주인공 선택과 따로 2명 이상 골라 "한 사람으로 합치기"를 보내고, 합친 묶음이 있으면 "합친 것 되돌리기"를 보인다. 구성원이 2명 이상인 카드는 구성원 썸네일을 겹쳐 보이고 "N명을 합쳤어요"를 적는다(잘못 합친 낯선 얼굴이 블러 없이 나가는 것을 막으려고 주인공 고를 때도 보인다, 구현 `frontend/components/screens/ProtagonistScreen.tsx`) |
 | 4 | 자막 검토·수정 (음성 영상만) | `awaiting_transcript_review` | `GET`·`POST transcript` | 문장별 시간·텍스트 목록, 텍스트만 수정, 원본 영상 함께 보기(문장 클릭 시 해당 시간으로 이동) |
