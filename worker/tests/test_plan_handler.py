@@ -245,9 +245,18 @@ def test_reframe_follows_protagonist_when_enabled(store):
         assert short["edl"]["reframe"] == [{"t": 0.0, "cx": 0.3, "cy": 0.5}]
 
 
+def test_reframe_follows_protagonist_track_ids(store):
+    write_stt(store)
+    write_faces(store)
+    payload = {**PAYLOAD, "protagonist_person_ids": [], "protagonist_track_ids": ["t1"], "reframe_enabled": True}
+    shorts = run_plan(payload, FakeRun(SPEECH, SPLIT, {"mood": "fun"}, *NO_STICKERS), store)["shorts"]
+    assert all(s["edl"]["reframe"] == [{"t": 0.0, "cx": 0.3, "cy": 0.5}] for s in shorts)
+
+
 @pytest.mark.parametrize("extra, faces", [
     ({"protagonist_person_ids": ["p1"], "reframe_enabled": False}, True),  # 화면에서 껐다
     ({"protagonist_person_ids": [], "reframe_enabled": True}, True),  # 주인공 없음
+    ({"protagonist_person_ids": [], "protagonist_track_ids": [], "reframe_enabled": True}, True),  # 두 목록 다 빔
     ({"protagonist_person_ids": ["p1"], "reframe_enabled": True}, False),  # faces.json 없음(모델 설치 전)
     ({}, True),  # 옛 payload
 ])

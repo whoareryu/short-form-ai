@@ -107,6 +107,18 @@ def test_near_protagonist_track_counts_as_protagonist():
     assert keys and keys[0]["cx"] == pytest.approx(0.7, abs=1e-3)
 
 
+def test_split_track_ids_choose_which_p1_track_to_follow():
+    left, right = track("p1", [0.3] * 51), track("p1", [0.7] * 51)
+    left["track_id"], right["track_id"] = "t1", "t2"
+    # 인물을 나눠 t2만 주인공: person_id가 p1인 t1은 다른 얼굴로 본다(멀리 함께 나와 리프레이밍을 끈다)
+    assert judge(doc(left, right), [], one_cut(10), W, H, ["t2"]) == (pytest.approx(1.0), pytest.approx(1.0))
+    assert reframe_keys(doc(left, right), [], one_cut(10), W, H, ["t2"]) == []
+    assert judge(doc(left, right), ["p1"], one_cut(10), W, H) == (pytest.approx(1.0), 0.0)  # 나누기 전: 둘 다 주인공
+    keys = reframe_keys(doc(right), [], one_cut(10), W, H, ["t2"])
+    assert keys and keys[0]["cx"] == pytest.approx(0.7, abs=1e-3)
+    assert reframe_keys(doc(right), [], one_cut(10), W, H) == []  # 예전 payload(트랙 id 없음)는 주인공 없음
+
+
 # --- 적용: 실제 FFmpeg로 크롭이 x를 따라 움직이는지 ---
 
 ffmpeg = pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="ffmpeg 없음")

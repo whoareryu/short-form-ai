@@ -41,7 +41,7 @@
 ### 2.1 숏폼별 자동 판정(리프레이밍을 할지)
 plan이 숏폼마다 아래를 모두 만족할 때만 `reframe`을 채운다. 하나라도 아니면 빈 목록(지금 배치).
 1. 원본이 9:16보다 넓다(세로 원본은 이미 꽉 차므로 대상 아님. 9:16보다 좁은 세로 원본의 위아래 이동은 범위 밖).
-2. 주인공이 정해져 있다(`protagonist_person_ids`가 비어 있지 않다).
+2. 주인공이 정해져 있다(`protagonist_person_ids`나 `protagonist_track_ids`가 비어 있지 않다).
 3. 숏폼 출력 시간의 60% 이상에서 주인공 얼굴이 보인다.
 4. 주인공 얼굴과 다른 사람 얼굴이 크롭 폭보다 멀리 떨어져 동시에 나오는 시간이 20% 미만이다(두 사람 대화 장면을 거른다).
 
@@ -50,7 +50,7 @@ plan이 숏폼마다 아래를 모두 만족할 때만 `reframe`을 채운다. �
 ## 3. 키프레임 계산
 입력은 `analysis/faces.json`(`faces/persons.py`의 `faces_doc`: 트랙마다 `person_id`, `near_person_id`, 0.2초 간격 `boxes [[초, x, y, w, h], …]`, 화면 비율)과 EDL `cuts`, 원본 크기다.
 
-- **따를 트랙**: `person_id`가 `protagonist_person_ids`에 있거나 `near_person_id`가 그 안에 있는 트랙(흐리지 않는 트랙과 같은 기준, `faces/timeline.py`의 `blur_tracks`의 반대). 같은 시각에 여럿이면 상자가 가장 큰 것.
+- **따를 트랙**: 흐리지 않는 트랙과 같은 기준(`faces/timeline.py`의 `is_protagonist`: `person_id`나 `near_person_id`가 `protagonist_person_ids`에 있거나 `track_id`가 `protagonist_track_ids`에 있다). 같은 시각에 여럿이면 상자가 가장 큰 것.
 - **주인공이 없을 때**: 리프레이밍하지 않는다(2.1의 2). "가장 오래 나온 인물 p1을 자동 주인공으로"도 가능하지만, 사용자가 주인공을 비운 뜻(아무도 강조하지 않음)과 어긋날 수 있어 질문 1로 묻는다.
 - **시각**: 출력 시각을 0.2초(`faces/tracks.py`의 `SAMPLE_FPS` 5)마다 찍고, 컷마다 원본 시각으로 옮긴다(`faces/timeline.py`의 `cut_frames`·`source_time`과 같은 셈). 상자는 `box_at`처럼 선형 보간하되 `EXPAND`(10% 키움)는 쓰지 않는다.
 - **목표 위치**: 얼굴 상자 중심 x. 크롭은 원본 높이 전체를 쓰므로 9:16보다 넓은 원본에서는 `cy`가 늘 0.5이고 x만 움직인다(16:9 1920×1080 → 608×1080, 4:3 1440×1080 → 608×1080, 3:4 1080×1440 → 810×1440).

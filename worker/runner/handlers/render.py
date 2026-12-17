@@ -146,7 +146,8 @@ def load_blur_tracks(ctx: Context, payload: dict, work: Path) -> list[Boxes]:
         path = get_artifact(ctx, FACES_ARTIFACT, work / "faces.json")
     except FileNotFoundError:
         return []
-    return blur_tracks(json.loads(path.read_text(encoding="utf-8")), payload.get("protagonist_person_ids") or [])
+    return blur_tracks(json.loads(path.read_text(encoding="utf-8")), payload.get("protagonist_person_ids") or [],
+                       payload.get("protagonist_track_ids") or [])  # 예전 payload는 키가 없다(계약 3장)
 
 
 def handle_render(job: Job, ctx: Context) -> dict:
