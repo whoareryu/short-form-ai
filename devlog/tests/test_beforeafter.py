@@ -1,5 +1,6 @@
 import contextlib
 import json
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -89,7 +90,12 @@ class Env:
     def run(self, face=lambda v: False, name="silent-camping", voice_loader=lambda: None, **kw):
         return beforeafter.build(name, self.base, root=self.root, local=self.local, face=face, reel=self.reel,
                                  blurb=lambda credit, hook: "한 줄", seconds=lambda p: 600.0 if "camping" in p.name else 30.0,
-                                 voice_loader=voice_loader, lock=contextlib.nullcontext, **kw)
+                                 voice_loader=voice_loader, lock=contextlib.nullcontext, stats=self.stats, **kw)
+
+    def stats(self, source, start, end):
+        """가짜 프레임 통계: 20~23초 장면(셋째)만 움직임이 크다."""
+        move = 30.0 if start == 20.0 else 1.0
+        return [{"YAVG": 100.0, "SATAVG": 20.0, "YDIF": 0.0}] + [{"YAVG": 100.0, "SATAVG": 20.0, "YDIF": move}] * 5
 
 
 class FakeVoice:
@@ -136,29 +142,36 @@ def test_build_makes_one_and_skips_faces(tmp_path, capsys):
     assert codexgate.music_free(made[0], "beforeafter")
     assert (made[0] / "caption.txt").read_text(encoding="utf-8").startswith("원본 10분 → 숏폼 30초 ✂️\n\n한 줄")
     # 음성 모델이 없으면 읽을 문장 없이 기본 길이로, 문구는 화면에만
-    assert meta["copy"]["hook"] == "10분 캠핑 영상, 30초만 남겼어요" and meta["narration"] == []
-    assert [t["text"] for t in meta["timeline"]][:2] == ["10분 캠핑 영상, 30초만 남겼어요", "좋은 장면만 골라 이었어요"]
-    assert env.reels[0]["voices"] == [] and env.reels[0]["cuts"] is None
+    assert meta["copy"]["hook"] == "10분 캠핑 영상에서 건진 장면이에요" and meta["narration"] == []
+    assert [t["text"] for t in meta["timeline"]][:2] == ["10분 캠핑 영상에서 건진 장면이에요 (원본 빨리 훑기)",
+                                                         "좋은 장면만 골라 이었어요"]
+    assert env.reels[0]["voices"] == [] and env.reels[0]["cuts"] is None and env.reels[0]["strong"] is None
     assert meta["render"]["source"].endswith("silent-camping.mp4") and meta["blurb"] == "한 줄"
 
 
 def test_build_voices_hook_pick_and_outro(tmp_path):
-    """릴스 목소리가 첫 화면 훅, 숏폼 첫머리의 고른 장면 수, 마무리 카드 큰 줄을 읽는다. 훅이 끝나야 숏폼으로 넘어간다."""
+    """릴스 목소리가 첫 화면 훅, 숏폼 첫머리의 고른 장면 수, 숏폼 1/3·2/3 지점 장면이 바뀐 직후 장면을 짚는 두 줄,
+    마무리 카드 큰 줄을 읽는다(긴 무음이 없게). 훅이 끝나야 숏폼으로 넘어간다. 0초에는 가장 센 장면을 보인다."""
     env = Env(tmp_path, shorts=("short-1",))
     env.edl = {"short-1": 9}
     voice = FakeVoice()
     made = env.run(voice_loader=lambda: voice)
     call = env.reels[0]
-    assert voice.said == ["10분 캠핑 영상, 30초만 남겼어요", "아홉 장면만 골라 이었어요", "긴 영상 하나만 올리세요"]
+    assert voice.said == ["10분 캠핑 영상에서 건진 장면이에요", "아홉 장면만 골라 이었어요", "장면마다 3초씩 잘랐어요",
+                          "원본 한 구간에서 모았어요", "긴 영상 하나만 올리세요"]
     # 훅 2초 + 앞 0.15 + 여유 0.4 = 2.55 → 최소 2.6초, 마무리 0.9 + 2 + 0.4 = 3.3초
     assert call["intro"] == 2.6 and call["outro_seconds"] == 3.3
-    assert [round(at, 3) for _, at in call["voices"]] == [0.15, 3.0, 33.5]
+    # 장면 시작 0,3,…,24초 가운데 10초·20초에 가까운 9초·21초 장면이 뜬 0.3초 뒤
+    assert [round(at, 3) for _, at in call["voices"]] == [0.15, 3.0, 11.9, 23.9, 33.5]
     assert call["cuts"].name == "short-1.json" and call["pick"] == "아홉 장면만 골라 이었어요"
-    assert call["label"] == "10분 캠핑 영상, 30초만 남겼어요"
+    assert call["label"] == "10분 캠핑 영상에서 건진 장면이에요" and call["strong"] == (20.0, 23.0)
     meta = reelqueue._meta(made[0])
     assert meta["audio"]["voice"]["style"] == "M1" and meta["narration"] == voice.said
-    assert [c["at"] for c in meta["audio"]["sfx"]] == [0.0, 2.6, 32.6, 33.0]
-    assert meta["render"]["cut_count"] == 9
+    assert [c["at"] for c in meta["audio"]["sfx"]] == [0.0, 0.8, 2.6, 32.6, 33.0]
+    assert meta["render"]["cut_count"] == 9 and meta["render"]["strong"] == {"start": 20.0, "end": 23.0}
+    assert [t["from"] for t in meta["timeline"]] == [0.0, 2.6, 11.6, 23.6, 32.6]
+    assert meta["timeline"][0]["text"].endswith("(위 원본 빨리 훑기 · 아래 숏폼 장면)")
+    assert meta["timeline"][2]["text"] == "아홉 장면만 골라 이었어요 (음성: 장면마다 3초씩 잘랐어요)"  # 화면 글은 그대로
 
 
 def test_build_skips_watermarked_source(tmp_path, capsys):
@@ -188,32 +201,98 @@ def test_build_skips_shorts_outside_clean_span(tmp_path, monkeypatch, capsys):
 def test_label_and_hook_floor_minutes():
     """4분 37초 원본은 4분(길이 막대 4:37과 맞게)."""
     assert beforeafter.label(277, 27) == "원본 4분 → 숏폼 27초"
-    assert beforeafter.default_copy(277, 27, "드론", 9)["hook"].startswith("4분 드론 영상")
+    assert beforeafter.default_copy(277, 27, "드론", [])["hook"].startswith("4분 드론 영상")
+
+
+def _cuts(n, length=3.0, gap=10.0):
+    return [{"start": gap * k, "end": gap * k + length} for k in range(n)]
 
 
 def test_default_copy_passes_wording_rules():
-    for args in ((276.5, 27.0, "드론", 9), (211.0, 27.0, "꽃", 12), (600.0, 35.0, None, 0), (600.0, 35.0, "꽃", 25)):
+    for args in ((276.5, 27.0, "드론", _cuts(9)), (211.0, 27.0, "꽃", _cuts(12, 2.5, 5)), (600.0, 35.0, None, []),
+                 (600.0, 35.0, "꽃", _cuts(25, 1.4, 1.5))):
         copy = beforeafter.default_copy(*args)
-        assert beforeafter.copy_problems({**copy, "blurb": "꽃만 골랐어요."}, args[1]) == []
-    assert beforeafter.default_copy(276.5, 27.0, "드론", 9)["hook"] == "4분 드론 영상, 27초만 남겼어요"
+        problems = beforeafter.copy_problems({**copy, "blurb": "꽃만 골랐어요."}, args[1],
+                                             beforeafter.minutes_of(args[0]))
+        assert problems == []
+    assert beforeafter.default_copy(276.5, 27.0, "드론", _cuts(9))["hook"] == "4분 드론 영상에서 건진 장면이에요"
+
+
+def test_mid_lines_state_only_edl_facts():
+    assert beforeafter.mid_lines(_cuts(9), 150.0) == ["장면마다 3초씩 잘랐어요", "원본 앞뒤를 고루 썼어요"]
+    mixed = [{"start": 0.0, "end": 2.0}, {"start": 30.0, "end": 34.0}]
+    assert beforeafter.mid_lines(mixed, 247.0) == ["장면은 2초에서 4초 길이예요", "원본 한 구간에서 모았어요"]
+    assert beforeafter.mid_lines([], 247.0) == []
+
+
+def test_timing_drops_mid_line_that_would_overlap_or_run_past_the_short():
+    copy = {"hook": "h", "pick": "p", "mid": ["a", "b"], "outro": ["o", "s"]}
+    cuts = [{"start": 0.0, "end": 1.0}, {"start": 5.0, "end": 6.0}, {"start": 9.0, "end": 19.0}]
+    # 숏폼 12초, 장면 시작 0·1·2초: 1/3 지점(4초)·2/3 지점(8초) 모두 2초 장면. 둘째 pick(2.6+0.4=3.0초, 2초)과 겹친다
+    _, _, plan = beforeafter.timing(copy, 12.0, lambda t: 2.0, cuts)
+    assert [t for t, _ in plan] == ["h", "p", "o"]
+
+
+def test_strength_prefers_motion_and_change():
+    still = [{"YAVG": 100.0, "SATAVG": 20.0, "YDIF": 0.5}] * 10
+    moving = [{"YAVG": 100.0 + k, "SATAVG": 20.0 + 2 * k, "YDIF": 6.0} for k in range(10)]
+    assert beforeafter.strength(moving) > beforeafter.strength(still) > 0
+    assert beforeafter.strength(still[:1]) == 0.0
+
+
+def test_strongest_picks_highest_score_first_on_tie():
+    cuts = _cuts(3)
+    rows = {0.0: 1.0, 10.0: 5.0, 20.0: 5.0}
+    picked = beforeafter.strongest(Path("v"), cuts, lambda src, a, b: [{"YDIF": 0}, {"YDIF": rows[a]}])
+    assert picked == cuts[1]
+    assert beforeafter.strongest(Path("v"), [], lambda *a: pytest.fail("부르면 안 된다")) is None
+
+
+def test_frame_stats_parses_signalstats(tmp_path):
+    out = ("frame:0    pts:0    pts_time:0\nlavfi.signalstats.YAVG=97.6\nlavfi.signalstats.SATAVG=22.8\n"
+           "lavfi.signalstats.YDIF=0\nframe:1    pts:1    pts_time:0.04\nlavfi.signalstats.YAVG=98\n"
+           "lavfi.signalstats.SATAVG=23\nlavfi.signalstats.YDIF=4.5\n")
+    calls = []
+
+    def run(cmd, **kw):
+        calls.append(cmd)
+        return subprocess.CompletedProcess(cmd, 0, stdout=out, stderr="")
+
+    rows = beforeafter.frame_stats(tmp_path / "s.mp4", 20.0, 23.0, run)
+    assert rows == [{"YAVG": 97.6, "SATAVG": 22.8, "YDIF": 0.0}, {"YAVG": 98.0, "SATAVG": 23.0, "YDIF": 4.5}]
+    assert calls[0][calls[0].index("-ss") + 1] == "20.000" and calls[0][calls[0].index("-t") + 1] == "3.000"
+
+
+def test_frame_stats_with_real_ffmpeg(tmp_path):
+    video = tmp_path / "v.mp4"
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=320x180:d=2:r=10",
+                    "-pix_fmt", "yuv420p", str(video)], check=True)
+    rows = beforeafter.frame_stats(video, 0.5, 1.5)
+    assert 8 <= len(rows) <= 12 and all({"YAVG", "SATAVG", "YDIF"} <= set(r) for r in rows)
+    assert beforeafter.strength(rows) > 0
 
 
 GOOD = {"hook": "4분 드론 영상, 27초로 줄였어요", "pick": "산 능선만 아홉 번 골랐어요",
+        "mid": ["장면마다 3초씩 잘랐어요", "원본 앞뒤를 고루 썼어요"],
         "outro": ["긴 영상은 그냥 올리세요", "숏폼은 CutPick이 잘라 줘요"], "blurb": "드론 영상에서 능선만 남겼어요."}
 
 
 def test_copy_problems_catch_rules_and_changed_facts():
-    assert beforeafter.copy_problems(GOOD, 27.0) == []
-    assert any("27초" in p for p in beforeafter.copy_problems({**GOOD, "hook": "4분 드론 영상, 짧게 줄였어요"}, 27.0))
-    assert any("서술어" in p for p in beforeafter.copy_problems({**GOOD, "pick": "능선 아홉 장면"}, 27.0))
-    assert any("blurb" in p for p in beforeafter.copy_problems({**GOOD, "blurb": "#태그 좋아요"}, 27.0))
-    assert beforeafter.copy_problems({"hook": "x"}, 27.0)[0].startswith("형식")
+    assert beforeafter.copy_problems(GOOD, 27.0, 4) == []
+    assert beforeafter.copy_problems({**GOOD, "hook": "드론 영상, 어디를 남겼을까요?"}, 27.0, 4) == []  # 숫자는 없어도 된다
+    assert any("4분" in p for p in beforeafter.copy_problems({**GOOD, "hook": "5분 드론 영상, 27초로 줄였어요"}, 27.0, 4))
+    assert any("27초" in p for p in beforeafter.copy_problems({**GOOD, "hook": "4분 드론 영상, 20초로 줄였어요"}, 27.0, 4))
+    assert any("서술어" in p for p in beforeafter.copy_problems({**GOOD, "pick": "능선 아홉 장면"}, 27.0, 4))
+    assert any("mid" in p for p in beforeafter.copy_problems({**GOOD, "mid": ["능선 아홉 장면"]}, 27.0, 4))
+    assert any("blurb" in p for p in beforeafter.copy_problems({**GOOD, "blurb": "#태그 좋아요"}, 27.0, 4))
+    assert beforeafter.copy_problems({"hook": "x"}, 27.0, 4)[0].startswith("형식")
+    assert beforeafter.copy_problems({**GOOD, "mid": ["a", "b", "c"]}, 27.0, 4)[0].startswith("형식")
 
 
 def test_write_copy_asks_again_then_gives_up():
     bad = {**GOOD, "hook": "놀라운 드론 영상"}
     run = FakeRun(bad, GOOD)
-    facts = {"short_seconds": 27, "source_minutes": 5}
+    facts = {"short_seconds": 27, "source_minutes": 4}
     assert beforeafter.write_copy(facts, ["첫 2초가 약하다"], run)["hook"] == GOOD["hook"]
     sent = [kw["input"] for _, kw in run.claude]
     assert "첫 2초가 약하다" in sent[0] and "놀라운" in sent[1]  # 둘째 물음에 규칙 위반 이유를 더한다
@@ -251,7 +330,7 @@ def test_rework_without_notes_keeps_copy_and_skips_claude(tmp_path):
     folder = env.run()[0]
     run = FakeRun()
     beforeafter.rework(folder, [], run, voice_loader=lambda: None, lock=contextlib.nullcontext, reel=env.reel)
-    assert run.claude == [] and reelqueue._meta(folder)["copy"]["hook"] == "10분 캠핑 영상, 30초만 남겼어요"
+    assert run.claude == [] and reelqueue._meta(folder)["copy"]["hook"] == "10분 캠핑 영상에서 건진 장면이에요"
 
 
 def test_rework_refuses_old_items(tmp_path):

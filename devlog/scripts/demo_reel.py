@@ -3,6 +3,8 @@
 사용(저장소 루트): worker/.venv/bin/python devlog/scripts/demo_reel.py <원본> <숏폼 mp4> <출력 mp4> \
     --source-label "말 없는 10분 캠핑 영상" --credit "원본: ... (CC BY)" [--mute-short]
     원본 훑기는 화면을 꽉 채우고(가운데를 잘라), 위에 큰 제목 테이프, 아래에 원본 길이 막대와 빨리 감는 재생 막대를 둔다.
+    --strong <시작초> <끝초>를 주면 첫 화면을 바꾼다: 0초부터 그 원본 구간(숏폼의 가장 센 장면)을 화면 가득 STRONG_FULL초
+    보이고, 이어서 위 절반은 원본 빨리 훑기·아래 절반은 그 장면으로 나눠 맞댄다(큰 제목은 가운데 이음매).
     --cuts <EDL json>을 주면 숏폼 칸을 숏폼 파일 대신 원본에서 그 EDL 구간(CutPick이 고른 장면)을 잘라 화면 가득 다시
     만든다(흐린 배경 위 좁은 띠로 보이지 않게, 전후 비교 릴스). 이때 숏폼 위에는 --pick-label 테이프와 길이 막대만 둔다.
     말 영상은 --pick-label "AI가 말을 듣고 고른" --pick-top 470 --pick-scale 0.72처럼 문구 상자를 훅 제목 아래 빈 띠로
@@ -34,6 +36,9 @@ TRACK_Y = 1330  # 원본 길이 막대(인스타 아래 UI·설명 글보다 위
 TRACK_X0, TRACK_X1 = MARGIN, W - 180
 TRACK = (51, 65, 85)
 PANEL = INK + (TAPE_ALPHA,)  # 막대 뒤 잉크 판(테이프와 같은 불투명도, 어떤 화면 위에서도 읽히게)
+HALF = H // 2  # 위아래 맞대기의 이음매
+STRONG_FULL = 0.8  # 가장 센 장면을 화면 가득 보이는 길이(초), 그 뒤 위아래 맞대기
+SPLIT_TRACK_Y = 640  # 맞대기 위 절반 안 원본 길이 막대(이음매의 큰 제목 테이프보다 위)
 
 
 def font(size: int):
@@ -107,6 +112,28 @@ def intro_overlay(label: str, path: Path, source_seconds: float = 0.0, intro: fl
     im.save(path)
 
 
+def full_overlay(label: str, path: Path) -> None:
+    """가장 센 장면을 화면 가득 보이는 첫 순간: 이음매 자리에 큰 제목 테이프만."""
+    im = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    hook_tapes(ImageDraw.Draw(im), label, HALF)
+    im.save(path)
+
+
+def split_overlay(label: str, path: Path, source_seconds: float, short_seconds: float, scan_seconds: float,
+                  scan_len: float) -> None:
+    """위아래 맞대기: 위 절반(원본 빨리 훑기)에 원본 길이·배속 테이프와 길이 막대, 아래 절반(숏폼 장면)에 숏폼 길이
+    테이프, 이음매에 큰 제목. 재생 막대는 filter_graph가 움직인다."""
+    im = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    top = f"원본 {clock(source_seconds)} · {round(scan_seconds / scan_len)}배속으로 훑는 중"
+    tape_block(d, [top], font(36), MARGIN - 18, 330, PANEL, lambda line: [(line, SOFT)])
+    timeline(d, SPLIT_TRACK_Y, source_seconds, None)
+    tape_block(d, [f"CutPick 숏폼 {clock(short_seconds)}"], font(36), MARGIN - 18, HALF + 300, PANEL,
+               lambda line: [(line, WHITE)])
+    hook_tapes(d, label, HALF)
+    im.save(path)
+
+
 def playhead(path: Path) -> tuple[int, int]:
     """원본 길이 막대 위를 왼쪽부터 채워 가는 재생 막대 그림(왼쪽 반 강조색, 오른쪽 반 투명). (막대 폭, 높이).
     filter_graph가 오른쪽 끝에서 왼쪽으로 창을 옮겨 자른다."""
@@ -171,17 +198,20 @@ def outro_card(last_frame: Path, credit: str, path: Path,
 
 
 def filter_graph(dur: float, short_len: float, blur_intro: bool, mute_short: bool, intro: float = INTRO,
-                 outro: float = OUTRO, voices: list[float] = (), bar: tuple[int, int] | None = None) -> str:
-    """ffmpeg 그래프. 입력 0 원본, 1 숏폼, 2~4 겹칠 그림, 5 무음, 6 재생 막대 그림(bar가 있으면), 그 뒤 음성 wav
-    (voices는 그 시작 초). mute_short면 숏폼 소리를 빼고 무음(효과음은 뒤에 섞는다)."""
+                 outro: float = OUTRO, voices: list[float] = (), bar: tuple[int, int] | None = None,
+                 strong: bool = False) -> str:
+    """ffmpeg 그래프. 입력 0 원본(훑을 구간), 1 숏폼, 2~4 겹칠 그림, 5 무음, 6 재생 막대 그림(bar가 있으면),
+    strong이면 7 가장 센 장면(원본 구간)·8 첫 순간 그림, 그 뒤 음성 wav(voices는 그 시작 초).
+    mute_short면 숏폼 소리를 빼고 무음(효과음은 뒤에 섞는다). strong이면 bar가 있어야 한다."""
     total = intro + short_len + outro
-    rate = intro * FPS / dur  # 원본을 intro초에 고르게 훑는다
+    scan = intro - STRONG_FULL if strong else intro  # 원본을 훑는 길이
+    rate = scan * FPS / dur  # 원본을 scan초에 고르게 훑는다
     if mute_short:
         audio = f"[5:a]atrim=duration={total}[base]"
     else:
         audio = (f"[1:a]aresample=48000,adelay={int(intro * 1000)}:all=1,apad,"
                  f"aformat=channel_layouts=stereo,atrim=duration={total}[base]")
-    first = 7 if bar else 6
+    first = (7 if bar else 6) + (2 if strong else 0)
     if voices:
         audio += "".join(f";[{first + k}:a]aresample=48000,aformat=channel_layouts=stereo,"
                          f"adelay={round(at * 1000)}:all=1[v{k}]" for k, at in enumerate(voices))
@@ -189,17 +219,32 @@ def filter_graph(dur: float, short_len: float, blur_intro: bool, mute_short: boo
                   + f"amix=inputs={len(voices) + 1}:normalize=0:duration=first,atrim=duration={total}[a]")
     else:
         audio += ";[base]anull[a]"
-    head = (f"[0:v]fps={rate:.6f},settb=1/{FPS},setpts=N,scale={W}:{H}:force_original_aspect_ratio=increase,"
-            f"crop={W}:{H},setsar=1{',boxblur=10' if blur_intro else ''},trim=duration={intro},fps={FPS}[ib];"
-            f"[ib][2:v]overlay=0:0[io];")
+    blur = ",boxblur=10" if blur_intro else ""
+    track_y = SPLIT_TRACK_Y if strong else TRACK_Y
+    if strong:
+        fill = f"scale={W}:{H}:force_original_aspect_ratio=increase:flags=lanczos,crop={W}:{H},setsar=1"
+        half = f"scale={W}:{HALF}:force_original_aspect_ratio=increase:flags=lanczos,crop={W}:{HALF},setsar=1"
+        head = (f"[7:v]fps={FPS},setpts=PTS-STARTPTS,tpad=stop_mode=clone:stop_duration={intro},split[s1][s2];"
+                f"[s1]trim=duration={STRONG_FULL},setpts=PTS-STARTPTS,{fill}{blur}[sf];"
+                f"[sf][8:v]overlay=0:0,setsar=1,format=yuv420p[ifull];"
+                f"[s2]trim=start={STRONG_FULL}:duration={scan},setpts=PTS-STARTPTS,{half}{blur}[bot];"
+                f"[0:v]fps={rate:.6f},settb=1/{FPS},setpts=N,{half}{blur},trim=duration={scan},fps={FPS},"
+                f"pad={W}:{H}:0:0[top];[top][bot]overlay=0:{HALF}[sp];[sp][2:v]overlay=0:0[io];")
+    else:
+        head = (f"[0:v]fps={rate:.6f},settb=1/{FPS},setpts=N,scale={W}:{H}:force_original_aspect_ratio=increase,"
+                f"crop={W}:{H},setsar=1{blur},trim=duration={intro},fps={FPS}[ib];"
+                f"[ib][2:v]overlay=0:0[io];")
+    out = "iscan" if strong else "intro"
     if bar:
         width, height = bar
-        head += (f"[6:v]loop=-1:1,fps={FPS},trim=duration={intro},"
-                 f"crop={width}:{height}:'{width}*(1-min(t/{intro},1))':0[bar];"
-                 f"[io][bar]overlay={TRACK_X0}:{TRACK_Y - (height - 10) // 2}:eof_action=pass,"
-                 f"setsar=1,format=yuv420p[intro];")
+        head += (f"[6:v]loop=-1:1,fps={FPS},trim=duration={scan},"
+                 f"crop={width}:{height}:'{width}*(1-min(t/{scan},1))':0[bar];"
+                 f"[io][bar]overlay={TRACK_X0}:{track_y - (height - 10) // 2}:eof_action=pass,"
+                 f"setsar=1,format=yuv420p[{out}];")
     else:
-        head += "[io]setsar=1,format=yuv420p[intro];"
+        head += f"[io]setsar=1,format=yuv420p[{out}];"
+    if strong:
+        head += "[ifull][iscan]concat=n=2:v=1:a=0[intro];"
     return (
         head
         + f"[1:v]fps={FPS},scale={W}:{H},setsar=1[sv];[sv][3:v]overlay=0:0,format=yuv420p[short];"
@@ -221,11 +266,11 @@ def recut_command(source: Path, cuts: list[dict], out: Path) -> list[str]:
                   "-pix_fmt", "yuv420p", str(out)]
 
 
-def cues(short_len: float, intro: float = INTRO, outro: float = OUTRO) -> list[tuple[str, float]]:
-    """훑기 → 숏폼, 숏폼 → 마무리 카드 전환에 whoosh, 마무리 카드가 자리 잡은 뒤(DING_AFTER초) ding.
-    같은 시각에 두면 whoosh와 ding이 겹쳐 뭉개진다."""
+def cues(short_len: float, intro: float = INTRO, outro: float = OUTRO, split: bool = False) -> list[tuple[str, float]]:
+    """(split이면 첫 순간 → 위아래 맞대기,) 훑기 → 숏폼, 숏폼 → 마무리 카드 전환에 whoosh, 마무리 카드가 자리 잡은 뒤
+    (DING_AFTER초) ding. 같은 시각에 두면 whoosh와 ding이 겹쳐 뭉개진다."""
     end = intro + short_len
-    return sfx.cues([intro, end], end + DING_AFTER, end + outro)
+    return sfx.cues(([STRONG_FULL] if split else []) + [intro, end], end + DING_AFTER, end + outro)
 
 
 def probe_seconds(path: Path) -> float:
@@ -253,6 +298,8 @@ def main() -> None:
     p.add_argument("--outro-seconds", type=float, default=OUTRO, help="마무리 카드 길이(초)")
     p.add_argument("--voice", nargs=2, action="append", default=[], metavar=("WAV", "시작초"),
                    help="음성 wav와 영상 안 시작 시각(여러 번)")
+    p.add_argument("--strong", nargs=2, type=float, metavar=("시작초", "끝초"),
+                   help="0초에 화면 가득 보이고 위아래 맞대기 아래에 둘 원본 구간(숏폼의 가장 센 장면)")
     p.add_argument("--scan", nargs=2, type=float, metavar=("시작초", "끝초"),
                    help="원본에서 훑을 구간(제목·제작자 이름 같은 글자가 나오는 앞뒤를 뺀다). 길이 막대는 원본 전체 길이")
     a = p.parse_args()
@@ -267,7 +314,11 @@ def main() -> None:
             subprocess.run(recut_command(a.source, cuts, short), check=True)
         short_len = probe_seconds(short)
         mute = a.mute_short or bool(a.cuts)
-        intro_overlay(a.source_label, t / "intro.png", dur, a.intro, scan_to - scan_from)
+        if a.strong:
+            split_overlay(a.source_label, t / "intro.png", dur, short_len, scan_to - scan_from, a.intro - STRONG_FULL)
+            full_overlay(a.source_label, t / "full.png")
+        else:
+            intro_overlay(a.source_label, t / "intro.png", dur, a.intro, scan_to - scan_from)
         bar = playhead(t / "bar.png")
         if a.cuts:
             pick_overlay(short_len, a.pick_label, t / "short.png", dur)
@@ -278,19 +329,22 @@ def main() -> None:
         outro_card(t / "last.png", a.credit, t / "outro.png", tuple(a.outro))
         total = a.intro + short_len + a.outro_seconds
         graph = filter_graph(scan_to - scan_from, short_len, a.blur_intro, mute, a.intro, a.outro_seconds,
-                             [float(start) for _, start in a.voice], bar)
+                             [float(start) for _, start in a.voice], bar, bool(a.strong))
+        strong = (["-ss", f"{a.strong[0]:.3f}", "-t", f"{a.strong[1] - a.strong[0]:.3f}", "-i", str(a.source),
+                   "-i", str(t / "full.png")] if a.strong else [])
         voices = [arg for wav, _ in a.voice for arg in ("-i", wav)]
         raw = t / "raw.mp4"
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", f"{scan_from:.3f}", "-t", f"{scan_to - scan_from:.3f}",
                         "-i", str(a.source), "-i", str(short),
                         "-i", str(t / "intro.png"), "-i", str(t / "short.png"), "-i", str(t / "outro.png"),
                         "-f", "lavfi", "-t", f"{total}", "-i", "anullsrc=r=48000:cl=stereo",
-                        "-i", str(t / "bar.png"), *voices,
+                        "-i", str(t / "bar.png"), *strong, *voices,
                         "-filter_complex", graph, "-map", "[v]", "-map", "[a]",
                         "-c:v", "libx264", "-preset", "medium", "-crf", "19", "-pix_fmt", "yuv420p",
                         "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-movflags", "+faststart",
                         "-t", f"{total}", str(raw)], check=True)
-        sfx.finish(raw, a.out, cues(short_len, a.intro, a.outro_seconds), total, bool(a.voice) or not mute)
+        sfx.finish(raw, a.out, cues(short_len, a.intro, a.outro_seconds, bool(a.strong)), total,
+                   bool(a.voice) or not mute)
     print(a.out)
 
 
