@@ -3,8 +3,11 @@
     worker/.venv/bin/python -m harness.tools.evalkit.review <라벨 폴더> <영상 폴더> [--port 8765]
 
 127.0.0.1에서만 연다(로컬 폴더만 읽고 쓰고, 밖으로 아무것도 보내지 않는다). 화면은 의존성 없는 review.html 하나다.
-저장할 때 "검수 완료"로 고른 절만 "confirmed": true, "reviewed": true가 되고 그 절의 얼굴 프레임·문장도 모두
-"reviewed": true가 된다. 고르지 않은 절은 고친 내용만 남고 검수 표시는 그대로(false)라 평가에 쓰이지 않는다.
+Host는 127.0.0.1·localhost(이 포트)만, Origin이 있으면 같은 출처만, 저장(POST)은 Content-Type: application/json만
+받는다(다른 사이트의 요청 위조·DNS 리바인딩을 막는다).
+검수 표시는 서버가 정한다: 저장할 때 "검수 완료"로 고른 절(done)만 "confirmed": true, "reviewed": true가 되고 그 절의
+얼굴 프레임·문장도 모두 "reviewed": true가 된다. 고르지 않은 절은 클라이언트가 보낸 값과 상관없이 절과 항목의 표시를
+모두 false로 되돌린다(고친 내용만 남고 평가에 쓰이지 않는다).
 """
 
 import argparse
@@ -21,18 +24,22 @@ from harness.tools.evalkit.evaluate import ITEMS, SECTIONS, _unfilled
 from harness.tools.evalkit.draft import VIDEO_EXT
 
 HTML = Path(__file__).with_name("review.html")
-CLIP = re.compile(r"^\w[\w.-]*$")  # 라벨 파일 이름(경로 문자·숨김 파일 없음)
+CLIP = re.compile(r"^\w[\w.-]*\Z")  # 라벨 파일 이름(경로 문자·숨김 파일 없음)
 CHUNK = 1024 * 1024
 MAX_BODY = 50 * 1024 * 1024
+EPS = 1e-6  # 상자 끝이 1을 넘는지 볼 때 소수 반올림 여유
 
 
 def mark_reviewed(label: dict, done: list[str]) -> dict:
-    """done의 절을 확정·검수 완료로 표시한다(그 절의 항목 모두 포함)."""
-    for name in done:
-        sec = label[name]
-        sec["confirmed"] = sec["reviewed"] = True
+    """done의 절은 확정·검수 완료로, 나머지 절은 확정·검수 안 됨으로 표시한다(그 절의 항목 모두 포함)."""
+    for name in SECTIONS:
+        sec = label.get(name)
+        if not isinstance(sec, dict):
+            continue
+        flag = name in done
+        sec["confirmed"] = sec["reviewed"] = flag
         for item in (sec.get(ITEMS[name]) or []) if name in ITEMS else []:
-            item["reviewed"] = True
+            item["reviewed"] = flag
     return label
 
 
@@ -47,8 +54,9 @@ def problem(label: dict, done: list[str]) -> str | None:
         for face in f.get("faces", []):
             box = face.get("box")
             if not (isinstance(box, list) and len(box) == 4 and all(isinstance(v, (int, float)) for v in box)
-                    and box[2] > 0 and box[3] > 0):
-                return f"얼굴 상자는 [x, y, w, h](0~1 비율, 넓이 > 0)여야 한다: {f.get('t')}초 {box}"
+                    and box[0] >= 0 and box[1] >= 0 and box[2] > 0 and box[3] > 0
+                    and box[0] + box[2] <= 1 + EPS and box[1] + box[3] <= 1 + EPS):
+                return f"얼굴 상자는 [x, y, w, h](화면 안 0~1 비율, 넓이 > 0)여야 한다: {f.get('t')}초 {box}"
             if not str(face.get("id") or "").strip():
                 return f"얼굴 id가 비었다: {f.get('t')}초"
     stt = label.get("stt") or {}
@@ -56,6 +64,8 @@ def problem(label: dict, done: list[str]) -> str | None:
         if not (isinstance(s.get("start"), (int, float)) and isinstance(s.get("end"), (int, float))
                 and s["start"] < s["end"]):
             return f"문장 시각은 start < end여야 한다: {s}"
+        if not str(s.get("text") or "").strip():
+            return f"빈 문장이 있다: {s['start']}초(지우거나 들은 말을 적는다)"
     for gap in stt.get("silences") or []:
         if not (isinstance(gap, list) and len(gap) == 2 and gap[0] < gap[1]):
             return f"무음 구간은 [시작, 끝](시작 < 끝)이어야 한다: {gap}"
@@ -101,7 +111,19 @@ def make_server(labels: Path, videos: Path, port: int = 8765) -> ThreadingHTTPSe
                 return None
             return clip, path
 
+        def _allowed(self) -> bool:
+            """Host는 이 포트의 127.0.0.1·localhost만, Origin이 있으면 같은 출처만. 아니면 403을 보내고 False."""
+            port = self.server.server_address[1]
+            host = self.headers.get("Host", "")
+            origin = self.headers.get("Origin")
+            if host not in (f"127.0.0.1:{port}", f"localhost:{port}") or (origin and origin != f"http://{host}"):
+                self._json(403, {"error": "로컬 검수 화면에서만 부를 수 있다"})
+                return False
+            return True
+
         def do_GET(self):
+            if not self._allowed():
+                return None
             if self.path in ("/", "/index.html"):
                 return self._send(200, HTML.read_bytes(), "text/html; charset=utf-8")
             if self.path == "/api/clips":
@@ -161,12 +183,19 @@ def make_server(labels: Path, videos: Path, port: int = 8765) -> ThreadingHTTPSe
                 pass
 
         def do_POST(self):
+            if not self._allowed():
+                return None
             if not self.path.startswith("/api/label/"):
                 return self._json(404, {"error": "없는 주소"})
+            if self.headers.get("Content-Type", "").split(";")[0].strip().lower() != "application/json":
+                return self._json(415, {"error": "Content-Type은 application/json"})
             found = self._clip("/api/label/")
             if not found:
                 return None
-            length = int(self.headers.get("Content-Length") or 0)
+            raw = self.headers.get("Content-Length", "")
+            if not raw.isdigit():
+                return self._json(400, {"error": "Content-Length가 0 이상의 정수가 아니다"})
+            length = int(raw)
             if length > MAX_BODY:
                 return self._json(413, {"error": "너무 크다"})
             try:

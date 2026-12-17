@@ -61,13 +61,16 @@ def test_one_unreviewed_item_excludes_its_section(tmp_path, capsys):
     assert "c01.faces, c01.stt" in capsys.readouterr().err
 
 
-def test_mood_and_split_without_report_are_skipped(tmp_path):
+def test_reviewed_mood_and_split_without_report_fail(tmp_path, capsys):
     outputs, labels, label = labels_and_outputs(tmp_path)
     (outputs / "c01" / "report.json").unlink()  # draft만 돌린 분석 폴더(runner.local 산출물 없음)
     write(labels / "c01.json", confirm(label))
-    got, skipped = ev.load(labels, outputs)
-    assert "mood" not in got["c01"] and "split" not in got["c01"] and "faces" in got["c01"]
-    assert "c01.mood: report.json 없음(runner.local 산출물 필요)" in skipped
+    capsys.readouterr()
+    assert ev.main([str(labels), str(outputs)]) == 1  # 빼지 않고 실패로 센다(실패를 숨기지 않는다)
+    rows = {line.split(" | ")[1]: line for line in capsys.readouterr().out.splitlines() if line.startswith("| ")}
+    assert "| 0.0% |" in rows["일치율(판정 없음은 불일치)"] and "실패 | 영상 1, 산출물 없음 c01 |" in rows["일치율(판정 없음은 불일치)"]
+    assert "실패 | 컷 1, 산출물 없음 c01 |" in rows["문장 경계에 맞는 컷 비율"]
+    assert "통과" in rows["\"혼자 봐도 이해된다\" 3/5점 이상 비율(사람 점수)"]  # 사람 점수는 산출물 없이도 쓴다
 
 
 # --- 초안 생성기 ---
@@ -80,14 +83,15 @@ def make_video(path: Path, seconds: int = 3) -> Path:
 
 
 def fake_analysis(calls):
-    def run(video: Path, out: Path) -> None:
+    def run(video: Path, out: Path, sha: str) -> None:
         calls.append(video.name)
         write(out / "artifacts" / "analysis" / "faces.json",
               {"version": 1, "sample_fps": 5, "tracks": [{"track_id": "t1", "person_id": "p1",
-                                                         "boxes": [[0.0, 0.1, 0.1, 0.2, 0.3], [1.0, 0.1, 0.1, 0.2, 0.3]]}]})
+                                                         "boxes": [[0.0, -0.05, -0.1, 0.2, 0.3],  # 화면 밖으로 나감
+                                                                   [1.0, 0.1, 0.1, 0.2, 0.3]]}]})
         write(out / "artifacts" / "analysis" / "stt.json",
               {"segments": [{"segment_id": "s0", "start": 0.2, "end": 1.5, "text": "안녕하세요", "words": []}]})
-        write(out / draft.DRAFT, {"video": str(video), "media_kind": "speech"})
+        write(out / draft.DRAFT, {"video": str(video), "sha256": sha, "media_kind": "speech"})
     return run
 
 
@@ -102,12 +106,43 @@ def test_draft_from_video_folder(tmp_path):
     assert label["video"] == "c01.mp4" and (label["width"], label["height"]) == (320, 240)
     assert label["duration"] == pytest.approx(3.0, abs=0.1)
     assert label["faces"]["frames"][1]["faces"] == [{"id": "p1", "box": [0.1, 0.1, 0.2, 0.3]}]
+    assert label["faces"]["frames"][0]["faces"] == [{"id": "p1", "box": [0.0, 0.0, 0.15, 0.2]}]  # 화면 안으로 자름
     assert label["stt"]["sentences"][0]["text"] == "안녕하세요" and not any(all_reviewed_flags(label))
     assert label["split"]["scores"] == {}  # plan(LLM)은 돌리지 않는다
 
-    # 라벨이 있으면 건너뛰고, --force여도 분석 기록이 있으면 분석은 다시 돌리지 않는다
+    # 라벨이 있으면 건너뛰고, --force여도 같은 원본의 분석 기록이 있으면 분석은 다시 돌리지 않는다
     assert draft.main([str(videos), str(outputs), str(labels), "--force"], run=fake_analysis(calls)) == 0
     assert calls == ["c01.mp4"]
+    # 같은 이름의 다른 영상이면 다시 분석한다
+    make_video(videos / "c01.mp4", seconds=2)
+    assert draft.main([str(videos), str(outputs), str(labels), "--force"], run=fake_analysis(calls)) == 0
+    assert calls == ["c01.mp4", "c01.mp4"]
+
+
+def test_draft_reuses_runner_local_output_only_for_same_source(tmp_path, capsys):
+    videos, outputs, labels = tmp_path / "videos", tmp_path / "outputs", tmp_path / "labels"
+    video = make_video(videos / "c01.mp4")
+    make_outputs(outputs, "c01")
+    report = json.loads((outputs / "c01" / "report.json").read_text(encoding="utf-8"))
+    write(outputs / "c01" / "report.json", {**report, "video": str(video)})
+    calls = []
+    assert draft.main([str(videos), str(outputs), str(labels)], run=fake_analysis(calls)) == 0
+    assert calls == [] and json.loads((labels / "c01.json").read_text(encoding="utf-8"))["split"]["scores"] == {"short-1": None}
+
+    other = make_video(tmp_path / "other.mp4", seconds=2)  # 산출물이 다른 영상의 것
+    write(outputs / "c01" / "report.json", {**report, "video": str(other)})
+    capsys.readouterr()
+    assert draft.main([str(videos), str(outputs), str(labels), "--force"], run=fake_analysis(calls)) == 2
+    assert calls == [] and "지금 영상과 다르다" in capsys.readouterr().err
+
+
+def test_draft_rejects_same_clip_name(tmp_path, capsys):
+    videos = tmp_path / "videos"
+    make_video(videos / "c01.mp4")
+    make_video(videos / "c01.mov")
+    calls = []
+    assert draft.main([str(videos), str(tmp_path / "o"), str(tmp_path / "l")], run=fake_analysis(calls)) == 2
+    assert calls == [] and "c01" in capsys.readouterr().err
 
 
 def test_draft_needs_videos(tmp_path):
@@ -130,8 +165,8 @@ def served(tmp_path):
     server.server_close()
 
 
-def call(url, body=None, headers=None):
-    data = json.dumps(body).encode() if body is not None else None
+def call(url, body=None, headers=None, raw=None):
+    data = raw if raw is not None else json.dumps(body).encode() if body is not None else None
     req = urllib.request.Request(url, data=data, headers={"Content-Type": "application/json", **(headers or {})})
     try:
         with urllib.request.urlopen(req, timeout=10) as res:
@@ -186,3 +221,51 @@ def test_review_save_marks_only_done_sections(served, capsys):
     got, skipped = ev.load(labels, outputs)
     assert {"faces", "stt"} <= set(got["c01"]) and "mood" not in got["c01"]
     assert "c01.mood: 확정 안 됨" in skipped
+
+
+def test_review_save_resets_flags_of_sections_not_done(served):
+    base, labels, _, _ = served
+    label = json.loads(call(base + "/api/label/c01")[2])
+    for name in ev.SECTIONS:  # 클라이언트가 검수 표시를 직접 넣어 보내도
+        label[name].update(confirmed=True, reviewed=True)
+    label["stt"]["sentences"][0]["reviewed"] = True
+    label["faces"]["frames"][0]["reviewed"] = True
+    assert call(base + "/api/label/c01", {"label": label, "done": []})[0] == 200
+    saved = json.loads((labels / "c01.json").read_text(encoding="utf-8"))
+    assert not any(saved[n]["confirmed"] or saved[n]["reviewed"] for n in ev.SECTIONS)
+    assert not saved["stt"]["sentences"][0]["reviewed"] and not saved["faces"]["frames"][0]["reviewed"]
+
+
+def test_review_rejects_cross_site_and_rebinding(served):
+    base, labels, _, _ = served
+    port = base.rsplit(":", 1)[1]
+    before = (labels / "c01.json").read_bytes()
+    label = json.loads(call(base + "/api/label/c01")[2])
+    body = {"label": label, "done": []}
+    assert call(base + "/api/label/c01", body, {"Origin": "http://evil.example"})[0] == 403
+    assert call(base + "/api/label/c01", body, {"Host": f"evil.example:{port}"})[0] == 403  # DNS 리바인딩
+    assert call(base + "/api/label/c01", body, {"Host": "127.0.0.1:1"})[0] == 403
+    assert call(base + "/api/label/c01", body, {"Content-Type": "text/plain"})[0] == 415  # 단순 요청(폼) 위조
+    assert call(base + "/api/label/c01", headers={"Host": f"evil.example:{port}"})[0] == 403  # GET도
+    assert call(base + "/video/c01", headers={"Origin": "http://evil.example"})[0] == 403
+    assert (labels / "c01.json").read_bytes() == before
+    # 같은 출처와 localhost는 받는다
+    assert call(base + "/api/label/c01", body, {"Origin": base})[0] == 200
+    assert call(base + "/api/clips", headers={"Host": f"localhost:{port}"})[0] == 200
+
+
+def test_review_rejects_bad_values_and_lengths(served):
+    base, labels, _, _ = served
+    label = json.loads(call(base + "/api/label/c01")[2])
+    for box in ([-0.01, 0.1, 0.1, 0.1], [0.95, 0.1, 0.1, 0.1], [0.1, 0.5, 0.1, 0.6]):
+        bad = json.loads(json.dumps(label))
+        bad["faces"]["frames"][0]["faces"][0]["box"] = box
+        code, _, body = call(base + "/api/label/c01", {"label": bad, "done": []})
+        assert code == 400 and "화면 안" in json.loads(body)["error"]
+    bad = json.loads(json.dumps(label))
+    bad["stt"]["sentences"][0]["text"] = "  "
+    code, _, body = call(base + "/api/label/c01", {"label": bad, "done": []})
+    assert code == 400 and "빈 문장" in json.loads(body)["error"]
+    for length in ("-1", "abc"):
+        assert call(base + "/api/label/c01", raw=b"{}", headers={"Content-Length": length})[0] == 400
+    assert not review.CLIP.match("c01\n") and review.CLIP.match("c01")

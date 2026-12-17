@@ -5,6 +5,8 @@
 - 라벨: <라벨 폴더>/<클립>.json. 절(faces, stt, mood, split)마다 "confirmed": true이고 "reviewed": true(절과 그 안
   얼굴 프레임·문장 모두)인 것만 쓴다. 확정 안 된 절은 제외 목록에 남는다. 검수 안 된 절(AI 초안)은 경고를 내고 뺀다:
   초안이 그대로 정답이 되어 평가가 부풀지 않게 하려는 것이다.
+- 검수한 mood·split인데 report.json(runner.local 산출물)이 없으면 그 지표의 실패로 센다(분위기는 불일치, 분할은
+  그 클립의 컷 하나를 실패로). 빼면 실패가 숨는다.
 - 산출물: <산출물 폴더>/<클립>/ = python -m runner.local의 --out 폴더(report.json, artifacts/analysis/faces.json·stt.json,
   artifacts/edl/<short_id>.json). 선택으로 vram.log(nvidia-smi 기록).
 - 끝 코드: 판정한 기준이 하나라도 실패면 1, 판정한 기준이 하나도 없으면(모두 자료 없음) 2, 아니면 0.
@@ -50,9 +52,6 @@ def load(labels_dir: Path, outputs_dir: Path) -> tuple[dict[str, dict], list[str
             elif not reviewed(name, label[name]):
                 skipped.append(f"{clip}.{name}: 검수 안 됨(AI 초안)")
                 unreviewed.append(f"{clip}.{name}")
-                del label[name]
-            elif name in ("mood", "split") and not (outputs_dir / clip / "report.json").is_file():
-                skipped.append(f"{clip}.{name}: report.json 없음(runner.local 산출물 필요)")
                 del label[name]
         if problem := _unfilled(label):
             raise ValueError(f"{path}: {problem}")
@@ -167,26 +166,38 @@ def evaluate(labels: dict[str, dict], outputs_dir: Path) -> tuple[list[dict], li
         rows.append(_row("STT", "자막 싱크(문장 시작·끝 어긋남)", None, "-", f"± {T['sync_seconds'] * 1000:.0f}ms", None, "0"))
 
     # 분위기
-    moods = [(label["mood"]["value"], report_mood(_json(outputs_dir / clip / "report.json")))
-             for clip, label in labels.items() if "mood" in label]
+    moods, no_report = [], []
+    for clip, label in labels.items():
+        if "mood" not in label:
+            continue
+        report = outputs_dir / clip / "report.json"
+        if not report.is_file():
+            no_report.append(clip)
+        moods.append((label["mood"]["value"], report_mood(_json(report)) if report.is_file() else None))
     rows.append(_ratio_row("분위기", "일치율(판정 없음은 불일치)", sum(a == b for a, b in moods), len(moods),
-                           f"≥ {T['mood_match']:.0%}", lambda v: v >= T["mood_match"], f"영상 {len(moods)}"))
+                           f"≥ {T['mood_match']:.0%}", lambda v: v >= T["mood_match"],
+                           f"영상 {len(moods)}" + (f", 산출물 없음 {', '.join(no_report)}" if no_report else "")))
 
     # 숏폼 분할
-    cut_ok, scores = [], []
+    cut_ok, scores, no_report = [], [], []
     for clip, label in labels.items():
         if "split" not in label:
             continue
         out = outputs_dir / clip
+        scores += [s for s in label["split"].get("scores", {}).values() if s is not None]
+        if not (out / "report.json").is_file():  # 산출물 없음: 컷을 볼 수 없으니 실패 하나로 센다
+            no_report.append(clip)
+            cut_ok.append(False)
+            continue
         segs = _segments(out)
         for short in _json(out / "report.json")["shorts"]:
             if short.get("subtitle_count", 0) == 0:  # 무음 경로 숏폼은 문장이 없다
                 continue
             edl = _json(out / "artifacts" / "edl" / f"{short['short_id']}.json")
             cut_ok += cut_on_sentence(edl["cuts"], segs)
-        scores += [s for s in label["split"].get("scores", {}).values() if s is not None]
     rows.append(_ratio_row("숏폼 분할", "문장 경계에 맞는 컷 비율", sum(cut_ok), len(cut_ok),
-                           f"≥ {T['cut_on_sentence']:.0%}", lambda v: v >= T["cut_on_sentence"], f"컷 {len(cut_ok)}"))
+                           f"≥ {T['cut_on_sentence']:.0%}", lambda v: v >= T["cut_on_sentence"],
+                           f"컷 {len(cut_ok)}" + (f", 산출물 없음 {', '.join(no_report)}" if no_report else "")))
     rows.append(_ratio_row("숏폼 분할", f"\"혼자 봐도 이해된다\" {UNDERSTAND_SCORE}/5점 이상 비율(사람 점수)",
                            sum(s >= UNDERSTAND_SCORE for s in scores), len(scores), f"≥ {T['understandable']:.0%}",
                            lambda v: v >= T["understandable"], f"숏폼 {len(scores)}"))

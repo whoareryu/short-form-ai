@@ -98,7 +98,7 @@ function el(tag, props = {}, ...kids) {
   return e;
 }
 const r2 = (v) => Math.round(v * 100) / 100;
-const r4 = (v) => Math.round(v * 10000) / 10000;
+const f4 = (v) => Math.floor(v * 10000) / 10000;  // 내림이라 x + w가 1을 넘지 않는다
 function status(text, cls = "") { $("status").textContent = text; $("status").className = cls; }
 function touch() { dirty = true; status("저장 안 됨", "err"); }
 function duration() { return video.duration || label.duration || 1; }
@@ -194,14 +194,15 @@ overlay.addEventListener("mousemove", (ev) => { if (drag) { [drag.x1, drag.y1] =
 overlay.addEventListener("mouseup", () => {
   if (!drag) return;
   const r = videoRect(), d = drag; drag = null;
-  const x = (Math.min(d.x0, d.x1) - r.x) / r.w, y = (Math.min(d.y0, d.y1) - r.y) / r.h;
-  const w = Math.abs(d.x1 - d.x0) / r.w, h = Math.abs(d.y1 - d.y0) / r.h;
+  const clamp = (v) => Math.min(1, Math.max(0, v));  // 화면 밖으로 끈 부분은 자른다
+  const x = clamp((Math.min(d.x0, d.x1) - r.x) / r.w), y = clamp((Math.min(d.y0, d.y1) - r.y) / r.h);
+  const w = clamp((Math.max(d.x0, d.x1) - r.x) / r.w) - x, h = clamp((Math.max(d.y0, d.y1) - r.y) / r.h) - y;
   if (w < 0.005 || h < 0.005) { selected = null; renderAll(); return; }
   const t = Math.round(video.currentTime);
   let f = frames().find((fr) => fr.t === t);
   if (!f) { f = { t, faces: [], reviewed: false }; label.faces.frames.push(f); label.faces.frames.sort((a, b) => a.t - b.t); }
   const ids = allIds();
-  f.faces.push({ id: selected ? selected.f.faces[selected.i]?.id || "?" : ids[0] || "?", box: [x, y, w, h].map(r4) });
+  f.faces.push({ id: selected ? selected.f.faces[selected.i]?.id || "?" : ids[0] || "?", box: [x, y, w, h].map(f4) });
   selected = { f, i: f.faces.length - 1 };
   video.currentTime = t; touch(); renderAll();
 });

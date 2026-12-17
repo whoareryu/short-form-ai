@@ -5,7 +5,7 @@
 
 <산출물 폴더>/<클립>/(runner.local --out)마다 <라벨 폴더>/<클립>.json을 만든다. 이미 있으면 건너뛴다(--force면 덮어씀).
 - width·height·duration: report.json의 원본 영상을 ffprobe로 읽는다. 파일이 없으면 null(사람이 채운다).
-- faces.frames: 0초부터 1초 간격, analysis/faces.json 트랙의 가장 가까운 표본(간격 절반 안) 상자. id는 person_id,
+- faces.frames: 0초부터 1초 간격, analysis/faces.json 트랙의 가장 가까운 표본(간격 절반 안) 상자(화면 안으로 자름). id는 person_id,
   null이면 "?트랙id". 검출기가 놓친 얼굴은 후보에 없다. 사람이 더하지 않으면 블러 비율이 실제보다 좋게 나온다.
 - stt.sentences: analysis/stt.json 문장(시각·글자 그대로), silences: 문장 사이 1초 이상 빈 곳. audio는 null.
 - mood.value와 split.scores는 비워 둔다(모델 답을 미리 넣으면 사람이 그대로 넘기기 쉽다). split.shorts는 숏폼 구간 참고값.
@@ -35,9 +35,19 @@ def face_frames(doc: dict, duration: float) -> list[dict]:
             near = [b for b in tr["boxes"] if abs(b[0] - t) <= half]
             if near:
                 b = min(near, key=lambda b: abs(b[0] - t))
-                faces.append({"id": tr.get("person_id") or f"?{tr['track_id']}", "box": [round(v, 4) for v in b[1:]]})
+                box = in_frame(b[1:])
+                if box[2] > 0 and box[3] > 0:  # 화면 밖 상자는 뺀다
+                    faces.append({"id": tr.get("person_id") or f"?{tr['track_id']}", "box": box})
         frames.append({"t": float(t), "faces": faces})
     return frames
+
+
+def in_frame(box) -> list[float]:
+    """검출 상자를 화면(0~1) 안으로 자른다. 검출기는 화면 밖으로 조금 나간 상자를 낸다."""
+    x0, y0 = max(0.0, box[0]), max(0.0, box[1])
+    x1, y1 = min(1.0, box[0] + box[2]), min(1.0, box[1] + box[3])
+    x0, y0 = round(x0, 4), round(y0, 4)
+    return [x0, y0, round(max(0.0, x1 - x0), 4), round(max(0.0, y1 - y0), 4)]
 
 
 def silence_gaps(segments: list[dict], duration: float | None) -> list[list[float]]:

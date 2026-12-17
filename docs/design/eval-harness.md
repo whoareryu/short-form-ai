@@ -23,7 +23,7 @@
 
 `<라벨>/<클립>.json` 하나에 절(faces, stt, mood, split)을 둔다. 클립마다 필요한 절만 확정하면 된다. `confirmed`가 `true`가 아닌 절은 평가에서 빠지고 표 아래 "제외"에 남는다. 확정한 절에 사람이 채울 값이 비었으면 평가가 오류로 멈춘다.
 
-초안 도구(`candidates`, `draft`)는 절마다, 그리고 `faces.frames`의 프레임과 `stt.sentences`의 문장마다 `"reviewed": false`를 붙인다. 평가는 절과 그 안 항목이 모두 `"reviewed": true`인 절만 정답으로 쓰고, 아니면 "검수 안 됨(AI 초안)"으로 빼며 표준 오류에 경고를 낸다(표시가 없으면 검수 안 된 것). AI 초안이 그대로 정답이 되어 평가가 부풀지 않게 하려는 것이다. `reviewed`는 검수 화면 저장이 붙인다. `mood`·`split`은 `report.json`(runner.local 산출물)이 없으면 "report.json 없음"으로 뺀다. `draft`는 원본 파일 이름 `video`를, `split.shorts`에 숏폼 구간 참고값(`short_id`, `title`, `start`, `end`)을 더한다.
+초안 도구(`candidates`, `draft`)는 절마다, 그리고 `faces.frames`의 프레임과 `stt.sentences`의 문장마다 `"reviewed": false`를 붙인다. 평가는 절과 그 안 항목이 모두 `"reviewed": true`인 절만 정답으로 쓰고, 아니면 "검수 안 됨(AI 초안)"으로 빼며 표준 오류에 경고를 낸다(표시가 없으면 검수 안 된 것). AI 초안이 그대로 정답이 되어 평가가 부풀지 않게 하려는 것이다. `reviewed`는 검수 화면 저장이 붙인다. 검수한 `mood`·`split`인데 `report.json`(runner.local 산출물)이 없으면 빼지 않고 그 지표의 실패로 센다(분위기는 불일치, 분할은 그 클립의 컷 하나를 실패로, 표본 칸에 "산출물 없음 <클립>"). 사람 점수(이해 점수)는 산출물 없이도 쓴다. 산출물 폴더 자체가 없는 클립은 전처럼 클립 전체를 "산출물 폴더 없음"으로 뺀다. `draft`는 원본 파일 이름 `video`를, `split.shorts`에 숏폼 구간 참고값(`short_id`, `title`, `start`, `end`)을 더한다.
 
 ```json
 {
@@ -92,9 +92,9 @@
 
 영상 한 편을 10분 안에 검수하는 것이 목표다. 명령은 저장소 루트에서 돌린다.
 
-1. 초안: `worker/.venv/bin/python -m harness.tools.evalkit.draft <영상 폴더> <산출물> <라벨>`. 영상(`<클립>.mp4` 등)마다 작업자 분석(얼굴 트랙·인물, 받아쓰기)을 GPU 잠금 안에서 로컬로 돌려 `<산출물>/<클립>/artifacts/analysis/`에 두고(같은 원본은 작업자 분석 캐시를 다시 쓴다), 라벨 초안을 쓴다. 산출물 폴더에 `report.json`(runner.local)이나 `draft.json`(이전 초안)이 있으면 분석을 다시 돌리지 않는다. LLM 단계는 돌리지 않으므로 숏폼 분할·분위기를 평가하려면 1장 2단계의 runner.local 산출물이 있어야 한다. 있는 라벨은 건너뛴다(`--force`는 검수한 라벨도 덮는다). 얼굴·받아쓰기 모델은 `worker/assets/models/`를 쓰고, GPU 받아쓰기는 작업자 서비스 파일(`worker/deploy/cutpick-worker.service`)처럼 `LD_LIBRARY_PATH`에 venv의 `nvidia/cublas/lib`·`nvidia/cudnn/lib`가 있어야 한다(없으면 `libcublas.so.12`를 못 찾는다).
-2. 검수: `worker/.venv/bin/python -m harness.tools.evalkit.review <라벨> <영상 폴더> [--port 8765]` 뒤 `http://127.0.0.1:8765/`. 의존성 없는 HTML 한 장(`review.html`)이고 127.0.0.1에서만 연다. 영상 위에 그 시각(1초 라벨 프레임)의 얼굴 상자가, 아래 시간선에 문장·무음·숏폼 구간이 겹쳐 보인다. 영상 위를 끌면 놓친 얼굴 상자를 더하고, 상자를 눌러 id를 바꾸거나(전체 일괄 가능) 지운다. 문장·무음은 시각·글자를 고치고 "시작=지금", "끝=지금", 지우기, 추가를 한다. 분위기와 숏폼 점수는 고른다. 단축키 스페이스(재생), `,` `.`(1초 이동), Delete(상자 지우기).
-3. 저장: 다 본 절만 "검수 완료"를 켜고 저장한다. 그 절과 항목이 `"confirmed": true`, `"reviewed": true`가 된다. 켜지 않은 절은 고친 내용만 남는다. 확정할 절에 사람이 채울 값(소리 종류, 분위기, `width`·`height`)이 비었거나 상자·시각이 잘못되면 저장을 거절한다.
+1. 초안: `worker/.venv/bin/python -m harness.tools.evalkit.draft <영상 폴더> <산출물> <라벨>`. 영상(`<클립>.mp4` 등)마다 작업자 분석(얼굴 트랙·인물, 받아쓰기)을 GPU 잠금 안에서 로컬로 돌려 `<산출물>/<클립>/artifacts/analysis/`에 두고(같은 원본은 작업자 분석 캐시를 다시 쓴다), 라벨 초안을 쓴다. 산출물 폴더의 `draft.json`(이전 초안)이나 `report.json`(runner.local)에 적힌 원본의 sha256이 지금 영상과 같을 때만 분석을 다시 돌리지 않는다. `draft.json`이 다르면 다시 분석하고, `report.json`의 원본이 다르거나 없으면 숏폼 산출물이 다른 영상의 것이라 오류로 멈춘다. 이름(확장자 뺀 것)이 같은 영상이 둘이면 오류로 멈춘다. 검출 상자는 화면(0~1) 안으로 잘라 넣는다. LLM 단계는 돌리지 않으므로 숏폼 분할·분위기를 평가하려면 1장 2단계의 runner.local 산출물이 있어야 한다. 있는 라벨은 건너뛴다(`--force`는 검수한 라벨도 덮는다). 얼굴·받아쓰기 모델은 `worker/assets/models/`를 쓰고, GPU 받아쓰기는 작업자 서비스 파일(`worker/deploy/cutpick-worker.service`)처럼 `LD_LIBRARY_PATH`에 venv의 `nvidia/cublas/lib`·`nvidia/cudnn/lib`가 있어야 한다(없으면 `libcublas.so.12`를 못 찾는다).
+2. 검수: `worker/.venv/bin/python -m harness.tools.evalkit.review <라벨> <영상 폴더> [--port 8765]` 뒤 `http://127.0.0.1:8765/`. 의존성 없는 HTML 한 장(`review.html`)이고 127.0.0.1에서만 연다. Host는 그 포트의 `127.0.0.1`·`localhost`만, `Origin`이 있으면 같은 출처만, 저장은 `Content-Type: application/json`만 받는다(다른 사이트의 요청 위조와 DNS 리바인딩을 막는다). 영상 위에 그 시각(1초 라벨 프레임)의 얼굴 상자가, 아래 시간선에 문장·무음·숏폼 구간이 겹쳐 보인다. 영상 위를 끌면 놓친 얼굴 상자를 더하고, 상자를 눌러 id를 바꾸거나(전체 일괄 가능) 지운다. 문장·무음은 시각·글자를 고치고 "시작=지금", "끝=지금", 지우기, 추가를 한다. 분위기와 숏폼 점수는 고른다. 단축키 스페이스(재생), `,` `.`(1초 이동), Delete(상자 지우기).
+3. 저장: 다 본 절만 "검수 완료"를 켜고 저장한다. 검수 표시는 서버가 정한다: 켠 절과 그 항목은 `"confirmed": true`, `"reviewed": true`가 되고, 켜지 않은 절은 보낸 값과 상관없이 절과 항목의 표시가 모두 `false`가 된다(고친 내용만 남는다). 확정할 절에 사람이 채울 값(소리 종류, 분위기, `width`·`height`)이 비었거나, 상자가 화면(0~1) 밖이거나, 문장 시각이 거꾸로거나 글자가 비면 저장을 거절한다. 분위기·분할을 검수 완료로 저장하면 runner.local 산출물이 있어야 평가에서 통과할 수 있다.
 4. 평가: 1장 6단계 `evaluate <라벨> <산출물>`.
 
 데이터 규칙: 고객 영상은 학습·평가 사용에 동의한 것만 영상 폴더에 넣는다. 도구는 로컬 폴더만 읽고 쓰며 밖으로 보내지 않는다. 영상·라벨·산출물은 저장소 밖 폴더에 두고 git에 넣지 않는다.
