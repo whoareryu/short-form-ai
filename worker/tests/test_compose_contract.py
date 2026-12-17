@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from llm import compose
+from llm import caption, compose
 
 SPEC = Path(__file__).resolve().parents[2] / "docs" / "spec" / "job-results.schema.json"
 BOUND_KEYS = ("minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum", "minLength", "maxLength",
@@ -65,3 +65,49 @@ def test_bound_comparison_sees_real_values():
     assert bounds(scene["properties"]["seconds"], scene) == {"minimum": 2, "maximum": 8}
     board = compose.Storyboard.model_json_schema()
     assert bounds(board["properties"]["scenes"], board) == {"minItems": 3, "maxItems": 8, "items": OBJECT}
+
+
+def test_post_model_matches_contract_schema():
+    """작업자 글(llm/caption.py Post)의 키·경계·해시태그 패턴이 계약 $defs/post와 같다(body·sections는 쓰지 않는다)."""
+    root = json.loads(SPEC.read_text(encoding="utf-8"))
+    spec = root["$defs"]["post"]
+    generated = caption.Post.model_json_schema()
+    assert set(generated["properties"]) <= set(spec["properties"])
+    assert set(spec["required"]) <= set(generated["properties"])
+    diffs = {}
+    for prop in generated["properties"]:
+        want, got = bounds(spec["properties"][prop], root), bounds(generated["properties"][prop], generated)
+        if want != got:
+            diffs[prop] = {"스키마": want, "작업자": got}
+    assert diffs == {}
+    assert spec["properties"]["hashtags"]["items"]["pattern"] == caption.HASHTAG_PATTERN
+
+
+def conforms_to_post_schema(post: dict, root: dict) -> list[str]:
+    """jsonschema 없이 $defs/post의 키·길이·패턴·공백만 금지를 직접 본다(작업자 venv에 jsonschema가 없다)."""
+    import re
+
+    spec = root["$defs"]["post"]
+    out = [f"없는 키 {k}" for k in spec["required"] if k not in post]
+    out += [f"정의되지 않은 키 {k}" for k in post if k not in spec["properties"]]
+    for key in ("title", "caption"):
+        node, value = spec["properties"][key], post.get(key, "")
+        if not (node["minLength"] <= len(value) <= node["maxLength"]) or not value.strip():
+            out.append(f"{key} 길이·공백")
+    tags, node = post.get("hashtags", []), spec["properties"]["hashtags"]
+    if len(tags) > node["maxItems"]:
+        out.append("해시태그 수")
+    item = node["items"]
+    out += [f"해시태그 {t!r}" for t in tags
+            if not (item["minLength"] <= len(t) <= item["maxLength"]) or not re.match(item["pattern"], t)]
+    return out
+
+
+@pytest.mark.parametrize("raw", [
+    {"title": "사표 던진 날이에요", "caption": "그날 일을 들어 보세요.", "hashtags": ["#퇴사", "회사생활", "퇴사"]},
+    {"title": "가" * 40, "caption": "나" * 300, "hashtags": [f"태그{i}" for i in range(10)]},
+])
+def test_worker_post_output_conforms_to_contract_schema(raw):
+    root = json.loads(SPEC.read_text(encoding="utf-8"))
+    post = caption.check_post(raw, [])
+    assert conforms_to_post_schema(post, root) == []

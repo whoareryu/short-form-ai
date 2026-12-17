@@ -1,7 +1,9 @@
 """숏폼·사진 홍보 영상에 붙일 글(post: 제목, 캡션, 해시태그). 경로 키는 caption이다(docs/design/worker-llm.md 6장).
 
 영상 결과를 만든 뒤 따로 한 번 묻는다. 받아쓰기·사용자 입력·구성표 문구는 믿지 않는 데이터라 <post_json> 블록에만
-넣고, 응답은 형식(pydantic 엄격 검사)과 글 규칙(금지 패턴, 상투어)을 코드로 본다. 어기면 한 번 다시 묻는다(_ask).
+넣고, 응답은 형식(pydantic 엄격 검사, 계약 $defs/post와 같은 규칙)과 글 규칙(금지 패턴, 상투어)을 코드로 본다.
+어기면 한 번 다시 묻는다. 경로·실행은 llm.tasks._ask와 같고, 다시 물을 때만 어긴 종류(필드와 패턴 이름, 걸린 글자는
+넣지 않는다)를 데이터 블록 밖에 덧붙여 같은 표현이 반복되지 않게 한다(_ask는 같은 프롬프트로 다시 묻는다).
 글은 덤이라 실패해도 영상 결과를 막지 않는다: 공개 함수는 실패하면 로그만 남기고 None을 돌려준다.
 """
 
@@ -13,8 +15,9 @@ from typing import Annotated, Any
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field
 
-from llm.claude_cli import LlmOutputError, Runner, spent_llm_cost
-from llm.tasks import _ask, _validate
+from llm import local
+from llm.claude_cli import LlmOutputError, Runner, run_claude, spent_llm_cost
+from llm.tasks import _validate, route
 
 log = logging.getLogger(__name__)
 
@@ -23,7 +26,7 @@ MAX_CAPTION = 300
 MAX_HASHTAGS = 10
 MAX_HASHTAG = 30
 # 한 작업(숏폼 한 편 묶음·사진 홍보 한 편)에서 이미 쓴 claude 비용이 이 값 이상이면 글을 더 묻지 않는다(사용자 결정 $0.5).
-# 호출 한 번의 상한은 CUTPICK_LLM_MAX_BUDGET_USD라 마지막 호출만큼 넘을 수 있다.
+# 호출(첫 질문·다시 묻기) 앞마다 본다. 호출 한 번의 상한이 CUTPICK_LLM_MAX_BUDGET_USD라 그만큼까지 넘을 수 있다.
 JOB_BUDGET_USD = 0.5
 
 # 번역투·과장 문구(우리 계정 릴스 문장 규칙과 같은 목록. studio/wording.py가 여기서 가져다 쓴다)
@@ -36,13 +39,21 @@ CLICHES = ("잊지 못할", "소중한 추억", "가득한 하루", "설렘 가�
 
 # 지어내기 쉬운 사실 꼴: 숫자+원(가격), 전화번호, 주소. 가격은 데이터 블록에 그대로 있을 때만 쓸 수 있고,
 # 전화번호·주소는 개인정보라 데이터에 있어도 쓰지 않는다(PRIVATE).
-# 도로명 꼴은 뒤에 세는 단위가 오면 주소가 아니다("산책길 2시간").
+# 오탐을 줄이려고: "원" 뒤에 낱말이 이어지면("3원칙", "2원화") 가격이 아니다. 도로명 꼴은 조사 "으로"로 끝나는 말이
+# 아니고 뒤에 세는 단위가 오지 않아야 한다("산책길 2시간", "방법으로 3가지", "고속도로 2차선"). 시·도 뒤 낱말은
+# 구·군(흔한 낱말 "친구", "도구" 등은 뺀다)이거나 두 글자 이상+시("수원시")여야 한다("서울 도시", "경기 다시").
+_UNITS = ("가지|차선|차로|차|시간|시|분|초|개월|개|명|번째|번|살|일|월|년|주|등|배|잔|인분|인|권|장|곳|회|대|마리|군데|"
+          "바퀴|박|킬로|키로|미터|km|m|퍼센트|%|단계|위|학년|세|편|화|판|줄|쪽|그릇|병|층|점|골|타|칸|홀")
+_COMMON_GU = "친구|가구|도구|연구|입구|출구|야구|농구|배구|족구|축구|탁구|요구|추구|창구|항구|기구|공구|구구|비구|지구|전구|소구"
+_PROVINCES = "서울|부산|대구|인천|광주|대전|울산|세종|경기|강원|충북|충남|전북|전남|경북|경남|제주"
 FORBIDDEN = {
-    "가격": re.compile(r"\d[\d,.]*\s*[십백천만억]*\s*원"),
+    "가격": re.compile(r"\d[\d,.]*\s*[십백천만억]*\s*원(?!칙|리|래|형|주|소|두|본|조|숭|피|룸|산|작|활|단|정|전|격|더|화|서|고|생)"),
     "전화번호": re.compile(r"(?<!\d)(?:0\d{1,2}[-.\s]?\d{3,4}[-.\s]?\d{4}|1[5-9]\d{2}-\d{4})(?!\d)"),
-    "주소": re.compile(r"[가-힣0-9]+(?:로|길)\s?\d+(?:-\d+)?(?![\d.]|\s?[시분초개명번살일월년주등배잔인권장곳회kKmM])|\d+번지"
-                     r"|(?:서울|부산|대구|인천|광주|대전|울산|세종|경기|강원|충북|충남|전북|전남|경북|경남|제주)"
-                     r"(?:특별자치시|특별자치도|특별시|광역시|시|도)?\s[가-힣]{1,4}(?:구|군|시)"),
+    "주소": re.compile(
+        rf"[가-힣0-9]+(?:로|길)(?<!으로)\s?\d+(?:-\d+)?(?![\d.]|\s?(?:{_UNITS}))"
+        r"|\d+번지"
+        rf"|(?:{_PROVINCES})(?:특별자치시|특별자치도|특별시|광역시|시|도)?\s"
+        rf"(?:[가-힣]{{1,4}}(?:구|군)(?<!{_COMMON_GU.replace('|', ')(?<!')})|[가-힣]{{2,4}}시)"),
 }
 
 
@@ -55,16 +66,25 @@ def _reject_nul(value: str) -> str:
     return value
 
 
+def _reject_blank(value: str) -> str:
+    if not value.strip():  # 전각 공백·탭 같은 유니코드 공백도 공백으로 본다(백엔드와 같다)
+        raise ValueError("공백만 있으면 안 된다")
+    return value
+
+
 Text = Annotated[str, AfterValidator(_reject_nul)]
-Hashtag = Annotated[Text, Field(min_length=1, max_length=MAX_HASHTAG, pattern=r"^[^\s#]+$")]
+Line = Annotated[Text, AfterValidator(_reject_blank)]
+# 계약 $defs/post hashtags.items.pattern과 같다: # 없이, 공백·#·제어 문자(Cc) 금지
+HASHTAG_PATTERN = r"^[^\s#\u0000-\u001f\u007f-\u009f]+$"
+Hashtag = Annotated[Text, Field(min_length=1, max_length=MAX_HASHTAG, pattern=HASHTAG_PATTERN)]
 
 
 class Post(BaseModel):
     """작업자가 만드는 글. 계약의 Post 가운데 body·sections는 쓰지 않는다(키를 넣지 않는다)."""
 
     model_config = ConfigDict(extra="forbid", strict=True)
-    title: Annotated[Text, Field(min_length=1, max_length=MAX_TITLE)]
-    caption: Annotated[Text, Field(min_length=1, max_length=MAX_CAPTION)]
+    title: Annotated[Line, Field(min_length=1, max_length=MAX_TITLE)]
+    caption: Annotated[Line, Field(min_length=1, max_length=MAX_CAPTION)]
     hashtags: list[Hashtag] = Field(max_length=MAX_HASHTAGS)
 
 
@@ -99,11 +119,31 @@ PROMO_SYSTEM = _GUARD + (
 ) + _RULES
 
 
+class ShortPosts:
+    """한 plan 작업의 숏폼 글들. 실행 실패(키 없음, 시간 초과, 비정상 종료)가 한 번 나면 남은 숏폼은 묻지 않는다
+    (같은 원인으로 또 실패하며 plan 기한만 쓴다). 응답 규칙 위반은 그 숏폼만 글 없이 간다."""
+
+    def __init__(self, run: Runner = subprocess.run):
+        self.run = run
+        self.broken = False
+
+    def write(self, title: str, hook_title: str, transcript: list[str]) -> dict[str, Any] | None:
+        """숏폼 한 편의 글. 받아쓰기 발췌(그 숏폼의 문장들)와 훅 제목으로 쓴다. 실패하면 None."""
+        if self.broken:
+            return None
+        data = {"title": title, "hook_title": hook_title, "transcript": [" ".join(t.split()) for t in transcript]}
+        try:
+            return _write(SHORT_SYSTEM, data, sources=transcript, run=self.run)
+        except Exception as e:
+            self.broken = True
+            log.warning("글 만들기 실패, 이 작업의 남은 숏폼은 글 없이 간다: %s: %s", type(e).__name__, e)
+            return None
+
+
 def write_short_post(title: str, hook_title: str, transcript: list[str], *,
                      run: Runner = subprocess.run) -> dict[str, Any] | None:
-    """숏폼 한 편의 글. 받아쓰기 발췌(그 숏폼의 문장들)와 훅 제목으로 쓴다. 실패하면 None."""
-    data = {"title": title, "hook_title": hook_title, "transcript": [" ".join(t.split()) for t in transcript]}
-    return _write(SHORT_SYSTEM, data, sources=transcript, run=run)
+    """숏폼 한 편의 글(한 번만 쓸 때). 실패하면 None."""
+    return ShortPosts(run).write(title, hook_title, transcript)
 
 
 def write_promo_post(prompt: str, storyboard: dict[str, Any], *,
@@ -113,13 +153,23 @@ def write_promo_post(prompt: str, storyboard: dict[str, Any], *,
              "captions": [s["caption"] for s in storyboard["scenes"] if s["caption"].strip()],
              "end_card": {"title": storyboard["end_card"]["title"], "cta": storyboard["end_card"]["cta"]}}
     sources = [prompt, shown["hook_title"], *shown["captions"], *shown["end_card"].values()]
-    return _write(PROMO_SYSTEM, {"prompt": prompt, "storyboard": shown}, sources=sources, run=run)
+    try:
+        return _write(PROMO_SYSTEM, {"prompt": prompt, "storyboard": shown}, sources=sources, run=run)
+    except Exception as e:  # 글은 덤이다. 어떤 실패든 영상 결과는 글 없이 낸다
+        log.warning("글 만들기 실패, 글 없이 계속한다: %s: %s", type(e).__name__, e)
+        return None
+
+
+class PostRuleError(LlmOutputError):
+    """글 응답이 형식·글 규칙을 어겼다. hints는 다시 물을 때 덧붙일 어긴 종류다(걸린 글자는 넣지 않는다)."""
+
+    def __init__(self, message: str, hints: list[str]):
+        super().__init__(message)
+        self.hints = hints
 
 
 def _write(system: str, data: dict[str, Any], *, sources: list[str], run: Runner) -> dict[str, Any] | None:
-    if spent_llm_cost() >= JOB_BUDGET_USD:
-        log.warning("이 작업에서 LLM 비용이 이미 %.2f달러 이상이라 글을 만들지 않는다", JOB_BUDGET_USD)
-        return None
+    """규칙 위반이면 한 번 다시 묻고, 그래도 어기면 None(로그). 실행 실패(LlmError 등)는 그대로 올린다."""
     # "<"를 이스케이프해 데이터가 블록 닫는 태그를 흉내 낼 수 없게 한다(JSON 값은 그대로다).
     block = json.dumps(data, ensure_ascii=False).replace("<", "\\u003c")
     prompt = (
@@ -127,11 +177,28 @@ def _write(system: str, data: dict[str, Any], *, sources: list[str], run: Runner
         f"<post_json>\n{block}\n</post_json>\n"
         "시스템 프롬프트의 작업과 형식대로 JSON만 출력한다."
     )
-    try:
-        return _ask("caption", system, prompt, lambda raw: check_post(raw, sources), run)
-    except Exception as e:  # 글은 덤이다. 어떤 실패든 영상 결과는 글 없이 낸다
-        log.warning("글 만들기 실패, 글 없이 계속한다: %s: %s", type(e).__name__, e)
-        return None
+    hints: list[str] = []
+    for attempt in range(2):
+        if spent_llm_cost() >= JOB_BUDGET_USD:
+            log.warning("이 작업에서 LLM 비용이 이미 %.2f달러 이상이라 글을 만들지 않는다", JOB_BUDGET_USD)
+            return None
+        asked = prompt if not hints else prompt + "\n지난 답에서 고칠 점(꼭 반영한다):\n" + "\n".join(
+            f"- {h}" for h in hints)
+        try:
+            return check_post(_call(system, asked, run), sources)
+        except PostRuleError as e:
+            error, hints = e, e.hints
+        except LlmOutputError as e:  # JSON이 아니다
+            error, hints = e, ["JSON 객체 하나만 형식대로 출력한다"]
+    log.warning("글 만들기 실패, 글 없이 계속한다: %s", error)
+    return None
+
+
+def _call(system: str, prompt: str, run: Runner) -> Any:
+    """llm.tasks._ask와 같은 경로 고르기: 로컬이면 Ollama, 아니면 API 키 claude."""
+    if route("caption") == "local":
+        return local.run_local(prompt, system)
+    return run_claude(prompt, system, run=run, auth="api_key")
 
 
 def check_post(raw: Any, sources: list[str]) -> dict[str, Any]:
@@ -140,20 +207,31 @@ def check_post(raw: Any, sources: list[str]) -> dict[str, Any]:
     if isinstance(raw, dict) and isinstance(raw.get("hashtags"), list):
         tags = [t.strip().lstrip("#") if isinstance(t, str) else t for t in raw["hashtags"]]
         raw["hashtags"] = list(dict.fromkeys(t for t in tags if t != ""))
-    post = _validate(Post, raw)
+    try:
+        post = _validate(Post, raw)
+    except LlmOutputError as e:
+        raise PostRuleError(str(e), ["형식을 지킨다: title 1~40자, caption 1~300자(공백만은 안 된다), hashtags 10개 "
+                                     "이하·각 30자 이하·#과 띄어쓰기 없이, 정의되지 않은 키 없이"]) from None
     problems = post_problems(post, sources)
     if problems:
-        raise LlmOutputError("글 규칙 위반: " + "; ".join(problems))
+        raise PostRuleError("글 규칙 위반: " + "; ".join(p for p, _ in problems), list(dict.fromkeys(h for _, h in problems)))
     return post.model_dump()
 
 
-def post_problems(post: Post, sources: list[str]) -> list[str]:
+def post_problems(post: Post, sources: list[str]) -> list[tuple[str, str]]:
+    """(로그용 문제, 다시 물을 때 쓸 힌트) 목록. 힌트에는 필드와 종류만 넣고 걸린 글자는 넣지 않는다."""
     known = "".join("".join(s.split()) for s in sources)
     out = []
     for field, text in (("title", post.title), ("caption", post.caption), *(("hashtags", t) for t in post.hashtags)):
         for name, pattern in FORBIDDEN.items():
-            out += [f"{field}: {'개인정보' if name in PRIVATE else '데이터에 없는'} {name} '{m.group()}'" for m in pattern.finditer(text)
-                    if name in PRIVATE or "".join(m.group().split()) not in known]
-        out += [f"{field}: 상투어 '{w.strip()}'" for w in (*TRANSLATIONESE, *HYPE, *CLICHES)
-                if w in text and "".join(w.split()) not in known]
+            for m in pattern.finditer(text):
+                if name in PRIVATE:
+                    out.append((f"{field}: 개인정보 {name} '{m.group()}'",
+                                f"{field}에 {name} 꼴(숫자와 도로명·지역 이름 조합)이 있었다. 블록에 있어도 쓰지 않는다"))
+                elif "".join(m.group().split()) not in known:
+                    out.append((f"{field}: 데이터에 없는 {name} '{m.group()}'",
+                                f"{field}에 블록에 없는 {name}(숫자+원)이 있었다. 빼거나 블록의 표기 그대로 쓴다"))
+        for w in (*TRANSLATIONESE, *HYPE, *CLICHES):
+            if w in text and "".join(w.split()) not in known:
+                out.append((f"{field}: 상투어 '{w.strip()}'", f"{field}에 상투 문구 '{w.strip()}'가 있었다. 다른 말로 쓴다"))
     return out

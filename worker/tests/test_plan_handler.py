@@ -59,8 +59,9 @@ class FakeRun:
         if command[command.index("--system-prompt") + 1] == SHORT_SYSTEM:
             self.post_prompts.append(kwargs["input"])
             text = json.dumps(self.post, ensure_ascii=False)
-            stdout = json.dumps({"type": "result", "subtype": "success", "is_error": False, "result": text})
-            return subprocess.CompletedProcess(command, 0, stdout=stdout, stderr="")
+            failed = self.post is None  # 실행 실패(비정상 종료)
+            stdout = json.dumps({"type": "result", "subtype": "success", "is_error": failed, "result": text})
+            return subprocess.CompletedProcess(command, int(failed), stdout=stdout, stderr="")
         self.prompts.append(kwargs.get("input", ""))
         text = json.dumps(self.answers.pop(0), ensure_ascii=False)
         stdout = json.dumps({"type": "result", "subtype": "success", "is_error": False, "result": text})
@@ -177,6 +178,15 @@ def test_post_failure_keeps_shorts_without_post(store, caplog):
     assert [s["edl"]["hook_title"] for s in shorts] == ["사표 던진 그날 무슨 일이?", "첫 월급날 생긴 일"]
     assert len(fake.post_prompts) == 4  # 숏폼마다 한 번 다시 묻고 포기한다
     assert "글 만들기 실패" in caplog.text
+
+
+def test_post_execution_failure_skips_remaining_shorts(store):
+    """글 실행 실패(시간 초과 등)가 한 번 나면 남은 숏폼은 묻지 않아 plan 기한을 지킨다."""
+    write_stt(store)
+    fake = FakeRun(SPEECH, SPLIT, {"mood": "fun"}, *NO_STICKERS, post=None)
+    shorts = run_plan(PAYLOAD, fake, store)["shorts"]
+    assert len(shorts) == 2 and all("post" not in s for s in shorts)
+    assert len(fake.post_prompts) == 1
 
 
 def test_missing_stt_splits_every_sentence_by_chars(store):

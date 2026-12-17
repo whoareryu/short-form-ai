@@ -78,6 +78,7 @@ def test_reasks_once_when_format_is_wrong(bad):
 @pytest.mark.parametrize("text, kind", [
     ("한 잔에 5,000원이에요", "가격"),
     ("지금 3만 원이면 돼요", "가격"),
+    ("5천 원어치 샀어요", "가격"),
     ("문의는 010-1234-5678로 주세요", "전화번호"),
     ("대표 번호 1588-1234로 물어보세요", "전화번호"),
     ("테헤란로 123에 있어요", "주소"),
@@ -181,3 +182,87 @@ def test_system_prompts_state_fact_and_style_rules():
         assert "해요체 입말" in system and "'#'과 띄어쓰기 없이" in system
     assert "결말이나 답을 미리 말하지 않는다" in SHORT_SYSTEM
     assert "사진에 보인 것과 사용자가 적은 것만" in PROMO_SYSTEM
+
+
+@pytest.mark.parametrize("field, blank", [("title", "\u3000"), ("caption", " \t "), ("title", "\n")])
+def test_blank_only_title_or_caption_is_rejected(field, blank):
+    """백엔드와 같이 공백만 있는 제목·캡션(전각 공백·탭 포함)은 거부하고 다시 묻는다."""
+    with pytest.raises(LlmOutputError):
+        check_post({**GOOD, field: blank}, TRANSCRIPT)
+    run = FakeRun({**GOOD, field: blank}, GOOD)
+    assert write_short_post("사표", "훅", TRANSCRIPT, run=run) == GOOD
+    assert len(run.calls) == 2
+
+
+@pytest.mark.parametrize("tag", ["벨\u0007소리", "끝\u009f", "탭\t태그", "전각\u3000공백", "샵#태그"])
+def test_hashtag_with_space_hash_or_control_char_is_rejected(tag):
+    with pytest.raises(LlmOutputError):
+        check_post({**GOOD, "hashtags": [tag]}, TRANSCRIPT)
+
+
+def test_hashtag_allows_zwj_emoji():
+    tag = "가족\U0001F468\u200d\U0001F469\u200d\U0001F467"
+    assert check_post({**GOOD, "hashtags": [tag]}, TRANSCRIPT)["hashtags"] == [tag]
+
+
+@pytest.mark.parametrize("text", ["대구 친구랑 놀았어요", "부산 친구 만났어요", "경기 다시 보고 싶어요", "서울 도시 산책",
+                                  "이 방법으로 3가지만 기억해요", "고속도로 2차선", "서울 놀이기구 탔어요",
+                                  "집으로 5분 걸려요", "3원칙만 지켜요", "2원화 기준이에요"])
+def test_address_and_price_false_positives_pass(text):
+    assert check_post({**GOOD, "caption": text}, TRANSCRIPT)["caption"] == text
+
+
+@pytest.mark.parametrize("text", ["서울 강남구 테헤란로 123", "부산 해운대구에 있어요", "돌담길 12에서 만나요",
+                                  "세종대로 110이에요", "경기 수원시에 살아요", "부산 중구 맛집이에요"])
+def test_real_addresses_are_caught(text):
+    with pytest.raises(LlmOutputError, match="개인정보 주소"):
+        check_post({**GOOD, "caption": text}, [text])
+
+
+def test_reask_names_the_broken_rule_without_echoing_the_text():
+    run = FakeRun({**GOOD, "caption": "테헤란로 123 오세요. 010-9999-8888"}, GOOD)
+    assert write_short_post("사표", "훅", TRANSCRIPT, run=run) == GOOD
+    first, second = run.calls[0][1], run.calls[1][1]
+    assert "고칠 점" not in first
+    assert second.startswith(first)  # 데이터 블록은 같고 고칠 점은 블록 밖에 붙는다
+    hints = second[len(first):]
+    assert "caption에 주소 꼴" in hints and "caption에 전화번호 꼴" in hints
+    assert "테헤란로" not in hints and "9999" not in hints  # 걸린 글자는 다시 보내지 않는다
+
+
+def test_reask_after_format_error_says_format():
+    run = FakeRun({**GOOD, "title": "가" * 41}, GOOD)
+    write_short_post("사표", "훅", TRANSCRIPT, run=run)
+    assert "형식을 지킨다" in run.calls[1][1]
+
+
+def test_short_posts_stop_after_execution_failure(caplog):
+    from llm.caption import ShortPosts
+    run = FakeRun(None, GOOD)
+    posts = ShortPosts(run)
+    with caplog.at_level(logging.WARNING):
+        assert posts.write("사표", "훅", TRANSCRIPT) is None
+        assert posts.write("월급", "훅", TRANSCRIPT) is None
+    assert len(run.calls) == 1  # 남은 숏폼은 묻지 않는다
+    assert "남은 숏폼은 글 없이" in caplog.text
+
+
+def test_short_posts_keep_going_after_rule_failure():
+    from llm.caption import ShortPosts
+    bad = {**GOOD, "title": ""}
+    run = FakeRun(bad, bad, GOOD)
+    posts = ShortPosts(run)
+    assert posts.write("사표", "훅", TRANSCRIPT) is None
+    assert posts.write("월급", "훅", TRANSCRIPT) == GOOD  # 규칙 위반은 그 숏폼만 글 없이 간다
+    assert len(run.calls) == 3
+
+
+def test_budget_is_checked_before_reasking():
+    class CostlyRun(FakeRun):
+        def __call__(self, command, **kwargs):
+            claude_cli._add_cost({"total_cost_usd": 0.5})
+            return super().__call__(command, **kwargs)
+
+    run = CostlyRun({**GOOD, "title": ""}, GOOD)
+    assert write_short_post("사표", "훅", TRANSCRIPT, run=run) is None
+    assert len(run.calls) == 1

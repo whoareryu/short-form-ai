@@ -14,7 +14,8 @@ stt.json이 없는 옛 프로젝트는 문장 시간 범위를 글자 수 비율
 (docs/design/worker-style-assets.md 4장).
 
 말 영상 숏폼마다 받아쓰기 발췌와 훅 제목으로 글(post: 제목, 캡션, 해시태그)을 따로 묻는다. 실패하면 글 없이 간다
-(docs/design/worker-llm.md 6장). 무음 방식 숏폼에는 글을 붙이지 않는다.
+(docs/design/worker-llm.md 6장). 실행 실패가 한 번 나면 남은 숏폼은 묻지 않는다(plan 기한). 무음 방식 숏폼에는 글을
+붙이지 않는다.
 """
 
 import json
@@ -28,7 +29,7 @@ import httpx
 
 from llm import (LlmError, LlmOutputError, SceneCandidate, ShortPlan, judge_mood, judge_speech, pick_scenes,
                  pick_stickers, split_shorts)
-from llm.caption import write_short_post
+from llm.caption import ShortPosts
 from llm.claude_cli import Runner
 from faces.reframe import reframe_keys
 from llm.tasks import MAX_SHORT_SECONDS, MIN_SHORT_SECONDS, Segment
@@ -182,6 +183,7 @@ def handle_plan(job: Job, ctx: Context, *, run: Runner = subprocess.run) -> dict
             return {"shorts": add_reframe(ctx, payload, silent_shorts(src, end_card, run), info)}
     plans, mood = picked
     by_id = {s.segment_id: s for s in segments}
+    posts = ShortPosts(run)
 
     shorts = []
     for i, plan in enumerate(plans, start=1):
@@ -222,7 +224,7 @@ def handle_plan(job: Job, ctx: Context, *, run: Runner = subprocess.run) -> dict
                     "stickers": stickers, "filter": FILTER_BY_MOOD[mood]},
         }
         # 60초로 자른 숏폼은 잘린 뒤 문장을 빼고 발췌한다
-        post = write_short_post(plan.title, plan.hook_title, [s.text for s in picked if s.start < end], run=run)
+        post = posts.write(plan.title, plan.hook_title, [s.text for s in picked if s.start < end])
         if post is not None:
             short["post"] = post
         shorts.append(short)
