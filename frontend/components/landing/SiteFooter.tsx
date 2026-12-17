@@ -15,7 +15,7 @@ export function SiteFooter() {
           </h2>
           <div className="flex flex-col gap-4">
             <p className="m-0 max-w-[62em]">
-              숏폼 예시는 아래 CC BY 영상으로 CutPick이 만든 결과물을 잘라 쓴 것이에요(모르는 행인이 크게 나오는 장면은 뺐어요). 원작자와 영상에 감사드려요. 원작자가 CutPick을 추천한 것은 아니에요. 내려 달라고 하시면 바로 내릴게요.
+              숏폼 예시는 아래 CC BY 영상으로 CutPick이 만든 결과물을 잘라 쓰고 아래 자막을 한국어로 옮긴 것이에요(모르는 행인이 크게 나오는 장면은 뺐어요). 원작자와 영상에 감사드려요. 원작자가 CutPick을 추천한 것은 아니에요. 내려 달라고 하시면 바로 내릴게요.
             </p>
             <ul className="m-0 flex list-none flex-col divide-y divide-line border-y border-line p-0">
               {Object.values(CREDITS).map((c) => (
