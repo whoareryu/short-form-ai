@@ -60,7 +60,7 @@ from studio.schema import PLANS, Plan
 
 from studio.wording import audio_meta, compose_reel, cut_times
 from render import sfx  # noqa: E402
-from render.reelstyle import MARGIN, TAG_TOP, tag_png  # noqa: E402
+from render.reelstyle import MARGIN, TAG_SIZE, TAG_TOP, tag_png  # noqa: E402
 from render.promo import build_promo_command, narration_plan, promo_overlays, scene_frame, total_seconds  # noqa: E402
 from tts.voice import MODEL_DIR as VOICE_DIR, REEL_STYLE, load_reel_voice, model_files  # noqa: E402
 
@@ -73,7 +73,7 @@ VAR = "var-"  # 변형 대기열 앞머리(devlog/reelqueue.py VAR와 같다)
 QUEUE_FILES = ("reel.mp4", "caption.txt", "meta.json")  # 다 쓴 대기열 항목(devlog/reelqueue.py _FILES와 같다)
 QUEUE_KEYS = ("source", "short_id", "made_at")  # 대기열 meta 필수 키(devlog/reelqueue.py _KEYS와 같다)
 PRODUCT_SEED = 20261216
-BADGE_PLACE = {"top": TAG_TOP, "left": MARGIN, "size": 30}  # 왼쪽 꼬리표 열 맨 위("AI 음성"은 바로 아래)
+BADGE_PLACE = {"top": TAG_TOP, "left": MARGIN, "size": TAG_SIZE}  # 왼쪽 꼬리표 열 맨 위("AI 음성"은 바로 아래)
 VIRTUAL_CAPTION = f"※ {AI_BADGE} 영상 · {VIRTUAL_BADGE} 예시예요. 지어낸 브랜드이고 실제로 팔지 않아요."
 AD_CAPTION_FIRST = f"{AD_CAPTION} AI로 만든 장면이 들어 있습니다."  # 실제 광고주 영상. 공정위 원문 확인 전 임시
 TAGS = "#가상상품 #AI생성 #CutPick #개발일지"  # devlog 게시 고정 해시태그(devlog/hashtags.py CORE)를 포함한다(3A D4)
