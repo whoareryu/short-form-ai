@@ -5,7 +5,7 @@ from PIL import Image
 
 from render.overlays import H, W
 from render.reelstyle import (BOTTOM_CENTER, MARGIN, RIGHT_SAFE, TAG_STEP, TAG_TOP, TAPE_PAD, TOP_CENTER, balance,
-                              caption_png, end_card_png, fit, font, foot_png, hook_png, tag_png)
+                              caption_png, end_card_png, fit, font, foot_png, hook_png, sentence_end, tag_png)
 
 TOP_UI = 220  # 인스타 위 UI가 가리는 높이
 BOTTOM_UI = H - 380  # 인스타 아래 UI가 가리기 시작하는 곳
@@ -76,3 +76,26 @@ def test_balance_still_evens_plain_lines():
     lines = balance(["", ""], text, f, round(f.getlength(text) * 0.7))
     widths = [f.getlength(line) for line in lines]
     assert max(widths) - min(widths) < f.getlength(text) / 2
+
+
+def test_balance_does_not_leave_demonstrative_at_line_end():
+    text = "니트 늙는 건 이 순서 때문이에요"  # 예전: 니트 늙는 건 이 / 순서 때문이에요
+    f = font("display", 80)
+    lines = balance(["", ""], text, f, round(f.getlength(text) * 0.6))
+    assert lines[0].split()[-1] not in ("이", "그", "저")
+    assert " ".join(lines) == text
+
+
+@pytest.mark.parametrize("text, want", [("밤을 껍질째 구워요.", "밤을 껍질째 구워요"), ("아쉬웠어요?", "아쉬웠어요?"),
+                                        ("그런데...", "그런데..."), ("씹혀요", "씹혀요"), ("다 됐어요. ", "다 됐어요")])
+def test_sentence_end_drops_single_final_period(text, want):
+    assert sentence_end(text) == want
+
+
+def test_caption_and_hook_draw_without_final_period(tmp_path):
+    def ink(png):
+        with Image.open(png) as img:
+            return img.getchannel("A").getbbox()
+
+    assert ink(caption_png("밤을 구워요.", [], tmp_path / "a.png")) == ink(caption_png("밤을 구워요", [], tmp_path / "b.png"))
+    assert ink(hook_png("밤을 구워요.", tmp_path / "c.png")) == ink(hook_png("밤을 구워요", tmp_path / "d.png"))

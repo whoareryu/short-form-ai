@@ -1,0 +1,201 @@
+{
+  "concept": {
+    "id": "c-20261217-50000001-01",
+    "taxonomy_version": 4,
+    "brand": {
+      "kind": "virtual",
+      "name": "결담이"
+    },
+    "product": {
+      "name": "칸나눔 리넨 파우치",
+      "category": "패션잡화",
+      "asset_ids": []
+    },
+    "target": "가방 속 소지품이 뒤섞여 매번 뒤적이는 사람",
+    "angle": "뒤엉킨 가방 속을 리넨 파우치 세 칸 정리법으로 푸는 방법",
+    "hook": "pain_point",
+    "format": "how_to",
+    "cta": "search",
+    "evidence": [
+      "naver:50000001:리넨 파우치",
+      "yt:Fs7qXCXkpcw",
+      "yt:8wiAjvr296E",
+      "yt:NHJjK03mIxw"
+    ],
+    "disclosure": {
+      "ai": true,
+      "ad": false,
+      "affiliate": false
+    }
+  },
+  "script": {
+    "concept_id": "c-20261217-50000001-01",
+    "prompt_ref": "plan@v1",
+    "lines": [
+      {
+        "beat": "hook",
+        "text": "가방 속 뒤적이느라 또 늦었나요?",
+        "seconds": 2.0
+      },
+      {
+        "beat": "problem",
+        "text": "케이블, 립밤, 영수증이 한 덩어리",
+        "seconds": 2.5
+      },
+      {
+        "beat": "product_reveal",
+        "text": "세 칸 리넨 파우치 하나면 돼요",
+        "seconds": 2.5
+      },
+      {
+        "beat": "demo",
+        "text": "첫 칸엔 케이블을 감아서 눕히고",
+        "seconds": 2.8
+      },
+      {
+        "beat": "demo",
+        "text": "둘째 칸엔 매일 쓰는 작은 소품",
+        "seconds": 2.8
+      },
+      {
+        "beat": "demo",
+        "text": "셋째 칸엔 영수증과 카드만 따로",
+        "seconds": 2.8
+      },
+      {
+        "beat": "result",
+        "text": "파우치째 옮기면 가방 교체도 간단",
+        "seconds": 2.6
+      },
+      {
+        "beat": "cta",
+        "text": "결담이 리넨 파우치, 검색해 보세요",
+        "seconds": 2.2
+      }
+    ]
+  },
+  "storyboard": {
+    "concept_id": "c-20261217-50000001-01",
+    "reference_id": null,
+    "shots": [
+      {
+        "n": 1,
+        "beat": "hook",
+        "seconds": 2.0,
+        "camera": "push_in",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-messy-tote-inside"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 2,
+        "beat": "problem",
+        "seconds": 2.5,
+        "camera": "pan_right",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-tangled-items-table"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 3,
+        "beat": "product_reveal",
+        "seconds": 2.5,
+        "camera": "pull_out",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-linen-table"
+        },
+        "render": "i2v",
+        "prompt_ref": null
+      },
+      {
+        "n": 4,
+        "beat": "demo",
+        "seconds": 2.8,
+        "camera": "tilt_down",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-pouch-cable-slot"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 5,
+        "beat": "demo",
+        "seconds": 2.8,
+        "camera": "pan_left",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-pouch-small-items"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 6,
+        "beat": "demo",
+        "seconds": 2.8,
+        "camera": "push_in",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-pouch-card-slot"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 7,
+        "beat": "result",
+        "seconds": 2.6,
+        "camera": "pull_out",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-tidy-tote-inside"
+        },
+        "render": "i2v",
+        "prompt_ref": null
+      },
+      {
+        "n": 8,
+        "beat": "cta",
+        "seconds": 2.2,
+        "camera": "static",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-linen-table"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      }
+    ]
+  },
+  "meta": {
+    "prompt_ref": "plan@v1",
+    "attempts": 1,
+    "created_at": "2026-12-17T19:27:17+09:00",
+    "inputs": [
+      "yt:yzpwl2_dS54",
+      "yt:NHJjK03mIxw",
+      "yt:Fs7qXCXkpcw",
+      "yt:8wiAjvr296E",
+      "yt:kZmwv4a3hqY",
+      "yt:OFbTdFOBwOY",
+      "naver:50000001:리넨 파우치"
+    ]
+  }
+}

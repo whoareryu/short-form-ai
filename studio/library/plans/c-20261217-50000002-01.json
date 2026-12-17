@@ -1,0 +1,165 @@
+{
+  "concept": {
+    "id": "c-20261217-50000002-01",
+    "taxonomy_version": 4,
+    "brand": {
+      "kind": "virtual",
+      "name": "방울결"
+    },
+    "product": {
+      "name": "방울결 스포이트 세럼",
+      "category": "화장품/미용",
+      "asset_ids": []
+    },
+    "target": "겨울철 화장대에 둘 세럼을 고르는 사람",
+    "angle": "스포이트 세럼 하나에서 마음에 드는 포인트 3가지를 순서대로 짧게 평가",
+    "hook": "number_list",
+    "format": "review_list",
+    "cta": "search",
+    "evidence": [
+      "naver:50000002:스포이트 세럼",
+      "yt:i1cLvxjc2q0",
+      "yt:d6gvQ0069bw",
+      "yt:040jkDUTBP0"
+    ],
+    "disclosure": {
+      "ai": true,
+      "ad": false,
+      "affiliate": false
+    }
+  },
+  "script": {
+    "concept_id": "c-20261217-50000002-01",
+    "prompt_ref": "plan@v1",
+    "lines": [
+      {
+        "beat": "hook",
+        "text": "스포이트 세럼, 볼 포인트 3가지",
+        "seconds": 2.0
+      },
+      {
+        "beat": "product_reveal",
+        "text": "오늘의 후보, 방울결 세럼이에요",
+        "seconds": 2.5
+      },
+      {
+        "beat": "demo",
+        "text": "하나, 한 방울씩 덜기 편한 스포이트",
+        "seconds": 3.0
+      },
+      {
+        "beat": "proof",
+        "text": "둘, 주르륵보다 또르르 흐르는 제형",
+        "seconds": 3.0
+      },
+      {
+        "beat": "result",
+        "text": "셋, 화장대에 세워 두기 좋은 병",
+        "seconds": 3.0
+      },
+      {
+        "beat": "cta",
+        "text": "방울결 세럼, 검색해 보세요",
+        "seconds": 2.5
+      }
+    ]
+  },
+  "storyboard": {
+    "concept_id": "c-20261217-50000002-01",
+    "reference_id": null,
+    "shots": [
+      {
+        "n": 1,
+        "beat": "hook",
+        "seconds": 2.0,
+        "camera": "push_in",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-winter-vanity"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 2,
+        "beat": "product_reveal",
+        "seconds": 2.5,
+        "camera": "pan_right",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-winter-vanity"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 3,
+        "beat": "demo",
+        "seconds": 3.0,
+        "camera": "static",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-glass-dish"
+        },
+        "render": "i2v",
+        "prompt_ref": null
+      },
+      {
+        "n": 4,
+        "beat": "proof",
+        "seconds": 3.0,
+        "camera": "tilt_down",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-glass-slope"
+        },
+        "render": "i2v",
+        "prompt_ref": null
+      },
+      {
+        "n": 5,
+        "beat": "result",
+        "seconds": 3.0,
+        "camera": "pull_out",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-marble-shelf"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 6,
+        "beat": "cta",
+        "seconds": 2.5,
+        "camera": "push_in",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-winter-vanity"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      }
+    ]
+  },
+  "meta": {
+    "prompt_ref": "plan@v1",
+    "attempts": 1,
+    "created_at": "2026-12-17T19:27:25+09:00",
+    "inputs": [
+      "yt:i1cLvxjc2q0",
+      "yt:q5bNvPQ5RVc",
+      "yt:MvATe0shOqY",
+      "yt:d6gvQ0069bw",
+      "yt:QXoij_61VqA",
+      "yt:040jkDUTBP0",
+      "naver:50000002:스포이트 세럼"
+    ]
+  }
+}

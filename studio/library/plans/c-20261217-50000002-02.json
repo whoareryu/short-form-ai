@@ -1,0 +1,183 @@
+{
+  "concept": {
+    "id": "c-20261217-50000002-02",
+    "taxonomy_version": 4,
+    "brand": {
+      "kind": "virtual",
+      "name": "물결담"
+    },
+    "product": {
+      "name": "물결담 스포이트 수분 세럼",
+      "category": "화장품/미용",
+      "asset_ids": []
+    },
+    "target": "겨울철 세안 후 피부가 당기고 무거운 제형은 부담스러운 사람",
+    "angle": "겨울 세안 직후의 당김을 먼저 짚고, 스포이트로 덜어 쓰는 가벼운 세럼 하나를 제형과 사용감으로 보여 준다",
+    "hook": "pain_point",
+    "format": "product_showcase",
+    "cta": "search",
+    "evidence": [
+      "naver:50000002:스포이트 세럼",
+      "yt:OKddMeq2zfQ",
+      "yt:enn8AiH5cJE",
+      "yt:hkODqyNppG0"
+    ],
+    "disclosure": {
+      "ai": true,
+      "ad": false,
+      "affiliate": false
+    }
+  },
+  "script": {
+    "concept_id": "c-20261217-50000002-02",
+    "prompt_ref": "plan@v1",
+    "lines": [
+      {
+        "beat": "hook",
+        "text": "겨울엔 세수하자마자 당기죠?",
+        "seconds": 2.0
+      },
+      {
+        "beat": "problem",
+        "text": "크림만 얹기엔 왠지 답답하고요",
+        "seconds": 2.5
+      },
+      {
+        "beat": "product_reveal",
+        "text": "그럴 때 물결담 스포이트 세럼",
+        "seconds": 2.5
+      },
+      {
+        "beat": "demo",
+        "text": "스포이트로 쓸 만큼만 똑 덜어 내요",
+        "seconds": 3.0
+      },
+      {
+        "beat": "proof",
+        "text": "묽은 제형이라 얇게 퍼지는 타입",
+        "seconds": 3.0
+      },
+      {
+        "beat": "result",
+        "text": "크림 전 촉촉한 한 겹으로 좋아요",
+        "seconds": 2.8
+      },
+      {
+        "beat": "cta",
+        "text": "물결담, 검색해 보세요",
+        "seconds": 2.0
+      }
+    ]
+  },
+  "storyboard": {
+    "concept_id": "c-20261217-50000002-02",
+    "reference_id": null,
+    "shots": [
+      {
+        "n": 1,
+        "beat": "hook",
+        "seconds": 2.0,
+        "camera": "push_in",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-foggy-bathroom-mirror"
+        },
+        "render": "i2v",
+        "prompt_ref": null
+      },
+      {
+        "n": 2,
+        "beat": "problem",
+        "seconds": 2.5,
+        "camera": "pan_right",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-winter-vanity"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 3,
+        "beat": "product_reveal",
+        "seconds": 2.5,
+        "camera": "tilt_up",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-marble-shelf"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 4,
+        "beat": "demo",
+        "seconds": 3.0,
+        "camera": "static",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-glass-dish-closeup"
+        },
+        "render": "i2v",
+        "prompt_ref": null
+      },
+      {
+        "n": 5,
+        "beat": "proof",
+        "seconds": 3.0,
+        "camera": "push_in",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-tilted-glass-plate"
+        },
+        "render": "i2v",
+        "prompt_ref": null
+      },
+      {
+        "n": 6,
+        "beat": "result",
+        "seconds": 2.8,
+        "camera": "pan_left",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-serum-and-cream-tray"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 7,
+        "beat": "cta",
+        "seconds": 2.0,
+        "camera": "pull_out",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-marble-shelf"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      }
+    ]
+  },
+  "meta": {
+    "prompt_ref": "plan@v1",
+    "attempts": 1,
+    "created_at": "2026-12-17T19:28:02+09:00",
+    "inputs": [
+      "yt:enn8AiH5cJE",
+      "yt:OKddMeq2zfQ",
+      "yt:EemWzWKHNL4",
+      "yt:zQdgulE5k10",
+      "yt:74d-w-vVZaM",
+      "yt:hkODqyNppG0",
+      "naver:50000002:스포이트 세럼"
+    ]
+  }
+}

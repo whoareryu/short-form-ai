@@ -1,0 +1,183 @@
+{
+  "concept": {
+    "id": "c-20261217-50000004-05",
+    "taxonomy_version": 4,
+    "brand": {
+      "kind": "virtual",
+      "name": "담온결"
+    },
+    "product": {
+      "name": "담온결 유리 향초",
+      "category": "가구/인테리어",
+      "asset_ids": []
+    },
+    "target": "향초 가운데만 파여서 아까웠던 자취생·홈데코 입문자",
+    "angle": "가운데만 파이는 고민을 짚고, 유리 향초를 고르게 태우는 요령 3단계를 알려 준다",
+    "hook": "pain_point",
+    "format": "how_to",
+    "cta": "search",
+    "evidence": [
+      "naver:50000004:유리 향초",
+      "yt:NHJjK03mIxw",
+      "yt:Fs7qXCXkpcw",
+      "yt:8wiAjvr296E"
+    ],
+    "disclosure": {
+      "ai": true,
+      "ad": false,
+      "affiliate": false
+    }
+  },
+  "script": {
+    "concept_id": "c-20261217-50000004-05",
+    "prompt_ref": "plan@v2",
+    "lines": [
+      {
+        "beat": "hook",
+        "text": "향초, 늘 가운데만 파여서 아깝죠?",
+        "seconds": 2.2
+      },
+      {
+        "beat": "product_reveal",
+        "text": "담온결 유리 향초로 알려 드릴게요",
+        "seconds": 2.3
+      },
+      {
+        "beat": "demo",
+        "text": "하나, 평평하고 바람 없는 곳에 두기",
+        "seconds": 2.8
+      },
+      {
+        "beat": "demo",
+        "text": "둘, 불 붙이기 전 심지는 5mm 정도로",
+        "seconds": 3.0
+      },
+      {
+        "beat": "demo",
+        "text": "셋, 첫날은 윗면이 고루 녹을 때까지",
+        "seconds": 3.0
+      },
+      {
+        "beat": "context",
+        "text": "켜 둔 동안엔 자리를 비우지 마세요",
+        "seconds": 2.6
+      },
+      {
+        "beat": "cta",
+        "text": "담온결 유리 향초, 검색해 보세요",
+        "seconds": 2.3
+      }
+    ]
+  },
+  "storyboard": {
+    "concept_id": "c-20261217-50000004-05",
+    "reference_id": null,
+    "shots": [
+      {
+        "n": 1,
+        "beat": "hook",
+        "seconds": 2.2,
+        "camera": "push_in",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-dim-bedside-table"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 2,
+        "beat": "product_reveal",
+        "seconds": 2.3,
+        "camera": "pull_out",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-warm-wood-shelf"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 3,
+        "beat": "demo",
+        "seconds": 2.8,
+        "camera": "pan_right",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-flat-stone-table"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 4,
+        "beat": "demo",
+        "seconds": 3.0,
+        "camera": "tilt_down",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-flat-stone-table"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 5,
+        "beat": "demo",
+        "seconds": 3.0,
+        "camera": "static",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-evening-living-room"
+        },
+        "render": "i2v",
+        "prompt_ref": null
+      },
+      {
+        "n": 6,
+        "beat": "context",
+        "seconds": 2.6,
+        "camera": "pan_left",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-evening-living-room"
+        },
+        "render": "i2v",
+        "prompt_ref": null
+      },
+      {
+        "n": 7,
+        "beat": "cta",
+        "seconds": 2.3,
+        "camera": "push_in",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-warm-wood-shelf"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      }
+    ]
+  },
+  "meta": {
+    "prompt_ref": "plan@v2",
+    "attempts": 1,
+    "created_at": "2026-12-17T20:10:03+09:00",
+    "inputs": [
+      "yt:yzpwl2_dS54",
+      "yt:NHJjK03mIxw",
+      "yt:Fs7qXCXkpcw",
+      "yt:8wiAjvr296E",
+      "yt:kZmwv4a3hqY",
+      "yt:OFbTdFOBwOY",
+      "naver:50000004:유리 향초"
+    ]
+  }
+}

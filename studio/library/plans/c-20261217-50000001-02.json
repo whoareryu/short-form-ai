@@ -1,0 +1,183 @@
+{
+  "concept": {
+    "id": "c-20261217-50000001-02",
+    "taxonomy_version": 4,
+    "brand": {
+      "kind": "virtual",
+      "name": "결담은"
+    },
+    "product": {
+      "name": "결담은 리넨 스트링 파우치",
+      "category": "패션잡화",
+      "asset_ids": []
+    },
+    "target": "가방 속 소지품을 깔끔하게 나눠 담고 싶은 사람",
+    "angle": "일반 납작 파우치와 바닥이 넓은 리넨 파우치에 같은 소지품을 담아 수납 차이를 비교",
+    "hook": "comparison",
+    "format": "comparison_test",
+    "cta": "search",
+    "evidence": [
+      "yt:EphPV_WYXrI",
+      "yt:aHbQ5o6CgI8",
+      "yt:E3kd2en_h5Y",
+      "naver:50000001:리넨 파우치"
+    ],
+    "disclosure": {
+      "ai": true,
+      "ad": false,
+      "affiliate": false
+    }
+  },
+  "script": {
+    "concept_id": "c-20261217-50000001-02",
+    "prompt_ref": "plan@v1",
+    "lines": [
+      {
+        "beat": "hook",
+        "text": "납작 파우치 vs 바닥 넓은 파우치",
+        "seconds": 2.0
+      },
+      {
+        "beat": "context",
+        "text": "똑같은 소지품 일곱 개를 준비했어요",
+        "seconds": 2.5
+      },
+      {
+        "beat": "problem",
+        "text": "납작한 쪽은 다섯 개에서 벌써 빵빵",
+        "seconds": 2.8
+      },
+      {
+        "beat": "product_reveal",
+        "text": "이쪽은 결담은 리넨 스트링 파우치",
+        "seconds": 2.5
+      },
+      {
+        "beat": "demo",
+        "text": "바닥이 넓어서 세워 담기 편해요",
+        "seconds": 2.7
+      },
+      {
+        "beat": "proof",
+        "text": "일곱 개 다 넣고 끈도 잘 조여져요",
+        "seconds": 2.8
+      },
+      {
+        "beat": "cta",
+        "text": "결담은, 검색해 보세요",
+        "seconds": 2.0
+      }
+    ]
+  },
+  "storyboard": {
+    "concept_id": "c-20261217-50000001-02",
+    "reference_id": null,
+    "shots": [
+      {
+        "n": 1,
+        "beat": "hook",
+        "seconds": 2.0,
+        "camera": "push_in",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-linen-table-split"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 2,
+        "beat": "context",
+        "seconds": 2.5,
+        "camera": "pan_right",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-items-flatlay"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 3,
+        "beat": "problem",
+        "seconds": 2.8,
+        "camera": "static",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-flat-pouch-full"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 4,
+        "beat": "product_reveal",
+        "seconds": 2.5,
+        "camera": "tilt_up",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-window-wood-table"
+        },
+        "render": "i2v",
+        "prompt_ref": null
+      },
+      {
+        "n": 5,
+        "beat": "demo",
+        "seconds": 2.7,
+        "camera": "push_in",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-pouch-open-top"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 6,
+        "beat": "proof",
+        "seconds": 2.8,
+        "camera": "pan_left",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-side-by-side"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 7,
+        "beat": "cta",
+        "seconds": 2.0,
+        "camera": "pull_out",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-window-wood-table"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      }
+    ]
+  },
+  "meta": {
+    "prompt_ref": "plan@v1",
+    "attempts": 1,
+    "created_at": "2026-12-17T19:27:55+09:00",
+    "inputs": [
+      "yt:aHbQ5o6CgI8",
+      "yt:EphPV_WYXrI",
+      "yt:iIEfc9DvRf4",
+      "yt:qEhmOyT0scQ",
+      "yt:IMgGsFqtfz0",
+      "yt:E3kd2en_h5Y",
+      "naver:50000001:리넨 파우치"
+    ]
+  }
+}

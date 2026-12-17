@@ -9,6 +9,7 @@ import os
 import shutil
 import signal
 import subprocess
+import sys
 import tempfile
 import time
 import urllib.request
@@ -18,7 +19,8 @@ from pathlib import Path
 from PIL import Image, ImageChops, ImageDraw
 
 from devlog import ROOT
-from devlog.sources import KST, _bounds
+from devlog.capture.shoot import SCENES
+from devlog.sources import KST, _bounds, _on_day
 from render.overlays import _font
 
 OUT = "worker/out/screens/auto"  # sources.IMAGE_DIRS 아래
@@ -120,18 +122,44 @@ def _stop(server: subprocess.Popen) -> None:
     server.wait(timeout=30)
 
 
-def capture(root: Path, run=subprocess.run, popen=subprocess.Popen) -> list[Path]:
-    """화면을 빌드해 띄우고 찍은 뒤, 달라진 그림만 재료 폴더에 둔다."""
+def drop_failed(stderr: str, dest: Path, day: date) -> list[Path]:
+    """찍기 도구가 실패로 남긴 화면("캡처 실패 <이름>: <까닭>")을 로그로 옮기고, 그날 앞서 찍혀 재료 폴더에 있는 같은
+    이름 그림을 지운다(깨진 화면이 그날 일지에 쓰이느니 카드로 만든다). 지운 파일 목록."""
+    removed = []
+    names = {scene[0] for scene in SCENES}
+    for line in stderr.splitlines():
+        if line.startswith("캡처 경고"):
+            print(line, file=sys.stderr)
+        if not line.startswith("캡처 실패"):
+            continue
+        print(line, file=sys.stderr)
+        name = line.removeprefix("캡처 실패").split(":", 1)[0].strip()
+        if name not in names or Path(name).name != name:  # 찍기 도구가 아는 화면 이름만(경로가 섞인 이름은 지우지 않는다)
+            print(f"모르는 화면 이름이라 지우지 않는다: {name!r}", file=sys.stderr)
+            continue
+        old = dest / f"{name}.png"
+        if old.is_file() and _on_day(old, day):
+            old.unlink()
+            removed.append(old)
+            print(f"그날 앞서 찍은 {old.name}을 지웠다(이번 캡처가 실패해서)", file=sys.stderr)
+    return removed
+
+
+def capture(root: Path, run=subprocess.run, popen=subprocess.Popen, day: date | None = None) -> list[Path]:
+    """화면을 빌드해 띄우고 찍은 뒤, 달라진 그림만 재료 폴더에 둔다. 오류·빈 화면은 찍기 도구가 빼고 표준 오류에
+남긴 까닭을 로그로 옮긴다(모두 빠지면 그날 일지는 카드로 만든다)."""
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp)
         media(tmp / "media", run)
         server = _serve(_copy(root / "frontend", tmp / "frontend"), run, popen)
         try:
-            out = run([str(CAPTURE_PY), str(SHOOT), f"http://127.0.0.1:{PORT}", str(tmp / "media"), str(tmp / "shots")],
-                      capture_output=True, text=True, check=True).stdout
+            done = run([str(CAPTURE_PY), str(SHOOT), f"http://127.0.0.1:{PORT}", str(tmp / "media"), str(tmp / "shots")],
+                       capture_output=True, text=True, check=True)
         finally:
             _stop(server)
-        return keep_changed([Path(line) for line in out.split()], root / OUT)
+        # 오류·빈 화면은 찍지 않았다(shoot.broken). 어떤 화면이 왜인지 남기고 그날 앞서 찍힌 같은 화면도 지운다
+        drop_failed(done.stderr or "", root / OUT, day or datetime.now(KST).date())
+        return keep_changed([Path(line) for line in done.stdout.split()], root / OUT)
 
 
 def refresh(root: Path, day: date, run=subprocess.run, popen=subprocess.Popen) -> list[Path]:
@@ -141,7 +169,7 @@ def refresh(root: Path, day: date, run=subprocess.run, popen=subprocess.Popen) -
     if not CAPTURE_PY.exists():
         print("화면 캡처 건너뜀: devlog/capture/.venv 없음")
         return []
-    kept = capture(root, run, popen)
+    kept = capture(root, run, popen, day)
     print(f"화면 캡처: 바뀐 화면 {len(kept)}장" + "".join(f"\n  {p.name}" for p in kept))
     return kept
 
@@ -152,7 +180,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--force", action="store_true", help="화면 코드가 바뀌지 않은 날에도 찍는다")
     args = parser.parse_args(argv)
     if args.force:
-        print("\n".join(str(p) for p in capture(ROOT)))
+        print("\n".join(str(p) for p in capture(ROOT, day=args.date)))
     else:
         refresh(ROOT, args.date)
     return 0
