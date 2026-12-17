@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
 # 사진 홍보 영상 AI 음성 모델(Supertonic 3, Open RAIL-M)을 worker/assets/models/supertonic/에 받고 sha256을 확인한다.
-# 출처 huggingface.co/supertone-oss-archive/supertonic-3, 라이선스는 worker/tts/MODEL_LICENSE.txt. 파일은 git이 무시한다. 받기는 사용자 승인 뒤에 실행한다.
+# 출처 huggingface.co/supertone-oss-archive/supertonic-3, 라이선스는 worker/tts/MODEL_LICENSE.txt. 파일은 git이 무시한다. scripts/deploy.sh가 릴스 목소리(M1)나 모델 파일이 없을 때만 부른다(실패하면 경고만, 배포는 계속).
 set -euo pipefail
+sha() {  # shasum이 없는 리눅스에서는 sha256sum
+  if command -v sha256sum >/dev/null; then sha256sum "$1" | cut -d' ' -f1; else shasum -a 256 "$1" | cut -d' ' -f1; fi
+}
 DIR="$(dirname "$0")/../assets/models/supertonic"
 mkdir -p "$DIR/onnx" "$DIR/voice_styles"
 cd "$DIR"
@@ -30,7 +33,7 @@ voice_styles/M5.json dd22b92740314321f8ae11c5e87f8dd60d060f15dd3a632b5adf77f471f
 echo "$FILES" | while read -r name sha; do
   [ -n "$name" ] || continue
   if [ -f "$name" ]; then
-    got=$(shasum -a 256 "$name" | cut -d' ' -f1)
+    got=$(sha "$name")
     if [ "$got" != "$sha" ]; then
       rm -f "$name"
       echo "sha256 불일치, 파일을 지웠다(다시 실행하면 새로 받는다): $name ($got)" >&2
@@ -38,8 +41,8 @@ echo "$FILES" | while read -r name sha; do
     fi
   else
     # 검증이 끝난 파일만 최종 이름으로 둔다
-    curl -sSfL -o "$name.part" "$BASE/$name"
-    got=$(shasum -a 256 "$name.part" | cut -d' ' -f1)
+    curl -sSfL --connect-timeout 10 --speed-limit 10000 --speed-time 60 --max-time 1800 --retry 3 -o "$name.part" "$BASE/$name"
+    got=$(sha "$name.part")
     if [ "$got" != "$sha" ]; then
       rm -f "$name.part"
       echo "sha256 불일치, 받은 파일을 지웠다: $name ($got)" >&2
