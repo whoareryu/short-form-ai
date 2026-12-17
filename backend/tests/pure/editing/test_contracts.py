@@ -82,6 +82,8 @@ def bounds(node: dict, root: dict) -> dict | str:
 BOUND_EXCEPTIONS = {
     ("job-results.schema.json", "person", "thumbnail_name"):
         "maxLength 200은 pydantic 스키마에 없고 검증 함수 validate_artifact_name이 지킨다(아래 시험이 확인)",
+    ("job-results.schema.json", "track", "thumbnail_name"):
+        "maxLength 200은 pydantic 스키마에 없고 검증 함수 validate_artifact_name이 지킨다(아래 시험이 확인)",
     ("job-results.schema.json", "output", "output_name"):
         "maxLength 200은 pydantic 스키마에 없고 검증 함수 validate_artifact_name이 지킨다(아래 시험이 확인)",
     ("job-results.schema.json", "plan", "shorts"):
@@ -93,6 +95,7 @@ BOUND_PAIRS = [
     ("edl.schema.json", None, Edl), ("edl.schema.json", "cut", Cut), ("edl.schema.json", "subtitle", SubtitleCue),
     ("edl.schema.json", "sticker", StickerCue), ("edl.schema.json", "reframe", ReframeKey),
     ("job-results.schema.json", "preprocess", r.PreprocessResult), ("job-results.schema.json", "person", r.PersonResult),
+    ("job-results.schema.json", "track", r.TrackResult),
     ("job-results.schema.json", "analyze", r.AnalyzeResult), ("job-results.schema.json", "segment", r.SegmentResult),
     ("job-results.schema.json", "plan", r.PlanResult), ("job-results.schema.json", "short", r.ShortResult),
     ("job-results.schema.json", "render", r.RenderResult), ("job-results.schema.json", "output", r.OutputResult),
@@ -136,9 +139,10 @@ def test_bound_exceptions_still_exist():
         assert prop in load(file)["$defs"][name]["properties"]
 
 
-@pytest.mark.parametrize("model, field", [(r.PersonResult, "thumbnail_name"), (r.OutputResult, "output_name")])
+@pytest.mark.parametrize("model, field", [(r.PersonResult, "thumbnail_name"), (r.TrackResult, "thumbnail_name"),
+                                          (r.OutputResult, "output_name")])
 def test_artifact_names_are_limited_to_200_chars(model, field):
-    base = {"person_id": "p", "short_id": "s"}
+    base = {"person_id": "p", "short_id": "s", "track_id": "t"}
     keys = set(model.model_fields)
     data = {k: v for k, v in base.items() if k in keys}
     model.model_validate({**data, field: "a" * 200})
@@ -159,7 +163,7 @@ def test_edl_schema_matches_model():
 def test_job_results_schema_matches_models():
     defs = load("job-results.schema.json")["$defs"]
     pairs = [
-        ("preprocess", r.PreprocessResult), ("person", r.PersonResult),
+        ("preprocess", r.PreprocessResult), ("person", r.PersonResult), ("track", r.TrackResult),
         ("analyze", r.AnalyzeResult), ("segment", r.SegmentResult),
         ("plan", r.PlanResult), ("short", r.ShortResult),
         ("render", r.RenderResult), ("output", r.OutputResult),

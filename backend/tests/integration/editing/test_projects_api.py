@@ -14,6 +14,7 @@ from tests.integration.editing.conftest import (
     claim,
     complete,
     create_uploaded_project,
+    tracked_persons_result,
 )
 
 
@@ -42,8 +43,9 @@ def test_speech_flow_reaches_done_with_download_urls(client, storage):
     project = client.get(f"{PROJECTS}/{project_id}").json()
     assert project["status"] == "awaiting_protagonist"
     thumb = f"https://fake/get/projects/{project_id}/artifacts/thumbs/p1.jpg"
-    assert project["persons"] == [{  # 합치지 않은 인물의 members는 자기 자신만
-        "person_id": "p1", "thumbnail_url": thumb, "members": [{"person_id": "p1", "thumbnail_url": thumb}],
+    assert project["persons"] == [{  # 합치지 않은 인물의 members는 자기 자신만. 트랙 목록이 없는 예전 결과는 tracks가 빈 목록
+        "person_id": "p1", "thumbnail_url": thumb,
+        "members": [{"person_id": "p1", "thumbnail_url": thumb, "tracks": [], "split_from": None}],
     }]
 
     res = client.post(f"{PROJECTS}/{project_id}/protagonist", json={"person_ids": ["p1"]})
@@ -54,6 +56,7 @@ def test_speech_flow_reaches_done_with_download_urls(client, storage):
 
     job = claim(client)
     assert job["kind"] == "analyze" and job["payload"]["protagonist_person_ids"] == ["p1"]
+    assert job["payload"]["protagonist_track_ids"] == []
     complete(client, storage, job, {"transcript": [
         {"segment_id": "s1", "start": 0, "end": 1.5, "text": "안녕"},
         {"segment_id": "s2", "start": 1.5, "end": 3, "text": "하세요"},
@@ -309,6 +312,70 @@ def test_merge_persons_validation_and_state(client, storage, db_session):
     for res in (client.post(url, json={"person_ids": ["p1", "p2"]}),
                 client.post(f"{PROJECTS}/{project_id}/persons/reset")):
         assert res.status_code == 404 and res.json()["error"] == "ProjectNotFound"
+
+
+# 인물 나누기
+
+
+def to_tracked_protagonist(client, storage) -> str:
+    project_id = create_uploaded_project(client, storage)
+    complete(client, storage, claim(client), tracked_persons_result())
+    return project_id
+
+
+def test_split_person_then_select_sends_track_ids(client, storage):
+    project_id = to_tracked_protagonist(client, storage)
+    url = f"https://fake/get/projects/{project_id}/artifacts"
+    res = client.post(f"{PROJECTS}/{project_id}/persons/split", json={"track_ids": ["t2"]})
+    assert res.status_code == 200 and res.json()["status"] == "awaiting_protagonist"
+    assert _ids(res) == ["p1", "s1", "p2"]
+    p1, s1, _ = res.json()["persons"]
+    assert p1["thumbnail_url"] == f"{url}/tracks/t1.jpg"
+    assert p1["members"] == [{"person_id": "p1", "thumbnail_url": f"{url}/tracks/t1.jpg", "split_from": None, "tracks": [
+        {"track_id": "t1", "thumbnail_url": f"{url}/tracks/t1.jpg"}, {"track_id": "t3", "thumbnail_url": None}]}]
+    assert s1["members"] == [{"person_id": "s1", "thumbnail_url": f"{url}/tracks/t2.jpg", "split_from": "p1",
+                              "tracks": [{"track_id": "t2", "thumbnail_url": f"{url}/tracks/t2.jpg"}]}]
+    assert _ids(client.get(f"{PROJECTS}/{project_id}")) == ["p1", "s1", "p2"]  # 저장된다
+    assert client.post(f"{PROJECTS}/{project_id}/persons/split", json={"track_ids": ["t2"]}).status_code == 200  # 재전송
+    assert client.post(f"{JOBS}/claim", json={"worker_id": "w1"}, headers=AUTH).status_code == 204  # 작업 없음
+
+    res = client.post(f"{PROJECTS}/{project_id}/protagonist", json={"person_ids": ["p1"]})
+    assert res.status_code == 200 and res.json()["protagonist_person_ids"] == ["p1"]
+    payload = claim(client)["payload"]  # 떼어 낸 t2는 주인공이 아니라 흐린다
+    assert (payload["protagonist_person_ids"], payload["protagonist_track_ids"]) == ([], ["t1", "t3"])
+    res = client.post(f"{PROJECTS}/{project_id}/persons/split", json={"track_ids": ["t1"]})
+    assert res.status_code == 409 and res.json()["error"] == "InvalidStateTransition"
+
+
+def test_reset_persons_undoes_split(client, storage):
+    project_id = to_tracked_protagonist(client, storage)
+    client.post(f"{PROJECTS}/{project_id}/persons/split", json={"track_ids": ["t2"]})
+    res = client.post(f"{PROJECTS}/{project_id}/persons/reset")
+    assert res.status_code == 200 and _ids(res) == ["p1", "p2"]
+    assert [t["track_id"] for t in res.json()["persons"][0]["members"][0]["tracks"]] == ["t1", "t2", "t3"]
+    assert res.json()["persons"][0]["thumbnail_url"].endswith("/persons/p1.jpg")
+
+
+def test_split_person_errors(client, storage, db_session):
+    from tests.integration.editing.conftest import login
+
+    old = to_awaiting_protagonist(client, storage)  # 트랙 목록이 없는 예전 작업자 결과
+    res = client.post(f"{PROJECTS}/{old}/persons/split", json={"track_ids": ["t1"]})
+    assert res.status_code == 409 and res.json()["error"] == "TracksUnavailable"
+
+    project_id = to_tracked_protagonist(client, storage)
+    url = f"{PROJECTS}/{project_id}/persons/split"
+    res = client.post(url, json={"track_ids": ["t1", "nope"]})
+    assert res.status_code == 422 and res.json()["error"] == "UnknownTrack"
+    for body in ({"track_ids": ["t4"]}, {"track_ids": ["t1", "t1"]}, {"track_ids": ["t3"]}, {"track_ids": ["t1", "t4"]}):
+        res = client.post(url, json=body)
+        assert res.status_code == 422 and res.json()["error"] == "InvalidValue", body
+    for body in ({}, {"track_ids": []}, {"track_ids": [""]}, {"track_ids": ["t" * 101]},
+                 {"track_ids": ["t1"] * 2001}, {"track_ids": ["t1"], "extra": 1}):
+        assert client.post(url, json=body).status_code == 422
+    login(client, db_session, uuid4())  # 다른 사용자
+    res = client.post(url, json={"track_ids": ["t2"]})
+    assert res.status_code == 404 and res.json()["error"] == "ProjectNotFound"
 
 
 def test_confirm_with_duplicate_segment_ids_is_422(client, storage):
@@ -570,7 +637,7 @@ def test_edit_hook_title_rerenders_that_short_only(client, storage):
     assert res.status_code == 200 and res.json()["status"] == "rendering"
     job = claim(client)
     assert job["kind"] == "render"
-    assert set(job["payload"]) == {"protagonist_person_ids", "blur_enabled", "shorts"}
+    assert set(job["payload"]) == {"protagonist_person_ids", "protagonist_track_ids", "blur_enabled", "shorts"}
     [short] = job["payload"]["shorts"]
     assert short["short_id"] == "sh2" and short["edl"]["hook_title"] == "떼쓰면"
     assert _no_job(client)
@@ -643,7 +710,7 @@ def test_edit_subtitle_style_rerenders_that_short_only(client, storage):
     assert res.status_code == 200 and res.json()["status"] == "rendering"
     job = claim(client)
     assert job["kind"] == "render"
-    assert set(job["payload"]) == {"protagonist_person_ids", "blur_enabled", "shorts"}
+    assert set(job["payload"]) == {"protagonist_person_ids", "protagonist_track_ids", "blur_enabled", "shorts"}
     [short] = job["payload"]["shorts"]
     assert short["short_id"] == "sh1" and short["style"] == "highlight" and short["edl"]["hook_title"] == "때렸으면"
     assert _no_job(client)

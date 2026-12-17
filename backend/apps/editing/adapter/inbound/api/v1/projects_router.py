@@ -25,6 +25,7 @@ from apps.editing.adapter.inbound.api.schemas.project_schemas import (
     ProjectListResponse,
     ProjectResponse,
     SelectProtagonistRequest,
+    SplitPersonRequest,
     ShortFeedbackResponse,
     ShortsResponse,
     SubmitShortFeedbackRequest,
@@ -59,6 +60,7 @@ from apps.editing.app.ports.input.project_use_cases import (
     ResetPersons,
     RetryProject,
     SelectProtagonist,
+    SplitPerson,
 )
 from apps.editing.dependencies.editing_dependencies import (
     CurrentUserIdDep,
@@ -83,6 +85,7 @@ from apps.editing.dependencies.editing_dependencies import (
     get_select_protagonist,
     get_sign_upload_parts,
     get_start_multipart_upload,
+    get_split_person,
     get_submit_short_feedback,
 )
 
@@ -205,12 +208,23 @@ def merge_persons(
     return m.to_project_response(use_case.execute(m.to_merge_command(project_id, user_id, req)))
 
 
+@router.post("/{project_id}/persons/split", responses=_errors(404, 409, 422, 503))
+def split_person(
+    project_id: UUID, user_id: CurrentUserIdDep,
+    req: SplitPersonRequest,
+    use_case: Annotated[SplitPerson, Depends(get_split_person)],
+) -> ProjectResponse:
+    """주인공을 고르기 전(awaiting_protagonist)에 한 인물의 트랙 일부를 떼어 새 인물로 만든다.
+    트랙 목록이 없는 예전 작업자 결과는 409 TracksUnavailable."""
+    return m.to_project_response(use_case.execute(m.to_split_command(project_id, user_id, req)))
+
+
 @router.post("/{project_id}/persons/reset", responses=_errors(404, 409, 422, 503))
 def reset_persons(
     project_id: UUID, user_id: CurrentUserIdDep,
     use_case: Annotated[ResetPersons, Depends(get_reset_persons)],
 ) -> ProjectResponse:
-    """합친 인물을 전처리가 묶은 그대로 되돌린다(awaiting_protagonist에서만)."""
+    """합치고 나눈 인물을 전처리가 묶은 그대로 되돌린다(awaiting_protagonist에서만)."""
     return m.to_project_response(use_case.execute(project_id, user_id))
 
 
