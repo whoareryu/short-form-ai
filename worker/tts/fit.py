@@ -15,7 +15,11 @@ HOOK_MIN = 1.2
 
 
 def end_card_line(card: dict[str, Any]) -> str:
-    return f"{card['title']}, {card['cta']}" if card.get("cta") else card["title"]
+    """끝 카드 음성 문장. 제목과 행동 문구가 둘 다 있으면 두 문장으로 읽는다(쉼표로 이으면 한 줄에 두 생각이 된다,
+    2026-12-17 codex 지적). 화면 글(end_card_png)은 칸별로 그대로 그린다."""
+    if not card.get("cta"):
+        return card["title"]
+    return " ".join(t if t[-1:] in ".?!" else f"{t}." for t in (card["title"].strip(), card["cta"].strip()))
 
 
 def _ceil_tenth(x: float) -> float:

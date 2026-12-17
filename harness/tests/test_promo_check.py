@@ -163,7 +163,7 @@ def test_cue_diagnostics_use_promo_overlay_times():
     cues = result["diagnostics"]["cues"]
     assert cues[0]["text"] == "퇴근길 쉬어갈래요" and cues[0]["shown_at"] == 0.0 and cues[0]["spoken_at"] == 0.1
     assert cues[1]["shown_at"] == 1.5 and cues[1]["spoken_at"] == 1.4
-    assert cues[-1]["text"] == "CutPick, 지금 만들어 보세요" and cues[-1]["shown_at"] == 7.5
+    assert cues[-1]["text"] == "CutPick. 지금 만들어 보세요." and cues[-1]["shown_at"] == 7.5
 
 
 def test_cut_times_and_beat_offset():

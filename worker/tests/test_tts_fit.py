@@ -50,7 +50,10 @@ def test_fit_hook_seconds_from_voice():
 
 
 def test_fit_end_card():
-    assert end_card_line({"title": "컷픽", "cta": "지금 확인해 보세요"}) == "컷픽, 지금 확인해 보세요"
+    assert end_card_line({"title": "컷픽", "cta": "지금 확인해 보세요"}) == "컷픽. 지금 확인해 보세요."
+    assert end_card_line({"title": "새물곰 텀블러예요", "cta": "실제로 팔지 않는 가상 상품이에요"}) == (
+        "새물곰 텀블러예요. 실제로 팔지 않는 가상 상품이에요.")  # 두 문장, 문구 글자는 그대로
+    assert end_card_line({"title": "궁금하죠?", "cta": "검색해 보세요!"}) == "궁금하죠? 검색해 보세요!"
     assert end_card_line({"title": "컷픽", "cta": ""}) == "컷픽"
     out = fit_storyboard(sb(), lambda t: 4.0)
     assert out["end_card"]["seconds"] == 4.5

@@ -1,0 +1,165 @@
+{
+  "concept": {
+    "id": "c-20261217-50000008-06",
+    "taxonomy_version": 4,
+    "brand": {
+      "kind": "virtual",
+      "name": "온결담"
+    },
+    "product": {
+      "name": "온결담 스테인리스 텀블러",
+      "category": "생활/건강",
+      "asset_ids": []
+    },
+    "target": "책상에서 음료를 오래 두고 마시는 직장인과 학생",
+    "angle": "금방 식는 음료가 아쉬운 사람에게 텀블러를 고를 때 볼 세 가지를 짚어 준다",
+    "hook": "pain_point",
+    "format": "how_to",
+    "cta": "search",
+    "evidence": [
+      "naver:50000008:스테인리스 텀블러",
+      "yt:NHJjK03mIxw",
+      "yt:Fs7qXCXkpcw",
+      "yt:kZmwv4a3hqY"
+    ],
+    "disclosure": {
+      "ai": true,
+      "ad": false,
+      "affiliate": false
+    }
+  },
+  "script": {
+    "concept_id": "c-20261217-50000008-06",
+    "prompt_ref": "plan@v2",
+    "lines": [
+      {
+        "beat": "hook",
+        "text": "따뜻한 커피, 늘 금방 식어 아쉽죠?",
+        "seconds": 2.2
+      },
+      {
+        "beat": "product_reveal",
+        "text": "온결담 텀블러로 고르는 법 알려 드릴게요",
+        "seconds": 2.6
+      },
+      {
+        "beat": "demo",
+        "text": "첫째, 이중벽 스테인리스인지 보세요",
+        "seconds": 2.8
+      },
+      {
+        "beat": "demo",
+        "text": "둘째, 뚜껑이 잘 맞물리는 구조인지 보세요",
+        "seconds": 3.0
+      },
+      {
+        "beat": "demo",
+        "text": "셋째, 책상 자리에 맞는 크기인지 보세요",
+        "seconds": 2.8
+      },
+      {
+        "beat": "cta",
+        "text": "온결담 텀블러, 검색해 보세요",
+        "seconds": 2.2
+      }
+    ]
+  },
+  "storyboard": {
+    "concept_id": "c-20261217-50000008-06",
+    "reference_id": null,
+    "shots": [
+      {
+        "n": 1,
+        "beat": "hook",
+        "seconds": 2.2,
+        "camera": "push_in",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-winter-office-desk"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 2,
+        "beat": "product_reveal",
+        "seconds": 2.6,
+        "camera": "pull_out",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-winter-office-desk"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 3,
+        "beat": "demo",
+        "seconds": 2.8,
+        "camera": "tilt_up",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-warm-wood-table"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 4,
+        "beat": "demo",
+        "seconds": 3.0,
+        "camera": "tilt_down",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-warm-wood-table"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 5,
+        "beat": "demo",
+        "seconds": 2.8,
+        "camera": "pan_right",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-tidy-study-desk"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 6,
+        "beat": "cta",
+        "seconds": 2.2,
+        "camera": "static",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-tidy-study-desk"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      }
+    ]
+  },
+  "meta": {
+    "prompt_ref": "plan@v2",
+    "attempts": 1,
+    "created_at": "2026-12-17T19:48:10+09:00",
+    "inputs": [
+      "yt:yzpwl2_dS54",
+      "yt:NHJjK03mIxw",
+      "yt:Fs7qXCXkpcw",
+      "yt:8wiAjvr296E",
+      "yt:kZmwv4a3hqY",
+      "yt:OFbTdFOBwOY",
+      "naver:50000008:스테인리스 텀블러"
+    ]
+  }
+}

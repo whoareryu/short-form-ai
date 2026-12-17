@@ -35,12 +35,16 @@ from studio.tag import read_jsonl, taxonomy_text  # noqa: E402
 
 log = logging.getLogger(__name__)
 
-PROMPT_REF = "plan@v1"
+PROMPT_REF = "plan@v2"  # v2: 상품 사진 한 장과 배경으로 보여 줄 수 있는 기획만(2026-12-17)
 KST = timezone(timedelta(hours=9))
 MIN_GROUP = 3  # 훅·포맷 조합 하나에 트렌드가 이만큼 있어야 근거가 된다
 MAX_TRENDS = 6  # 기획 하나에 보여 주는 근거 영상 수
 MIN_TOTAL, MAX_TOTAL = 10.0, 25.0  # 대사 길이 합(초)
 RUNS = "runs.jsonl"
+# 상품 사진 한 장과 배경(변형 합성, still_motion)으로 보여 줄 수 없는 훅·포맷: 포장 풀기, 여러 상품·묶음, 나란히 비교,
+# 쓰기 전후. 기획 만들기는 이 조합을 고르지 않고, 변형(studio.variants.match_plans)은 이런 기획을 쓰지 않는다(2026-12-17)
+NOT_ONE_PHOTO = {"hook": {"unboxing_open", "comparison"},
+                 "format": {"unboxing", "review_list", "comparison_test", "haul", "before_after"}}
 # 네이버쇼핑 1분류 코드 → 이름. 키워드의 분야 코드가 여기 있으면 기획 product.category를 코드가 이 이름으로 정한다
 # (변형 상품 category와 글자까지 같아야 기획이 붙는다, studio.variants.match_plans). 50000000·50000002는 trends.NAVER_CATEGORIES와
 # 같고, 나머지는 공식 문서가 아니라 제3자 표(naver-search-mcp PR #24 표와 테스트 데이터, Apify 쇼핑인사이트 표)로
@@ -73,6 +77,11 @@ class _Draft(_Strict):
     evidence: list[str]
     lines: list[Line]
     shots: list[_DraftShot]
+
+
+def one_photo(hook: str, fmt: str) -> bool:
+    """상품 사진 한 장과 배경으로 보여 줄 수 있는 훅·포맷인가."""
+    return hook not in NOT_ONE_PHOTO["hook"] and fmt not in NOT_ONE_PHOTO["format"]
 
 
 def keyword(evidence_id: str) -> dict[str, str]:
@@ -204,14 +213,15 @@ def _next_id(out: Path, day: str, cid: str) -> str:
 
 
 def make_plans(tagged: Path, keywords: list[str], out: Path = PLANS, count: int = 20, *,
-               run: Runner = subprocess.run, now: datetime | None = None) -> list[Path]:
-    """트렌드 상위 조합 × 쇼핑 키워드를 돌려 가며 기획 count건. 시도마다 runs.jsonl에 한 줄."""
+               run: Runner = subprocess.run, now: datetime | None = None, any_format: bool = False) -> list[Path]:
+    """트렌드 상위 조합 × 쇼핑 키워드를 돌려 가며 기획 count건. 시도마다 runs.jsonl에 한 줄. any_format이 아니면
+    사진 한 장으로 보여 줄 수 없는 조합(NOT_ONE_PHOTO)은 고르지 않는다."""
     kws = [keyword(k) for k in keywords]
     if not kws:
         raise ValueError("쇼핑 키워드가 하나 이상 있어야 한다")
-    combos = top_combos(tagged_trends(read_jsonl(tagged)))
+    combos = [c for c in top_combos(tagged_trends(read_jsonl(tagged))) if any_format or one_photo(c["hook"], c["format"])]
     if not combos:
-        raise ValueError(f"트렌드가 {MIN_GROUP}건 이상인 훅·포맷 조합이 없다: {tagged}")
+        raise ValueError(f"트렌드가 {MIN_GROUP}건 이상인 훅·포맷 조합이 없다(사진 한 장으로 못 보여 주는 조합 제외): {tagged}")
     out.mkdir(parents=True, exist_ok=True)
     written = []
     for k in range(count):
@@ -243,8 +253,9 @@ def main(argv: list[str] | None = None, run: Runner = subprocess.run) -> int:
     parser.add_argument("--keyword", action="append", default=[], help="naver:<분야 cid>:<키워드>, 여러 번")
     parser.add_argument("--count", type=int, default=20)
     parser.add_argument("--out", type=Path, default=PLANS)
+    parser.add_argument("--any-format", action="store_true", help="사진 한 장으로 보여 줄 수 없는 훅·포맷 조합도 고른다")
     args = parser.parse_args(argv)
-    written = make_plans(args.tagged, args.keyword, args.out, args.count, run=run)
+    written = make_plans(args.tagged, args.keyword, args.out, args.count, run=run, any_format=args.any_format)
     print(f"기획 {len(written)}/{args.count}건 → {args.out}")
     return 0 if len(written) == args.count else 1
 

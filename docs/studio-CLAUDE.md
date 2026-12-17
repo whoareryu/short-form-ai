@@ -30,7 +30,7 @@
 - `gen/matte.py`: 제품 배경 제거 BiRefNet(ONNX, CPU, sha256 확인)과 자르기 `cutout`. 모델은 `scripts/fetch_matte.sh`로 `studio/data/models/`에 받는다(`scripts/deploy.sh`가 없을 때만 부른다). 2B 장면과 2C 검사·보정(`harness/checks/variant_check.py`, `harness/tools/variant_calib.py`)이 같이 쓴다
 - `library/shots/<id>.gold.json`: 레퍼런스 정답 컷(페르소나 3명 다수결, 기록 `docs/review-verification/commerce-ax.md` 2A)
 - 분류 체계·태깅(1B), 기획 스키마·생성(1C, `schema.py`·`plan.py`·`library/`)은 따로 들어온다
-- `plan.py`: 키워드 분야 코드가 `SHOPPING_CATEGORIES`(네이버쇼핑 1분류 이름, 50000000·50000002 밖은 제3자 표로 맞춰 본 값)에 있으면 기획 `product.category`를 코드가 그 이름으로 정한다(변형 상품 `category`와 글자까지 같게). 수집 기본 분야 `trends.NAVER_CATEGORIES`와는 따로 둔다
+- `plan.py`: 키워드 분야 코드가 `SHOPPING_CATEGORIES`(네이버쇼핑 1분류 이름, 50000000·50000002 밖은 제3자 표로 맞춰 본 값)에 있으면 기획 `product.category`를 코드가 그 이름으로 정한다(변형 상품 `category`와 글자까지 같게). 수집 기본 분야 `trends.NAVER_CATEGORIES`와는 따로 둔다. 프롬프트 `plan@v2`는 상품 사진 한 장과 배경으로 보여 줄 수 있는 기획만 만들게 하고, 그렇게 못 보여 주는 훅·포맷(`NOT_ONE_PHOTO`: 개봉, 여러 상품·하울, 나란히 비교, 전후)은 고르지 않는다(`--any-format`으로 끈다). 변형 `match_plans`도 이런 기획은 붙이지 않는다
 
 ## 규칙
 - `harness`와 `devlog`를 import하지 않는다(함수 안 늦은 import 포함, `harness/tests/test_import_direction.py`). 검사와 같은 판정이 필요하면 그 코드를 studio로 옮기고 harness가 가져다 쓴다. devlog와 같은 것(배지 그림, 끝 문구)은 studio 안에 두고(`variants.py`), GPU 잠금은 devlog와 함께 worker의 `runner.gpu_lock.gpu_lock_wait`를 쓴다(`gen/i2v.py`가 `gpu_lock`·`GpuBusy`로 다시 내보낸다). FLUX 스크립트 `devlog/imagegen/`은 경로로만 부른다.

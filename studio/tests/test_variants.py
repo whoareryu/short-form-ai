@@ -326,6 +326,7 @@ def _ready_run(tmp_path, monkeypatch, plans: Path) -> list:
 def _cat_plan(folder: Path, pid: str, category: str, name: str = "상품") -> str:
     data = json.loads(json.dumps(PLAN))
     data["concept"]["id"], data["concept"]["product"]["category"] = pid, category
+    data["concept"]["format"] = "product_showcase"  # 사진 한 장으로 보여 줄 수 있는 포맷(PLAN은 comparison_test)
     data["concept"]["product"]["name"] = name
     data["script"]["concept_id"] = data["storyboard"]["concept_id"] = pid
     return _plan_file(folder, data)
@@ -345,6 +346,7 @@ def test_match_plans_keeps_serum_away_from_knit_brush():
     knit_data, beauty_data = json.loads(json.dumps(PLAN)), json.loads(json.dumps(PLAN))
     knit_data["concept"]["product"] = {"name": "결고운 니트 정돈 브러시", "category": "패션의류", "asset_ids": []}
     beauty_data["concept"]["product"] = {"name": "모레결 수분 젤크림", "category": "화장품/미용", "asset_ids": []}
+    knit_data["concept"]["format"] = beauty_data["concept"]["format"] = "how_to"
     knit, beauty = Plan.model_validate(knit_data), Plan.model_validate(beauty_data)
     matched, skipped = variants.match_plans(LIB, {"c-knit": knit, "c-beauty": beauty})
     assert matched == {"p-serum": ["c-beauty"]}
@@ -354,13 +356,14 @@ def test_match_plans_keeps_serum_away_from_knit_brush():
     assert "p-serum" not in matched and "p-serum" in {s["product"] for s in skipped}
     no_cat = {"product": [{"id": "p-x"}]}  # 카테고리가 없는 상품은 아무 기획도 붙이지 않는다
     assert variants.match_plans(no_cat, {"c-beauty": beauty}) == ({}, [
-        {"product": "p-x", "category": None, "reason": "카테고리가 같은 기획이 없다", "plans": ["화장품/미용"]}])
+        {"product": "p-x", "category": None, "reason": "카테고리가 같고 사진 한 장으로 보여 줄 수 있는 기획이 없다", "plans": ["화장품/미용"]}])
 
 
 def test_match_plans_prefers_plan_word_within_category():
-    def plan(name, category="생활/건강"):
+    def plan(name, category="생활/건강", hook="question", fmt="product_showcase"):
         data = json.loads(json.dumps(PLAN))
         data["concept"]["product"] = {"name": name, "category": category, "asset_ids": []}
+        data["concept"]["hook"], data["concept"]["format"] = hook, fmt
         return Plan.model_validate(data)
 
     plans = {"c-mug": plan("물결 도자기 머그컵"), "c-tumbler": plan("스테인리스 텀블러"), "c-misc": plan("욕실 수건")}
@@ -368,6 +371,25 @@ def test_match_plans_prefers_plan_word_within_category():
     assert matched["p-mug"] == ["c-mug"] and matched["p-tumbler"] == ["c-tumbler"]
     matched, _ = variants.match_plans(LIB, {"c-misc": plans["c-misc"]})  # 이름이 맞는 기획이 없으면 같은 분류 전부
     assert matched["p-mug"] == ["c-misc"] and matched["p-tumbler"] == ["c-misc"]
+
+
+def test_match_plans_drops_plans_one_photo_cannot_show():
+    """개봉기·하울·나란히 비교처럼 상품 사진 한 장과 배경으로 보여 줄 수 없는 기획은 변형에 붙이지 않는다."""
+    def plan(hook, fmt, name="스테인리스 텀블러"):
+        data = json.loads(json.dumps(PLAN))
+        data["concept"]["product"] = {"name": name, "category": "생활/건강", "asset_ids": []}
+        data["concept"]["hook"], data["concept"]["format"] = hook, fmt
+        return Plan.model_validate(data)
+
+    plans = {"c-haul": plan("curiosity_gap", "haul", "스테인리스 텀블러 4종 세트"),
+             "c-unbox": plan("unboxing_open", "unboxing", "물결 도자기 머그컵"),
+             "c-vs": plan("comparison", "comparison_test"), "c-list": plan("number_list", "review_list"),
+             "c-ba": plan("result_first", "before_after"), "c-ok": plan("curiosity_gap", "how_to")}
+    matched, skipped = variants.match_plans(LIB, plans)
+    assert matched["p-tumbler"] == ["c-ok"] and matched["p-mug"] == ["c-ok"]  # 머그는 개봉기만 이름이 맞아 같은 분류로
+    matched, skipped = variants.match_plans(LIB, {k: v for k, v in plans.items() if k != "c-ok"})
+    assert "p-tumbler" not in matched and "p-mug" not in matched
+    assert {"p-tumbler", "p-mug"} <= {s["product"] for s in skipped}
 
 
 def test_run_plan_next_only_category_plans_and_records_skipped(tmp_path, monkeypatch):

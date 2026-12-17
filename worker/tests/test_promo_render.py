@@ -214,7 +214,7 @@ def test_narration_plan_times():
     text, caption_start, voice_start, slot_end = plan[2]
     assert (text, caption_start, slot_end) == ("장면 3", 1.5 + 3.0 + 3.0, 12.5)
     assert voice_start == pytest.approx(caption_start + 0.05)
-    assert plan[3] == ("카페 소소, 지금 확인해 보세요", 12.5, pytest.approx(12.55), 16.5)
+    assert plan[3] == ("카페 소소. 지금 확인해 보세요.", 12.5, pytest.approx(12.55), 16.5)  # 끝 카드는 두 문장으로 읽는다
     board["hook_seconds"] = 2.4
     assert narration_plan(board)[0][3] == 2.4 and narration_plan(board)[1][1:] == (2.4, pytest.approx(2.45), 5.4)
 
@@ -285,8 +285,8 @@ def test_render_with_fake_voice(tmp_path):
     board["scenes"][0]["caption"] = "말차 라떼가 새로 나왔어요 한 번 드셔 보세요"  # 25자 → 5.56초 + 0.2 → 5.8초
     result, info = render(tmp_path, board, FakeVoice)
     # 훅(14자 → 3.11 + 0.2 → 3.4) + 5.8 + "장면 2"·"장면 3"(하한 1.5씩, Claude의 3초는 줄인다)
-    # + 끝 카드("카페 소소, 지금 확인해 보세요" 17자 → 3.78 + 0.5 → 4.3)
-    expected = 16.5
+    # + 끝 카드("카페 소소. 지금 확인해 보세요." 18자 → 4.0 + 0.5 → 4.5, 두 문장으로 읽는다)
+    expected = 16.7
     assert result["outputs"][0]["duration"] == expected
     assert (info.width, info.height) == (1080, 1920)
     assert info.has_audio

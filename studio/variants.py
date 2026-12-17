@@ -54,6 +54,7 @@ from PIL import Image
 from studio import ROOT
 from studio.gen import scene
 from studio.matrix import sample
+from studio.plan import one_photo
 from studio.rights import AD_BADGE, AD_CAPTION, AI_BADGE, NEEDS_REVIEW, VIRTUAL_BADGE, load_manifest
 from studio.schema import PLANS, Plan
 
@@ -206,18 +207,20 @@ def plan_category(plan: Plan) -> str:
 
 def match_plans(library: dict, plans: dict[str, Plan]) -> tuple[dict[str, list[str]], list[dict]]:
     """(상품 id → 카테고리가 같은 기획 id들, 맞는 기획이 없어 건너뛸 상품 기록). 상품에 category가 없으면 건너뛴다.
+    상품 사진 한 장으로 보여 줄 수 없는 훅·포맷(studio.plan.NOT_ONE_PHOTO)의 기획은 붙이지 않는다.
     같은 카테고리 안에서 기획 상품 이름에 상품의 plan_word(예: 텀블러)가 든 기획이 있으면 그것만 고른다(머그 기획이
     텀블러에 붙지 않게). 없으면 카테고리가 같은 기획 전부."""
     matched, skipped = {}, []
     for p in library["product"]:
-        ids = [pid for pid, plan in plans.items() if p.get("category") and plan_category(plan) == p["category"]]
+        ids = [pid for pid, plan in plans.items() if p.get("category") and plan_category(plan) == p["category"]
+               and one_photo(plan.concept.hook, plan.concept.format)]  # 개봉기·하울·비교는 사진 한 장으로 못 보여 준다
         named = [pid for pid in ids if p.get("plan_word") and p["plan_word"] in plans[pid].concept.product.name]
         ids = named or ids
         if ids:
             matched[p["id"]] = ids
         else:
             skipped.append({"product": p["id"], "category": p.get("category"),
-                            "reason": "카테고리가 같은 기획이 없다", "plans": sorted({plan_category(x) for x in plans.values()})})
+                            "reason": "카테고리가 같고 사진 한 장으로 보여 줄 수 있는 기획이 없다", "plans": sorted({plan_category(x) for x in plans.values()})})
     return matched, skipped
 
 

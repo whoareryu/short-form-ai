@@ -1,0 +1,165 @@
+{
+  "concept": {
+    "id": "c-20261217-50000002-03",
+    "taxonomy_version": 4,
+    "brand": {
+      "kind": "virtual",
+      "name": "방울온"
+    },
+    "product": {
+      "name": "방울온 스포이트 세럼",
+      "category": "화장품/미용",
+      "asset_ids": []
+    },
+    "target": "겨울철 건조한 날 가볍게 바를 세럼을 찾는 사람",
+    "angle": "히터 바람에 당기는 겨울 피부 고민을 짚고, 스포이트 세럼 한 병의 모습과 쓰임새를 차분히 소개",
+    "hook": "pain_point",
+    "format": "product_showcase",
+    "cta": "search",
+    "evidence": [
+      "naver:50000002:스포이트 세럼",
+      "yt:OKddMeq2zfQ",
+      "yt:enn8AiH5cJE",
+      "yt:hkODqyNppG0"
+    ],
+    "disclosure": {
+      "ai": true,
+      "ad": false,
+      "affiliate": false
+    }
+  },
+  "script": {
+    "concept_id": "c-20261217-50000002-03",
+    "prompt_ref": "plan@v2",
+    "lines": [
+      {
+        "beat": "hook",
+        "text": "히터만 켜면 피부가 당기나요?",
+        "seconds": 2.0
+      },
+      {
+        "beat": "problem",
+        "text": "크림만 바르자니 어딘가 아쉽고",
+        "seconds": 2.5
+      },
+      {
+        "beat": "product_reveal",
+        "text": "그럴 때 방울온 스포이트 세럼",
+        "seconds": 2.5
+      },
+      {
+        "beat": "context",
+        "text": "스포이트형이라 양 조절이 편한 타입",
+        "seconds": 3.0
+      },
+      {
+        "beat": "context",
+        "text": "세안 후 크림 전 단계에 더해 보세요",
+        "seconds": 3.0
+      },
+      {
+        "beat": "cta",
+        "text": "방울온, 검색해 보세요",
+        "seconds": 2.0
+      }
+    ]
+  },
+  "storyboard": {
+    "concept_id": "c-20261217-50000002-03",
+    "reference_id": null,
+    "shots": [
+      {
+        "n": 1,
+        "beat": "hook",
+        "seconds": 2.0,
+        "camera": "push_in",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-winter-window-vanity"
+        },
+        "render": "i2v",
+        "prompt_ref": null
+      },
+      {
+        "n": 2,
+        "beat": "problem",
+        "seconds": 2.5,
+        "camera": "pan_right",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-winter-window-vanity"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 3,
+        "beat": "product_reveal",
+        "seconds": 2.5,
+        "camera": "tilt_up",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-warm-beige-shelf"
+        },
+        "render": "i2v",
+        "prompt_ref": null
+      },
+      {
+        "n": 4,
+        "beat": "context",
+        "seconds": 3.0,
+        "camera": "push_in",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-warm-beige-shelf"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 5,
+        "beat": "context",
+        "seconds": 3.0,
+        "camera": "pan_left",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-bathroom-marble"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 6,
+        "beat": "cta",
+        "seconds": 2.0,
+        "camera": "pull_out",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-bathroom-marble"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      }
+    ]
+  },
+  "meta": {
+    "prompt_ref": "plan@v2",
+    "attempts": 1,
+    "created_at": "2026-12-17T19:48:33+09:00",
+    "inputs": [
+      "yt:enn8AiH5cJE",
+      "yt:OKddMeq2zfQ",
+      "yt:EemWzWKHNL4",
+      "yt:zQdgulE5k10",
+      "yt:74d-w-vVZaM",
+      "yt:hkODqyNppG0",
+      "naver:50000002:스포이트 세럼"
+    ]
+  }
+}
