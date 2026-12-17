@@ -25,6 +25,12 @@ from apps.editing.app.ports.input.feedback_use_cases import (
     RecordShortDownload,
     SubmitShortFeedback,
 )
+from apps.editing.app.ports.input.multipart_upload_use_cases import (
+    AbortMultipartUpload,
+    CompleteMultipartUpload,
+    SignUploadParts,
+    StartMultipartUpload,
+)
 from apps.editing.app.ports.input.project_use_cases import (
     CompleteUpload,
     ConfirmTranscript,
@@ -51,11 +57,18 @@ from apps.editing.app.ports.input.worker_use_cases import (
     IssueArtifactUrls,
 )
 from apps.editing.app.ports.output.clock import Clock
+from apps.editing.app.ports.output.multipart_upload_storage import MultipartUploadStorage
 from apps.editing.app.ports.output.object_storage import ObjectStorage
 from apps.editing.app.use_cases.feedback_use_cases import (
     DeleteShortFeedbackService,
     RecordShortDownloadService,
     SubmitShortFeedbackService,
+)
+from apps.editing.app.use_cases.multipart_upload_use_cases import (
+    AbortMultipartUploadService,
+    CompleteMultipartUploadService,
+    SignUploadPartsService,
+    StartMultipartUploadService,
 )
 from apps.editing.app.use_cases.project_use_cases import (
     CompleteUploadService,
@@ -111,8 +124,18 @@ def get_object_storage() -> ObjectStorage:
     s = get_settings()
     if not s.r2_endpoint_url or not s.r2_bucket:
         return UnconfiguredObjectStorage()
-    client = create_r2_client(s.r2_endpoint_url, s.r2_access_key_id, s.r2_secret_access_key.get_secret_value())
-    return R2ObjectStorage(client, s.r2_bucket)
+    credentials = (s.r2_endpoint_url, s.r2_access_key_id, s.r2_secret_access_key.get_secret_value())
+    # 멀티파트 합치기는 큰 파일에서 오래 걸린다. Cloudflare 응답 제한(약 100초) 안에서 한 번만 기다리고,
+    # 실패하면 화면이 다시 부른다(이미 합쳤으면 서버가 head로 이어 간다)
+    return R2ObjectStorage(create_r2_client(*credentials), s.r2_bucket,
+                           complete_client=create_r2_client(*credentials, read_timeout=80, max_retries=0))
+
+
+def get_multipart_storage(storage: Annotated[ObjectStorage, Depends(get_object_storage)]) -> MultipartUploadStorage:
+    """R2 구현(과 설정이 빈 구현)은 두 포트를 함께 구현한다. 같은 객체를 나눠 올리기 포트로 내준다."""
+    if not isinstance(storage, MultipartUploadStorage):
+        raise TypeError(f"{type(storage).__name__}는 나눠 올리기 포트를 구현하지 않는다")
+    return storage
 
 
 def get_clock() -> Clock:
@@ -127,6 +150,7 @@ def get_worker_token() -> str:
 SettingsDep = Annotated[EditingSettings, Depends(get_editing_settings)]
 StorageDep = Annotated[ObjectStorage, Depends(get_object_storage)]
 ClockDep = Annotated[Clock, Depends(get_clock)]
+MultipartStorageDep = Annotated[MultipartUploadStorage, Depends(get_multipart_storage)]
 
 
 def get_create_project(session: SessionDep, storage: StorageDep, clock: ClockDep,
@@ -219,6 +243,26 @@ def get_edit_subtitle_style(session: SessionDep, storage: StorageDep, clock: Clo
 
 def get_issue_upload_url(session: SessionDep, storage: StorageDep, settings: SettingsDep) -> IssueUploadUrl:
     return IssueUploadUrlService(SqlAlchemyProjectRepository(session), storage, settings)
+
+
+def get_start_multipart_upload(session: SessionDep, storage: MultipartStorageDep,
+                               settings: SettingsDep) -> StartMultipartUpload:
+    return StartMultipartUploadService(SqlAlchemyProjectRepository(session), storage, settings)
+
+
+def get_sign_upload_parts(session: SessionDep, storage: MultipartStorageDep, settings: SettingsDep) -> SignUploadParts:
+    return SignUploadPartsService(SqlAlchemyProjectRepository(session), storage, settings)
+
+
+def get_complete_multipart_upload(
+    session: SessionDep, storage: MultipartStorageDep, settings: SettingsDep,
+    complete_upload: Annotated[CompleteUpload, Depends(get_complete_upload)],
+) -> CompleteMultipartUpload:
+    return CompleteMultipartUploadService(SqlAlchemyProjectRepository(session), storage, complete_upload, settings)
+
+
+def get_abort_multipart_upload(session: SessionDep, storage: MultipartStorageDep) -> AbortMultipartUpload:
+    return AbortMultipartUploadService(SqlAlchemyProjectRepository(session), storage)
 
 
 def get_claim_job(session: SessionDep, storage: StorageDep, clock: ClockDep,
