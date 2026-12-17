@@ -84,7 +84,6 @@ from apps.editing.dependencies.editing_dependencies import (
     get_retry_project,
     get_select_protagonist,
     get_sign_upload_parts,
-    get_split_person,
     get_start_multipart_upload,
     get_split_person,
     get_submit_short_feedback,
