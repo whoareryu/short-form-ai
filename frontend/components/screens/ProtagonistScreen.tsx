@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ScreenProps } from "@/components/screens/types";
 import { WorkScene } from "@/components/WorkScene";
 import { ApiError } from "@/lib/api";
@@ -29,6 +29,14 @@ export function ProtagonistScreen({ project, onChange }: ScreenProps) {
   const [splitOpen, setSplitOpen] = useState<string | null>(null);
   const [splitSel, setSplitSel] = useState<string[]>([]);
   const [notice, setNotice] = useState("");
+  const faces = useRef<HTMLDivElement>(null);
+
+  // 좁은 화면(패널이 인물 목록 아래)에서 인물을 펼치면 얼굴 격자로 내려간다.
+  useEffect(() => {
+    if (!splitOpen || window.matchMedia("(min-width: 1024px)").matches) return;
+    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    faces.current?.scrollIntoView({ behavior: still ? "auto" : "smooth", block: "start" });
+  }, [splitOpen]);
 
   /** 요청 하나를 보낸다. 409(다른 창에서 이미 상태가 바뀜)는 서버 상태를 다시 읽어 그 화면으로 보낸다. 성공하면 true. */
   const run = async (call: () => Promise<Project>, fail: (e: unknown) => { title: string; body: string }) => {
@@ -113,6 +121,8 @@ export function ProtagonistScreen({ project, onChange }: ScreenProps) {
 
   const toggle = (p: Project["persons"][number], i: number) => {
     const id = p.person_id;
+    // 요청이 도는 동안에는 선택을 바꾸지 않는다(성공 뒤 비울 선택이 요청 중에 다시 생기지 않게).
+    if (busy) return;
     if (mode === "merge") return setMergeSel(flip(picked, id));
     if (mode === "pick") return setSel(flip(selected, id));
     if (!splittable(p)) return;
@@ -124,6 +134,7 @@ export function ProtagonistScreen({ project, onChange }: ScreenProps) {
   };
 
   const switchMode = (next: "pick" | "merge" | "split") => {
+    if (busy) return;
     setMode(next);
     setMergeSel([]);
     setSplitOpen(null);
@@ -140,6 +151,7 @@ export function ProtagonistScreen({ project, onChange }: ScreenProps) {
 
   /** 한 구성원 안에서만 뗄 수 있어, 다른 구성원의 얼굴을 누르면 그 구성원으로 새로 고른다. */
   const toggleTrack = (memberId: string, trackId: string) => {
+    if (busy) return;
     const same = splitMember?.person_id === memberId;
     setSplitSel(same ? flip(cut, trackId) : [trackId]);
     if (!same && splitMember) setNotice("한 번에 한 얼굴 묶음에서만 뗄 수 있어 고른 것을 바꿨어요.");
@@ -148,7 +160,9 @@ export function ProtagonistScreen({ project, onChange }: ScreenProps) {
   const merge = async () => {
     if (picked.length < 2) return;
     // 합칠 묶음에 걸린 주인공 선택: 합친 뒤에는 대표(낯선 얼굴일 수 있다)로 바뀌므로 비운다.
-    const touched = sel.filter((id) => picked.includes(repOf(id)?.person_id ?? ""));
+    // 판정은 요청 전 목록(repOf) 기준이고, 비우기는 성공한 시점의 선택에 한다.
+    const hit = (id: string) => picked.includes(repOf(id)?.person_id ?? "");
+    const touched = sel.some(hit);
     const ok = await run(
       () => mergePersons(project.id, { person_ids: picked }),
       (e) => ({ title: "인물을 합치지 못했어요", body: mergeErrorText(e) }),
@@ -156,9 +170,9 @@ export function ProtagonistScreen({ project, onChange }: ScreenProps) {
     if (ok) {
       setMode("pick");
       setMergeSel([]);
-      setSel((s) => s.filter((id) => !touched.includes(id)));
+      setSel((s) => s.filter((id) => !hit(id)));
       setNotice(
-        touched.length
+        touched
           ? `${picked.length}명을 한 사람으로 합쳤어요. 합친 인물이 바뀌었으니 주인공을 다시 골라 주세요.`
           : `${picked.length}명을 한 사람으로 합쳤어요. 이제 주인공을 골라 주세요.`,
       );
@@ -168,7 +182,9 @@ export function ProtagonistScreen({ project, onChange }: ScreenProps) {
   const split = async () => {
     if (!open || !canSplit) return;
     // 떼어 낸 원래 인물(묶음)에 걸린 주인공 선택: 얼굴 구성이 바뀌었으니 비운다. 새 인물은 아직 아무도 고르지 않았다.
-    const touched = sel.filter((id) => repOf(id)?.person_id === open.person_id);
+    // 판정은 요청 전 목록(repOf) 기준이고, 비우기는 성공한 시점의 선택에 한다.
+    const hit = (id: string) => repOf(id)?.person_id === open.person_id;
+    const touched = sel.some(hit);
     const before = new Set(project.persons.map((p) => p.person_id));
     let after: Project | null = null;
     const ok = await run(
@@ -180,15 +196,18 @@ export function ProtagonistScreen({ project, onChange }: ScreenProps) {
       setMode("pick");
       setSplitOpen(null);
       setSplitSel([]);
-      setSel((s) => s.filter((id) => !touched.includes(id)));
+      setSel((s) => s.filter((id) => !hit(id)));
       setNotice(
         `얼굴 ${cut.length}개를 ${i >= 0 ? `${label(i)}(새 인물)` : "새 인물"}로 떼어 냈어요. ` +
-          (touched.length ? "나눈 인물이 바뀌었으니 주인공을 다시 골라 주세요." : "이제 주인공을 골라 주세요."),
+          (touched ? "나눈 인물이 바뀌었으니 주인공을 다시 골라 주세요." : "이제 주인공을 골라 주세요."),
       );
     }
   };
 
-  const resetText = hasSplit ? (hasMerged ? "합치기·나누기 되돌리기" : "나눈 것 되돌리기") : "합친 것 되돌리기";
+  /** 되돌리기 버튼 이름. 안내 문구는 합치거나 나눈 뒤 보일 이름을 쓴다. */
+  const resetName = (merged: boolean, splitDone: boolean) =>
+    merged && splitDone ? "합치기·나누기 되돌리기" : splitDone ? "나눈 것 되돌리기" : "합친 것 되돌리기";
+  const resetText = resetName(hasMerged, hasSplit);
 
   const reset = async () => {
     const ok = await run(
@@ -231,6 +250,7 @@ export function ProtagonistScreen({ project, onChange }: ScreenProps) {
             <button
               type="button"
               aria-pressed={mode === "merge"}
+              aria-disabled={busy || undefined}
               onClick={() => switchMode(mode === "merge" ? "pick" : "merge")}
               className={`flex h-11 items-center gap-2 rounded-[10px] border px-4 text-sm font-semibold transition-colors ${
                 mode === "merge" ? "border-accent bg-accent-soft text-accent-text" : "border-line-strong bg-white text-fg [@media(hover:hover)]:hover:bg-raised"
@@ -246,6 +266,7 @@ export function ProtagonistScreen({ project, onChange }: ScreenProps) {
               <button
                 type="button"
                 aria-pressed={mode === "split"}
+                aria-disabled={busy || undefined}
                 onClick={() => switchMode(mode === "split" ? "pick" : "split")}
                 className={`flex h-11 items-center gap-2 rounded-[10px] border px-4 text-sm font-semibold transition-colors ${
                   mode === "split" ? "border-accent bg-accent-soft text-accent-text" : "border-line-strong bg-white text-fg [@media(hover:hover)]:hover:bg-raised"
@@ -286,7 +307,7 @@ export function ProtagonistScreen({ project, onChange }: ScreenProps) {
                 key={p.person_id}
                 aria-pressed={mode === "split" ? undefined : on}
                 aria-expanded={mode === "split" && !off ? on : undefined}
-                aria-disabled={off || undefined}
+                aria-disabled={off || busy || undefined}
                 aria-label={
                   [label(i), many && `${p.members.length}명을 합친 인물`, madeBySplit && "나눠 만든 인물", off && "나눌 얼굴이 부족해요"]
                     .filter(Boolean)
@@ -345,7 +366,7 @@ export function ProtagonistScreen({ project, onChange }: ScreenProps) {
       </div>
 
       {mode === "split" ? (
-        <div className="panel flex flex-col gap-5 rounded-2xl p-6 lg:sticky lg:top-24">
+        <div ref={faces} className="panel flex scroll-mt-24 flex-col gap-5 rounded-2xl p-6 lg:sticky lg:top-24">
           <div className="flex items-baseline justify-between">
             <strong className="text-[17px] font-bold">다른 사람 떼어 내기</strong>
             <button type="button" onClick={() => setSplitSel([])} className="h-11 text-[13px] text-fg-muted underline underline-offset-[3px]">
@@ -410,7 +431,7 @@ export function ProtagonistScreen({ project, onChange }: ScreenProps) {
           </div>
           <p className="m-0 text-[13px] leading-[1.55] text-fg-muted">
             한 인물에 다른 사람 얼굴이 섞였을 때 그 얼굴만 떼어 새 인물로 만들어요. 떼어 낸 얼굴은 주인공으로 고르지 않으면 블러돼요. 잘못
-            나눴다면 ‘{hasSplit || hasMerged ? resetText : "나눈 것 되돌리기"}’로 처음대로 돌릴 수 있어요.
+            나눴다면 ‘{resetName(hasMerged, true)}’로 처음대로 돌릴 수 있어요.
           </p>
           {errorBox}
           <div className="flex flex-col gap-2.5">
@@ -453,8 +474,8 @@ export function ProtagonistScreen({ project, onChange }: ScreenProps) {
             </span>
           </div>
           <p className="m-0 text-[13px] leading-[1.55] text-fg-muted">
-            다른 사람을 합치면 그 얼굴도 주인공이 되어 블러되지 않아요. 합치기 전에 얼굴을 한 번 더 확인하세요. 잘못 합쳤다면 ‘합친 것
-            되돌리기’로 처음대로 돌릴 수 있어요.
+            다른 사람을 합치면 그 얼굴도 주인공이 되어 블러되지 않아요. 합치기 전에 얼굴을 한 번 더 확인하세요. 잘못 합쳤다면 ‘{resetName(true, hasSplit)}’로 처음대로
+            돌릴 수 있어요.
           </p>
           {errorBox}
           <div className="flex flex-col gap-2.5">
@@ -520,7 +541,7 @@ export function ProtagonistScreen({ project, onChange }: ScreenProps) {
                     />
                   ))}
                 </span>
-                <span className="text-[13px] leading-[1.5] text-fg-muted">이 얼굴들은 모두 블러되지 않아요. 다른 사람이 섞였다면 합친 것을 되돌려 주세요.</span>
+                <span className="text-[13px] leading-[1.5] text-fg-muted">이 얼굴들은 모두 블러되지 않아요. 다른 사람이 섞였다면 ‘{resetText}’로 되돌려 주세요.</span>
               </div>
             ))}
           </div>
@@ -604,7 +625,7 @@ function splitErrorText(e: unknown): string {
   if (e instanceof ApiError && e.status === 409 && e.error === "TracksUnavailable") return "예전에 분석한 영상이라 인물을 나눌 수 없어요.";
   if (e instanceof ApiError && e.status === 422) {
     if (e.error === "UnknownTrack") return "찾을 수 없는 얼굴이 있어요. 화면을 새로고침한 뒤 다시 골라 주세요.";
-    return "떼는 쪽과 남는 쪽 모두 얼굴 사진이 하나 이상 있어야 해요.";
+    return "고른 얼굴로는 나눌 수 없어요. 다시 골라 주세요.";
   }
   return "네트워크 연결을 확인한 뒤 다시 눌러 주세요. 고른 얼굴은 그대로 남아 있어요.";
 }
