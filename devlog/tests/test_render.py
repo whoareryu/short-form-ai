@@ -99,3 +99,23 @@ def test_cards_fill_the_picture_area():
 def test_long_hook_is_split_near_the_middle():
     assert frames.balance("짧은 제목") == "짧은 제목"
     assert frames.balance("CutPick, 하루 만에 달라진 것?") == "CutPick, 하루\n만에 달라진 것?"
+
+
+def _frame(path, t):
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-ss", str(t), "-i", str(path), "-frames:v", "1", "-vf",
+                          "scale=270:480,format=gray", "-f", "rawvideo", "-"], check=True, capture_output=True).stdout
+    return np.frombuffer(raw, np.uint8).astype(float)
+
+
+def test_first_scene_pushes_in_and_later_scenes_hold(tmp_path):
+    """첫 장면만 처음 2초 동안 움직이고(밀어 들어가기) 그 뒤와 둘째 장면은 멈춰 있다."""
+    pic = Image.new("RGB", (1600, 900), (40, 120, 200))
+    for x in range(0, 1600, 80):  # 움직임이 보이도록 줄무늬
+        pic.paste((250, 250, 250), (x, 0, x + 20, 900))
+    stills = [frames.scene_still(pic, "같은 사람이 둘로 나뉘던 문제 고쳤어요", "자막이에요", [], tmp_path, "s1", lead=True),
+              frames.scene_still(pic, "같은 사람이 둘로 나뉘던 문제 고쳤어요", "둘째 자막이에요", [], tmp_path, "s2")]
+    out = tmp_path / "v.mp4"
+    subprocess.run(video.build_command(stills, [3.0, 3.0], 0.4, [], out), check=True)
+    assert np.abs(_frame(out, 0.05) - _frame(out, 1.9)).mean() > 2  # 첫 2초에 움직인다
+    assert np.abs(_frame(out, 2.1) - _frame(out, 2.5)).mean() < 1  # 그 뒤 멈춘다
+    assert np.abs(_frame(out, 3.5) - _frame(out, 5.0)).mean() < 1  # 둘째 장면은 정지

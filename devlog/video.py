@@ -8,6 +8,15 @@ from pathlib import Path
 from render.compose import THREADS, video_encoder
 
 FPS = 30
+W, H = 1080, 1920
+PUSH, PUSH_SECONDS = 0.06, 2.0  # 첫 장면만 처음 2초 동안 6% 밀어 들어간다(정지 화면이라 첫 2초가 약하다는 교차검증 지적)
+
+
+def push_in(label: str, out: str) -> str:
+    """정지 장면을 가운데 기준으로 천천히 키운다(감속, PUSH_SECONDS 뒤 멈춤). 가장자리 3%만 잘려 글자 여백 안이다."""
+    z = f"(1+{PUSH}*(1-pow(1-min(t/{PUSH_SECONDS},1),2)))"
+    return (f"[{label}]scale=w='trunc({W}*{z}/2)*2':h='trunc({H}*{z}/2)*2':eval=frame,crop={W}:{H},"
+            f"format=yuv420p,setsar=1[{out}]")
 
 
 def total(durations: list[float], fade: float) -> float:
@@ -31,7 +40,8 @@ def build_command(stills: list[Path], durations: list[float], fade: float, narra
     cmd = ["ffmpeg", "-v", "error", "-y", "-threads", THREADS]
     for still, d in zip(stills, durations):
         cmd += ["-loop", "1", "-framerate", str(FPS), "-t", f"{d:.3f}", "-i", str(still)]
-    graph = [f"[{i}:v]format=yuv420p,setsar=1[s{i}]" for i in range(len(stills))]
+    graph = [f"[{i}:v]format=yuv420p,setsar=1[s{i}]" for i in range(1, len(stills))]
+    graph.insert(0, push_in("0:v", "s0"))
     last = "s0"
     for i, at in enumerate(starts(durations, fade)[1:], 1):
         graph.append(f"[{last}][s{i}]xfade=transition=fade:duration={fade:.3f}:offset={at:.3f}[x{i}]")

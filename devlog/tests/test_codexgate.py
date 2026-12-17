@@ -181,7 +181,7 @@ def test_find_codex_picks_newest_extension(tmp_path, monkeypatch):
 
 
 def test_samples_skip_crossfades():
-    times = codexgate.sample_times(12.0, [(0.9, 1.3), (5.0, 5.4)])
+    times = [t for t, _ in codexgate.sample_times(12.0, [(0.9, 1.3), (5.0, 5.4)])]
     assert times[:5] == [0.0, 0.5, 1.4, 1.5, 2.0]
     assert not any(a <= t < b for t in times for a, b in [(0.9, 1.3), (5.0, 5.4)])
 
@@ -194,11 +194,31 @@ def test_promo_fades_follow_storyboard(tmp_path):
 
 def test_contact_sheet_covers_first_two_seconds(tmp_path):
     video = _clip(tmp_path / "v.mp4", 12.0)
-    assert codexgate.sample_times(12.0)[:5] == [0.0, 0.5, 1.0, 1.5, 2.0]
+    assert [t for t, _ in codexgate.sample_times(12.0)][:5] == [0.0, 0.5, 1.0, 1.5, 2.0]
     sheet = codexgate.contact_sheet(video, tmp_path / "sheet.jpg")
     from PIL import Image
     with Image.open(sheet) as im:
         assert im.size == (codexgate.CELL[0] * codexgate.COLS, codexgate.CELL[1] * 3)  # 12장 → 3줄
+
+
+def test_samples_cover_every_scene_even_short_ones():
+    scenes = [{"from": 0.0, "to": 1.8, "text": "훅"}, {"from": 1.8, "to": 6.0, "text": "길다"},
+              {"from": 6.0, "to": 6.7, "text": "짧다"}, {"from": 6.7, "to": 9.0, "text": "끝"}]
+    rows = codexgate.sample_times(9.0, [(6.0, 6.3)], scenes)
+    later = rows[5:]
+    assert [n for _, n in later].count(2) == 2  # 2초 넘는 장면은 2장
+    assert any(n == 3 for _, n in later)  # 0.7초 장면도 한 장
+    assert all(not (6.0 <= t < 6.3) for t, _ in rows)
+    assert [t for t, _ in rows] == sorted(t for t, _ in rows)
+
+
+def test_contact_sheet_grows_with_scenes(tmp_path):
+    video = _clip(tmp_path / "v.mp4", 12.0)
+    scenes = [{"from": k * 1.0, "to": k * 1.0 + 1.0, "text": str(k)} for k in range(12)]
+    sheet = codexgate.contact_sheet(video, tmp_path / "sheet.jpg", scenes=scenes)
+    from PIL import Image
+    with Image.open(sheet) as im:
+        assert im.size[1] >= codexgate.CELL[1] * 4  # 첫 2초 5장 + 장면 10장 안팎
 
 
 @pytest.fixture

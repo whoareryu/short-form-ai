@@ -46,9 +46,11 @@ PROMPT = """너는 인스타그램 릴스를 게시 직전에 검수하는 한�
 이미지와 아래 글만 보고 판정한다. 한국어로 답한다.
 
 릴스 종류: {kind}
-접촉 시트: 왼쪽 위부터 시간 순서. 칸마다 왼쪽 위에 시각(초)을 적었다. 첫 다섯 칸은 0~2초를 0.5초 간격으로 뽑았다.
+접촉 시트: 왼쪽 위부터 시간 순서. 칸마다 왼쪽 위에 시각(초)과 장면 번호(#n, timeline의 n번째 항목)를 적었다.
+첫 다섯 칸은 0~2초를 0.5초 간격으로, 그 뒤는 장면마다 1~2장을 그 장면 안에서 뽑았다.
 한 장면은 몇 초 동안 이어지므로 이웃한 여러 칸에 같은 화면·같은 문구가 보이는 것은 반복이 아니라 같은 장면이다.
-장면마다 언제 무슨 글이 뜨는지는 texts_json의 timeline에 있다(있을 때).
+장면 목록(from·to 초, 그 구간에 뜨는 글)은 texts_json의 timeline이다. timeline의 글이 시트에 안 보인다고 지적하기 전에
+그 장면 번호의 칸을 확인한다. 칸이 없는 장면이 있으면 그 사실만 적고 실패 사유로 삼지 않는다.
 
 <texts_json>
 {texts}
@@ -112,30 +114,48 @@ def duration(video: Path) -> float:
     return float(out.strip())
 
 
-def sample_times(total: float, fades: list[tuple[float, float]] = ()) -> list[float]:
-    """첫 2초는 0.5초 간격, 그 뒤 고르게. 장면 전환 페이드(두 장면이 겹쳐 보이는 구간) 안이면 끝난 뒤로 옮긴다
-    (겹친 글자를 잘못 짚지 않게)."""
-    early = [t for t in EARLY if t < total]
-    start = 2.5
-    later = [round(start + (total - 0.3 - start) * k / (LATER - 1), 2) for k in range(LATER)] if total > start + 1 else []
-
+def sample_times(total: float, fades: list[tuple[float, float]] = (),
+                 scenes: list[dict] = ()) -> list[tuple[float, int | None]]:
+    """(시각, 장면 번호) 목록. 첫 2초는 0.5초 간격. 그 뒤는 장면(timeline의 from·to·text)마다 1장, 2초 이상이면 2장을
+    장면 안에서 뽑는다(고르게 뽑으면 짧은 장면을 놓친다). 장면을 모르면 고르게 LATER장. 장면 전환 페이드(두 장면이 겹쳐
+    보이는 구간) 안이면 끝난 뒤로 옮긴다(겹친 글자를 잘못 짚지 않게)."""
     def clear(t: float) -> float:
         for a, b in fades:
             if a <= t < b:
                 return round(min(b + 0.1, total - 0.05), 2)
         return t
-    return [clear(t) for t in early + later]
+
+    def scene_at(t: float) -> int | None:
+        hits = [k for k, sc in enumerate(scenes, 1) if sc["from"] <= t < sc["to"]]
+        return hits[-1] if hits else None
+
+    early = [clear(t) for t in EARLY if t < total]
+    if scenes:
+        later = []
+        for sc in scenes:
+            a, b = max(float(sc["from"]), 0.0), min(float(sc["to"]), total - 0.05)
+            if b <= a:
+                continue
+            picks = [a + (b - a) / 3, a + (b - a) * 2 / 3] if b - a >= 2.0 else [a + (b - a) / 2]
+            later += [clear(round(t, 2)) for t in picks]
+        later = [t for t in later if all(abs(t - e) >= 0.25 for e in early)]
+    else:
+        start = 2.5
+        later = [clear(round(start + (total - 0.3 - start) * k / (LATER - 1), 2)) for k in range(LATER)] \
+            if total > start + 1 else []
+    times = early + sorted(set(later))
+    return [(t, scene_at(t)) for t in times]
 
 
-def contact_sheet(video: Path, dest: Path, fades: list[tuple[float, float]] = ()) -> Path:
-    """대표 프레임을 시간 순서로 COLS칸씩 붙인 한 장(칸마다 시각 표시)."""
-    times = sample_times(duration(video), fades)
+def contact_sheet(video: Path, dest: Path, fades: list[tuple[float, float]] = (), scenes: list[dict] = ()) -> Path:
+    """대표 프레임을 시간 순서로 COLS칸씩 붙인 한 장(칸마다 시각과 장면 번호 #n 표시, 칸 수는 장면 수만큼 늘어난다)."""
+    times = sample_times(duration(video), fades, scenes)
     rows = -(-len(times) // COLS)
     sheet = Image.new("RGB", (CELL[0] * COLS, CELL[1] * rows), (0, 0, 0))
     draw = ImageDraw.Draw(sheet)
     font = _font(28)
     with tempfile.TemporaryDirectory(prefix="cutpick-sheet-") as tmp:
-        for k, t in enumerate(times):
+        for k, (t, scene) in enumerate(times):
             png = Path(tmp) / f"{k}.png"
             subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", f"{t:.2f}", "-i", str(video), "-frames:v", "1",
                             str(png)], check=True)
@@ -143,8 +163,9 @@ def contact_sheet(video: Path, dest: Path, fades: list[tuple[float, float]] = ()
                 cell = im.convert("RGB").resize(CELL)
             x, y = (k % COLS) * CELL[0], (k // COLS) * CELL[1]
             sheet.paste(cell, (x, y))
-            draw.rectangle((x, y, x + 90, y + 40), fill=(0, 0, 0))
-            draw.text((x + 8, y + 4), f"{t:.1f}s", font=font, fill=(255, 230, 0))
+            label = f"{t:.1f}s" + (f" #{scene}" if scene else "")
+            draw.rectangle((x, y, x + 150, y + 40), fill=(0, 0, 0))
+            draw.text((x + 8, y + 4), label, font=font, fill=(255, 230, 0))
     sheet.save(dest, quality=88)
     return dest
 
@@ -299,7 +320,8 @@ def review(folder: Path, video: str, kind: str, base: Path, *, judge: Judge = ju
         try:
             texts = texts_for(folder, video, kind, variants_dir)
             with tempfile.TemporaryDirectory(prefix="cutpick-review-") as tmp:
-                sheet = contact_sheet(path, Path(tmp) / "sheet.jpg", fades_for(folder, kind, variants_dir))
+                sheet = contact_sheet(path, Path(tmp) / "sheet.jpg", fades_for(folder, kind, variants_dir),
+                                      texts.get("timeline") or [])
                 verdict = judge(sheet, texts, audio_facts(path, music_free(folder, kind)), kind)
         except (CodexError, OSError, ValueError, KeyError, subprocess.SubprocessError) as e:
             verdict = Verdict(False, [], f"{type(e).__name__}: {e}")
