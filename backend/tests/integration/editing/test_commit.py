@@ -11,7 +11,16 @@ from apps.editing.domain.errors import StorageUnavailable
 from core.matrix.grid_oracle_database_manager import get_session_factory
 from core.matrix.grid_zion_session_manager import SESSION_COOKIE, create_session, revoke_session
 from main import app
-from tests.integration.editing.conftest import AUTH, JOBS, OWNER, PROJECTS, claim, complete, create_uploaded_project
+from tests.integration.editing.conftest import (
+    AUTH,
+    JOBS,
+    OWNER,
+    PROJECTS,
+    claim,
+    complete,
+    create_uploaded_project,
+    tracked_persons_result,
+)
 
 
 @pytest.fixture
@@ -76,6 +85,54 @@ def test_merged_persons_are_committed(client, storage):
             saved = session.execute(text("SELECT protagonist_person_ids FROM editing_projects WHERE id = :id"),
                                     {"id": project_id}).scalar_one()
         assert saved == ["p1", "p3"]
+    finally:
+        with get_session_factory().begin() as session:
+            session.execute(text("DELETE FROM editing_jobs WHERE project_id = :id"), {"id": project_id})
+            session.execute(text("DELETE FROM editing_projects WHERE id = :id"), {"id": project_id})
+
+
+def test_split_person_is_committed(client, storage):
+    """나눈 인물과 트랙은 다음 요청(새 세션)에서도 보이고, 주인공은 나눈 인물 id로 저장되고 트랙 id로 나간다."""
+    project_id = create_uploaded_project(client, storage)
+    try:
+        complete(client, storage, claim(client), tracked_persons_result())
+        assert client.post(f"{PROJECTS}/{project_id}/persons/split", json={"track_ids": ["t2"]}).status_code == 200
+        persons = client.get(f"{PROJECTS}/{project_id}").json()["persons"]
+        assert [p["person_id"] for p in persons] == ["p1", "s1", "p2"]
+        assert [t["track_id"] for t in persons[1]["members"][0]["tracks"]] == ["t2"]
+        client.post(f"{PROJECTS}/{project_id}/protagonist", json={"person_ids": ["s1"]})
+        with get_session_factory().begin() as session:
+            saved = session.execute(text("SELECT protagonist_person_ids FROM editing_projects WHERE id = :id"),
+                                    {"id": project_id}).scalar_one()
+        assert saved == ["s1"]
+        payload = claim(client)["payload"]
+        assert (payload["protagonist_person_ids"], payload["protagonist_track_ids"]) == ([], ["t2"])
+    finally:
+        with get_session_factory().begin() as session:
+            session.execute(text("DELETE FROM editing_jobs WHERE project_id = :id"), {"id": project_id})
+            session.execute(text("DELETE FROM editing_projects WHERE id = :id"), {"id": project_id})
+
+
+def test_feedback_and_download_are_committed(client, storage):
+    from tests.integration.editing.conftest import complete
+
+    project_id = create_uploaded_project(client, storage)
+    try:
+        complete(client, storage, claim(client), {"media_kind": "silent", "persons": []})
+        client.post(f"{PROJECTS}/{project_id}/protagonist", json={"person_ids": [], "blur_enabled": False})
+        complete(client, storage, claim(client), {"transcript": []})
+        complete(client, storage, claim(client), {"shorts": [
+            {"short_id": "sh1", "title": "t", "style": "full_subtitle", "start": 0, "end": 2,
+             "edl": {"version": 1, "cuts": [{"start": 0, "end": 2}]}}]})
+        complete(client, storage, claim(client), {"outputs": [{"short_id": "sh1", "output_name": "shorts/sh1.mp4"}]})
+        assert client.put(f"{PROJECTS}/{project_id}/shorts/sh1/feedback", json={"rating": "good"}).status_code == 200
+        assert client.post(f"{PROJECTS}/{project_id}/shorts/sh1/download").status_code == 204
+        [short] = client.get(f"{PROJECTS}/{project_id}/shorts").json()["shorts"]
+        assert short["feedback"]["rating"] == "good"
+        with get_session_factory().begin() as session:
+            count = session.execute(text("SELECT count FROM editing_short_downloads WHERE project_id = :id"),
+                                    {"id": project_id}).scalar_one()
+        assert count == 1
     finally:
         with get_session_factory().begin() as session:
             session.execute(text("DELETE FROM editing_jobs WHERE project_id = :id"), {"id": project_id})

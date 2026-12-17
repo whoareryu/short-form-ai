@@ -6,12 +6,14 @@
 from datetime import datetime, timedelta
 from uuid import UUID, uuid4
 
+from apps.editing.app.dtos.feedback_dtos import ShortFeedbackDto
 from apps.editing.app.dtos.settings import EditingSettings
 from apps.editing.app.ports.output.clock import Clock
 from apps.editing.app.ports.output.job_repository import JobRepository
 from apps.editing.app.ports.output.project_repository import ProjectRepository
 from apps.editing.domain.entities.job import Job
 from apps.editing.domain.entities.project import Project
+from apps.editing.domain.entities.short_feedback import ShortFeedback
 from apps.editing.domain.value_objects.short import Short
 from apps.editing.domain.errors import (
     DailyProjectLimitReached,
@@ -115,6 +117,12 @@ def media_kind_of(project: Project) -> MediaKind:
     return project.media_kind
 
 
+def protagonist_payload(project: Project) -> dict:
+    """작업자에게 보낼 주인공(계약 3장). 트랙을 떼어 낸 인물·나눈 인물은 person_id가 아니라 트랙 id로 보낸다."""
+    person_ids, track_ids = project.protagonist_targets()
+    return {"protagonist_person_ids": list(person_ids), "protagonist_track_ids": list(track_ids)}
+
+
 def plan_payload(project: Project) -> dict:
     card = project.end_card
     return {
@@ -122,7 +130,7 @@ def plan_payload(project: Project) -> dict:
         "transcript": transcript_payload(project.transcript),
         "end_card": {"channel_name": card.channel_name if card else None, "video_url": card.video_url if card else None},
         # 리프레이밍(주인공 얼굴을 따라 자르기)은 plan이 EDL reframe으로 계산한다(docs/design/worker-reframe.md 4.1)
-        "protagonist_person_ids": list(project.protagonist_person_ids),
+        **protagonist_payload(project),
         "reframe_enabled": project.reframe_enabled,
     }
 
@@ -130,7 +138,7 @@ def plan_payload(project: Project) -> dict:
 def render_payload(project: Project, shorts: tuple[Short, ...]) -> dict:
     """처음 렌더는 모든 숏폼을, 훅 제목을 고친 재렌더는 그 숏폼 하나만 담는다."""
     return {
-        "protagonist_person_ids": list(project.protagonist_person_ids),
+        **protagonist_payload(project),
         "blur_enabled": project.blur_enabled,
         "shorts": [
             {"short_id": s.short_id, "index": s.index, "title": s.title, "style": s.style.value,
@@ -149,3 +157,9 @@ def promo_render_payload(project: Project, short: Short | None = None) -> dict:
     if short is None:
         [short] = project.shorts
     return {"storyboard": dict(short.edl), "photos": [p.name for p in project.photos]}
+
+
+def to_feedback_dto(feedback: ShortFeedback) -> ShortFeedbackDto:
+    """평가 응답과 숏폼 목록이 함께 쓴다."""
+    return ShortFeedbackDto(rating=feedback.rating.value, reasons=[r.value for r in feedback.reasons],
+                            note=feedback.note, updated_at=feedback.updated_at)

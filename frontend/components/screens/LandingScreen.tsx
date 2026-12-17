@@ -44,7 +44,7 @@ const FEATURES = [
     title: "영상 편집: 긴 영상 하나를 숏폼 여러 편으로",
     desc: "AI가 이야기 흐름을 보고 볼 만한 구간을 2~5개 고른 뒤, 주인공 둘레로 9:16 화면을 다시 잡고 자막을 입혀요. 주인공이 아닌 얼굴은 기본으로 흐리게 가려요.",
     steps: ["영상 올리기", "주인공 고르기", "자막 확인", "숏폼 받기"],
-    facts: ["10분 이하", "1080p 이하", "처리 약 5~15분"],
+    facts: ["30분 이하", "1080p 이하", "처리 약 5~15분"],
     href: "/video",
     cta: "숏폼 편집하기",
     stage: <FaceStage />,
@@ -181,7 +181,7 @@ export function LandingScreen() {
                     </span>
                     <span className="flex flex-col gap-1">
                       <span className="text-[14px] font-semibold text-fg">긴 영상 올리기</span>
-                      <span className="text-[12px] text-fg-muted">10분 이하 · 1080p 이하</span>
+                      <span className="text-[12px] text-fg-muted">30분 이하 · 1080p 이하</span>
                     </span>
                   </div>
                   <div className="flex flex-col gap-3 px-1 pb-1">

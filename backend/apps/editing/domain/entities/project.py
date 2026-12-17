@@ -13,14 +13,16 @@ from apps.editing.domain.errors import (
     InvalidValue,
     RetryLimitExceeded,
     TooManyMergedPersons,
+    TracksUnavailable,
     UnknownPerson,
     UnknownSegment,
     UnknownShort,
+    UnknownTrack,
     UploadIncomplete,
 )
 from apps.editing.domain.value_objects.artifact_name import validate_artifact_name
 from apps.editing.domain.value_objects.end_card import EndCard
-from apps.editing.domain.value_objects.person import Person
+from apps.editing.domain.value_objects.person import Person, PersonTrack
 from apps.editing.domain.value_objects.photo import PHOTO_TYPES, Photo
 from apps.editing.domain.value_objects.short import Short
 from apps.editing.domain.value_objects.statuses import (
@@ -65,6 +67,20 @@ _FREE_RETRY_FAILURES = (FailureCode.WORKER_UNAVAILABLE,)
 def _unique(ids: list[str], what: str) -> None:
     if len(set(ids)) != len(ids):
         raise InvalidValue(f"{what}가 중복된다")
+
+
+def _first_thumbnail(tracks: Sequence[PersonTrack]) -> str | None:
+    return next((t.thumbnail_name for t in tracks if t.thumbnail_name), None)
+
+
+def _check_tracks(persons: Sequence[Person]) -> None:
+    """트랙 목록은 모든 인물에 있거나 모두 없다(예전 작업자). 있으면 track_id가 겹치지 않고 인물마다 얼굴 썸네일이 있다."""
+    given = [p.tracks is not None for p in persons]
+    if any(given) and not all(given):
+        raise InvalidValue("트랙 목록은 모든 인물에 있거나 모두 없어야 한다")
+    _unique([t.track_id for p in persons for t in p.tracks or ()], "track_id")
+    if any(p.tracks is not None and _first_thumbnail(p.tracks) is None for p in persons):
+        raise InvalidValue("인물마다 썸네일이 있는 트랙이 하나 이상 있어야 한다")
 
 
 class Project:
@@ -261,6 +277,7 @@ class Project:
     def record_preprocessing(self, media_kind: MediaKind, persons: Sequence[Person], now: datetime) -> None:
         self._require(S.PREPROCESSING)
         _unique([p.person_id for p in persons], "person_id")
+        _check_tracks(persons)
         self._media_kind = media_kind
         self._persons = tuple(persons)
         self._move(S.AWAITING_PROTAGONIST, now)
@@ -300,12 +317,52 @@ class Project:
         self._updated_at = now
         return True
 
-    def reset_persons(self, now: datetime) -> bool:
-        """합친 인물을 전처리가 묶은 그대로 되돌린다. 합친 것이 없으면 False."""
+    def split_person(self, track_ids: Sequence[str], now: datetime) -> bool:
+        """한 인물의 트랙 일부를 떼어 새 인물(s1, s2…)로 만든다. 새 인물은 떼어 낸 인물 바로 뒤에 서고 묶음 밖에 따로 선다.
+
+        떼는 쪽과 남는 쪽 모두 얼굴 썸네일이 있는 트랙이 하나 이상이어야 한다. 나눠 만든 인물의 트랙 전부를 다시 보내면
+        (같은 요청의 재전송) 바꾸지 않고 False."""
         self._require(S.AWAITING_PROTAGONIST)
-        if all(p.merged_into is None for p in self._persons):
+        if any(p.tracks is None for p in self._persons):  # 인물이 없으면 아래에서 UnknownTrack
+            raise TracksUnavailable("이 영상은 인물별 트랙 목록이 없어 인물을 나눌 수 없다")
+        if not track_ids:
+            raise InvalidValue("나눌 트랙이 하나 이상 있어야 한다")
+        _unique(list(track_ids), "track_id")
+        owner = {t.track_id: p.person_id for p in self._persons for t in self.tracks_of(p.person_id)}
+        if set(track_ids) - set(owner):
+            raise UnknownTrack("없는 트랙 id가 있다")
+        sources = {owner[t] for t in track_ids}
+        if len(sources) != 1:
+            raise InvalidValue("한 번에 한 인물의 트랙만 나눌 수 있다")
+        source = self._person(sources.pop())
+        current = self.tracks_of(source.person_id)
+        moved = tuple(t for t in current if t.track_id in set(track_ids))
+        rest = tuple(t for t in current if t.track_id not in set(track_ids))
+        if not rest and source.split_from is not None:
             return False
-        self._persons = tuple(replace(p, merged_into=None) for p in self._persons)
+        if _first_thumbnail(moved) is None or _first_thumbnail(rest) is None:
+            raise InvalidValue("나누는 쪽과 남는 쪽 모두 얼굴이 보이는 트랙이 하나 이상 있어야 한다")
+        ids = {p.person_id for p in self._persons}
+        new_id = next(f"s{n}" for n in range(1, len(ids) + 2) if f"s{n}" not in ids)
+        new = Person(new_id, _first_thumbnail(moved), tracks=moved, split_from=source.person_id)
+        persons = []
+        for p in self._persons:
+            if p.person_id != source.person_id:
+                persons.append(p)
+                continue
+            if p.split_from is not None:  # 나눠 만든 인물은 트랙을 직접 줄인다(작업자가 만든 인물은 그대로 두고 계산한다)
+                p = replace(p, tracks=rest, thumbnail_name=_first_thumbnail(rest))
+            persons += [p, new]
+        self._persons = tuple(persons)
+        self._updated_at = now
+        return True
+
+    def reset_persons(self, now: datetime) -> bool:
+        """합치고 나눈 인물을 전처리가 묶은 그대로 되돌린다. 합치거나 나눈 것이 없으면 False."""
+        self._require(S.AWAITING_PROTAGONIST)
+        if all(p.merged_into is None and p.split_from is None for p in self._persons):
+            return False
+        self._persons = tuple(replace(p, merged_into=None) for p in self._persons if p.split_from is None)
         self._updated_at = now
         return True
 
@@ -385,7 +442,7 @@ class Project:
         updated = []
         for s in self._shorts:
             if s.short_id in outputs:
-                s = s.with_output(outputs[s.short_id])
+                s = s.with_output(outputs[s.short_id], now)
                 if s.short_id in edls:
                     s = replace(s, edl=edls[s.short_id])
                 if s.short_id in styles:
@@ -418,6 +475,15 @@ class Project:
             return None
         self._start_rerender(now)
         return replace(target, style=style)
+
+    def finished_short(self, short_id: str) -> Short:
+        """결과 영상이 있는 숏폼. done이거나, 재렌더 중이라 예전 영상이 남아 있을 때만 있다(평가·다운로드 기록)."""
+        if not (self._status == S.DONE or self._is_rerendering()):
+            raise InvalidStateTransition(f"결과 영상이 아직 없다({self._status})")
+        target = next((s for s in self._shorts if s.short_id == short_id), None)
+        if target is None:
+            raise UnknownShort("없는 숏폼 id다")
+        return target
 
     def _short_to_rerender(self, short_id: str) -> Short:
         self._require(S.DONE)
@@ -518,6 +584,43 @@ class Project:
     def persons(self) -> tuple[Person, ...]:
         """전처리가 묶은 인물 전부(합친 인물 포함)."""
         return self._persons
+
+    def _person(self, person_id: str) -> Person:
+        found = next((p for p in self._persons if p.person_id == person_id), None)
+        if found is None:
+            raise UnknownPerson("없는 인물 id다")
+        return found
+
+    def tracks_of(self, person_id: str) -> tuple[PersonTrack, ...]:
+        """인물의 지금 트랙(목록 순서). 작업자가 만든 인물은 나눠 간 트랙을 뺀 것. 트랙 목록이 없는 예전 결과는 빈 튜플."""
+        person = self._person(person_id)
+        if person.split_from is not None:
+            return person.tracks or ()
+        taken = {t.track_id for p in self._persons if p.split_from is not None for t in p.tracks or ()}
+        return tuple(t for t in person.tracks or () if t.track_id not in taken)
+
+    def thumbnail_of(self, person_id: str) -> str:
+        """인물 썸네일 산출물 이름. 트랙을 떼어 냈으면 원래 썸네일이 떼어 낸 얼굴일 수 있어 남은 첫 썸네일 트랙의 것."""
+        person = self._person(person_id)
+        tracks = self.tracks_of(person_id)
+        if person.tracks is None or tracks == person.tracks:
+            return person.thumbnail_name
+        return _first_thumbnail(tracks) or person.thumbnail_name
+
+    def protagonist_targets(self) -> tuple[tuple[str, ...], tuple[str, ...]]:
+        """작업자에게 보낼 주인공 (person_id들, track_id들). 트랙을 떼어 내지 않은 작업자 인물은 person_id로, 나눈 인물과
+        트랙을 떼어 낸 인물은 지금 트랙 id로 보낸다. 떼어 낸 인물의 person_id를 보내면 작업자가 떼어 낸 낯선 트랙(과
+        near_person_id가 그 인물인 트랙)을 흐리지 않기 때문이다."""
+        person_ids: list[str] = []
+        track_ids: list[str] = []
+        for pid in self._protagonist_person_ids:
+            person = self._person(pid)
+            tracks = self.tracks_of(pid)
+            if person.split_from is None and (person.tracks is None or tracks == person.tracks):
+                person_ids.append(pid)
+            else:
+                track_ids += [t.track_id for t in tracks]
+        return tuple(person_ids), tuple(track_ids)
 
     def members_of(self, person_id: str) -> tuple[Person, ...]:
         """보이는 인물(대표) 묶음의 원래 인물들, 목록 순서. 합치지 않은 인물은 자기 자신만."""

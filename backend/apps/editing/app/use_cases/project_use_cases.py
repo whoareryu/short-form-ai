@@ -22,6 +22,8 @@ from apps.editing.app.dtos.project_dtos import (
     ProjectSummaryDto,
     SelectProtagonistCommand,
     ShortDto,
+    SplitPersonCommand,
+    TrackDto,
     TranscriptSegmentDto,
 )
 from apps.editing.app.dtos.settings import EditingSettings
@@ -41,11 +43,13 @@ from apps.editing.app.ports.input.project_use_cases import (
     ResetPersons,
     RetryProject,
     SelectProtagonist,
+    SplitPerson,
 )
 from apps.editing.app.ports.output.clock import Clock
 from apps.editing.app.ports.output.job_repository import JobRepository
 from apps.editing.app.ports.output.object_storage import ObjectStorage
 from apps.editing.app.ports.output.project_repository import ProjectRepository
+from apps.editing.app.ports.output.short_feedback_repository import ShortFeedbackRepository
 from apps.editing.app.use_cases._shared import (
     compose_payload,
     enqueue_job,
@@ -55,8 +59,10 @@ from apps.editing.app.use_cases._shared import (
     media_kind_of,
     plan_payload,
     promo_render_payload,
+    protagonist_payload,
     reap_stale_jobs_for_project,
     render_payload,
+    to_feedback_dto,
     transcript_payload,
 )
 from apps.editing.domain.entities.project import Project
@@ -68,17 +74,18 @@ from apps.editing.domain.value_objects.statuses import JobKind, ProjectKind, Pro
 
 
 def _to_project_dto(project: Project, storage: ObjectStorage, settings: EditingSettings) -> ProjectDto:
-    def thumbnail_url(p: Person) -> str:
-        return storage.presign_get(project.artifact_key(p.thumbnail_name),
-                                   expires_seconds=settings.presign_expires_seconds)
+    def url(name: str) -> str:
+        return storage.presign_get(project.artifact_key(name), expires_seconds=settings.presign_expires_seconds)
+
+    def member(m: Person) -> PersonMemberDto:
+        tracks = [TrackDto(track_id=t.track_id, thumbnail_url=url(t.thumbnail_name) if t.thumbnail_name else None)
+                  for t in project.tracks_of(m.person_id)]
+        return PersonMemberDto(person_id=m.person_id, thumbnail_url=url(project.thumbnail_of(m.person_id)),
+                               tracks=tracks, split_from=m.split_from)
 
     persons = [
-        PersonDto(
-            person_id=p.person_id,
-            thumbnail_url=thumbnail_url(p),
-            members=[PersonMemberDto(person_id=m.person_id, thumbnail_url=thumbnail_url(m))
-                     for m in project.members_of(p.person_id)],
-        )
+        PersonDto(person_id=p.person_id, thumbnail_url=url(project.thumbnail_of(p.person_id)),
+                  members=[member(m) for m in project.members_of(p.person_id)])
         for p in project.visible_persons
     ]
     source_url = None
@@ -272,8 +279,25 @@ class MergePersonsService(MergePersons):
         return _to_project_dto(project, self._storage, self._settings)
 
 
+class SplitPersonService(SplitPerson):
+    """인물 선택 단계에서 한 인물의 트랙 일부를 떼어 새 인물로 만든다. 작업을 만들지 않아 진행 중 한도를 보지 않는다."""
+
+    def __init__(self, projects: ProjectRepository, storage: ObjectStorage, clock: Clock,
+                 settings: EditingSettings) -> None:
+        self._projects = projects
+        self._storage = storage
+        self._clock = clock
+        self._settings = settings
+
+    def execute(self, cmd: SplitPersonCommand) -> ProjectDto:
+        project = load_project(self._projects, cmd.project_id, for_update=True, owner_id=cmd.owner_id)
+        if project.split_person(cmd.track_ids, self._clock.now()):
+            self._projects.save(project)
+        return _to_project_dto(project, self._storage, self._settings)
+
+
 class ResetPersonsService(ResetPersons):
-    """합친 인물을 전처리가 묶은 그대로 되돌린다."""
+    """합치고 나눈 인물을 전처리가 묶은 그대로 되돌린다."""
 
     def __init__(self, projects: ProjectRepository, storage: ObjectStorage, clock: Clock,
                  settings: EditingSettings) -> None:
@@ -309,7 +333,7 @@ class SelectProtagonistService(SelectProtagonist):
         self._projects.save(project)
         payload = {
             "media_kind": media_kind_of(project).value,
-            "protagonist_person_ids": list(project.protagonist_person_ids),
+            **protagonist_payload(project),
             "blur_enabled": project.blur_enabled,
         }
         enqueue_job(self._jobs, project, JobKind.ANALYZE, payload, self._clock, self._settings)
@@ -350,13 +374,16 @@ class ConfirmTranscriptService(ConfirmTranscript):
 
 
 class ListShortsService(ListShorts):
-    def __init__(self, projects: ProjectRepository, storage: ObjectStorage, settings: EditingSettings) -> None:
+    def __init__(self, projects: ProjectRepository, feedbacks: ShortFeedbackRepository, storage: ObjectStorage,
+                 settings: EditingSettings) -> None:
         self._projects = projects
+        self._feedbacks = feedbacks
         self._storage = storage
         self._settings = settings
 
     def execute(self, project_id: UUID, owner_id: UUID) -> list[ShortDto]:
         project = load_project(self._projects, project_id, owner_id=owner_id)
+        feedbacks = {f.short_id: f for f in self._feedbacks.list_for_project(project.id)}
         return [
             ShortDto(
                 short_id=s.short_id,
@@ -373,6 +400,7 @@ class ListShortsService(ListShorts):
                 )
                 if s.output_name
                 else None,
+                feedback=to_feedback_dto(feedbacks[s.short_id]) if s.short_id in feedbacks else None,
             )
             for s in project.shorts
         ]

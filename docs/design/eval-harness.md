@@ -2,7 +2,7 @@
 
 허브: [루트 CLAUDE.md](../../CLAUDE.md)
 
-`docs/plans/planA.md` 11장 합격 기준을 기계가 재는 도구다. 지표와 기준값은 11장 표 그대로이고(`harness/tools/evalkit/metrics.py`의 `THRESHOLDS` 한곳), 에이전트가 새로 만들지 않는다. 정답 라벨은 사람이 만든다. 에이전트가 만든 것은 지표 계산 코드, 라벨 파일 형식, 라벨 후보 도구, 결과 표 출력이다. 번호판(결정으로 제외)과 위치 분할은 범위 밖이다.
+`docs/plans/planA.md` 11장 합격 기준을 기계가 재는 도구다. 지표와 기준값은 11장 표 그대로이고(`harness/tools/evalkit/metrics.py`의 `THRESHOLDS` 한곳), 에이전트가 새로 만들지 않는다. 정답 라벨은 AI가 1차 초안을 달고 사람이 검수 화면에서 고쳐 저장한 것만 쓴다. 에이전트가 만든 것은 지표 계산 코드, 라벨 파일 형식, 초안·후보 도구, 검수 화면, 결과 표 출력이다. 번호판(결정으로 제외)과 위치 분할은 범위 밖이다.
 
 ## 1. 흐름과 사람이 할 일
 
@@ -10,8 +10,8 @@
 | --- | --- | --- |
 | 1 | 사람 | 평가 영상을 고른다(11장 표: 얼굴 블러 30초 클립 10개, 2~6명 영상 10개, STT 깨끗한·시끄러운 클립 5개씩, 분위기 20개, 숏폼 분할 10개, 성능용 10분 1080p). 클립 이름은 파일 이름에 쓸 수 있는 짧은 id(`c01` 등) |
 | 2 | 사람(GPU PC) | 클립마다 `cd worker && .venv/bin/python -m runner.local <영상> --out <산출물>/<클립>`. 성능을 잴 클립은 옆 터미널에서 `nvidia-smi --query-gpu=memory.used --format=csv,noheader,nounits -lms 500 > <산출물>/<클립>/vram.log`(측정 방법은 `docs/review-verification/worker-gpu-pc.md`와 같다). LLM 비용이 드는 단계라 사람이 돌린다 |
-| 3 | 도구 | `worker/.venv/bin/python -m harness.tools.evalkit.candidates <산출물> <라벨>`: 산출물로 라벨 후보를 만든다(정답 아님) |
-| 4 | 사람 | 라벨을 고친다(2장). 고친 절만 `"confirmed": true`로 바꾼다 |
+| 3 | 도구 | `worker/.venv/bin/python -m harness.tools.evalkit.candidates <산출물> <라벨>`: 산출물로 라벨 후보(AI 초안)를 만든다. 2단계 없이 영상만 있으면 6장의 `draft`를 쓴다 |
+| 4 | 사람 | 검수 화면(6장)에서 라벨을 고치고 고친 절만 "검수 완료"로 저장한다(`"confirmed": true`, `"reviewed": true`) |
 | 5 | 사람 | 라벨 폴더를 R2에 올린다(git에 넣지 않는다. 11장 "평가 데이터는 R2"). 도구는 로컬 폴더만 읽고 올리지 않는다 |
 | 6 | 도구 | `worker/.venv/bin/python -m harness.tools.evalkit.evaluate <라벨> <산출물>`: 지표 표(마크다운)를 낸다. 끝 코드: 판정한 기준이 하나라도 실패면 1, 판정한 기준이 하나도 없으면(모두 자료 없음, 표 아래 "판정된 기준 없음") 2, 아니면 0. 빈 평가를 통과로 보지 않으려는 것이다 |
 
@@ -22,6 +22,8 @@
 **경고: 후보를 고치지 않고 `confirmed`만 `true`로 바꾸면 파이프라인이 자기 답과 비교되어 만점이 나온다. STT `sentences`는 사람이 듣고 직접 고친 문장과 시각이어야 하고, `silences`(무음 구간)와 `faces.frames`의 놓친 얼굴·사람 id는 사람이 영상을 보며 표시해야 한다. 고치지 않은 절은 확정하지 않는다.** 후보 파일 맨 위 `source` 칸에도 같은 경고가 짧게 들어 있다.
 
 `<라벨>/<클립>.json` 하나에 절(faces, stt, mood, split)을 둔다. 클립마다 필요한 절만 확정하면 된다. `confirmed`가 `true`가 아닌 절은 평가에서 빠지고 표 아래 "제외"에 남는다. 확정한 절에 사람이 채울 값이 비었으면 평가가 오류로 멈춘다.
+
+초안 도구(`candidates`, `draft`)는 절마다, 그리고 `faces.frames`의 프레임과 `stt.sentences`의 문장마다 `"reviewed": false`를 붙인다. 평가는 절과 그 안 항목이 모두 `"reviewed": true`인 절만 정답으로 쓰고, 아니면 "검수 안 됨(AI 초안)"으로 빼며 표준 오류에 경고를 낸다(표시가 없으면 검수 안 된 것). AI 초안이 그대로 정답이 되어 평가가 부풀지 않게 하려는 것이다. `reviewed`는 검수 화면 저장이 붙인다. 검수한 `mood`·`split`인데 `report.json`(runner.local 산출물)이 없으면 빼지 않고 그 지표의 실패로 센다(분위기는 불일치, 분할은 그 클립의 컷 하나를 실패로, 표본 칸에 "산출물 없음 <클립>"). 사람 점수(이해 점수)는 산출물 없이도 쓴다. 산출물 폴더 자체가 없는 클립은 전처럼 클립 전체를 "산출물 폴더 없음"으로 뺀다. `draft`는 원본 파일 이름 `video`를, `split.shorts`에 숏폼 구간 참고값(`short_id`, `title`, `start`, `end`)을 더한다.
 
 ```json
 {
@@ -82,6 +84,17 @@
 
 ## 5. 하지 않는 것
 
-- 라벨을 모델로 만들어 정답이라 부르지 않는다. 후보는 `"confirmed": false`로 나오고, 확정은 사람만 한다.
+- 라벨을 모델로 만들어 정답이라 부르지 않는다. 후보는 `"confirmed": false`, `"reviewed": false`로 나오고, 확정은 사람이 검수 화면에서만 한다.
 - R2 업로드, 파이프라인 실행(GPU·LLM 비용), `loop/evals` 수정. `loop/`의 실험 루프는 사람이 `program/`과 `evals/`를 정한 뒤에 이 도구를 평가 명령으로 쓸 수 있다.
-- 테스트는 `harness/tests/test_evalkit.py`(답을 아는 합성 입력).
+- 테스트는 `harness/tests/test_evalkit.py`(답을 아는 합성 입력), `harness/tests/test_evalkit_review.py`(초안·검수 화면·검수 안 된 라벨 제외).
+
+## 6. AI 초안과 검수 화면
+
+영상 한 편을 10분 안에 검수하는 것이 목표다. 명령은 저장소 루트에서 돌린다.
+
+1. 초안: `worker/.venv/bin/python -m harness.tools.evalkit.draft <영상 폴더> <산출물> <라벨>`. 영상(`<클립>.mp4` 등)마다 작업자 분석(얼굴 트랙·인물, 받아쓰기)을 GPU 잠금 안에서 로컬로 돌려 `<산출물>/<클립>/artifacts/analysis/`에 두고(같은 원본은 작업자 분석 캐시를 다시 쓴다), 라벨 초안을 쓴다. 산출물 폴더의 `draft.json`(이전 초안)이나 `report.json`(runner.local)에 적힌 원본의 sha256이 지금 영상과 같을 때만 분석을 다시 돌리지 않는다. `draft.json`이 다르면 다시 분석하고, `report.json`의 원본이 다르거나 없으면 숏폼 산출물이 다른 영상의 것이라 오류로 멈춘다. 이름(확장자 뺀 것)이 같은 영상이 둘이면 오류로 멈춘다. 검출 상자는 화면(0~1) 안으로 잘라 넣는다. LLM 단계는 돌리지 않으므로 숏폼 분할·분위기를 평가하려면 1장 2단계의 runner.local 산출물이 있어야 한다. 있는 라벨은 건너뛴다(`--force`는 검수한 라벨도 덮는다). 얼굴·받아쓰기 모델은 `worker/assets/models/`를 쓰고, GPU 받아쓰기는 작업자 서비스 파일(`worker/deploy/cutpick-worker.service`)처럼 `LD_LIBRARY_PATH`에 venv의 `nvidia/cublas/lib`·`nvidia/cudnn/lib`가 있어야 한다(없으면 `libcublas.so.12`를 못 찾는다).
+2. 검수: `worker/.venv/bin/python -m harness.tools.evalkit.review <라벨> <영상 폴더> [--port 8765]` 뒤 `http://127.0.0.1:8765/`. 의존성 없는 HTML 한 장(`review.html`)이고 127.0.0.1에서만 연다. Host는 그 포트의 `127.0.0.1`·`localhost`만, `Origin`이 있으면 같은 출처만, 저장은 `Content-Type: application/json`만 받는다(다른 사이트의 요청 위조와 DNS 리바인딩을 막는다). 영상 위에 그 시각(1초 라벨 프레임)의 얼굴 상자가, 아래 시간선에 문장·무음·숏폼 구간이 겹쳐 보인다. 영상 위를 끌면 놓친 얼굴 상자를 더하고, 상자를 눌러 id를 바꾸거나(전체 일괄 가능) 지운다. 문장·무음은 시각·글자를 고치고 "시작=지금", "끝=지금", 지우기, 추가를 한다. 분위기와 숏폼 점수는 고른다. 단축키 스페이스(재생), `,` `.`(1초 이동), Delete(상자 지우기).
+3. 저장: 다 본 절만 "검수 완료"를 켜고 저장한다. 검수 표시는 서버가 정한다: 켠 절과 그 항목은 `"confirmed": true`, `"reviewed": true`가 되고, 켜지 않은 절은 보낸 값과 상관없이 절과 항목의 표시가 모두 `false`가 된다(고친 내용만 남는다). 확정할 절에 사람이 채울 값(소리 종류, 분위기, `width`·`height`)이 비었거나, 상자가 화면(0~1) 밖이거나, 문장 시각이 거꾸로거나 글자가 비면 저장을 거절한다. 분위기·분할을 검수 완료로 저장하면 runner.local 산출물이 있어야 평가에서 통과할 수 있다.
+4. 평가: 1장 6단계 `evaluate <라벨> <산출물>`.
+
+데이터 규칙: 고객 영상은 학습·평가 사용에 동의한 것만 영상 폴더에 넣는다. 도구는 로컬 폴더만 읽고 쓰며 밖으로 보내지 않는다. 영상·라벨·산출물은 저장소 밖 폴더에 두고 git에 넣지 않는다.

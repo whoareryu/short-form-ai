@@ -14,11 +14,15 @@ from apps.editing.adapter.inbound.api.schemas.project_schemas import (
     ProjectListResponse,
     ProjectResponse,
     SelectProtagonistRequest,
+    SplitPersonRequest,
+    ShortFeedbackResponse,
     ShortResponse,
     ShortsResponse,
+    SubmitShortFeedbackRequest,
     TranscriptResponse,
     TranscriptSegmentResponse,
 )
+from apps.editing.app.dtos.feedback_dtos import ShortFeedbackDto, SubmitShortFeedbackCommand
 from apps.editing.app.dtos.project_dtos import (
     ConfirmTranscriptCommand,
     CreatedPhotoProjectDto,
@@ -34,6 +38,7 @@ from apps.editing.app.dtos.project_dtos import (
     ProjectPageDto,
     SegmentEdit,
     SelectProtagonistCommand,
+    SplitPersonCommand,
     ShortDto,
     TranscriptSegmentDto,
 )
@@ -50,6 +55,10 @@ def to_create_photo_command(req: CreatePhotoProjectRequest, owner_id: UUID) -> C
 
 def to_merge_command(project_id: UUID, owner_id: UUID, req: MergePersonsRequest) -> MergePersonsCommand:
     return MergePersonsCommand(project_id=project_id, owner_id=owner_id, person_ids=req.person_ids)
+
+
+def to_split_command(project_id: UUID, owner_id: UUID, req: SplitPersonRequest) -> SplitPersonCommand:
+    return SplitPersonCommand(project_id=project_id, owner_id=owner_id, track_ids=req.track_ids)
 
 
 def to_select_command(project_id: UUID, owner_id: UUID, req: SelectProtagonistRequest) -> SelectProtagonistCommand:
@@ -72,6 +81,16 @@ def to_hook_title_command(project_id: UUID, short_id: str, owner_id: UUID,
 def to_style_command(project_id: UUID, short_id: str, owner_id: UUID,
                      req: EditSubtitleStyleRequest) -> EditSubtitleStyleCommand:
     return EditSubtitleStyleCommand(project_id=project_id, owner_id=owner_id, short_id=short_id, style=req.style)
+
+
+def to_feedback_command(project_id: UUID, short_id: str, owner_id: UUID,
+                        req: SubmitShortFeedbackRequest) -> SubmitShortFeedbackCommand:
+    return SubmitShortFeedbackCommand(project_id=project_id, owner_id=owner_id, short_id=short_id,
+                                      rating=req.rating, reasons=req.reasons, note=req.note)
+
+
+def to_feedback_response(dto: ShortFeedbackDto) -> ShortFeedbackResponse:
+    return ShortFeedbackResponse.model_validate(dto.model_dump())
 
 
 def to_project_response(dto: ProjectDto) -> ProjectResponse:

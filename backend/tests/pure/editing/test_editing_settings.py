@@ -28,3 +28,15 @@ def test_plan_limit_env_defaults(monkeypatch):
 def test_plan_limits_must_be_positive(name):
     with pytest.raises(ValidationError):
         Settings(_env_file=None, **{name: 0})
+
+
+def test_upload_limit_default_fits_30_minute_1080p_and_multipart(monkeypatch):
+    """30분 1080p(약 4.5GB)가 들어가고, 기본 파트 크기로 나누면 S3·R2 규칙(파트 5MiB 이상, 1만 개 이하)을 지킨다."""
+    from apps.editing.domain.value_objects.upload_parts import MAX_PARTS, plan_upload_parts
+
+    monkeypatch.delenv("MAX_UPLOAD_BYTES", raising=False)
+    monkeypatch.setattr(deps, "get_settings", lambda: Settings(_env_file=None))
+    settings = deps.get_editing_settings()
+    assert settings.max_upload_bytes == 5 * 1024**3
+    parts = plan_upload_parts(settings.max_upload_bytes, settings.upload_part_bytes)
+    assert settings.upload_part_bytes >= 5 * 1024**2 and len(parts) <= MAX_PARTS

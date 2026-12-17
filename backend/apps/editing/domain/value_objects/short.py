@@ -3,6 +3,7 @@
 import math
 from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
+from datetime import datetime
 from typing import Any
 
 from apps.editing.domain.errors import InvalidValue
@@ -21,6 +22,7 @@ class Short:
     end: float
     edl: Mapping[str, Any] = field(hash=False)
     output_name: str | None = None
+    rendered_at: datetime | None = None  # 출력이 마지막으로 만들어진 시각. 재렌더도 같은 output_name을 써서 이것으로 구별한다
 
     def __post_init__(self) -> None:
         if not self.short_id:
@@ -31,5 +33,5 @@ class Short:
             raise InvalidValue(f"잘못된 구간: {self.start}~{self.end}")
         object.__setattr__(self, "edl", dict(self.edl))
 
-    def with_output(self, name: str) -> "Short":
-        return replace(self, output_name=name)
+    def with_output(self, name: str, rendered_at: datetime | None = None) -> "Short":
+        return replace(self, output_name=name, rendered_at=rendered_at)

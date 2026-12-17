@@ -3,11 +3,12 @@
 import { useCallback, useEffect, useState } from "react";
 import { ConfirmDialog } from "@/components/result/ConfirmDialog";
 import { ShortCard } from "@/components/result/ShortCard";
+import { ShortFeedbackRow } from "@/components/result/ShortFeedbackRow";
 import type { ScreenProps } from "@/components/screens/types";
 import { WorkScene } from "@/components/WorkScene";
 import type { Project, Short, SubtitleStyle } from "@/contracts/editing";
 import { ApiError } from "@/lib/api";
-import { editHookTitle, editSubtitleStyle, getShorts, projectLimitMessage } from "@/lib/editing";
+import { editHookTitle, editSubtitleStyle, getShorts, projectLimitMessage, recordShortDownload } from "@/lib/editing";
 import { minutesKo } from "@/lib/format";
 import { useMediaDuration } from "@/lib/useMediaDuration";
 
@@ -57,6 +58,8 @@ export function ResultScreen({ project, onChange }: ScreenProps) {
 
   const run = async (p: Pending) => {
     setPending(null);
+    // 다운로드를 눌렀다는 기록(fire-and-forget). 실패해도 다운로드는 그대로 한다.
+    for (const s of p.kind === "one" ? [p.short] : list) recordShortDownload(project.id, s.short_id);
     // 다운로드 주소는 서명 주소라 1시간 뒤 만료된다. 누를 때마다 목록을 새로 받아 그 주소로 내려받는다.
     let fresh: Short[];
     try {
@@ -141,6 +144,7 @@ export function ResultScreen({ project, onChange }: ScreenProps) {
                     {s.hook_title !== null && (
                       <HookTitle projectId={project.id} short={s} hookTitle={s.hook_title} onChange={onChange} />
                     )}
+                    <ShortFeedbackRow projectId={project.id} shortId={s.short_id} shortTitle={s.title} initial={s.feedback} photo={photo} />
                   </div>
                 ))}
           </div>

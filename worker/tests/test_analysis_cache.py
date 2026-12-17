@@ -392,8 +392,9 @@ def test_preprocess_second_run_skips_face_scan_with_same_outputs(tmp_path, monke
     n = len(scans)
     second = run(tmp_path / "o2")
     assert n > 0 and len(scans) == n  # 두 번째는 프레임을 보지 않는다
-    assert second == first and first["persons"] == [{"person_id": "p1", "thumbnail_name": "persons/p1.jpg"}]
-    for name in ("persons/p1.jpg", "analysis/faces.json"):
+    assert second == first and first["persons"] == [{"person_id": "p1", "thumbnail_name": "persons/p1.jpg",
+                                                     "tracks": [{"track_id": "t1", "thumbnail_name": "tracks/t1.jpg"}]}]
+    for name in ("persons/p1.jpg", "tracks/t1.jpg", "analysis/faces.json"):  # 캐시 적중에도 트랙 썸네일을 올린다
         assert (tmp_path / "o2" / name).read_bytes() == (tmp_path / "o1" / name).read_bytes()
     assert json.loads((tmp_path / "o2" / "analysis/faces.json").read_text())["tracks"][0]["person_id"] == "p1"
 
@@ -437,3 +438,5 @@ def test_faces_code_covers_imported_helpers():
     # faces/video.py가 회전·HDR 판정과 TO_SDR을 가져오는 파일
     assert {"media/probe.py", "render/compose.py", "faces/plates.py"} <= set(preprocess.FACES_CODE)
     assert code_id(*preprocess.FACES_CODE)  # 모두 실제로 있는 파일
+    # 인물 목록(tracks 포함)을 만드는 파일이 바뀌면 예전 persons.json 캐시(tracks 없음)를 쓰지 않는다
+    assert {"faces/persons.py", "runner/handlers/preprocess.py"} <= set(preprocess.FACES_CODE)

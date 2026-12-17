@@ -1,4 +1,5 @@
-"""preprocess 처리기: 원본에 말소리가 있는지 판정하고, 얼굴을 찾아 인물 목록·썸네일·analysis/faces.json을 올린다.
+"""preprocess 처리기: 원본에 말소리가 있는지 판정하고, 얼굴을 찾아 인물 목록(인물마다 트랙 목록 포함)·썸네일·트랙 썸네일·
+analysis/faces.json을 올린다.
 
 얼굴 찾기는 cv2와 모델 파일이 있을 때만 한다(faces.models). 없으면 지금처럼 persons는 빈 목록이고 아무것도 올리지 않는다.
 설계는 docs/design/worker-face-blur.md 3장.
@@ -14,7 +15,7 @@ from pathlib import Path
 from faces import models as face_models
 from faces import plates as plate_models
 from faces.models import load_models
-from faces.persons import assign_persons, faces_doc, near_persons
+from faces.persons import assign_persons, faces_doc, near_persons, person_tracks
 from faces.plates import PlateTracks, load_plate_detector
 from faces.tracks import SAMPLE_FPS, scan
 from faces.video import sample_frames
@@ -40,20 +41,28 @@ def _media_kind(src: Path, info) -> str:
     return "speech" if 1 - silent / info.duration >= SPEECH_MIN_RATIO else "silent"
 
 
+def _jpeg(image) -> bytes:
+    buf = io.BytesIO()
+    image.save(buf, "JPEG", quality=90)
+    return buf.getvalue()
+
+
 def _scan(src: Path, info, detect, embed, detect_plates=None) -> dict[str, bytes]:
     """얼굴(과 번호판 검출기가 있으면 번호판)을 찾아 {산출물 이름: 내용}과 인물 목록(PERSONS)을 만든다."""
     frames = sample_frames(src, info, SAMPLE_FPS)
     plates = PlateTracks(detect_plates) if detect_plates else None
     tracks = scan(plates.watch(frames) if plates else frames, detect, embed)
     persons, track_person = assign_persons(tracks)
+    doc = faces_doc(tracks, track_person, near_persons(tracks, track_person))
+    clear = {f"t{i}": t for i, t in enumerate(tracks, start=1) if t.thumb is not None}  # faces_doc의 track_id
+    by_person = person_tracks(doc, {i: t.thumb_side for i, t in clear.items()})
     files, listing = {}, []
     for pid, thumb in persons:
-        buf = io.BytesIO()
-        thumb.save(buf, "JPEG", quality=90)
-        name = f"persons/{pid}.jpg"
-        files[name] = buf.getvalue()
-        listing.append({"person_id": pid, "thumbnail_name": name})
-    doc = faces_doc(tracks, track_person, near_persons(tracks, track_person))
+        files[f"persons/{pid}.jpg"] = _jpeg(thumb)
+        listing.append({"person_id": pid, "thumbnail_name": f"persons/{pid}.jpg", "tracks": by_person[pid]})
+        for t in by_person[pid]:
+            if t["thumbnail_name"]:
+                files[t["thumbnail_name"]] = _jpeg(clear[t["track_id"]].thumb)
     if plates:
         doc["plates"] = plates.doc()
     files[FACES_ARTIFACT] = json.dumps(doc).encode("utf-8")
@@ -83,10 +92,12 @@ def _find_persons(src: Path, info, ctx: Context, work: Path) -> list[dict]:
     files = cached("faces", src, lambda: _faces_version(detect, detect_plates),
                    lambda: _scan(src, info, detect, embed, detect_plates))
     persons = json.loads(files[PERSONS])
-    for p in persons:
-        jpg = work / f"{p['person_id']}.jpg"
-        jpg.write_bytes(files[p["thumbnail_name"]])
-        put_artifact(ctx, p["thumbnail_name"], jpg, "image/jpeg")
+    names = [p["thumbnail_name"] for p in persons]
+    names += [t["thumbnail_name"] for p in persons for t in p["tracks"] if t["thumbnail_name"]]
+    for name in names:  # 트랙 썸네일도 complete 전에 올린다(계약 4장)
+        jpg = work / name.replace("/", "-")
+        jpg.write_bytes(files[name])
+        put_artifact(ctx, name, jpg, "image/jpeg")
     doc = work / "faces.json"
     doc.write_bytes(files[FACES_ARTIFACT])
     put_artifact(ctx, FACES_ARTIFACT, doc, "application/json")

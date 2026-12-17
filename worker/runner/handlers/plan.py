@@ -122,7 +122,8 @@ def _ask_llm(segments: list[Segment], run: Runner) -> tuple[list[ShortPlan], str
 def add_reframe(ctx: Context, payload: dict, shorts: list[dict[str, Any]], info: MediaInfo) -> list[dict[str, Any]]:
     """숏폼마다 EDL reframe를 채운다. 꺼졌거나 주인공이 없거나 세로 원본이면 faces.json을 받지도 않는다."""
     ids = payload.get("protagonist_person_ids") or []
-    if not (payload.get("reframe_enabled") and ids) or info.width * 16 <= info.height * 9:
+    track_ids = payload.get("protagonist_track_ids") or []  # 예전 payload는 키가 없다(계약 3장)
+    if not (payload.get("reframe_enabled") and (ids or track_ids)) or info.width * 16 <= info.height * 9:
         return shorts
     with tempfile.TemporaryDirectory(prefix="cutpick-plan-") as tmp:
         try:
@@ -131,7 +132,7 @@ def add_reframe(ctx: Context, payload: dict, shorts: list[dict[str, Any]], info:
             return shorts  # 얼굴 모델 설치 전
         doc = json.loads(path.read_text(encoding="utf-8"))
     for short in shorts:
-        short["edl"]["reframe"] = reframe_keys(doc, ids, short["edl"]["cuts"], info.width, info.height)
+        short["edl"]["reframe"] = reframe_keys(doc, ids, short["edl"]["cuts"], info.width, info.height, track_ids)
         log.info("%s 리프레이밍 키 %d개", short["short_id"], len(short["edl"]["reframe"]))
     return shorts
 

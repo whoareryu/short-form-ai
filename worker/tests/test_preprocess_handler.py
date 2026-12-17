@@ -112,7 +112,9 @@ def test_fake_models_make_person_thumbnail_and_faces_json(tmp_path, monkeypatch,
     urls = lambda put, get: {"put": {n: (out / n).as_uri() for n in put}, "get": {}}  # noqa: E731
     result = handle_preprocess(job, Context(job=job, artifact_urls=urls))
 
-    assert result["persons"] == [{"person_id": "p1", "thumbnail_name": "persons/p1.jpg"}]
+    assert result["persons"] == [{"person_id": "p1", "thumbnail_name": "persons/p1.jpg",
+                                  "tracks": [{"track_id": "t1", "thumbnail_name": "tracks/t1.jpg"}]}]
+    assert Image.open(out / "tracks/t1.jpg").size == (256, 256)  # 트랙 썸네일도 올린다
     assert result["media_kind"] == ("speech" if audio else "silent")  # 무음 영상도 인물을 찾는다
     thumb = Image.open(out / "persons/p1.jpg")
     assert thumb.format == "JPEG" and thumb.size == (256, 256)
@@ -156,7 +158,7 @@ def test_plates_go_into_faces_json_with_face_tracks(tmp_path, monkeypatch):
     urls = lambda put, get: {"put": {n: (out / n).as_uri() for n in put}, "get": {}}  # noqa: E731
     result = handle_preprocess(job, Context(job=job, artifact_urls=urls))
 
-    assert result["persons"] == [{"person_id": "p1", "thumbnail_name": "persons/p1.jpg"}]  # 인물은 그대로
+    assert [p["person_id"] for p in result["persons"]] == ["p1"]  # 인물은 그대로
     doc = json.loads((out / "analysis/faces.json").read_text(encoding="utf-8"))
     assert [t["person_id"] for t in doc["tracks"]] == ["p1"]
     [plate] = doc["plates"]

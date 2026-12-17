@@ -47,6 +47,33 @@ class LlmCostsResponse(BaseModel):
     rows: list[LlmCostRowResponse]
 
 
+class FeedbackReasonCountResponse(BaseModel):
+    reason: str  # bad_cut, bad_subtitle, bad_blur, bad_framing, boring, other
+    count: int
+
+
+class FeedbackRowResponse(BaseModel):
+    project_id: UUID
+    short_id: str
+    rating: str  # good | bad
+    reasons: list[str]
+    note: str | None  # 사용자가 쓴 자유 메모
+    updated_at: datetime
+
+
+class FeedbackReportResponse(BaseModel):
+    """숏폼 평가. 기간은 마지막으로 남기거나 고친 시각(updated_at)으로 자른다."""
+
+    range: str
+    since: datetime
+    total: int
+    good: int
+    bad: int
+    good_ratio: float | None  # good / total. 평가가 없으면 null
+    reasons: list[FeedbackReasonCountResponse]  # 아쉬워요 이유별 수, 많은 것부터
+    recent: list[FeedbackRowResponse]  # 최근 50개, 최근 것부터
+
+
 class CustomerStatsResponse(BaseModel):
     projects: int
     video_projects: int

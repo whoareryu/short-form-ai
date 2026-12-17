@@ -1,4 +1,6 @@
 import type {
+  AbortMultipartRequest,
+  CompleteMultipartRequest,
   ConfirmTranscriptRequest,
   CreatedPhotoProject,
   CreatedProject,
@@ -7,9 +9,14 @@ import type {
   EditHookTitleRequest,
   EditSubtitleStyleRequest,
   MergePersonsRequest,
+  MultipartUpload,
+  PartUrls,
   Project,
   SelectProtagonistRequest,
+  ShortFeedback,
   Shorts,
+  SignPartsRequest,
+  SubmitShortFeedbackRequest,
   Transcript,
 } from "@/contracts/editing";
 import { api, ApiError } from "@/lib/api";
@@ -30,6 +37,13 @@ export const createProject = (req: CreateProjectRequest) => api<CreatedProject>(
 export const createPhotoProject = (req: CreatePhotoProjectRequest) => api<CreatedPhotoProject>(`${P}/photo`, post(req));
 export const reissueUploadUrl = (id: string) => api<CreatedProject>(`${P}/${id}/upload-url`, post());
 export const completeUpload = (id: string) => api<Project>(`${P}/${id}/upload-complete`, post());
+export const startMultipartUpload = (id: string) => api<MultipartUpload>(`${P}/${id}/multipart-upload`, post());
+export const signUploadParts = (id: string, req: SignPartsRequest) =>
+  api<PartUrls>(`${P}/${id}/multipart-upload/parts`, post(req));
+export const completeMultipartUpload = (id: string, req: CompleteMultipartRequest) =>
+  api<Project>(`${P}/${id}/multipart-upload/complete`, post(req));
+export const abortMultipartUpload = (id: string, req: AbortMultipartRequest) =>
+  api<void>(`${P}/${id}/multipart-upload/abort`, post(req));
 export const getProject = (id: string) => api<Project>(`${P}/${id}`);
 export const selectProtagonist = (id: string, req: SelectProtagonistRequest) =>
   api<Project>(`${P}/${id}/protagonist`, post(req));
@@ -43,6 +57,15 @@ export const editHookTitle = (id: string, shortId: string, req: EditHookTitleReq
   api<Project>(`${P}/${id}/shorts/${encodeURIComponent(shortId)}/hook-title`, post(req));
 export const editSubtitleStyle = (id: string, shortId: string, req: EditSubtitleStyleRequest) =>
   api<Project>(`${P}/${id}/shorts/${encodeURIComponent(shortId)}/style`, post(req));
+const shortPath = (id: string, shortId: string) => `${P}/${id}/shorts/${encodeURIComponent(shortId)}`;
+export const submitShortFeedback = (id: string, shortId: string, req: SubmitShortFeedbackRequest) =>
+  api<ShortFeedback>(`${shortPath(id, shortId)}/feedback`, { method: "PUT", body: JSON.stringify(req) });
+export const deleteShortFeedback = (id: string, shortId: string) =>
+  api<void>(`${shortPath(id, shortId)}/feedback`, { method: "DELETE" });
+/** 다운로드를 눌렀다고 알린다(204). 기록일 뿐이라 결과·실패는 무시한다. */
+export function recordShortDownload(id: string, shortId: string): void {
+  api<void>(`${shortPath(id, shortId)}/download`, post()).catch(() => {});
+}
 export const retryProject = (id: string) => api<Project>(`${P}/${id}/retry`, post());
 
 /**
@@ -67,4 +90,111 @@ export function uploadToStorage(
     signal?.addEventListener("abort", () => xhr.abort());
     xhr.send(file);
   });
+}
+
+/** 이 크기를 넘는 원본 영상은 나눠 올린다. 그 이하는 uploadToStorage 한 번. */
+export const MULTIPART_THRESHOLD = 100 * 1024 * 1024;
+const PART_CONCURRENCY = 4;
+const PART_ATTEMPTS = 4; // 파트마다 처음 + 재시도 3번(1·2·4초 뒤)
+const COMPLETE_ATTEMPTS = 3; // 합치기는 일시 오류면 2번 더(2·4초 뒤)
+
+/**
+ * 파트 하나를 올리고 ETag를 돌려준다. R2 CORS가 ETag 헤더를 노출해야 읽을 수 있다.
+ * 조각(Blob)에는 type이 없어 Content-Type을 보내지 않는다(파트 URL은 길이만 서명에 묶는다).
+ */
+function putPart(url: string, part: Blob, onProgress: (loaded: number) => void, signal: AbortSignal): Promise<string> {
+  return new Promise((resolve, reject) => {
+    if (signal.aborted) return reject(new DOMException("aborted", "AbortError"));
+    const xhr = new XMLHttpRequest();
+    xhr.open("PUT", url);
+    xhr.upload.onprogress = (e) => onProgress(e.loaded);
+    xhr.onload = () => {
+      const etag = xhr.getResponseHeader("ETag");
+      if (xhr.status >= 200 && xhr.status < 300 && etag) resolve(etag);
+      else reject(new Error(etag ? `part ${xhr.status}` : "part etag missing"));
+    };
+    xhr.onerror = () => reject(new Error("part network error"));
+    xhr.onabort = () => reject(new DOMException("aborted", "AbortError"));
+    signal.addEventListener("abort", () => xhr.abort(), { once: true });
+    xhr.send(part);
+  });
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * 큰 원본 영상을 파트로 나눠 동시에 4개씩 올리고, 합친 뒤 업로드 완료까지 부른다.
+ * 실패한 파트는 새 URL(만료됐을 수 있다)로 다시 올린다. 끝내 실패하면 올린 파트를 버리고 오류를 던진다.
+ */
+export async function uploadMultipart(
+  id: string,
+  file: File,
+  onProgress: (loaded: number, total: number) => void,
+  signal: AbortSignal,
+): Promise<Project> {
+  const started = await startMultipartUpload(id);
+  const { upload_id, part_size, parts } = started;
+  /** 사용자가 취소했으면 올린 파트를 버리고 멈춘다. 시작을 기다리는 사이에 취소할 수 있어 리스너만으로는 모자란다. */
+  const throwIfCancelled = () => {
+    if (!signal.aborted) return;
+    abortMultipartUpload(id, { upload_id }).catch(() => {}); // 못 버려도 버킷 수명 규칙이 하루 뒤 지운다
+    throw new DOMException("aborted", "AbortError");
+  };
+  throwIfCancelled();
+  const stop = new AbortController(); // 한 파트가 끝내 실패하면 나머지 파트도 멈춘다
+  const onOuterAbort = () => stop.abort();
+  signal.addEventListener("abort", onOuterAbort, { once: true });
+  const loaded = parts.map(() => 0);
+  const etags: string[] = [];
+  const report = () => onProgress(loaded.reduce((a, b) => a + b, 0), file.size);
+
+  async function send(i: number) {
+    const part = parts[i];
+    const from = (part.part_number - 1) * part_size;
+    const blob = file.slice(from, from + part.size);
+    let url = part.upload_url;
+    for (let attempt = 1; ; attempt++) {
+      try {
+        etags[i] = await putPart(url, blob, (n) => ((loaded[i] = n), report()), stop.signal);
+        loaded[i] = part.size;
+        report();
+        return;
+      } catch (e) {
+        loaded[i] = 0;
+        report();
+        if (stop.signal.aborted || attempt >= PART_ATTEMPTS) throw e;
+        await sleep(1000 * 2 ** (attempt - 1));
+        url = (await signUploadParts(id, { upload_id, part_numbers: [part.part_number] })).parts[0].upload_url;
+      }
+    }
+  }
+
+  let next = 0;
+  async function lane() {
+    while (next < parts.length && !stop.signal.aborted) await send(next++);
+  }
+
+  try {
+    await Promise.all(Array.from({ length: Math.min(PART_CONCURRENCY, parts.length) }, lane));
+    if (stop.signal.aborted) throw new DOMException("aborted", "AbortError");
+  } catch (e) {
+    stop.abort();
+    abortMultipartUpload(id, { upload_id }).catch(() => {});
+    throw e;
+  } finally {
+    signal.removeEventListener("abort", onOuterAbort);
+  }
+  throwIfCancelled();
+  const req = { upload_id, parts: parts.map((p, i) => ({ part_number: p.part_number, etag: etags[i] })) };
+  // 합치기가 오래 걸려 503(저장소)이나 502·504·524(터널 시간 초과)가 나면 다시 부른다.
+  // 이미 합쳤으면 서버가 크기 확인으로 이어 가므로 안전하다
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await completeMultipartUpload(id, req);
+    } catch (e) {
+      const transient = e instanceof ApiError && [502, 503, 504, 524].includes(e.status);
+      if (!transient || attempt >= COMPLETE_ATTEMPTS || signal.aborted) throw e;
+      await sleep(2000 * attempt);
+    }
+  }
 }

@@ -32,6 +32,7 @@ from apps.editing.domain.errors import (
     LeaseLost,
     StorageUnavailable,
 )
+from apps.editing.domain.value_objects.person import PersonTrack
 from apps.editing.domain.value_objects.statuses import FailureCode, JobKind, JobStatus, ProjectStatus, SubtitleStyle
 from tests.pure.editing.fakes import (
     SETTINGS,
@@ -76,6 +77,8 @@ class Env:
         """작업자가 결과에 적은 산출물을 저장소에 올린 것처럼 둔다."""
         project = self.projects.get(self.jobs.get(job_id).project_id)
         names = [p.get("thumbnail_name") for p in result.get("persons", []) if isinstance(p, dict)]
+        names += [tr.get("thumbnail_name") for p in result.get("persons", []) if isinstance(p, dict)
+                  for tr in p.get("tracks") or [] if isinstance(tr, dict)]
         names += [o.get("output_name") for o in result.get("outputs", []) if isinstance(o, dict)]
         for name in names:
             if isinstance(name, str) and ".." not in name and not name.startswith("/"):
@@ -211,7 +214,7 @@ def test_speech_flow_to_done(env):
     render = env.claim()
     assert render.kind == "render"
     assert render.payload == {
-        "protagonist_person_ids": ["p1"],
+        "protagonist_person_ids": ["p1"], "protagonist_track_ids": [],
         "blur_enabled": True,
         "shorts": [
             {"short_id": "a", "index": 0, "title": "A", "style": "highlight", "start": 0, "end": 5,
@@ -236,7 +239,7 @@ def test_silent_analysis_creates_plan_job(env):
     plan = env.claim()
     assert plan.kind == "plan" and plan.payload == {"media_kind": "silent", "transcript": [],
                                                     "end_card": {"channel_name": None, "video_url": None},
-                                                    "protagonist_person_ids": [], "reframe_enabled": True}
+                                                    "protagonist_person_ids": [], "protagonist_track_ids": [], "reframe_enabled": True}
 
 
 def test_complete_requires_ownership(env):
@@ -284,6 +287,62 @@ def test_complete_preprocess_requires_uploaded_thumbnails(env):
         env.complete(claimed.job_id, result, upload=False)
     assert project.status == ProjectStatus.PREPROCESSING
     assert env.jobs.get(claimed.job_id).status == JobStatus.RUNNING
+
+
+def tracked_result(*persons):
+    """persons: (person_id, [(track_id, 썸네일 있음)])."""
+    return {"media_kind": "speech", "persons": [
+        {"person_id": pid, "thumbnail_name": f"persons/{pid}.jpg",
+         "tracks": [{"track_id": tid, "thumbnail_name": f"tracks/{tid}.jpg" if thumb else None} for tid, thumb in tracks]}
+        for pid, tracks in persons]}
+
+
+def test_complete_preprocess_keeps_person_tracks(env):
+    project = env.project_preprocessing()
+    claimed = env.claim()
+    env.complete(claimed.job_id, tracked_result(("p1", [("t1", True), ("t3", False)]), ("p2", [("t2", True)])))
+    assert project.status == ProjectStatus.AWAITING_PROTAGONIST
+    assert project.tracks_of("p1") == (PersonTrack("t1", "tracks/t1.jpg"), PersonTrack("t3", None))
+    assert project.tracks_of("p2") == (PersonTrack("t2", "tracks/t2.jpg"),)
+
+
+def test_complete_preprocess_requires_uploaded_track_thumbnails(env):
+    project = env.project_preprocessing()
+    claimed = env.claim()
+    result = tracked_result(("p1", [("t1", True), ("t2", True)]))
+    for name in ("persons/p1.jpg", "tracks/t1.jpg"):
+        env.storage.sizes[project.artifact_key(name)] = 1
+    with pytest.raises(InvalidJobResult, match="tracks/t2.jpg"):
+        env.complete(claimed.job_id, result, upload=False)
+    assert project.status == ProjectStatus.PREPROCESSING
+
+
+@pytest.mark.parametrize(
+    "result",
+    [
+        tracked_result(("p1", [("t1", True)]), ("p2", [("t1", True)])),  # 인물을 건너 겹치는 track_id
+        {**tracked_result(("p1", [("t1", True)])), "persons": [  # 한 인물만 트랙 목록이 있다
+            tracked_result(("p1", [("t1", True)]))["persons"][0], {"person_id": "p2", "thumbnail_name": "p2.jpg"}]},
+        tracked_result(("p1", [("t1", False)])),  # 썸네일 있는 트랙이 없다
+        tracked_result(("p1", [])),
+        tracked_result(("p1", [("", True)])),
+        tracked_result(("p1", [("t" * 101, True)])),
+        {"media_kind": "speech", "persons": [{"person_id": "p1", "thumbnail_name": "p1.jpg",
+                                              "tracks": [{"track_id": "t1", "thumbnail_name": "../x.jpg"}]}]},
+        {"media_kind": "speech", "persons": [{"person_id": "p1", "thumbnail_name": "p1.jpg",
+                                              "tracks": [{"track_id": "t1", "thumbnail_name": "x.jpg", "x": 1}]}]},
+        {"media_kind": "speech", "persons": [{"person_id": "p1", "thumbnail_name": "p1.jpg",
+                                              "tracks": [{"track_id": "t1"}]}]},  # thumbnail_name은 null이라도 적는다
+        tracked_result(("p1", [(f"t{i}", True) for i in range(41)])),  # 트랙 썸네일 40장 초과
+        tracked_result(("p1", [("t0", True)] + [(f"t{i}", False) for i in range(1, 2001)])),  # 트랙 2000개 초과
+    ],
+)
+def test_malformed_preprocess_tracks(env, result):
+    project = env.project_preprocessing()
+    claimed = env.claim()
+    with pytest.raises(InvalidJobResult):
+        env.complete(claimed.job_id, result)
+    assert project.status == ProjectStatus.PREPROCESSING
 
 
 @pytest.mark.parametrize(

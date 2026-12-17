@@ -48,8 +48,9 @@ def client(db_session, ua, monkeypatch):
 
 
 def events(ua: str) -> list[tuple[str, str | None, dict | None]]:
+    """경로순(callback이 login 앞). at은 벽시계라 WSL에서 30초마다 뒤로 점프해 요청 순서를 보장하지 않는다."""
     with get_session_factory().begin() as session:
-        result = session.execute(text("SELECT path, event, detail FROM access_logs WHERE ua = :ua ORDER BY at"),
+        result = session.execute(text("SELECT path, event, detail FROM access_logs WHERE ua = :ua ORDER BY path"),
                                  {"ua": ua})
         return [tuple(r) for r in result]
 
@@ -63,7 +64,7 @@ def callback(client: TestClient, code: str, state: str | None = None):
 def test_web_login_outside_allowlist_is_login_denied_with_hashed_email(client, ua, monkeypatch):
     monkeypatch.setattr(get_settings(), "allowed_emails", "other@example.com")
     assert callback(client, "g").status_code == 302
-    _, (path, event, detail) = events(ua)
+    (path, event, detail), _ = events(ua)
     assert (path, event) == (f"{AUTH}/google/callback", "login_denied")
     assert detail == email_detail(EMAIL, KEY) and detail["email_masked"] == "St***@Example.com"
     assert EMAIL.lower() not in str(detail).lower()
@@ -77,12 +78,12 @@ def test_token_login_outside_allowlist_is_login_denied(client, ua, monkeypatch):
 
 def test_state_mismatch_is_oauth_expired(client, ua):
     callback(client, "g", state="other")
-    assert [e[1] for e in events(ua)] == [None, "oauth_expired"]
+    assert [e[1] for e in events(ua)] == ["oauth_expired", None]
 
 
 def test_bad_code_is_oauth_failed(client, ua):
     callback(client, "bad")
-    assert [e[1] for e in events(ua)] == [None, "oauth_failed"]
+    assert [e[1] for e in events(ua)] == ["oauth_failed", None]
 
 
 def test_invalid_app_token_is_token_invalid(client, ua):
