@@ -7,6 +7,7 @@
 from bisect import bisect_right
 from math import ceil
 
+from faces.timeline import is_protagonist
 from faces.tracks import SAMPLE_FPS
 
 STEP = 1 / SAMPLE_FPS  # 0.2초
@@ -40,14 +41,13 @@ def _center(track: Track, t: float) -> tuple[float, float] | None:
     return x + w / 2, w * h
 
 
-def _split(doc: dict, protagonist_ids: list[str]) -> tuple[list[Track], list[Track]]:
-    """(주인공 트랙, 그 밖 트랙). 주인공 기준은 흐리지 않는 트랙과 같다(`faces/timeline.py`의 `blur_tracks`의 반대)."""
-    keep = set(protagonist_ids)
+def _split(doc: dict, protagonist_ids: list[str], track_ids: list[str] = ()) -> tuple[list[Track], list[Track]]:
+    """(주인공 트랙, 그 밖 트랙). 주인공 기준은 흐리지 않는 트랙과 같다(`faces/timeline.py`의 `is_protagonist`)."""
+    people, own = set(protagonist_ids), set(track_ids)
     mine, others = [], []
     for t in doc.get("tracks", []):
         if t["boxes"]:
-            protagonist = t.get("person_id") in keep or t.get("near_person_id") in keep
-            (mine if protagonist else others).append(sorted(t["boxes"]))
+            (mine if is_protagonist(t, people, own) else others).append(sorted(t["boxes"]))
     return mine, others
 
 
@@ -73,9 +73,10 @@ def _pick(tracks: list[Track], t: float) -> tuple[int, float] | None:
     return best and (best[0], best[1])
 
 
-def judge(doc: dict, protagonist_ids: list[str], cuts: list[dict], width: int, height: int) -> tuple[float, float]:
+def judge(doc: dict, protagonist_ids: list[str], cuts: list[dict], width: int, height: int,
+          track_ids: list[str] = ()) -> tuple[float, float]:
     """(주인공 얼굴이 보이는 출력 시간 비율, 주인공과 다른 얼굴이 크롭 폭보다 멀리 떨어져 함께 나오는 비율). 2.1의 3·4번."""
-    mine, others = _split(doc, protagonist_ids)
+    mine, others = _split(doc, protagonist_ids, track_ids)
     cw = crop_ratio(width, height)
     total = visible = apart = 0
     for _, _, points in _samples(cuts):
@@ -139,14 +140,16 @@ def _thin(points: list[tuple[float, float]]) -> list[tuple[float, float]]:
     return keep
 
 
-def reframe_keys(doc: dict, protagonist_ids: list[str], cuts: list[dict], width: int, height: int) -> list[dict]:
-    """EDL reframe 키 목록 `[{t, cx, cy}]`. 리프레이밍이 맞지 않으면 빈 목록(지금 배치). 2.1의 네 조건을 본다."""
-    if not protagonist_ids or width * 16 <= height * 9:
+def reframe_keys(doc: dict, protagonist_ids: list[str], cuts: list[dict], width: int, height: int,
+                 track_ids: list[str] = ()) -> list[dict]:
+    """EDL reframe 키 목록 `[{t, cx, cy}]`. 리프레이밍이 맞지 않으면 빈 목록(지금 배치). 2.1의 네 조건을 본다.
+    track_ids는 payload `protagonist_track_ids`(인물을 나눈 경우)."""
+    if not (protagonist_ids or track_ids) or width * 16 <= height * 9:
         return []
-    visible, apart = judge(doc, protagonist_ids, cuts, width, height)
+    visible, apart = judge(doc, protagonist_ids, cuts, width, height, track_ids)
     if visible < MIN_VISIBLE or apart >= MAX_APART:
         return []
-    mine, _ = _split(doc, protagonist_ids)
+    mine, _ = _split(doc, protagonist_ids, track_ids)
     cw = crop_ratio(width, height)
     keys: list[tuple[float, float]] = []
     for _, end, points in _samples(cuts):

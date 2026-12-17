@@ -61,6 +61,24 @@ P1 = (slice(730, 830), slice(70, 200))  # 주인공 상자 안쪽
 OUTSIDE = (slice(900, 1020), slice(800, 1000))
 
 
+@pytest.mark.parametrize("extra, kept", [
+    ({"protagonist_person_ids": ["p1"]}, "t1"),  # 예전 payload: protagonist_track_ids 키 없음
+    ({"protagonist_person_ids": [], "protagonist_track_ids": ["t1"]}, "t1"),  # 인물을 나눠 트랙으로 고름
+    ({"protagonist_person_ids": ["p2"], "protagonist_track_ids": []}, "t2"),
+    ({"protagonist_person_ids": [], "protagonist_track_ids": ["t2"]}, "t2"),
+])
+def test_load_blur_tracks_reads_person_and_track_ids(tmp_path, extra, kept):
+    (tmp_path / "analysis").mkdir()
+    (tmp_path / "analysis/faces.json").write_text(json.dumps(FACES), encoding="utf-8")
+    job = Job(job_id="j1", project_id="p1", kind="render", attempt=1, payload={}, source_url="")
+    ctx = Context(job=job, artifact_urls=lambda put, get: {"put": {}, "get": {n: (tmp_path / n).as_uri() for n in get}})
+    work = tmp_path / "work"
+    work.mkdir()
+    blurred = render.load_blur_tracks(ctx, {"blur_enabled": True, **extra}, work)
+    other = next(t for t in FACES["tracks"] if t["track_id"] != kept)
+    assert [b[0][1] for b in blurred] == [other["boxes"][0][1]]
+
+
 def test_blur_hides_other_face_keeps_protagonist_and_rest(checker_video, tmp_path):
     plain = run(checker_video, tmp_path / "a", blur=False)
     blurred = run(checker_video, tmp_path / "b", blur=True)
