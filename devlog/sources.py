@@ -21,12 +21,21 @@ FIRST_DAY = date(2026, 12, 1)  # 첫 커밋 날이 1일차
 IMAGE_DIRS = ("worker/out/screens/auto", "worker/out/screens/public")
 SHORTS_DIR = "worker/out"  # 그 아래 <원본 이름>/shorts/*.mp4
 # 숏츠 프레임은 사람이 나오지 않는 CC BY 원본에서 만든 것만 쓴다(초상권은 CC가 허락하지 않는다).
-# 원본 이름 → 캡션 출처 줄(작가, 제목, 주소, 라이선스). 새 원본은 라이선스를 확인하고 여기 적는다.
+# 원본 이름 → 출처 표기(작가, 제목 · 주소 · 라이선스와 버전, YouTube CC는 CC BY 3.0). 새 원본은 라이선스를 확인하고
+# 여기 적는다. 개발 일지는 캡션에, 전후 비교는 영상 끝 마무리 카드에(beforeafter.end_credit) 넣는다.
 SOURCE_CREDITS = {
-    "silent-camping": "Andrei Lazăr, Silent Camping & Sunrise Hike · youtu.be/W59wcBSNHRU · CC BY",
-    "silent-barcelona": "Alex Ray, BARCELONA - Fujifilm X-T50 · youtu.be/ploYMRDX3Ns · CC BY",
-    "ba-wicklow-mountains": "LuciannFilm, Free to use 4k drone footage | Wicklow Mountains, Ireland · youtu.be/PrltbUtix4g · CC BY",
-    "ba-flowers-macro": "Not in Potato Quality(Efrain Lopez), 4K - Macro with flowers · youtu.be/FXhnu4kzgI0 · CC BY",
+    "silent-camping": "Andrei Lazăr, Silent Camping & Sunrise Hike · youtu.be/W59wcBSNHRU · CC BY 3.0",
+    "silent-barcelona": "Alex Ray, BARCELONA - Fujifilm X-T50 · youtu.be/ploYMRDX3Ns · CC BY 3.0",
+    "ba-wicklow-mountains": "LuciannFilm, Free to use 4k drone footage | Wicklow Mountains, Ireland · youtu.be/PrltbUtix4g · CC BY 3.0",
+    "ba-flowers-macro": "Not in Potato Quality(Efrain Lopez), 4K - Macro with flowers · youtu.be/FXhnu4kzgI0 · CC BY 3.0",
+}
+# 원본 이름 → 화면에 제작자 워터마크가 보이는지(사람이 원본을 고르게 훑어 보고 적는다, 2026-12-17). 여기 없는 원본은
+# 확인하지 않은 것으로 보고 쓰지 않는다(fail closed). 워터마크가 보이는 원본은 가리지 않고 쓰지 않는다
+WATERMARK = {
+    "silent-camping": False,  # 12장 고르게 뽑아 봄: 영어 자막은 박혀 있지만 제작자 표시 없음
+    "silent-barcelona": False,  # 12장 고르게 뽑아 봄
+    "ba-wicklow-mountains": False,  # 앞 14초 제목·263초 뒤 크레딧은 beforeafter.CLEAN으로 피한다
+    "ba-flowers-macro": True,  # 제작자 이름이 영상 내내 자리를 바꿔 나온다
 }
 IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png"}
 MIN_IMAGE_SIDE = 720  # 긴 변이 이보다 작은 이미지(얼굴 썸네일, 축소 프레임)는 화면에 키우면 뭉개진다
@@ -127,13 +136,19 @@ def captures(root: Path, day: date) -> list[Path]:
     return kept[:MAX_CAPTURES]
 
 
+def watermark_free(name: str) -> bool:
+    """워터마크가 없다고 확인한 원본만 True(확인 기록이 없거나 보이면 False)."""
+    return WATERMARK.get(name) is False
+
+
 def shorts(root: Path, day: date) -> list[Path]:
-    """그날 만든 숏츠 영상. 출처 목록에 있는 원본(폴더 이름)마다 가장 최근에 만든 결과의 첫 편 하나만."""
+    """그날 만든 숏츠 영상. 출처 목록에 있고 워터마크가 없다고 확인한 원본(폴더 이름)마다 가장 최근에 만든 결과의 첫 편 하나만."""
     base = root / SHORTS_DIR
     if not base.is_dir():
         return []
     videos = [p for p in base.glob("**/shorts/*.mp4")
               if "artifacts" not in p.parts and p.parent.parent.name in SOURCE_CREDITS
+              and watermark_free(p.parent.parent.name)
               and inside(p, [base]) and _on_day(p, day)]
     latest: dict[str, tuple[float, Path]] = {}  # 원본 영상 이름 → (만든 시각, 결과 폴더)
     for p in videos:

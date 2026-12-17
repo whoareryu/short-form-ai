@@ -21,28 +21,28 @@
 - 테스트: `worker/.venv/bin/python -m pytest -q devlog/tests`(`scripts/check.sh`가 돌린다. 효과음은 `tests/conftest.py`가 가짜를 끼운다)
 
 ## 파일
-- `sources.py`: 재료(그날 커밋, N일차, 우리 화면 캡처, 출처 목록에 있는 원본의 숏츠 프레임)와 원본 출처 목록 `SOURCE_CREDITS`
+- `sources.py`: 재료(그날 커밋, N일차, 우리 화면 캡처, 출처 목록에 있는 원본의 숏츠 프레임)와 원본 출처 목록 `SOURCE_CREDITS`와 워터마크 확인 기록 `WATERMARK`(없으면 쓰지 않는다)
 - `script.py`: `claude -p` 대본과 응답 검증(문장 규칙·기계 검사는 `studio/wording.py`)
 - `privacy.py`: 비밀처럼 보이는 문자열 거름, 허용 폴더 검사, 얼굴 흐림(worker `faces` 검출기)
 - `frames.py`: 장면 정지 화면, 글자·숫자·기록 카드, 안내 화면
 - `make.py`, `video.py`: 장면 잇기·음성 FFmpeg 명령, 음성 길이에 장면 맞추기, 효과음(worker `render.sfx`)
 - `codexgate.py`: 게시 전 codex 교차검증(접촉 시트·글·소리 측정 → 판정 JSON, 근거 없는 글자 지적은 한 번 다시 받고 빼기, 고칠 수 있으면 다시 만들기, 최대 3번, 안 되면 올리지 않음)
 - `ocrcheck.py`: 화면 글자 OCR 대조(장면마다 프레임 → RapidOCR 한국어 → 자막 단위 일치 점수, 0.8 미만이면 실패, 웹 오류 문구가 읽히면 실패). 배포 때 `python -m devlog.ocrcheck`로 모델을 미리 받는다
-- `beforeafter.py`: 전후 비교 릴스(원본 화면 가득 훑기·음성 훅 → CutPick이 고른 장면 화면 가득 → 마무리 카드), 워터마크 원본 제외(`WATERMARKED`)·글자 없는 구간(`CLEAN`), 교차검증 지적으로 문구만 다시 쓰는 `rework`
+- `beforeafter.py`: 전후 비교 릴스(원본 화면 가득 훑기·음성 훅 → CutPick이 고른 장면 화면 가득 → 마무리 카드), 워터마크 확인한 원본만(`sources.WATERMARK`)·글자 없는 구간(`CLEAN`), CC BY 표기는 영상 끝(`end_credit`), 교차검증 지적으로 문구만 다시 쓰는 `rework`(숫자는 EDL 사실과 대조, 대기열 폴더의 `edl.json`)
 - `hashtags.py`: 해시태그 묶음 돌려 쓰기(고르기, 3일 뒤 인사이트 모으기, 낮은 묶음 교체)
 - `publish.py`: 인스타그램 릴스 게시(R2 서명 주소 → 컨테이너 → 상태 확인 → 게시), 인사이트 조회, 만료 없는 시스템 사용자 토큰
 - `unpublish.py`: 계정 릴스 목록에서 중복 후보 찾기(`posts.json` 같은 kind+source, 캡션 첫 줄), 지정한 릴스 지우기(`DELETE /<IG_MEDIA_ID>`)
 - `daily.py`: 매일 만들기(인사이트 모으기 → 만들기, 이미 게시한 날·커밋 없는 날 건너뜀)
 - `variantqueue.py`: 변형 편 게시 전 검사(하위 프로세스) → 대기열 넣기, `gate.json`·`gate.jsonl` 기록, 게시 직전 재확인 함수 `gate_problem`
-- `post.py`: 종류별 하루 한 편 게시(19:00 그날 개발 일지, 12:00 전후 비교 대기열(`var-` 항목 먼저, 올리기 전 `gate.json` 재확인), `posts.json` 기록. 대기열 `meta.json`의 `plan_id`·`tags`가 있으면 기록에 옮긴다)
+- `post.py`: 종류별 하루 한 편 게시(19:00 그날 개발 일지, 12:00 전후 비교 대기열(`var-` 항목 먼저, 올리기 전 `gate.json` 재확인, 전후 비교 편은 워터마크 확인 기록과 `render` 스펙이 없으면 `queue/failed/`로), `posts.json` 기록. 대기열 `meta.json`의 `plan_id`·`tags`가 있으면 기록에 옮긴다)
 - `screens.py`, `capture/`: 화면 자동 캡처(가짜 API로 우리 화면을 찍고 달라진 것만 `worker/out/screens/auto/`에)
 - `promoreel.py`, `imagegen/`: 가상 상품 홍보 릴스(구상 `claude -p` → FLUX 사진 → 서비스 홍보 영상 코드 → 12:00 대기열), 교차검증 지적으로 같은 사진에서 다시 만들기 `rework`
 - `deploy/`: 매일 실행 설정(systemd 서비스·타이머)
 
 ## 규칙
 - `worker/.venv`를 쓰고 worker의 `render`·`llm`·`plan` 모듈을 import해 재사용한다. worker 파일은 여기서 고치지 않는다.
-- 이미지는 `worker/out/screens/auto/`(자동 캡처, 가짜 데이터·사람 없는 예시 미디어만)와 `worker/out/screens/public/`(사람이 수동 캡처를 보고 공개해도 된다고 옮긴 것)와 `SOURCE_CREDITS`에 있는 원본(사람이 나오지 않는 CC BY 영상)의 `worker/out/**/shorts/`, 가상 상품 릴스의 생성 사진(사람·글자·로고 없음, 사용자 결정 2026-12-14)만 쓴다. 가상 상품 릴스는 영상 내내 "가상 상품 · AI 예시"를, 캡션 첫 줄에 가상 브랜드 안내를 넣는다. 남의 영상 속 사람은 넣지 않는다. 재료 단계는 `.env`를 읽지 않는다. 게시 단계만 `devlog/.env`(비밀 값, git 무시)를 읽는다.
-- 캡션 해시태그는 고정 `#CutPick #개발일지` + 묶음 3개(`hashtags.SETS`, 그날 `hashtags.json`에 기록). 게시 3일 뒤 조회수를 모아 낮은 묶음을 바꾼다(설계 9절). 인사이트 실패는 경고만 하고 게시는 계속한다. 인사이트를 모을 때 토큰을 `GET /me`로 확인하고, 실패하면 경고와 함께 `scripts/notify.sh`(없으면 건너뜀)로 알린다(토큰은 넣지 않는다). 쓴 원본은 캡션에 출처를 붙인다.
+- 이미지는 `worker/out/screens/auto/`(자동 캡처, 가짜 데이터·사람 없는 예시 미디어만)와 `worker/out/screens/public/`(사람이 수동 캡처를 보고 공개해도 된다고 옮긴 것)와 `SOURCE_CREDITS`에 있고 워터마크가 없다고 확인한(`WATERMARK`) 원본(사람이 나오지 않는 CC BY 영상)의 `worker/out/**/shorts/`, 가상 상품 릴스의 생성 사진(사람·글자·로고 없음, 사용자 결정 2026-12-14)만 쓴다. 가상 상품 릴스는 영상 내내 "가상 상품 · AI 예시"를, 캡션 첫 줄에 가상 브랜드 안내를 넣는다. 남의 영상 속 사람은 넣지 않는다. 재료 단계는 `.env`를 읽지 않는다. 게시 단계만 `devlog/.env`(비밀 값, git 무시)를 읽는다.
+- 캡션 해시태그는 고정 `#CutPick #개발일지` + 묶음 3개(`hashtags.SETS`, 그날 `hashtags.json`에 기록). 게시 3일 뒤 조회수를 모아 낮은 묶음을 바꾼다(설계 9절). 인사이트 실패는 경고만 하고 게시는 계속한다. 인사이트를 모을 때 토큰을 `GET /me`로 확인하고, 실패하면 경고와 함께 `scripts/notify.sh`(없으면 건너뜀)로 알린다(토큰은 넣지 않는다). 쓴 원본은 출처를 붙인다: 개발 일지는 캡션에, 전후 비교는 영상 끝 마무리 카드에(제작자, 제목, 주소, CC BY 3.0, 편집됨, 사용자 결정 2026-12-17).
 - 그날 커밋은 운영 폴더(`~/srv/short-form`) git 기록으로 센다. 운영 단위는 `git pull`을 하지 않고 운영 폴더 갱신은 `scripts/deploy.sh`로만 하므로, 배포하지 않은 커밋은 세지 않는다.
 - 게시는 사람 확인 없이 자동이다(사용자 결정 2026-12-10). 캡션에 `#CutPick #개발일지`가 없으면 올리지 않는다.
 - 변형(`var-`)은 게시 전 검사를 통과한 편만 넣는다. 통과·실패 모두 `out/gate.jsonl`에 한 줄(`at, batch, row, source, pass, failed, metrics, video_sha256, caption_sha256`, `harness/checks/post_check.py`가 읽는다), 실패는 `scripts/notify.sh`로 알리고 편 폴더는 그대로 둔다. 같은 배치의 같은 편이 `gate.jsonl`에 이미 있으면 다시 검사·알리지 않는다(다시 보려면 그 줄을 지운다). 항목 폴더의 `gate.json`과 sha256이 다르거나 없으면 `post.py`가 올리지 않고 `queue/failed/`로 옮긴 뒤 알린다. 넣을 때 캡션 바이트를 바꾸지 않는다. `out/queue/PAUSE-var` 파일이 있으면 넣지도 고르지도 않는다(다른 항목은 그대로, 지우면 다시 돈다). 3A 기간에는 `reelqueue.pick`이 `var-`를 먼저 고른다(하루 게시 수는 그대로)

@@ -5,6 +5,8 @@
 종류마다 그날 이미 올렸으면 아무것도 하지 않는다. 기록은 posts.json.
 올리기 직전 모든 종류를 codex로 교차검증한다(devlog/codexgate.py). 통과하지 못하면 올리지 않고 알린다(대기열 항목은
 queue/failed/로). var-는 기존 gate.json 재확인을 먼저 하고 그 뒤에 교차검증한다.
+전후 비교 편(promo-·var-가 아닌 항목)은 워터마크가 없다고 확인한 원본이고 render 스펙이 있어야 교차검증으로 넘긴다.
+아니면 queue/failed/로 옮기고 알린다.
 """
 
 import argparse
@@ -19,7 +21,7 @@ import httpx
 
 from devlog import ROOT, codexgate, daily, reelqueue, variantqueue
 from devlog.publish import PublishError, load_config, publish
-from devlog.sources import KST
+from devlog.sources import KST, watermark_free
 
 POSTS = reelqueue.POSTS
 LINK_KEYS = ("plan_id", "tags")  # 대기열 meta에 있으면 posts.json에 옮긴다(기획 연결, 설계 insights-report 8장)
@@ -34,6 +36,17 @@ def _review(folder: Path, video: str, kind: str, base: Path) -> codexgate.Verdic
     k = codexgate.kind_of(folder, kind)
     return codexgate.review(folder, video, k, base, fixer=codexgate.default_fixer(folder, k),
                             variants_dir=ROOT / "studio" / "data" / "variants")
+
+
+def _beforeafter_problem(folder: Path) -> str | None:
+    """전후 비교 편을 올리면 안 되는 이유. 워터마크가 없다고 확인하지 않은 원본, 다시 만들 render 스펙이 없는 예전 구성
+    편(배경음악을 빼기 전 music 표시 편 포함)은 올리지 않는다."""
+    meta = reelqueue.read_meta(folder) or {}
+    if not watermark_free(meta.get("source", "")):
+        return "워터마크가 없다고 확인하지 않은 원본이다(devlog/sources.py WATERMARK)"
+    if not meta.get("render"):
+        return "예전 구성 편이다(render 스펙이 없어 다시 만들 수 없다, devlog.beforeafter로 새로 만든다)"
+    return None
 
 
 def _read(base: Path) -> list[dict]:
@@ -172,6 +185,12 @@ def run(today: date, base: Path, send: Callable[[Path, str], str | None] = _send
             dest = reelqueue.reject(folder)
             print(f"게시 막음: {folder.name}: {problem}. {dest}로 옮김", file=sys.stderr)
             notify("CutPick 3A: 게시 직전 재확인 실패", f"{folder.name}: {problem}. queue/failed/로 옮겼다")
+            return 1
+    if kind == "beforeafter" and codexgate.kind_of(folder, kind) == "beforeafter":
+        if problem := _beforeafter_problem(folder):
+            dest = reelqueue.reject(folder)
+            print(f"게시 막음: {folder.name}: {problem}. {dest}로 옮김", file=sys.stderr)
+            notify("CutPick: 전후 비교 게시 막음", f"{folder.name}: {problem}. queue/failed/로 옮겼다")
             return 1
     try:
         verdict = (review or _review)(folder, video, kind, base)

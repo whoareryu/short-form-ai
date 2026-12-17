@@ -4,7 +4,7 @@ from datetime import date
 import httpx
 import pytest
 
-from devlog import codexgate, post, reelqueue
+from devlog import codexgate, post, reelqueue, sources
 from devlog.publish import PublishError
 
 TODAY = date(2026, 12, 12)
@@ -31,6 +31,16 @@ def reviews(monkeypatch):
     return r
 
 
+@pytest.fixture(autouse=True)
+def watermark_checked(monkeypatch):
+    """테스트 대기열의 가짜 원본은 워터마크가 없다고 확인한 것으로 둔다(확인 기록이 없는 원본은 post가 거부한다)."""
+    for name in ("s", "t", "old", "new", "camping", "barcelona", "flowers", "ba-x"):
+        monkeypatch.setitem(sources.WATERMARK, name, False)
+
+
+RENDER = {"render": {"cuts": "edl.json"}}  # 새 구성 편 표시(다시 만들 수 있는 스펙)
+
+
 def _devlog(base, name=DAY, published=False):
     d = base / name
     d.mkdir(parents=True)
@@ -44,7 +54,7 @@ def _devlog(base, name=DAY, published=False):
 def _queue(base, source="s", short_id="1"):
     reel = base / f"{source}{short_id}.mp4"
     reel.write_bytes(b"r")
-    return reelqueue.add(base, source, short_id, reel, "cap", {})
+    return reelqueue.add(base, source, short_id, reel, "cap", RENDER)
 
 
 def _posts(base, records):
@@ -477,7 +487,7 @@ def test_post_pause_var_skips_var_but_posts_others(tmp_path):
     _var(tmp_path)
     reel = tmp_path / "b.mp4"
     reel.write_bytes(b"b")
-    reelqueue.add(tmp_path, "ba-x", "1", reel, "cap", {})
+    reelqueue.add(tmp_path, "ba-x", "1", reel, "cap", RENDER)
     (tmp_path / "queue" / reelqueue.PAUSE_VAR).touch()
     send = Sender()
     assert post.run(TODAY, tmp_path, send, kind="beforeafter") == 0
@@ -533,3 +543,19 @@ def test_var_gate_recheck_runs_before_codex(tmp_path, monkeypatch):
     assert post.run(TODAY, tmp_path, Sender(), kind="beforeafter", review=review, notify=lambda *a: None) == 1
     assert review.calls == []  # 기존 재확인에서 막히면 codex까지 가지 않는다
     assert (tmp_path / reelqueue.QUEUE / reelqueue.FAILED / folder.name).is_dir()
+
+
+@pytest.mark.parametrize("source, meta, why", [
+    ("unchecked", RENDER, "워터마크가 없다고 확인하지 않은"),  # sources.WATERMARK에 없다
+    ("ba-flowers-macro", RENDER, "워터마크가 없다고 확인하지 않은"),  # 워터마크가 보인다
+    ("camping", {"audio": {"music": False}}, "예전 구성"),  # 배경음악은 없지만 render 스펙이 없는 예전 편
+])
+def test_post_rejects_beforeafter_without_watermark_check_or_render(tmp_path, reviews, source, meta, why, capsys):
+    reel = tmp_path / "r.mp4"
+    reel.write_bytes(b"r")
+    item = reelqueue.add(tmp_path, source, "1", reel, "cap", meta)
+    send, notes = Sender(), []
+    assert post.run(TODAY, tmp_path, send, kind="beforeafter", notify=lambda t, b: notes.append(b)) == 1
+    assert send.calls == [] and reviews.calls == [] and not item.exists()
+    assert (tmp_path / "queue" / "failed" / item.name).is_dir()
+    assert why in capsys.readouterr().err and why in notes[0]

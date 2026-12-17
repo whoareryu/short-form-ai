@@ -1,7 +1,7 @@
 """인스타 데모 릴스: 원본 빨리 훑기(기본 3초, 화면 가득) → CutPick 숏폼 → 마무리 카드(기본 3초), 1080x1920.
 
 사용(저장소 루트): worker/.venv/bin/python devlog/scripts/demo_reel.py <원본> <숏폼 mp4> <출력 mp4> \
-    --source-label "말 없는 10분 캠핑 영상" --credit "원본: ... (CC BY)" [--mute-short]
+    --source-label "말 없는 10분 캠핑 영상" --credit "원본: ...\n주소 · CC BY 3.0 · CutPick으로 편집됨" [--mute-short]
     원본 훑기는 화면을 꽉 채우고(가운데를 잘라), 위에 큰 제목 테이프, 아래에 원본 길이 막대와 빨리 감는 재생 막대를 둔다.
     --strong <시작초> <끝초>를 주면 첫 화면을 바꾼다: 0초부터 그 원본 구간(숏폼의 가장 센 장면)을 화면 가득 STRONG_FULL초
     보이고, 이어서 위 절반은 원본 빨리 훑기·아래 절반은 그 장면으로 나눠 맞댄다(큰 제목은 가운데 이음매).
@@ -39,6 +39,8 @@ PANEL = INK + (TAPE_ALPHA,)  # 막대 뒤 잉크 판(테이프와 같은 불투�
 HALF = H // 2  # 위아래 맞대기의 이음매
 STRONG_FULL = 0.8  # 가장 센 장면을 화면 가득 보이는 길이(초), 그 뒤 위아래 맞대기
 SPLIT_TRACK_Y = 640  # 맞대기 위 절반 안 원본 길이 막대(이음매의 큰 제목 테이프보다 위)
+LABEL = 48  # 화면 글자 최소 크기(px). 끝 화면 출처 표기(크레딧)만 예외로 작게 둔다
+CREDIT = 28
 
 
 def font(size: int):
@@ -65,18 +67,17 @@ def clock(seconds: float) -> str:
 
 
 def timeline(d: ImageDraw.ImageDraw, y: int, source_seconds: float, short_seconds: float | None) -> None:
-    """원본 길이 막대(회색)와 숏폼 길이 막대(강조색, 있으면)를 같은 축에. 아래에 고정폭 시각."""
+    """원본 길이 막대(회색)와 숏폼 길이 막대(강조색, 있으면)를 같은 축에. 아래 오른쪽에 원본 길이, 왼쪽에 숏폼 길이
+    (화면 글자는 LABEL px 이상)."""
     x0, x1 = TRACK_X0, TRACK_X1
-    d.rectangle((x0 - 30, y - 40, x1 + 30, y + 80), fill=PANEL)
+    d.rectangle((x0 - 30, y - 40, x1 + 30, y + 100), fill=PANEL)
     d.rectangle((x0, y, x1, y + 10), fill=TRACK)
-    d.text((x0, y + 28), "0:00", font=style_font("mono", 30), fill=SOFT)
     end = f"원본 {clock(source_seconds)}"
-    d.text((x1 - font(30).getlength(end), y + 26), end, font=font(30), fill=SOFT)
+    d.text((x1 - font(LABEL).getlength(end), y + 26), end, font=font(LABEL), fill=SOFT)
     if short_seconds:
         width = max(16, round((x1 - x0) * short_seconds / max(source_seconds, short_seconds)))
         d.rectangle((x0, y - 5, x0 + width, y + 15), fill=COBALT)
-        mark = f"숏폼 {clock(short_seconds)}"
-        d.text((x0 + width + 24, y + 26), mark, font=font(30), fill=WHITE)
+        d.text((x0, y + 26), f"숏폼 {clock(short_seconds)}", font=font(LABEL), fill=WHITE)
 
 
 def hook_tapes(d: ImageDraw.ImageDraw, text: str, center_y: float) -> None:
@@ -108,7 +109,7 @@ def intro_overlay(label: str, path: Path, source_seconds: float = 0.0, intro: fl
     if source_seconds:
         timeline(d, TRACK_Y, source_seconds, None)
         speed = f"{round((scan_seconds or source_seconds) / intro)}배속으로 훑는 중"
-        tape_block(d, [speed], font(32), TRACK_X0 - 30, TRACK_Y - 76, PANEL, lambda line: [(line, SOFT)])
+        tape_block(d, [speed], font(LABEL), TRACK_X0 - 30, TRACK_Y - 96, PANEL, lambda line: [(line, SOFT)])
     im.save(path)
 
 
@@ -126,9 +127,9 @@ def split_overlay(label: str, path: Path, source_seconds: float, short_seconds: 
     im = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     d = ImageDraw.Draw(im)
     top = f"원본 {clock(source_seconds)} · {round(scan_seconds / scan_len)}배속으로 훑는 중"
-    tape_block(d, [top], font(36), MARGIN - 18, 330, PANEL, lambda line: [(line, SOFT)])
+    tape_block(d, [top], font(LABEL), MARGIN - 18, 330, PANEL, lambda line: [(line, SOFT)])
     timeline(d, SPLIT_TRACK_Y, source_seconds, None)
-    tape_block(d, [f"CutPick 숏폼 {clock(short_seconds)}"], font(36), MARGIN - 18, HALF + 300, PANEL,
+    tape_block(d, [f"CutPick 숏폼 {clock(short_seconds)}"], font(LABEL), MARGIN - 18, HALF + 300, PANEL,
                lambda line: [(line, WHITE)])
     hook_tapes(d, label, HALF)
     im.save(path)
@@ -148,7 +149,7 @@ def pick_overlay(seconds: float, pick_label: str, path: Path, source_seconds: fl
     """화면 가득한 숏폼 위: 위에 고른 방법 테이프, 아래 원본 대비 길이 막대(가로 띠·판 없이)."""
     im = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     d = ImageDraw.Draw(im)
-    f, lines = fit(pick_label, "display", W - MARGIN - 180, 2, 64, 44)
+    f, lines = fit(pick_label, "display", W - MARGIN - 180, 2, 64, LABEL)
     tape_block(d, lines, f, MARGIN - 18, 372, PANEL, lambda line: [(line, WHITE)])
     if source_seconds:
         timeline(d, TRACK_Y, source_seconds, seconds)
@@ -163,7 +164,7 @@ def short_overlay(seconds: float, pick_label: str, top: int, scale: float, path:
     """숏폼 위 머리판: 잉크 판에 고른 방법, 길이, 원본 대비 길이 막대. top이 숏폼 훅 띠 안이면 판이 훅 띠를 다 덮는다."""
     im = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     d = ImageDraw.Draw(im)
-    small, big = font(round(36 * scale)), style_font("display", round(76 * scale))
+    small, big = font(max(LABEL, round(36 * scale))), style_font("display", round(76 * scale))
     gap = round(18 * scale)
     track = round(72 * scale) if source_seconds else 0
     height = small.size + gap + big.size + (gap + track if track else 0)
@@ -191,9 +192,9 @@ def outro_card(last_frame: Path, credit: str, path: Path,
         y += round(f.size * 1.25)
     y += 16
     d.text((MARGIN, y - font(48).getbbox("한")[1]), lines[1], font=font(48), fill=SOFT)
-    d.text((MARGIN, y + 110), "@cutpick.devlog", font=style_font("mono", 40), fill=BRAND)
+    d.text((MARGIN, y + 110), "@cutpick.devlog", font=style_font("mono", LABEL), fill=BRAND)
     d.line((MARGIN, 1172, W - 180, 1172), fill=(51, 65, 85), width=2)
-    d.multiline_text((MARGIN, 1200), wrap(credit, 28, W - MARGIN - 180), font=font(28), fill=SOFT, spacing=12)
+    d.multiline_text((MARGIN, 1200), wrap(credit, CREDIT, W - MARGIN - 180), font=font(CREDIT), fill=SOFT, spacing=12)
     im.save(path)
 
 
