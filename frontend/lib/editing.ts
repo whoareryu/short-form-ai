@@ -10,6 +10,7 @@ import type {
   EditSubtitleStyleRequest,
   MergePersonsRequest,
   MultipartUpload,
+  Post,
   PartUrls,
   Project,
   SelectProtagonistRequest,
@@ -63,6 +64,9 @@ export const editSubtitleStyle = (id: string, shortId: string, req: EditSubtitle
 const shortPath = (id: string, shortId: string) => `${P}/${id}/shorts/${encodeURIComponent(shortId)}`;
 export const submitShortFeedback = (id: string, shortId: string, req: SubmitShortFeedbackRequest) =>
   api<ShortFeedback>(`${shortPath(id, shortId)}/feedback`, { method: "PUT", body: JSON.stringify(req) });
+/** 숏폼 글을 통째로 바꾼다(영상은 다시 만들지 않는다). 응답은 저장한 글. */
+export const editShortPost = (id: string, shortId: string, req: Post) =>
+  api<Post>(`${shortPath(id, shortId)}/post`, { method: "PUT", body: JSON.stringify(req) });
 export const deleteShortFeedback = (id: string, shortId: string) =>
   api<void>(`${shortPath(id, shortId)}/feedback`, { method: "DELETE" });
 /** 다운로드를 눌렀다고 알린다(204). 기록일 뿐이라 결과·실패는 무시한다. */
