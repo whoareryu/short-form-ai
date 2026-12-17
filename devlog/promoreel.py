@@ -15,7 +15,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Annotated, Any
 
-from PIL import Image, ImageDraw
+from PIL import Image
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError
 
 from devlog import ROOT, music, reelqueue
@@ -26,7 +26,7 @@ from devlog.sources import KST
 from llm.claude_cli import LlmOutputError, run_claude
 from llm.compose import compose_storyboard
 from render.music import _TRACKS, track_for
-from render.overlays import AI_BADGE_TOP, W, H, _canvas, _font
+from render.reelstyle import MARGIN, TAG_TOP, foot_png, tag_png
 from render.promo import build_promo_command, narration_plan, promo_overlays, scene_frame, total_seconds
 # 작업자와 같은 잠금 파일. 30분 안에 못 잡으면 GpuBusy(promoreel.GpuBusy로도 부른다)
 from runner.gpu_lock import GpuBusy, gpu_lock_wait as gpu_lock  # noqa: F401
@@ -124,19 +124,9 @@ def make_photos(c: Concept, folder: Path, run=subprocess.run, lock=gpu_lock) -> 
     return photos
 
 
-def _pill(text: str, top: int, dest: Path, left: int | None = None, size: int = 34) -> Path:
-    """반투명 어두운 둥근 바탕의 한 줄 글자(서비스 "AI 음성" 표시와 같은 모양). left가 없으면 가운데."""
-    img = _canvas()
-    draw = ImageDraw.Draw(img)
-    font = _font(size)
-    l, t, r, b = draw.textbbox((0, 0), text, font=font)
-    pad_x, pad_y = 22, 12
-    box_w, box_h = r - l + 2 * pad_x, b - t + 2 * pad_y
-    x0 = (W - box_w) // 2 if left is None else left
-    draw.rounded_rectangle((x0, top, x0 + box_w, top + box_h), radius=box_h // 2, fill=(0, 0, 0, 170))
-    draw.text((x0 + pad_x - l, top + pad_y - t), text, font=font, fill=YELLOW)
-    img.save(dest)
-    return dest
+def _pill(text: str, top: int, dest: Path, left: int | None = None, size: int = 30) -> Path:
+    """반투명 잉크 꼬리표에 노란 한 줄(worker render.reelstyle.tag_png, studio.variants._pill과 같다). left가 없으면 가운데."""
+    return tag_png(text, dest, top, left=left, size=size, fg=YELLOW)
 
 
 def render(c: Concept, photos: list[Path], work: Path, out: Path, run=subprocess.run, voice_loader=load_voice) -> dict:
@@ -152,9 +142,9 @@ def render(c: Concept, photos: list[Path], work: Path, out: Path, run=subprocess
                               frames[storyboard["scenes"][0]["photo"] - 1])
     total = total_seconds(storyboard)
     end = storyboard["end_card"]["seconds"]
-    overlays += [(_pill(BADGE, AI_BADGE_TOP, work / "badge.png", left=40), 0.0, total),
-                 (_pill(f"사진 {len(photos)}장으로 CutPick이 만든 광고 · {ACCOUNT}", H // 2 + 330, work / "made-by.png",
-                        size=36), total - end, total)]
+    overlays += [(_pill(BADGE, TAG_TOP, work / "badge.png", left=MARGIN), 0.0, total),
+                 (foot_png(f"사진 {len(photos)}장으로 CutPick이 만든 광고 · {ACCOUNT}", work / "made-by.png"),
+                  total - end, total)]
     narration = [(voice.synth(text, work / f"voice-{k}.wav"), start)
                  for k, (text, _, start, _) in enumerate(narration_plan(storyboard))] if voice else []
     run(build_promo_command(storyboard, frames, overlays, track_for(storyboard["music"]), out, narration),

@@ -54,7 +54,7 @@ def make(day: date, out: Path, run=subprocess.run) -> Path:
         raise SystemExit(f"{day} 커밋이 없어 만들지 않는다")
     script = write_script(m, run)
     stills = [frames.scene_still(picture_for(s.image, s.card, i, m, s.explain), script.hook, s.subtitle, s.emphasis, work,
-                                 f"scene-{i}") for i, s in enumerate(script.scenes, 1)]
+                                 f"scene-{i}", lead=i == 1) for i, s in enumerate(script.scenes, 1)]
     stills.append(frames.end_still(stills[-1], m.day_number, work))
     durations = [s.seconds for s in script.scenes] + [END_SECONDS + FADE]
     track = music.pick(day)

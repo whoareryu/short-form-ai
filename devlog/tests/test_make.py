@@ -52,7 +52,7 @@ def _stub_heavy(monkeypatch, tmp_path):
     monkeypatch.setattr(make_mod, "gather", lambda root, day, work, run: m)
     monkeypatch.setattr(make_mod, "write_script", lambda m, run: _script([None, None, None]))
     monkeypatch.setattr(make_mod, "picture_for", lambda *a: Image.new("RGB", (8, 8)))
-    monkeypatch.setattr(make_mod.frames, "scene_still", lambda *a: jpg)
+    monkeypatch.setattr(make_mod.frames, "scene_still", lambda *a, **k: jpg)
     monkeypatch.setattr(make_mod.frames, "end_still", lambda *a: jpg)
     monkeypatch.setattr(make_mod.music, "path", lambda t: jpg)
     monkeypatch.setattr(make_mod.video, "build_command", lambda *a: ["ffmpeg"])
