@@ -39,13 +39,13 @@ def _review(folder: Path, video: str, kind: str, base: Path) -> codexgate.Verdic
 
 
 def _beforeafter_problem(folder: Path) -> str | None:
-    """전후 비교 편을 올리면 안 되는 이유. 워터마크가 없다고 확인하지 않은 원본, 다시 만들 render 스펙이 없는 예전 구성
-    편(배경음악을 빼기 전 music 표시 편 포함)은 올리지 않는다."""
+    """전후 비교 편을 올리면 안 되는 이유. 워터마크가 없다고 확인하지 않은 원본, 다시 만들 구간(render.segments)이 없는
+    예전 구성 편(배경음악 편, 2026-12-18 전 맞대기·편집 설명 편 포함)은 올리지 않는다."""
     meta = reelqueue.read_meta(folder) or {}
     if not watermark_free(meta.get("source", "")):
         return "워터마크가 없다고 확인하지 않은 원본이다(devlog/sources.py WATERMARK)"
-    if not meta.get("render"):
-        return "예전 구성 편이다(render 스펙이 없어 다시 만들 수 없다, devlog.beforeafter로 새로 만든다)"
+    if not (meta.get("render") or {}).get("segments"):
+        return "예전 구성 편이다(render 구간이 없어 다시 만들 수 없다, devlog.beforeafter로 새로 만든다)"
     return None
 
 

@@ -38,7 +38,7 @@ def watermark_checked(monkeypatch):
         monkeypatch.setitem(sources.WATERMARK, name, False)
 
 
-RENDER = {"render": {"cuts": "edl.json"}}  # 새 구성 편 표시(다시 만들 수 있는 스펙)
+RENDER = {"render": {"segments": "segments.json"}}  # 새 구성 편 표시(다시 만들 수 있는 구간)
 
 
 def _devlog(base, name=DAY, published=False):
@@ -549,6 +549,7 @@ def test_var_gate_recheck_runs_before_codex(tmp_path, monkeypatch):
     ("unchecked", RENDER, "워터마크가 없다고 확인하지 않은"),  # sources.WATERMARK에 없다
     ("ba-flowers-macro", RENDER, "워터마크가 없다고 확인하지 않은"),  # 워터마크가 보인다
     ("camping", {"audio": {"music": False}}, "예전 구성"),  # 배경음악은 없지만 render 스펙이 없는 예전 편
+    ("camping", {"render": {"cuts": "edl.json"}}, "예전 구성"),  # 2026-12-18 전 맞대기·편집 설명 편(구간 없음)
 ])
 def test_post_rejects_beforeafter_without_watermark_check_or_render(tmp_path, reviews, source, meta, why, capsys):
     reel = tmp_path / "r.mp4"

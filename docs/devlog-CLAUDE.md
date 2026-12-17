@@ -7,7 +7,7 @@
 ## 명령
 - 만들기: `worker/.venv/bin/python -m devlog.make --date YYYY-MM-DD [--out DIR]`(저장소 루트에서, 기본 오늘·한국 시간). 결과는 `devlog/out/<날짜>/`(git 무시)
 - 효과음·목소리 받기: `worker/scripts/fetch_sfx.sh`, `worker/scripts/fetch_tts.sh`(sha256 확인, 파일은 git 무시). 운영은 `scripts/deploy.sh`가 파일이 없을 때 부르고, 못 받으면 경고만 남긴다(효과음이 없으면 빼고 만든다)
-- 데모 릴스: `worker/.venv/bin/python devlog/scripts/demo_reel.py <원본> <숏폼> <출력> --source-label ... --credit ...`(예시는 `devlog/copy/intro-posts.md`)
+- 데모 릴스: `worker/.venv/bin/python devlog/scripts/demo_reel.py <원본> <숏폼> <출력> --source-label ... --credit ...`(예시는 `devlog/copy/intro-posts.md`). 전후 비교는 `--segments <구간 json> --title ...`(beforeafter가 부른다)
 - 소개 카드뉴스: `worker/.venv/bin/python devlog/scripts/intro_cards.py "$PWD" devlog/out/intro-cards`(문구는 `devlog/copy/intro-posts.md`)
 - 게시: 19:00 그날 개발 일지 만들기+게시 `worker/.venv/bin/python -m devlog.post`, 12:00 전후 비교 `-m devlog.post --kind beforeafter`(`[--date YYYY-MM-DD]`). 23:55 `-m devlog.daily`는 인사이트 모으기와 만들기만(운영 WSL PC의 systemd `deploy/cutpick-devlog-{post,beforeafter,daily}.timer`, 로그는 `journalctl -u <단위>`)
 - 가상 상품 홍보 릴스: `worker/.venv/bin/python -m devlog.promoreel [--count N]`(12:00 대기열에 넣는다, 23:55 `devlog.daily`가 대기열이 2개 미만이면 한 편). 사진은 별도 venv `devlog/imagegen/`(설치는 `devlog/imagegen/requirements.txt`)이고, 도는 동안 작업자와 같은 GPU 잠금 `/tmp/cutpick-gpu.lock`(`CUTPICK_GPU_LOCK`)을 `runner.gpu_lock.gpu_lock_wait`로 잡는다(`promoreel.gpu_lock`·`GpuBusy`로 다시 내보낸다). 30분 안에 못 잡으면 그날은 건너뛴다. 설계 `docs/design/devlog-promo-reels.md`
@@ -28,7 +28,7 @@
 - `make.py`, `video.py`: 장면 잇기·음성 FFmpeg 명령, 음성 길이에 장면 맞추기, 효과음(worker `render.sfx`)
 - `codexgate.py`: 게시 전 codex 교차검증(접촉 시트·글·소리 측정 → 판정 JSON, 근거 없는 글자 지적은 한 번 다시 받고 빼기, 고칠 수 있으면 다시 만들기, 최대 3번, 안 되면 올리지 않음)
 - `ocrcheck.py`: 화면 글자 OCR 대조(장면마다 프레임 → RapidOCR 한국어 → 자막 단위 일치 점수, 0.8 미만이면 실패, 웹 오류 문구가 읽히면 실패). 배포 때 `python -m devlog.ocrcheck`로 모델을 미리 받는다
-- `beforeafter.py`: 전후 비교 릴스(원본 화면 가득 훑기·음성 훅 → CutPick이 고른 장면 화면 가득 → 마무리 카드), 워터마크 확인한 원본만(`sources.WATERMARK`)·글자 없는 구간(`CLEAN`), CC BY 표기는 영상 끝(`end_credit`), 교차검증 지적으로 문구만 다시 쓰는 `rework`(숫자는 EDL 사실과 대조, 대기열 폴더의 `edl.json`)
+- `beforeafter.py`: 전후 비교 릴스(영상 자체를 즐기게: CutPick이 고른 장면에서 시간 순 4~6개를 4~7초로 넓혀 크로스페이드로 잇고, 첫 한 줄 `TITLES`와 마무리 카드만 글, 원본은 1.0배 이하, 이번 판은 음성 없음 `VOICED`), 워터마크 확인한 원본만(`sources.WATERMARK`)·글자 없는 구간(`CLEAN`), CC BY 표기는 영상 끝(`end_credit`), 교차검증 지적으로 문구만 다시 쓰는 `rework`(숫자는 EDL 사실과 대조, 대기열 폴더의 `segments.json`)
 - `hashtags.py`: 해시태그 묶음 돌려 쓰기(고르기, 3일 뒤 인사이트 모으기, 낮은 묶음 교체)
 - `publish.py`: 인스타그램 릴스 게시(R2 서명 주소 → 컨테이너 → 상태 확인 → 게시), 인사이트 조회, 만료 없는 시스템 사용자 토큰
 - `unpublish.py`: 계정 릴스 목록에서 중복 후보 찾기(`posts.json` 같은 kind+source, 캡션 첫 줄), 지정한 릴스 지우기(`DELETE /<IG_MEDIA_ID>`)
