@@ -16,6 +16,7 @@ import type {
   ShortFeedback,
   Shorts,
   SignPartsRequest,
+  SplitPersonRequest,
   SubmitShortFeedbackRequest,
   Transcript,
 } from "@/contracts/editing";
@@ -48,6 +49,7 @@ export const getProject = (id: string) => api<Project>(`${P}/${id}`);
 export const selectProtagonist = (id: string, req: SelectProtagonistRequest) =>
   api<Project>(`${P}/${id}/protagonist`, post(req));
 export const mergePersons = (id: string, req: MergePersonsRequest) => api<Project>(`${P}/${id}/persons/merge`, post(req));
+export const splitPerson = (id: string, req: SplitPersonRequest) => api<Project>(`${P}/${id}/persons/split`, post(req));
 export const resetPersons = (id: string) => api<Project>(`${P}/${id}/persons/reset`, post());
 export const getTranscript = (id: string) => api<Transcript>(`${P}/${id}/transcript`);
 export const confirmTranscript = (id: string, req: ConfirmTranscriptRequest) =>
