@@ -13,7 +13,7 @@ GPU 작업자. 백엔드와는 HTTP(`docs/spec/editing-worker-contract.md`)와 R
 - `faces/`: 얼굴 찾기(YuNet·SFace 어댑터, `cv2`·모델 없으면 건너뜀. 검출은 onnxruntime CUDA와 가변 입력 사본이 있으면 GPU, 없으면 cv2: `docs/design/worker-gpu-face-detect.md`)·트랙·인물 묶기·`analysis/faces.json`·흐림 시간선(`docs/design/worker-face-blur.md`), plan이 쓰는 리프레이밍 키(`reframe.py`, `docs/design/worker-reframe.md`)
 - `media/`: ffprobe·무음 구간 등 영상 정보. 사용자 원본은 `SOURCE_INPUT`(허용 형식·file 프로토콜)으로만 연다
 - `assets/`: 글꼴(`assets/fonts/`), 얼굴 모델(`assets/models/`, git 무시), 스티커 그림(`assets/stickers/`, 그림은 git 무시, 출처·라이선스는 `LICENSES.txt`)
-- `scripts/`: 얼굴 모델(`fetch_models.sh`, GPU 검출용 사본은 `uv`로 `yunet_dynamic.py`를 돌려 만든다)·faster-whisper 가중치(`fetch_whisper.sh`)·스티커 그림(`fetch_stickers.sh`)·릴스 글꼴(`fetch_fonts.sh`, Pretendard SemiBold·JetBrains Mono, SIL OFL, 없으면 ExtraBold로 그린다) 받기. 설치 승인 뒤 실행
+- `scripts/`: 얼굴 모델(`fetch_models.sh`, GPU 검출용 사본은 `uv`로 `yunet_dynamic.py`를 돌려 만든다)·faster-whisper 가중치(`fetch_whisper.sh`)·스티커 그림(`fetch_stickers.sh`)·릴스 글꼴(`fetch_fonts.sh`, Pretendard SemiBold·JetBrains Mono, SIL OFL, 배포 때 없으면 `scripts/deploy.sh`가 부르고 못 받으면 ExtraBold로 그린다) 받기. 설치 승인 뒤 실행
 - `runner/`: 폴링 루프(`python -m runner`)와 작업 종류별 처리기(`runner/handlers/`). GPU 잠금(`gpu_lock.py`)은 작업자가 쓰는 무한 대기 `gpu_lock`과 studio·devlog가 쓰는 30분 뒤 포기 `gpu_lock_wait`(`GpuBusy`)를 함께 둔다. 잠금 파일 경로는 이 파일 한곳에서 정한다. `python -m runner.local`은 영상 한 개를 로컬에서 숏츠로. 분석 결과 캐시(`analysis_cache.py`)는 같은 원본의 얼굴 찾기·받아쓰기 결과를 로컬 디스크에 두고 다시 쓴다(`docs/design/worker-analysis-cache.md`). 설계와 GPU PC·맥북 실행 안내는 `docs/design/worker-runner.md`
 - `deploy/`: GPU PC 상시 실행 예시(systemd): 작업자, 로컬 LLM(`cutpick-ollama.service`)
 - `tests/`: 작업자 테스트. `scripts/check.sh`가 돌린다

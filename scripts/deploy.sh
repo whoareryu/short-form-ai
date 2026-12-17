@@ -50,6 +50,11 @@ git merge --ff-only -q "$sha"
 
 (cd worker && uv pip install -q --python .venv/bin/python -r requirements-gpu.txt --excludes excludes-gpu.txt)
 
+# 릴스 글꼴(git 밖)은 없을 때만 받는다. 받지 못해도 배포는 계속한다(없으면 ExtraBold로 그린다)
+if [ ! -f worker/assets/fonts/Pretendard-SemiBold.otf ] || [ ! -f worker/assets/fonts/JetBrainsMono-Medium.ttf ]; then
+  worker/scripts/fetch_fonts.sh || echo "경고: 릴스 글꼴을 받지 못했다. ExtraBold로 그린다(worker/scripts/fetch_fonts.sh를 다시 실행한다)"
+fi
+
 compose=(docker compose -f backend/docker-compose.prod.yml)
 if [ -n "$("${compose[@]}" ps -q)" ]; then
   mkdir -p ~/Backups/cutpick-db/pre-migrate  # 백엔드 마이그레이션 직전 덤프. docker가 만들면 root 소유가 된다

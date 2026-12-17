@@ -40,7 +40,7 @@ TAPE_PAD = (18, 12)  # 테이프가 글자 밖으로 나가는 폭(가로, 세�
 TAPE_GAP = 6  # 테이프 줄 사이
 TAPE_ALPHA = 235  # 잉크 테이프 불투명도
 BOTTOM_CENTER = 1180  # 아래 자막 덩어리의 세로 가운데(인스타 아래 UI·설명 글보다 위, 두 줄이면 약 1110~1250)
-TOP_CENTER = 380  # 위 자막: 인스타 위 UI(약 280px까지) 아래, 훅 자리(160~460) 안이라 사진 자리(460~)를 가리지 않는다
+TOP_CENTER = 372  # 위 자막: 인스타 위 UI(약 280px까지) 아래, 훅 자리(160~460) 안이라 사진 자리(460~)를 가리지 않는다
 TAG_TOP = 700  # 표시 꼬리표 윗변(훅·위 자막 아래, 인스타 위 UI 밖). 왼쪽 열에 위부터 법적 표시, "AI 음성"
 TAG_STEP = 60  # 꼬리표 한 줄 간격
 END_RULE_Y = 900  # 끝 카드 코발트 선 위치(표시 꼬리표 TAG_TOP 아래)
@@ -120,13 +120,15 @@ def block_height(f: ImageFont.FreeTypeFont, n: int) -> int:
 
 
 def hook_png(text: str, dest: Path, top: int = HOOK_BAND[0]) -> Path:
-    """훅: 잉크 테이프에 밝은 글자(큰 제목), 왼쪽 정렬, 두 줄까지. 훅 자리(top부터 HOOK_BAND 두께) 위에서부터 놓되
-    인스타 위 UI를 피해 HOOK_TOP_MIN보다 위로 올리지 않는다."""
+    """훅: 잉크 테이프에 밝은 글자(큰 제목), 왼쪽 정렬, 두 줄까지, 위에 강조색 짧은 선. 훅 자리(top부터 HOOK_BAND
+    두께) 위에서부터 놓되 인스타 위 UI를 피해 HOOK_TOP_MIN보다 위로 올리지 않는다."""
     img = _canvas()
     f, lines = fit(_clean(text), "display", W - MARGIN - RIGHT_SAFE - 2 * TAPE_PAD[0], 2, 80, 52)
     height = block_height(f, len(lines))
-    tape_block(ImageDraw.Draw(img), lines, f, MARGIN - TAPE_PAD[0], max(top, HOOK_TOP_MIN) + height / 2,
-               INK + (TAPE_ALPHA,), lambda line: [(line, PAPER)])
+    draw = ImageDraw.Draw(img)
+    start = max(top, HOOK_TOP_MIN)
+    draw.rectangle((MARGIN - TAPE_PAD[0], start, MARGIN - TAPE_PAD[0] + 63, start + 5), fill=COBALT)  # 끝 카드와 같은 짧은 선
+    tape_block(draw, lines, f, MARGIN - TAPE_PAD[0], start + 18 + height / 2, INK + (TAPE_ALPHA,), lambda line: [(line, PAPER)])
     img.save(dest)
     return dest
 
@@ -147,7 +149,7 @@ def caption_png(text: str, emphasis_words: list[str], dest: Path, center_y: int 
     """자막: 잉크 테이프에 밝은 글자(강조 낱말은 밝은 강조색), 왼쪽 정렬, 두 줄까지. 오른쪽 버튼 열을 비운다."""
     img = _canvas()
     clean = " ".join(_clean(text).split())  # 조각 나누기가 넣은 줄바꿈은 풀고 테이프 폭에 맞춰 다시 나눈다
-    f, lines = fit(clean, "text", W - MARGIN - RIGHT_SAFE - 2 * TAPE_PAD[0], 2, 48, 38)
+    f, lines = fit(clean, "text", W - MARGIN - RIGHT_SAFE - 2 * TAPE_PAD[0], 2, 58, 42)
     tape_block(ImageDraw.Draw(img), lines, f, MARGIN - TAPE_PAD[0], center_y, INK + (TAPE_ALPHA,),
                _emphasis(clean, emphasis_words, PAPER, COBALT_HI))
     img.save(dest)

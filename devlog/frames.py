@@ -18,13 +18,15 @@ from render.overlays import W, H, _clean, _font
 from render.reelstyle import (BRAND, COBALT, COBALT_HI, DECK, INK, LINE, MARGIN, MUTED, PAPER, RIGHT_SAFE, SOFT, TAPE_PAD,
                               WHITE, block_height, end_card_png, fit, font, tape_block)
 
-FG_W, FG_H = W, FG_BOTTOM - FG_TOP  # 1080×820
+STAGE_BOTTOM = 1380  # 무대 아랫변(무대 460~1380, 자막 1406~1531, 아래 380px 인스타 UI 위)
+FG_W, FG_H = W, STAGE_BOTTOM - FG_TOP  # 1080×920
 YELLOW = BRAND  # 배지 글자 색(studio.variants와 같다)
 ACCOUNT = "@cutpick.devlog"  # 개발 일지 인스타그램 계정(사용자 결정, 2026-12-11)
 DARK_LINE = (51, 65, 85)  # 어두운 무대 위 가는 선
-HOOK_TOP = 264  # 첫 장면 훅 첫 테이프 윗변(인스타 위 UI 아래, 두 줄이면 무대 바로 위에서 끝난다)
+HOOK_TOP = 248  # 첫 장면 훅 첫 테이프 윗변(인스타 위 UI 아래, 두 줄이면 무대 바로 위에서 끝난다)
 SHOT_W = 760  # 세로 화면 캡처는 이 폭으로 키워 위쪽부터 보여 준다(작은 UI 글자가 읽히게)
-SUB_TOP = FG_BOTTOM + 52  # 자막 첫 줄 윗변
+SUB_TOP = STAGE_BOTTOM + 26  # 자막 첫 줄 윗변
+FOOT_TOP = 1580  # 바닥 띠 윗변(인스타 아래 UI가 가리는 자리라 꼭 읽혀야 할 것은 두지 않는다)
 
 
 def _contain(img: Image.Image, size: tuple[int, int]) -> Image.Image:
@@ -32,16 +34,18 @@ def _contain(img: Image.Image, size: tuple[int, int]) -> Image.Image:
 
 
 def place(img: Image.Image) -> Image.Image:
-    """밝은 바탕 가운데 무대(훅 자리와 자막 영역 사이)에 이미지를 어두운 미리보기 바탕과 함께 통째로 둔다.
+    """밝은 바탕 가운데 무대(y 460~1380, 위 훅 자리와 아래 자막 사이)에 이미지를 어두운 미리보기 바탕과 함께 통째로 둔다.
 
     우리가 만든 숏츠 화면(9:16, 1080×1920 또는 그 축소)은 그 숏츠의 훅 띠와 자막을 빼고 가운데 화면(1080×1920
     기준 y 460~1280)만 쓴다. 통째로 두면 작게 줄어 두 훅·자막이 겹쳐 보인다."""
     img = img.convert("RGB")
     w, h = img.size
-    if w * H == h * W:
-        img = img.crop((0, round(h * FG_TOP / H), w, round(h * FG_BOTTOM / H)))
     bg = Image.new("RGB", (W, H), PAPER)
-    bg.paste(DECK, (0, FG_TOP, FG_W, FG_BOTTOM))
+    if w * H == h * W:  # 우리 숏츠: 가운데 화면만 잘라 무대를 채운다(양옆이 조금 잘린다)
+        img = img.crop((0, round(h * FG_TOP / H), w, round(h * FG_BOTTOM / H)))
+        bg.paste(ImageOps.fit(img, (FG_W, FG_H), Image.Resampling.LANCZOS), (0, FG_TOP))
+        return bg
+    bg.paste(DECK, (0, FG_TOP, FG_W, STAGE_BOTTOM))
     if img.height > img.width:  # 세로 화면 캡처: 통째로 줄이면 글자가 안 읽혀 폭을 맞추고 위쪽(제목·핵심 UI)부터
         img = img.resize((SHOT_W, round(img.height * SHOT_W / img.width)), Image.Resampling.LANCZOS)
         img = img.crop((0, 0, SHOT_W, min(img.height, FG_H)))
@@ -72,7 +76,7 @@ def _block_height(f, n: int, leading: float = 1.3) -> int:
 def text_card(text: str, number: int) -> Image.Image:
     """짧은 제목을 크게, 잉크 무대에 왼쪽 정렬. number(장면 번호)는 쓰지 않는다(호출 모양만 지킨다)."""
     img, draw = _stage(INK)
-    f, lines = fit(_clean(text), "display", FG_W - 2 * MARGIN, 3, 112, 64)
+    f, lines = fit(_clean(text), "display", FG_W - 2 * MARGIN, 3, 124, 72)
     _lines(draw, lines, f, MARGIN, (FG_H - _block_height(f, len(lines), 1.25)) / 2, WHITE, 1.25)
     return img
 
@@ -93,9 +97,10 @@ def stats_card(commits: list[Commit], day_number: int) -> Image.Image:
     img, draw = _stage(INK)
     rows = [("작업 기록", len(commits)), ("바뀐 파일", sum(c.files for c in commits)),
             ("바뀐 테스트", sum(c.tests for c in commits))]
-    _lines(draw, [f"{day_number}일차 오늘의 숫자"], font("text", 40), MARGIN, 72, SOFT)
-    label, number = font("text", 56), font("mono", 120)
-    top, row_h = 170, 200
+    _lines(draw, [f"{day_number}일차 오늘의 숫자"], font("text", 46), MARGIN, 76, SOFT)
+    label, number = font("text", 62), font("mono", 150)
+    top = 190
+    row_h = (FG_H - top - 40) // len(rows)
     for i, (name, value) in enumerate(rows):
         y = top + i * row_h
         draw.line((MARGIN, y, FG_W - MARGIN, y), fill=DARK_LINE, width=2)
@@ -111,44 +116,51 @@ _PREFIX = re.compile(r"^\w+(\([^)]*\))?!?:\s*")
 
 
 def log_card(commits: list[Commit]) -> Image.Image:
-    """커밋 제목 목록을 작업 기록 화면처럼(어두운 미리보기 바탕, 시각은 고정폭). 많으면 마지막 몇 개와 남은 수."""
+    """커밋 제목 목록을 작업 기록 화면처럼(어두운 미리보기 바탕, 시각은 고정폭). 많으면 마지막 몇 개와 남은 수.
+    행 높이는 무대 높이를 나눠 쓰고, 행이 넉넉하면 긴 제목을 두 줄로 보여 준다."""
     img, draw = _stage(DECK)
-    mono, small, text = font("mono", 36), font("text", 34), font("text", 42)
-    draw.text((MARGIN, 52), "$ git log --today", font=font("mono", 32), fill=(148, 163, 184))
-    show = commits[-7:]
-    y = 128
+    mono, small = font("mono", 38), font("text", 36)
+    draw.text((MARGIN, 56), "$ git log --today", font=font("mono", 34), fill=(148, 163, 184))
+    show = commits[-8:]
+    y = 136
     if len(commits) > len(show):
         draw.text((MARGIN, y), f"앞선 기록 {len(commits) - len(show)}개", font=small, fill=MUTED)
         y += 64
+    row_h = (FG_H - y - 40) // max(len(show), 4)
+    room = FG_W - MARGIN - (MARGIN + 160)
     for c in show:
         draw.line((MARGIN, y, FG_W - MARGIN, y), fill=(30, 41, 59), width=2)
-        subject = _clean(_PREFIX.sub("", c.subject))
-        _, tt, _, tb = text.getbbox("한")
-        mid = y + 44
-        draw.text((MARGIN, mid - (tb - tt) / 2 - mono.getbbox("0")[1] + 2), c.time, font=mono, fill=COBALT_HI)
-        line, room = subject, FG_W - MARGIN - 220
-        while line and text.getlength(line) > room:
-            line = line[:-1]
-        if line != subject:
-            line = line.rstrip() + "…"
-        draw.text((MARGIN + 150, mid - (tb - tt) / 2 - tt), line, font=text, fill=WHITE)
-        y += 88
+        f, lines = fit(_clean(_PREFIX.sub("", c.subject)), "text", room, 2 if row_h >= 150 else 1, 46, 38)
+        if len(lines) == 1 and f.getlength(lines[0]) > room:  # 한 줄에 다 안 들어가면 말줄임
+            line = lines[0]
+            while line and f.getlength(line + "…") > room:
+                line = line[:-1]
+            lines = [line.rstrip() + "…"]
+        block = _block_height(f, len(lines), 1.3)
+        top = y + (row_h - block) / 2
+        _, mt, _, mb = mono.getbbox("0")
+        _, ft, _, fb = f.getbbox("한")
+        draw.text((MARGIN, top + (fb - ft - (mb - mt)) / 2 - mt), c.time, font=mono, fill=COBALT_HI)
+        _lines(draw, lines, f, MARGIN + 160, top, WHITE, 1.3)
+        y += row_h
     return img
 
 
 def _hook(img: Image.Image, hook: str) -> None:
-    """첫 장면 훅: 잉크 테이프에 밝은 큰 글자, 왼쪽 정렬, 두 줄까지(사진 홍보 영상 훅과 같은 모양). 무대 바로 위."""
-    f, lines = fit(_clean(hook), "display", W - MARGIN - RIGHT_SAFE - 2 * TAPE_PAD[0], 2, 72, 52)
+    """첫 장면 훅: 강조색 짧은 선 + 잉크 테이프에 밝은 큰 글자, 왼쪽 정렬, 두 줄까지(사진 홍보 영상 훅과 같은 모양). 무대 바로 위."""
+    f, lines = fit(_clean(hook), "display", W - MARGIN - RIGHT_SAFE - 2 * TAPE_PAD[0], 2, 80, 56)
     layer = Image.new("RGBA", img.size, (0, 0, 0, 0))
-    tape_block(ImageDraw.Draw(layer), lines, f, MARGIN - TAPE_PAD[0], HOOK_TOP + block_height(f, len(lines)) / 2,
-               INK + (255,), lambda line: [(line, PAPER)])
+    draw = ImageDraw.Draw(layer)
+    draw.rectangle((MARGIN - TAPE_PAD[0], HOOK_TOP - 18, MARGIN - TAPE_PAD[0] + 63, HOOK_TOP - 13), fill=COBALT)  # 홍보 훅과 같은 짧은 선
+    tape_block(draw, lines, f, MARGIN - TAPE_PAD[0], HOOK_TOP + block_height(f, len(lines)) / 2, INK + (255,),
+               lambda line: [(line, PAPER)])
     img.paste(layer, (0, 0), layer)
 
 
 def _running_head(draw: ImageDraw.ImageDraw, hook: str) -> None:
     """둘째 장면부터: 같은 훅을 작은 머리 줄로(중간부터 본 사람도 주제를 안다). 무대 위 왼쪽, 잉크 글자."""
-    f, lines = fit(_clean(hook), "text", W - MARGIN - RIGHT_SAFE, 2, 40, 32)
-    _lines(draw, lines, f, MARGIN, FG_TOP - 36 - _block_height(f, len(lines), 1.35), INK, 1.35)
+    f, lines = fit(_clean(hook), "text", W - MARGIN - RIGHT_SAFE, 2, 46, 40)
+    _lines(draw, lines, f, MARGIN, FG_TOP - 34 - _block_height(f, len(lines), 1.3), INK, 1.3)
 
 
 def _subtitle(draw: ImageDraw.ImageDraw, text: str, emphasis: list[str]) -> None:
@@ -156,7 +168,7 @@ def _subtitle(draw: ImageDraw.ImageDraw, text: str, emphasis: list[str]) -> None
     from render.reelstyle import _emphasis
 
     clean = _clean(text)
-    f, lines = fit(clean, "text", W - MARGIN - RIGHT_SAFE, 2, 60, 40)
+    f, lines = fit(clean, "text", W - MARGIN - RIGHT_SAFE, 2, 56, 40)
     _, top, _, bottom = f.getbbox("한Ag")
     colorize = _emphasis(clean, emphasis, INK, COBALT)
     y = SUB_TOP
@@ -168,10 +180,17 @@ def _subtitle(draw: ImageDraw.ImageDraw, text: str, emphasis: list[str]) -> None
         y += round((bottom - top) * 1.4)
 
 
+def _foot(draw: ImageDraw.ImageDraw) -> None:
+    """바닥 띠: 어두운 미리보기 색에 작은 계정 이름. 화면 아래까지 구도를 닫는다."""
+    draw.rectangle((0, FOOT_TOP, W, H), fill=DECK)
+    draw.text((MARGIN, FOOT_TOP + 44), f"CutPick 개발 일지  {ACCOUNT}", font=font("text", 32), fill=(148, 163, 184))
+
+
 def scene_still(picture: Image.Image, hook: str, subtitle: str, emphasis: list[str], work: Path, name: str,
                 lead: bool = False) -> Path:
     """장면 한 장: 밝은 바탕 + 가운데 무대 + 훅 + 자막. lead(첫 장면)면 큰 훅 테이프, 아니면 작은 머리 줄."""
     img = place(picture)
+    _foot(ImageDraw.Draw(img))
     if lead:
         _hook(img, hook)
     else:
@@ -204,10 +223,10 @@ def explain_card(kind: str, title: str, items: list[str], number: int) -> Image.
     img, draw = _stage(PAPER)
     draw.line((0, 1, FG_W, 1), fill=LINE, width=2)
     draw.line((0, FG_H - 2, FG_W, FG_H - 2), fill=LINE, width=2)
-    head, lines = fit(_clean(title), "display", FG_W - 2 * MARGIN, 1, 60, 40)
+    head, lines = fit(_clean(title), "display", FG_W - 2 * MARGIN, 1, 66, 44)
     _lines(draw, lines, head, MARGIN, 52, INK)
-    top, bottom, left, right = 160, FG_H - 48, MARGIN, FG_W - MARGIN
-    body = font("text", 30)
+    top, bottom, left, right = 180, FG_H - 56, MARGIN, FG_W - MARGIN
+    body = font("text", 34)
     if kind == "before_after":
         h = (bottom - top - 80) // 2
         for k, (tag, text, y0) in enumerate([("전", items[0], top), ("후", items[1], bottom - h)]):
@@ -218,21 +237,21 @@ def explain_card(kind: str, title: str, items: list[str], number: int) -> Image.
             else:
                 draw.rectangle(box, outline=(203, 213, 225), width=2)
             draw.text((left + 28, y0 + 22), tag, font=body, fill=COBALT if after else MUTED)
-            f, ls = fit(_clean(text), "display" if after else "text", right - left - 120, 2, 60 if after else 54, 36)
+            f, ls = fit(_clean(text), "display" if after else "text", right - left - 120, 2, 66 if after else 58, 40)
             _lines(draw, ls, f, left + 28, y0 + (h - _block_height(f, len(ls))) / 2 + 14, INK if after else MUTED)
         _arrow_down(draw, left + 40, top + h + 12, bottom - h - 12)
     elif kind == "steps":
         n = len(items)
         h = (bottom - top) // n
-        num = font("mono", 64)
+        num = font("mono", 80)
         for i, text in enumerate(items):
             y0 = top + i * h
             if i:
                 draw.line((left, y0, right, y0), fill=LINE, width=2)
             _, nt, _, nb = num.getbbox("1")
             draw.text((left, y0 + (h - (nb - nt)) / 2 - nt), str(i + 1), font=num, fill=COBALT)
-            f, ls = fit(_clean(text), "text", right - left - 110, 2, 54 if n <= 3 else 46, 36)
-            _lines(draw, ls, f, left + 110, y0 + (h - _block_height(f, len(ls))) / 2, INK)
+            f, ls = fit(_clean(text), "text", right - left - 120, 2, 62 if n <= 3 else 52, 40)
+            _lines(draw, ls, f, left + 120, y0 + (h - _block_height(f, len(ls))) / 2, INK)
     else:  # points
         n = len(items)
         h = (bottom - top) // n
@@ -241,7 +260,7 @@ def explain_card(kind: str, title: str, items: list[str], number: int) -> Image.
             if i:
                 draw.line((left, y0, right, y0), fill=LINE, width=2)
             cy = y0 + h // 2
-            draw.rectangle((left, cy - 10, left + 20, cy + 10), fill=COBALT)
-            f, ls = fit(_clean(text), "text", right - left - 60, 2, 56, 36)
-            _lines(draw, ls, f, left + 60, y0 + (h - _block_height(f, len(ls))) / 2, INK)
+            draw.rectangle((left, cy - 12, left + 24, cy + 12), fill=COBALT)
+            f, ls = fit(_clean(text), "text", right - left - 64, 2, 62, 40)
+            _lines(draw, ls, f, left + 64, y0 + (h - _block_height(f, len(ls))) / 2, INK)
     return img

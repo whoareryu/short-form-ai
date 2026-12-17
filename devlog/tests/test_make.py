@@ -85,5 +85,6 @@ def test_picture_for_draws_explain_card():
     from devlog.make import picture_for
     from devlog.script import Explain
     ex = Explain.model_validate({"kind": "steps", "title": "흐름", "items": ["올리기", "받기"]})
+    from devlog.frames import FG_H, FG_W
     img = picture_for("card:explain", None, 2, None, ex)
-    assert img.size == (1080, 820)
+    assert img.size == (FG_W, FG_H)
