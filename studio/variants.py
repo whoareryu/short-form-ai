@@ -205,10 +205,14 @@ def plan_category(plan: Plan) -> str:
 
 
 def match_plans(library: dict, plans: dict[str, Plan]) -> tuple[dict[str, list[str]], list[dict]]:
-    """(상품 id → 카테고리가 같은 기획 id들, 맞는 기획이 없어 건너뛸 상품 기록). 상품에 category가 없으면 건너뛴다."""
+    """(상품 id → 카테고리가 같은 기획 id들, 맞는 기획이 없어 건너뛸 상품 기록). 상품에 category가 없으면 건너뛴다.
+    같은 카테고리 안에서 기획 상품 이름에 상품의 plan_word(예: 텀블러)가 든 기획이 있으면 그것만 고른다(머그 기획이
+    텀블러에 붙지 않게). 없으면 카테고리가 같은 기획 전부."""
     matched, skipped = {}, []
     for p in library["product"]:
         ids = [pid for pid, plan in plans.items() if p.get("category") and plan_category(plan) == p["category"]]
+        named = [pid for pid in ids if p.get("plan_word") and p["plan_word"] in plans[pid].concept.product.name]
+        ids = named or ids
         if ids:
             matched[p["id"]] = ids
         else:
@@ -262,8 +266,11 @@ def hook_line(plan: Plan) -> str:
     return next((line.text for line in plan.script.lines if line.beat == "hook"), plan.script.lines[0].text)
 
 
+SCENE_RULE = "장면 글은 그 장면 사진에 실제로 보이는 것만 말한다. 배경을 사진보다 넓게 설명하지 않는다."  # codex 지적(2026-12-17)
+
+
 def describe(product: dict, background: dict, plan: Plan | None = None) -> str:
-    text = f"{product['desc']} 배경은 {background['ko']}. 실제로 팔지 않는 가상 상품이다."
+    text = f"{product['desc']} 배경은 {background['ko']}. 실제로 팔지 않는 가상 상품이다. {SCENE_RULE}"
     if plan:
         text += (f" 기획 각도: {plan.concept.angle} 훅 문구는 이 대사를 따른다: {hook_line(plan)}"
                  f" 기획의 상품({plan.concept.product.name})과 이 상품이 다르면 이름·종류·개수는 이 상품에 맞게 바꾸고"

@@ -1,0 +1,199 @@
+{
+  "concept": {
+    "id": "c-20261217-50000008-02",
+    "taxonomy_version": 4,
+    "brand": {
+      "kind": "virtual",
+      "name": "온결담"
+    },
+    "product": {
+      "name": "온결담 스테인리스 텀블러",
+      "category": "생활/건강",
+      "asset_ids": []
+    },
+    "target": "텀블러를 매일 쓰는데 냄새와 물때가 신경 쓰이는 자취생·직장인",
+    "angle": "씻었는데도 냄새가 남는 숨은 한 곳을 끝까지 감췄다가 세척 순서로 알려 준다",
+    "hook": "curiosity_gap",
+    "format": "how_to",
+    "cta": "search",
+    "evidence": [
+      "yt:8BpicBhJQmI",
+      "yt:-qr66zHTl1E",
+      "naver:50000008:스테인리스 텀블러"
+    ],
+    "disclosure": {
+      "ai": true,
+      "ad": false,
+      "affiliate": false
+    }
+  },
+  "script": {
+    "concept_id": "c-20261217-50000008-02",
+    "prompt_ref": "plan@v1",
+    "lines": [
+      {
+        "beat": "hook",
+        "text": "텀블러 냄새, 범인은 안쪽이 아니에요",
+        "seconds": 2.2
+      },
+      {
+        "beat": "problem",
+        "text": "속을 열심히 닦아도 남는 그 냄새",
+        "seconds": 2.3
+      },
+      {
+        "beat": "product_reveal",
+        "text": "분리되는 온결담 텀블러로 볼게요",
+        "seconds": 2.3
+      },
+      {
+        "beat": "demo",
+        "text": "첫째, 몸통은 부드러운 솔로 세척",
+        "seconds": 2.6
+      },
+      {
+        "beat": "demo",
+        "text": "둘째, 뚜껑 속 패킹을 따로 빼기",
+        "seconds": 2.6
+      },
+      {
+        "beat": "twist",
+        "text": "범인은 이 패킹 뒷면의 좁은 홈",
+        "seconds": 2.6
+      },
+      {
+        "beat": "result",
+        "text": "홈까지 닦고 완전히 말리면 끝",
+        "seconds": 2.5
+      },
+      {
+        "beat": "cta",
+        "text": "온결담 텀블러, 검색해 보세요",
+        "seconds": 2.1
+      }
+    ]
+  },
+  "storyboard": {
+    "concept_id": "c-20261217-50000008-02",
+    "reference_id": null,
+    "shots": [
+      {
+        "n": 1,
+        "beat": "hook",
+        "seconds": 2.2,
+        "camera": "push_in",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-kitchen-sink"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 2,
+        "beat": "problem",
+        "seconds": 2.3,
+        "camera": "tilt_down",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-kitchen-sink"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 3,
+        "beat": "product_reveal",
+        "seconds": 2.3,
+        "camera": "pull_out",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-white-counter"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 4,
+        "beat": "demo",
+        "seconds": 2.6,
+        "camera": "static",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-foamy-basin"
+        },
+        "render": "i2v",
+        "prompt_ref": null
+      },
+      {
+        "n": 5,
+        "beat": "demo",
+        "seconds": 2.6,
+        "camera": "pan_right",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-white-counter"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 6,
+        "beat": "twist",
+        "seconds": 2.6,
+        "camera": "push_in",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-gasket-closeup"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 7,
+        "beat": "result",
+        "seconds": 2.5,
+        "camera": "pan_left",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-drying-rack"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 8,
+        "beat": "cta",
+        "seconds": 2.1,
+        "camera": "pull_out",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-sunny-shelf"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      }
+    ]
+  },
+  "meta": {
+    "prompt_ref": "plan@v1",
+    "attempts": 1,
+    "created_at": "2026-12-17T19:27:01+09:00",
+    "inputs": [
+      "yt:-qr66zHTl1E",
+      "yt:R4Mj42zu19o",
+      "yt:8BpicBhJQmI",
+      "yt:PXE5JqyPgYs",
+      "yt:7-IojKBu7vw",
+      "naver:50000008:스테인리스 텀블러"
+    ]
+  }
+}

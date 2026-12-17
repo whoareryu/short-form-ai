@@ -41,6 +41,12 @@ MIN_GROUP = 3  # 훅·포맷 조합 하나에 트렌드가 이만큼 있어야 �
 MAX_TRENDS = 6  # 기획 하나에 보여 주는 근거 영상 수
 MIN_TOTAL, MAX_TOTAL = 10.0, 25.0  # 대사 길이 합(초)
 RUNS = "runs.jsonl"
+# 네이버쇼핑 1분류 코드 → 이름. 키워드의 분야 코드가 여기 있으면 기획 product.category를 코드가 이 이름으로 정한다
+# (변형 상품 category와 글자까지 같아야 기획이 붙는다, studio.variants.match_plans). 50000000·50000002는 trends.NAVER_CATEGORIES와
+# 같고, 나머지는 공식 문서가 아니라 제3자 표(naver-search-mcp PR #24 표와 테스트 데이터, Apify 쇼핑인사이트 표)로
+# 맞춰 본 값이다(2026-12-17). 수집 기본 분야(trends.NAVER_CATEGORIES)에는 넣지 않는다
+SHOPPING_CATEGORIES = {"50000000": "패션의류", "50000001": "패션잡화", "50000002": "화장품/미용", "50000004": "가구/인테리어",
+                       "50000008": "생활/건강"}
 
 
 class _DraftProduct(_Strict):
@@ -109,8 +115,9 @@ def top_combos(trends: list[tuple[TrendItem, TrendTags]]) -> list[dict]:
 def brief(combo: dict, kw: dict[str, str]) -> dict:
     trends = [{"id": i.evidence_id, "title": i.title, "description": i.description[:300], "duration_s": i.duration_s,
                "views": i.views, "published_at": i.published_at} for i in combo["items"]]
+    category = SHOPPING_CATEGORIES.get(kw["category_id"])
     return {"combo": {"hook": combo["hook"], "format": combo["format"]},
-            "keyword": {"id": kw["id"], "name": kw["name"]},
+            "keyword": {"id": kw["id"], "name": kw["name"], **({"category": category} if category else {})},
             "trends": trends, "evidence_pool": [t["id"] for t in trends] + [kw["id"]]}
 
 
@@ -150,7 +157,8 @@ def assemble(raw: Any, b: dict, concept_id: str, attempts: int, now: datetime) -
         "concept": {
             "id": concept_id, "taxonomy_version": taxonomy_version(),
             "brand": {"kind": "virtual", "name": d.brand},
-            "product": {"name": d.product.name, "category": d.product.category, "asset_ids": []},
+            "product": {"name": d.product.name, "category": b["keyword"].get("category") or d.product.category,
+                        "asset_ids": []},
             "target": d.target, "angle": d.angle, "hook": d.hook, "format": d.format, "cta": d.cta,
             "evidence": d.evidence, "disclosure": {"ai": True, "ad": False, "affiliate": False}},
         "script": {"concept_id": concept_id, "prompt_ref": PROMPT_REF,

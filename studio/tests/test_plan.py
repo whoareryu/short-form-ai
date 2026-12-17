@@ -153,6 +153,18 @@ def test_make_plans_writes_files_and_runs_log(tmp_path, tagged):
     assert (out / "c-20261217-50000004-04.json").exists()
 
 
+def test_known_naver_category_fixes_product_category():
+    """키워드 분야 코드가 1분류 표에 있으면 product.category는 모델 답과 상관없이 그 이름(변형 상품 category와 맞춘다)."""
+    b = sp.brief(sp.top_combos(sp.tagged_trends(TRENDS))[0], sp.keyword("naver:50000008:텀블러"))
+    assert b["keyword"]["category"] == "생활/건강"
+    ans = draft(evidence=["yt:yt1", "yt:yt3", "naver:50000008:텀블러"], product={"name": "보온 텀블러", "category": "주방용품"})
+    assert sp.generate(b, "c-20261217-50000008-01", run=FakeRun(ans), now=NOW).concept.product.category == "생활/건강"
+    unknown = sp.brief(sp.top_combos(sp.tagged_trends(TRENDS))[0], sp.keyword("naver:59999999:말차"))
+    assert "category" not in unknown["keyword"]  # 표에 없는 코드는 모델 답을 그대로 둔다
+    ans = draft(evidence=["yt:yt1", "yt:yt3", "naver:59999999:말차"])
+    assert sp.generate(unknown, "c-x-01", run=FakeRun(ans), now=NOW).concept.product.category == "차"
+
+
 def test_keyword_format():
     with pytest.raises(ValueError):
         sp.keyword("말차")

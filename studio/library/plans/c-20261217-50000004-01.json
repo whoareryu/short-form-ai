@@ -1,0 +1,181 @@
+{
+  "concept": {
+    "id": "c-20261217-50000004-01",
+    "taxonomy_version": 4,
+    "brand": {
+      "kind": "virtual",
+      "name": "온결담"
+    },
+    "product": {
+      "name": "온결담 리브 유리 향초",
+      "category": "가구/인테리어",
+      "asset_ids": []
+    },
+    "target": "방 분위기를 바꾸고 싶은 자취생과 인테리어 입문자",
+    "angle": "같은 어둠, 같은 선반에서 일반 용기 향초와 골 유리 향초의 빛 번짐을 나란히 비교",
+    "hook": "question",
+    "format": "comparison_test",
+    "cta": "search",
+    "evidence": [
+      "yt:4m8KH4UCPXo",
+      "yt:_NwZBiEWdZk",
+      "yt:I7q42lyDAR8",
+      "naver:50000004:유리 향초"
+    ],
+    "disclosure": {
+      "ai": true,
+      "ad": false,
+      "affiliate": false
+    }
+  },
+  "script": {
+    "concept_id": "c-20261217-50000004-01",
+    "prompt_ref": "plan@v1",
+    "lines": [
+      {
+        "beat": "hook",
+        "text": "유리만 바꿔도 방이 달라질까?",
+        "seconds": 2.0
+      },
+      {
+        "beat": "context",
+        "text": "같은 선반, 같은 어둠에 둘을 놨어요",
+        "seconds": 2.5
+      },
+      {
+        "beat": "product_reveal",
+        "text": "왼쪽은 민무늬, 오른쪽은 온결담 골 유리",
+        "seconds": 3.0
+      },
+      {
+        "beat": "demo",
+        "text": "불을 켜고 같은 거리에서 볼게요",
+        "seconds": 2.5
+      },
+      {
+        "beat": "proof",
+        "text": "골 유리 쪽은 벽에 결무늬가 번져요",
+        "seconds": 3.0
+      },
+      {
+        "beat": "result",
+        "text": "꺼 두어도 소품처럼 어울리고요",
+        "seconds": 2.5
+      },
+      {
+        "beat": "cta",
+        "text": "온결담 유리 향초, 검색해 보세요",
+        "seconds": 2.5
+      }
+    ]
+  },
+  "storyboard": {
+    "concept_id": "c-20261217-50000004-01",
+    "reference_id": null,
+    "shots": [
+      {
+        "n": 1,
+        "beat": "hook",
+        "seconds": 2.0,
+        "camera": "push_in",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-dark-shelf"
+        },
+        "render": "i2v",
+        "prompt_ref": null
+      },
+      {
+        "n": 2,
+        "beat": "context",
+        "seconds": 2.5,
+        "camera": "pan_right",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-dark-shelf"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 3,
+        "beat": "product_reveal",
+        "seconds": 3.0,
+        "camera": "static",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-dark-shelf"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 4,
+        "beat": "demo",
+        "seconds": 2.5,
+        "camera": "pull_out",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-dark-shelf"
+        },
+        "render": "i2v",
+        "prompt_ref": null
+      },
+      {
+        "n": 5,
+        "beat": "proof",
+        "seconds": 3.0,
+        "camera": "tilt_up",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-shadow-wall"
+        },
+        "render": "i2v",
+        "prompt_ref": null
+      },
+      {
+        "n": 6,
+        "beat": "result",
+        "seconds": 2.5,
+        "camera": "pan_left",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-daylight-console"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 7,
+        "beat": "cta",
+        "seconds": 2.5,
+        "camera": "push_in",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-daylight-console"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      }
+    ]
+  },
+  "meta": {
+    "prompt_ref": "plan@v1",
+    "attempts": 1,
+    "created_at": "2026-12-17T19:27:09+09:00",
+    "inputs": [
+      "yt:4m8KH4UCPXo",
+      "yt:sfTcayXi1pg",
+      "yt:_NwZBiEWdZk",
+      "yt:I7q42lyDAR8",
+      "naver:50000004:유리 향초"
+    ]
+  }
+}

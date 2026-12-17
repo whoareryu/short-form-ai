@@ -240,6 +240,15 @@ def test_no_plan_keeps_meta_without_link(tmp_path, monkeypatch):
     assert "기획" not in seen["prompt"]
 
 
+def test_scene_rule_in_compose_prompt(tmp_path, monkeypatch):
+    """장면 글은 사진에 보이는 것만(codex 지적: "솔숲 탁자"라는데 화면에 솔숲이 분명하지 않았다). 기획이 있든 없든 넣는다."""
+    seen, _ = _one_variant(tmp_path, monkeypatch)
+    assert "장면 사진에 실제로 보이는 것만 말한다" in seen["prompt"] and "배경을 사진보다 넓게 설명하지 않는다" in seen["prompt"]
+    plan = variants.load_plan(_plan_file(tmp_path / "plans"), tmp_path / "plans")
+    seen, _ = _one_variant(tmp_path / "p", monkeypatch, plan=plan)
+    assert variants.SCENE_RULE in seen["prompt"]
+
+
 def test_hook_line_falls_back_to_first_line():
     data = json.loads(json.dumps(PLAN))
     data["script"]["lines"][0]["beat"] = "context"
@@ -346,6 +355,19 @@ def test_match_plans_keeps_serum_away_from_knit_brush():
     no_cat = {"product": [{"id": "p-x"}]}  # 카테고리가 없는 상품은 아무 기획도 붙이지 않는다
     assert variants.match_plans(no_cat, {"c-beauty": beauty}) == ({}, [
         {"product": "p-x", "category": None, "reason": "카테고리가 같은 기획이 없다", "plans": ["화장품/미용"]}])
+
+
+def test_match_plans_prefers_plan_word_within_category():
+    def plan(name, category="생활/건강"):
+        data = json.loads(json.dumps(PLAN))
+        data["concept"]["product"] = {"name": name, "category": category, "asset_ids": []}
+        return Plan.model_validate(data)
+
+    plans = {"c-mug": plan("물결 도자기 머그컵"), "c-tumbler": plan("스테인리스 텀블러"), "c-misc": plan("욕실 수건")}
+    matched, _ = variants.match_plans(LIB, plans)
+    assert matched["p-mug"] == ["c-mug"] and matched["p-tumbler"] == ["c-tumbler"]
+    matched, _ = variants.match_plans(LIB, {"c-misc": plans["c-misc"]})  # 이름이 맞는 기획이 없으면 같은 분류 전부
+    assert matched["p-mug"] == ["c-misc"] and matched["p-tumbler"] == ["c-misc"]
 
 
 def test_run_plan_next_only_category_plans_and_records_skipped(tmp_path, monkeypatch):
