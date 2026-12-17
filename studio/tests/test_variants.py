@@ -6,6 +6,7 @@ import subprocess
 from datetime import datetime, timedelta
 from pathlib import Path
 
+import numpy as np
 import pytest
 from PIL import Image
 
@@ -52,6 +53,31 @@ def test_place_box_inside_and_pasted():
         assert 0.125 <= x and x + w <= 0.875 and y + h <= 1.0  # 9:16 가운데 자르기 안
         cx, cy = round((x + w / 2) * 768), round((y + h / 2) * 1024)
         assert img.getpixel((cx, cy)) == (255, 0, 0)
+
+
+def test_ground_shadow_sits_under_product_bottom():
+    """접지 그림자는 상품 바닥선 아래에, 바닥 폭과 가운데에 맞춰 붙는다(위로 번져 오르지 않는다)."""
+    product = Image.new("RGBA", (200, 400), (0, 0, 0, 0))
+    product.paste((255, 0, 0, 255), (60, 0, 140, 400))  # 가운데 80px 폭 기둥: 바닥선 y=400, 바닥 x 60~140
+    layer = np.asarray(scene.ground_shadow(product.getchannel("A"), 100, 50, (768, 1024)), dtype=float)
+    rows, cols = np.flatnonzero(layer.any(axis=1)), np.flatnonzero(layer.any(axis=0))
+    floor = 50 + 400
+    assert rows[0] >= floor - round(80 * 0.04) - 1  # 바닥선 조금 위부터만
+    beside = layer[:floor].copy()
+    beside[50:floor, 160:240] = 0  # 상품(x 160~240)에 가려지는 곳은 빼고
+    assert beside.sum() < 0.05 * layer[floor:].sum()  # 보이는 그림자는 거의 다 바닥 아래
+    assert abs((cols[0] + cols[-1]) / 2 - (100 + 100)) <= 1  # 바닥 가운데
+    assert cols[-1] - cols[0] < 80 * 2  # 바닥 폭에 맞춘 크기(상품 그림 폭 200이 아니라)
+    assert layer[floor + 1, 200] > layer[floor + 1, 200 - 50] > layer[floor + 1, 200 - 90]  # 가운데가 가장 짙다
+    assert scene.ground_shadow(Image.new("L", (10, 10), 0), 0, 0, (20, 20)).getbbox() is None
+
+    bg = Image.new("RGB", (768, 1024), (200, 200, 200))  # 붙인 장면: 바닥 바로 아래만 어두워진다
+    img, (x, y, w, h) = scene.place(product, bg, 0)
+    gray = np.asarray(img.convert("L"), dtype=float)
+    left, width, bottom = round(x * 768), round(w * 768), round((y + h) * 1024)
+    assert gray[bottom + 1, left:left + width].mean() < 150
+    assert gray[bottom - round(0.1 * h * 1024), left - width] == 200  # 상품 옆 위쪽은 그대로
+    assert gray[bottom + 1, left - 2 * width] == 200  # 바닥 폭 밖 멀리도 그대로
 
 
 def test_disclosure_by_payment():
@@ -238,8 +264,10 @@ def test_batch_records_plan_id(tmp_path):
     got = []
     s = variants.batch([{"product": "p0", "background": "b"}], LIB, {}, tmp_path / "b",
                        datetime(2026, 12, 17, 6, 0).astimezone(), now=lambda: datetime(2026, 12, 17, 1, 0).astimezone(),
-                       maker=lambda row, *a, **kw: got.append(kw["plan"]) or {"total_seconds": 1.0}, plan=plan)
+                       maker=lambda row, *a, **kw: got.append(kw["plan"]) or {"total_seconds": 1.0},
+                       plans={"p0__b": plan})
     assert got == [plan] and s["plan_id"] == PLAN["concept"]["id"]
+    assert s["pieces"][0]["plan_id"] == PLAN["concept"]["id"]
 
 
 def test_run_stops_without_voice_model(tmp_path, monkeypatch, capsys):
@@ -279,19 +307,83 @@ def _ready_run(tmp_path, monkeypatch, plans: Path) -> list:
     got = []
 
     def fake_batch(rows, library, products, dest, until, **kw):
-        got.append(kw.get("plan"))
+        got.append({"rows": rows, **kw})
         return {"done": 1}
 
     monkeypatch.setattr(variants, "batch", fake_batch)
     return got
 
 
+def _cat_plan(folder: Path, pid: str, category: str, name: str = "상품") -> str:
+    data = json.loads(json.dumps(PLAN))
+    data["concept"]["id"], data["concept"]["product"]["category"] = pid, category
+    data["concept"]["product"]["name"] = name
+    data["script"]["concept_id"] = data["storyboard"]["concept_id"] = pid
+    return _plan_file(folder, data)
+
+
 def test_run_plan_next_uses_picked_plan(tmp_path, monkeypatch):
     got = _ready_run(tmp_path, monkeypatch, tmp_path / "plans")
-    pid = _plan_file(tmp_path / "plans")
+    pid = _cat_plan(tmp_path / "plans", "c-beauty", "화장품/미용")
     assert variants.main(["run", "--n", "1", "--out", str(tmp_path), "--plan", "next",
                           "--devlog-out", str(tmp_path / "devlog")]) == 0
-    assert [p.concept.id for p in got] == [pid]
+    [call] = got
+    assert [p.concept.id for p in call["plans"].values()] == [pid]
+
+
+def test_match_plans_keeps_serum_away_from_knit_brush():
+    """2026-12-17 견본: 세럼(화장품/미용)에 니트 보풀 브러시 기획(패션의류)이 붙어 훅과 화면이 어긋났다."""
+    knit_data, beauty_data = json.loads(json.dumps(PLAN)), json.loads(json.dumps(PLAN))
+    knit_data["concept"]["product"] = {"name": "결고운 니트 정돈 브러시", "category": "패션의류", "asset_ids": []}
+    beauty_data["concept"]["product"] = {"name": "모레결 수분 젤크림", "category": "화장품/미용", "asset_ids": []}
+    knit, beauty = Plan.model_validate(knit_data), Plan.model_validate(beauty_data)
+    matched, skipped = variants.match_plans(LIB, {"c-knit": knit, "c-beauty": beauty})
+    assert matched == {"p-serum": ["c-beauty"]}
+    assert {s["product"] for s in skipped} == {p["id"] for p in LIB["product"]} - {"p-serum"}
+    assert all(s["reason"] for s in skipped)
+    matched, skipped = variants.match_plans(LIB, {"c-knit": knit})
+    assert "p-serum" not in matched and "p-serum" in {s["product"] for s in skipped}
+    no_cat = {"product": [{"id": "p-x"}]}  # 카테고리가 없는 상품은 아무 기획도 붙이지 않는다
+    assert variants.match_plans(no_cat, {"c-beauty": beauty}) == ({}, [
+        {"product": "p-x", "category": None, "reason": "카테고리가 같은 기획이 없다", "plans": ["화장품/미용"]}])
+
+
+def test_run_plan_next_only_category_plans_and_records_skipped(tmp_path, monkeypatch):
+    plans = tmp_path / "plans"
+    got = _ready_run(tmp_path, monkeypatch, plans)
+    _cat_plan(plans, "c-a-knit", "패션의류", "니트 정돈 브러시")  # id 순 첫째이고 한 번도 안 쓰였지만 세럼에 붙으면 안 된다
+    _cat_plan(plans, "c-b-beauty", "화장품/미용")
+    _cat_plan(plans, "c-c-beauty", "화장품/미용")
+    assert variants.main(["run", "--n", "4", "--out", str(tmp_path), "--plan", "next",
+                          "--devlog-out", str(tmp_path / "devlog")]) == 0
+    [call] = got
+    assert {r["product"] for r in call["rows"]} == {"p-serum"} and len(call["rows"]) == 4
+    assert sorted(p.concept.id for p in call["plans"].values()) == ["c-b-beauty"] * 2 + ["c-c-beauty"] * 2  # 번갈아
+    assert set(call["plans"]) == {variants.row_id(r) for r in call["rows"]}
+    assert {s["product"] for s in call["skipped"]} == {"p-mug", "p-candle", "p-tumbler", "p-pouch"}
+
+
+def test_run_without_category_plan_stops(tmp_path, monkeypatch, capsys):
+    plans = tmp_path / "plans"
+    got = _ready_run(tmp_path, monkeypatch, plans)
+    pid = _cat_plan(plans, "c-knit", "패션의류", "니트 정돈 브러시")
+    for plan in ("next", pid):
+        assert variants.main(["run", "--n", "2", "--out", str(tmp_path), "--plan", plan,
+                              "--devlog-out", str(tmp_path / "devlog")]) == 1
+    assert got == [] and "카테고리가 맞는 기획" in capsys.readouterr().err
+
+
+def test_next_plan_counts_pieces_and_taken(tmp_path):
+    plans, out = tmp_path / "plans", tmp_path / "out"
+    for pid in ("c-a", "c-b"):
+        _plan_file(plans, name=pid)
+    (out / "20261222-0100").mkdir(parents=True)
+    (out / "20261222-0100" / "batch.json").write_text(json.dumps(
+        {"plan_id": "c-a", "pieces": [{"plan_id": "c-a"}, {"plan_id": "c-a"}, {"id": "x"}]}), encoding="utf-8")
+    assert variants.plan_uses(out)["c-a"] == 2  # 편별로 세고 배치 plan_id는 겹쳐 세지 않는다
+    assert variants.next_plan(plans, out) == "c-b"
+    assert variants.next_plan(plans, out, taken=variants.Counter({"c-b": 3})) == "c-a"
+    assert variants.next_plan(plans, out, ids=["c-a"]) == "c-a"
 
 
 def test_run_plan_next_without_plans_stops(tmp_path, monkeypatch, capsys):
@@ -362,6 +454,7 @@ def test_run_passes_only_new_rows(tmp_path, monkeypatch):
 
 def test_run_without_new_rows_ends_zero_and_makes_nothing(tmp_path, monkeypatch, capsys):
     got = _ready_run(tmp_path, monkeypatch, tmp_path / "plans")
+    _cat_plan(tmp_path / "plans", "c-beauty", "화장품/미용")
     candidates = {k: [x["id"] for x in LIB[k]] for k in ("character", "product", "background")}
     base = _devlog_out(tmp_path / "devlog", posted=[variants.row_id(r) for r in sample(candidates, 30, 0)])
     assert variants.main(["run", "--n", "2", "--out", str(tmp_path), "--plan", "next", "--devlog-out", str(base)]) == 0
