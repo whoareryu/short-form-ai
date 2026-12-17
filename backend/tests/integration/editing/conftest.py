@@ -15,7 +15,7 @@ from apps.editing.dependencies.editing_dependencies import (
 from core.matrix.grid_oracle_database_manager import get_session
 from core.matrix.grid_zion_session_manager import SESSION_COOKIE, create_session
 from main import app
-from tests.pure.editing.fakes import SETTINGS, FakeObjectStorage, FixedClock
+from tests.pure.editing.fakes import SETTINGS, FakeMultipartStorage, FixedClock
 
 WORKER_TOKEN = "test-worker-token"
 AUTH = {"X-Worker-Token": WORKER_TOKEN}
@@ -24,8 +24,8 @@ JOBS = "/api/v1/internal/jobs"
 
 
 @pytest.fixture
-def storage() -> FakeObjectStorage:
-    return FakeObjectStorage()
+def storage() -> FakeMultipartStorage:
+    return FakeMultipartStorage()
 
 
 @pytest.fixture
@@ -68,7 +68,7 @@ def client(anonymous, db_session) -> TestClient:
     return anonymous
 
 
-def create_uploaded_project(client: TestClient, storage: FakeObjectStorage, size: int = 100) -> str:
+def create_uploaded_project(client: TestClient, storage: FakeMultipartStorage, size: int = 100) -> str:
     """프로젝트를 만들고 업로드를 마쳐 preprocessing 상태로 둔다."""
     res = client.post(PROJECTS, json={"filename": "a.mp4", "content_type": "video/mp4", "size_bytes": size})
     assert res.status_code == 201, res.text
@@ -85,7 +85,7 @@ def claim(client: TestClient, worker_id: str = "w1", **body) -> dict:
     return res.json()
 
 
-def put_artifacts(storage: FakeObjectStorage, job: dict, result: dict) -> None:
+def put_artifacts(storage: FakeMultipartStorage, job: dict, result: dict) -> None:
     """작업자가 결과에 적은 썸네일·출력 영상을 저장소에 올린 것처럼 둔다."""
     names = [p["thumbnail_name"] for p in result.get("persons", [])]
     names += [t["thumbnail_name"] for p in result.get("persons", []) for t in p.get("tracks") or [] if t["thumbnail_name"]]
@@ -105,7 +105,7 @@ def tracked_persons_result() -> dict:
     ]}
 
 
-def complete(client: TestClient, storage: FakeObjectStorage, job: dict, result: dict, worker_id: str = "w1") -> None:
+def complete(client: TestClient, storage: FakeMultipartStorage, job: dict, result: dict, worker_id: str = "w1") -> None:
     put_artifacts(storage, job, result)
     res = client.post(f"{JOBS}/{job['job_id']}/complete", json={"worker_id": worker_id, "result": result},
                       headers=AUTH)

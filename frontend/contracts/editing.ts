@@ -56,6 +56,19 @@ export type Project = {
 export type CreateProjectRequest = { filename: string; content_type: string; size_bytes: number };
 export type CreatedProject = { project: Project; upload_url: string; upload_headers: Record<string, string> };
 
+/**
+ * 큰 원본 영상 나눠 올리기(R2 멀티파트). 파트 n은 파일의 (n-1)*part_size바이트부터 size바이트다.
+ * upload_url에 헤더 없이 PUT하고 응답의 ETag 헤더를 모아 complete로 보낸다. URL 만료는 upload_url과 같다(30분).
+ */
+export type PartUpload = { part_number: number; size: number; upload_url: string };
+export type MultipartUpload = { upload_id: string; part_size: number; parts: PartUpload[] };
+/** 고른 파트의 URL을 다시 받는다(만료됐거나 다시 올릴 때). 없는 번호면 422 InvalidUpload. */
+export type SignPartsRequest = { upload_id: string; part_numbers: number[] };
+export type PartUrls = { parts: PartUpload[] };
+/** 파트 1~N을 순서대로 모두 보낸다. 빠지거나 순서가 다르면 422 InvalidUpload. 성공하면 upload-complete와 같은 Project. */
+export type CompleteMultipartRequest = { upload_id: string; parts: { part_number: number; etag: string }[] };
+export type AbortMultipartRequest = { upload_id: string };
+
 /** 사진 1~5장(jpeg·png·webp, 장당 15MB)과 프롬프트 1~500자. 어기면 422. */
 export type CreatePhotoProjectRequest = { prompt: string; photos: CreateProjectRequest[] };
 /** uploads는 요청한 사진 순서대로. name은 저장 이름(inputs/1.jpg). 모두 올린 뒤 upload-complete를 부른다. */
