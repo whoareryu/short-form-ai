@@ -8,6 +8,7 @@ import pytest
 from harness.tools.evalkit import candidates as cand
 from harness.tools.evalkit import evaluate as ev
 from harness.tools.evalkit import metrics as m
+from harness.tools.evalkit.review import mark_reviewed
 
 
 def track(tid, pid, box, t0, t1, fps=5, near=None):
@@ -164,7 +165,7 @@ def confirm(label: dict) -> dict:
     label["stt"].update(confirmed=True, audio="clean")
     label["mood"].update(confirmed=True, value="serious")
     label["split"].update(confirmed=True, scores={"short-1": 4})
-    return label
+    return mark_reviewed(label, list(ev.SECTIONS))  # 사람이 검수 화면에서 저장한 것과 같다
 
 
 def test_candidates_then_evaluate(tmp_path, capsys):
@@ -222,7 +223,7 @@ def test_unfilled_confirmed_section_is_an_error(tmp_path):
     make_outputs(outputs, "c01")
     cand.main([str(outputs), str(labels)])
     label = json.loads((labels / "c01.json").read_text(encoding="utf-8"))
-    label["mood"]["confirmed"] = True  # 값을 비운 채 확정
+    label["mood"].update(confirmed=True, reviewed=True)  # 값을 비운 채 확정
     write(labels / "c01.json", label)
     with pytest.raises(ValueError, match="mood.value"):
         ev.load(labels, outputs)
