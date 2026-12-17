@@ -8,7 +8,7 @@
 일반인이 찍힌 브이로그를 올릴 수 있으려면 주인공이 아닌 얼굴을 흐려야 한다(planA 9장 3·5단계). 지금 preprocess는 인물을 빈 목록으로 보내고 render는 흐리지 않는다(`docs/design/worker-mac-pipeline.md` 1장의 범위 밖 항목).
 
 - 한다: 얼굴 찾기·이어 붙이기(트랙)·같은 사람 묶기 → 인물 목록과 썸네일, 주인공이 아닌 얼굴 흐림.
-- 하지 않는다: 번호판, 주인공 따라가는 크롭, 인물 나누기 UI(합치기는 이미 주인공 선택에서 여러 id로 된다).
+- 하지 않는다: 번호판, 주인공 따라가는 크롭, 인물 나누기 UI(합치기는 이미 주인공 선택에서 여러 id로 된다). 번호판은 2026-12-17에 따로 넣었다(`docs/design/worker-plate-blur.md`).
 - 바꾸지 않는다: 백엔드·화면·작업자 계약. 계약에 이미 있는 `persons[{person_id, thumbnail_name}]`, `persons/{person_id}.jpg`, render payload의 `protagonist_person_ids`·`blur_enabled`를 채운다.
 
 ## 2. 모델 (Claude 결정)

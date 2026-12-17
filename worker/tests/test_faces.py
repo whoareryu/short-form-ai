@@ -362,6 +362,23 @@ def test_blur_tracks_skip_protagonists_keep_unknown():
     assert len(blur_tracks(DOC, [])) == 3
 
 
+def test_blur_tracks_always_include_plates():
+    plate = [[0.0, 0.3, 0.6, 0.1, 0.05], [0.4, 0.32, 0.6, 0.1, 0.05]]
+    doc = {**DOC, "plates": [{"track_id": "plate-1", "boxes": plate}, {"track_id": "plate-2", "boxes": []}]}
+    assert len(blur_tracks(doc, ["p1", "p2"])) == len(blur_tracks(DOC, ["p1", "p2"])) + 1
+    assert blur_tracks(doc, ["p1", "p2"])[-1] == plate  # 0.4초 간격이라 섞지 않는다(smooth의 NEXT 0.25초)
+
+
+@pytest.mark.parametrize("ids, track_ids", [([], []), (["p1", "p2"], []), ([], ["t1", "t2", "t3"]),
+                                            (["p1", "p2"], ["t3", "plate-1"])])
+def test_blur_tracks_include_plates_whatever_protagonists_or_track_ids(ids, track_ids):
+    # 번호판은 주인공·트랙 판정(is_protagonist)을 거치지 않는다. 트랙 id 목록에 번호판 id가 와도 흐린다
+    plate = [[0.0, 0.3, 0.6, 0.1, 0.05], [0.4, 0.32, 0.6, 0.1, 0.05]]
+    doc = {**DOC, "plates": [{"track_id": "plate-1", "boxes": plate}]}
+    faces = blur_tracks(DOC, ids, track_ids)
+    assert blur_tracks(doc, ids, track_ids) == faces + [plate]
+
+
 def test_box_at_expands_interpolates_and_holds():
     boxes = DOC["tracks"][1]["boxes"]
     # 사방 10% 확대: w 0.2 → 0.24, x 0.0 → -0.02

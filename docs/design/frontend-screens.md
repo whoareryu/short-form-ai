@@ -7,7 +7,7 @@
 
 ## 1. 서비스 요약
 
-사용자가 올린 롱폼 영상(최대 30분, 1080p)을 AI가 분석해 비주인공 얼굴을 블러하고(번호판은 가리지 않는다. 화면도 그렇게 안내하고 다운로드 전 확인에서 사용자가 직접 확인한다), 맥락에 따라 숏폼 2~5개(9:16)로 자르고, 분위기에 맞게 자막·스티커·필터를 입혀 주는 서비스다.
+사용자가 올린 롱폼 영상(최대 30분, 1080p)을 AI가 분석해 비주인공 얼굴을 블러하고(블러가 켜져 있으면 자동차 번호판도 흐린다. 놓칠 수 있다고 화면에서 안내하고 다운로드 전 확인에서 사용자가 직접 확인한다, `docs/design/worker-plate-blur.md`), 맥락에 따라 숏폼 2~5개(9:16)로 자르고, 분위기에 맞게 자막·스티커·필터를 입혀 주는 서비스다.
 
 - 프론트엔드: Next.js(App Router), TypeScript, Tailwind CSS. Vercel에 올린다. 백엔드와는 HTTP와 `frontend/contracts/` 타입으로만 만나고, 호출은 `frontend/lib/api.ts`를 거친다.
 - 백엔드: FastAPI(온프레미스, Cloudflare Tunnel로 노출). 영상은 브라우저가 Cloudflare R2에 presigned URL로 직접 올린다(Vercel·Tunnel을 거치지 않는다).

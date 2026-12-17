@@ -138,3 +138,43 @@ def test_fake_models_without_faces_upload_empty_faces_json(make_video, tmp_path,
     urls = lambda put, get: {"put": {n: (out / n).as_uri() for n in put}, "get": {}}  # noqa: E731
     assert handle_preprocess(job, Context(job=job, artifact_urls=urls))["persons"] == []
     assert json.loads((out / "analysis/faces.json").read_text())["tracks"] == []
+
+
+def test_plates_go_into_faces_json_with_face_tracks(tmp_path, monkeypatch):
+    # 번호판 검출기가 있으면 얼굴과 같은 표본 프레임에서 찾아 faces.json의 plates에 넣는다
+    import runner.handlers.preprocess as pre
+
+    seen = []
+
+    def detect_plates(frame):
+        seen.append(frame.shape)
+        return [(0.5, 0.7, 0.1, 0.05, 0.1)]
+
+    monkeypatch.setattr(pre, "load_models", lambda: (fake_detect, lambda frame, det: np.array([1.0, 0.0])))
+    monkeypatch.setattr(pre, "load_plate_detector", lambda: detect_plates)
+    video = white_box_video(tmp_path)
+    out = tmp_path / "artifacts"
+    job = Job(job_id="j1", project_id="p1", kind="preprocess", attempt=1, payload={}, source_url=video.as_uri())
+    urls = lambda put, get: {"put": {n: (out / n).as_uri() for n in put}, "get": {}}  # noqa: E731
+    result = handle_preprocess(job, Context(job=job, artifact_urls=urls))
+
+    assert [p["person_id"] for p in result["persons"]] == ["p1"]  # 인물은 그대로
+    doc = json.loads((out / "analysis/faces.json").read_text(encoding="utf-8"))
+    assert [t["person_id"] for t in doc["tracks"]] == ["p1"]
+    [plate] = doc["plates"]
+    assert plate["track_id"] == "plate-1"
+    assert len(seen) == len(plate["boxes"]) == pytest.approx(15, abs=1)  # 3초 × 초당 5장
+    assert plate["boxes"][1] == pytest.approx([0.2, 0.5, 0.7, 0.1, 0.05])
+    assert seen[0] == (180, 320, 3)  # 얼굴 찾기와 같은 표본 프레임
+
+
+def test_no_plate_models_leave_plates_key_out(tmp_path, monkeypatch):
+    import runner.handlers.preprocess as pre
+
+    monkeypatch.setattr(pre, "load_models", lambda: (fake_detect, lambda frame, det: np.array([1.0, 0.0])))
+    video = white_box_video(tmp_path)
+    out = tmp_path / "artifacts"
+    job = Job(job_id="j1", project_id="p1", kind="preprocess", attempt=1, payload={}, source_url=video.as_uri())
+    urls = lambda put, get: {"put": {n: (out / n).as_uri() for n in put}, "get": {}}  # noqa: E731
+    handle_preprocess(job, Context(job=job, artifact_urls=urls))
+    assert "plates" not in json.loads((out / "analysis/faces.json").read_text(encoding="utf-8"))

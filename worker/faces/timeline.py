@@ -44,10 +44,12 @@ def is_protagonist(track: dict, person_ids, track_ids=()) -> bool:
 
 
 def blur_tracks(doc: dict, protagonist_ids: list[str], track_ids: list[str] = ()) -> list[Boxes]:
-    """주인공이 아닌 트랙(person_id가 null인 트랙 포함)의 상자 목록(떨림을 줄인 것). 주인공 판정은 `is_protagonist`."""
+    """주인공이 아닌 트랙(person_id가 null인 트랙 포함)의 상자 목록(떨림을 줄인 것). 주인공 판정은 `is_protagonist`.
+    번호판 트랙(plates, docs/design/worker-plate-blur.md)은 주인공 판정 없이 모두 흐린다."""
     people, own = set(protagonist_ids), set(track_ids)
-    return [smooth(sorted(t["boxes"])) for t in doc.get("tracks", [])
-            if t["boxes"] and not is_protagonist(t, people, own)]
+    faces = [smooth(sorted(t["boxes"])) for t in doc.get("tracks", [])
+             if t["boxes"] and not is_protagonist(t, people, own)]
+    return faces + [smooth(sorted(t["boxes"])) for t in doc.get("plates", []) if t["boxes"]]
 
 
 def box_at(boxes: Boxes, t: float) -> tuple[float, float, float, float] | None:

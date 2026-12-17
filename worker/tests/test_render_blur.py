@@ -90,6 +90,20 @@ def test_blur_hides_other_face_keeps_protagonist_and_rest(checker_video, tmp_pat
         assert b[OUTSIDE].var() == pytest.approx(a[OUTSIDE].var(), rel=0.2)
 
 
+# 번호판(plates)은 주인공과 상관없이 흐린다. 모든 얼굴이 주인공이어도 번호판 자리(P2와 같은 가운데)는 흐린다
+PLATES = {**FACES, "plates": [{"track_id": "plate-1", "boxes": [[t * 0.4, 0.4, 0.4, 0.2, 0.2] for t in range(7)]}]}
+
+
+def test_blur_hides_plates_even_when_every_face_is_protagonist(checker_video, tmp_path):
+    plain = run(checker_video, tmp_path / "a", blur=False, faces=PLATES)
+    blurred = run(checker_video, tmp_path / "b", blur=True, protagonists=("p1", "p2"), faces=PLATES)
+    for t in (0.4, 1.5):
+        a, b = gray(plain, t), gray(blurred, t)
+        assert b[P2].var() < a[P2].var() * 0.1
+        assert b[P1].var() == pytest.approx(a[P1].var(), rel=0.2)
+        assert b[OUTSIDE].var() == pytest.approx(a[OUTSIDE].var(), rel=0.2)
+
+
 def test_blurred_output_matches_one_step_size_length_audio(checker_video, tmp_path):
     plain = probe(run(checker_video, tmp_path / "a", blur=False))
     blurred = probe(run(checker_video, tmp_path / "b", blur=True))
@@ -109,6 +123,7 @@ def test_blurred_keeps_overlays(checker_video, tmp_path):
     {"blur": False},
     {"blur": True, "faces": None},  # faces.json이 없다(설치 전 preprocess)
     {"blur": True, "protagonists": ("p1", "p2")},  # 흐릴 사람이 없다
+    {"blur": False, "faces": PLATES},  # 흐림을 끄면 번호판도 흐리지 않는다
     {"blur": True, "edl": {"version": 1, "cuts": [{"start": 0, "end": 0.5}]},
      "faces": {"version": 1, "sample_fps": 5, "tracks": [
          {"track_id": "t1", "person_id": None, "boxes": [[2.0, 0.4, 0.4, 0.2, 0.2]]}]}},  # 구간 밖
