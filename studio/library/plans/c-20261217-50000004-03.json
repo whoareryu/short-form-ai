@@ -1,0 +1,164 @@
+{
+  "concept": {
+    "id": "c-20261217-50000004-03",
+    "taxonomy_version": 4,
+    "brand": {
+      "kind": "virtual",
+      "name": "온결담"
+    },
+    "product": {
+      "name": "온결담 유리 향초",
+      "category": "가구/인테리어",
+      "asset_ids": []
+    },
+    "target": "연말에 방 분위기를 간단히 바꾸고 싶은 1~2인 가구",
+    "angle": "다들 연말 선반에 하나 두는 그 유리 향초를 공간별 분위기로 보여 주기",
+    "hook": "social_proof",
+    "format": "product_showcase",
+    "cta": "search",
+    "evidence": [
+      "yt:ScEIr3LiOio",
+      "yt:9_cnIBd9TCY",
+      "naver:50000004:유리 향초"
+    ],
+    "disclosure": {
+      "ai": true,
+      "ad": false,
+      "affiliate": false
+    }
+  },
+  "script": {
+    "concept_id": "c-20261217-50000004-03",
+    "prompt_ref": "plan@v2",
+    "lines": [
+      {
+        "beat": "hook",
+        "text": "연말 방 사진에 자꾸 보이는 그 향초",
+        "seconds": 2.2
+      },
+      {
+        "beat": "product_reveal",
+        "text": "온결담 유리 향초예요",
+        "seconds": 2.0
+      },
+      {
+        "beat": "context",
+        "text": "원목 선반 위에 하나만 올려도",
+        "seconds": 2.4
+      },
+      {
+        "beat": "proof",
+        "text": "맑은 유리에 주변 빛이 은은히 비치고",
+        "seconds": 2.8
+      },
+      {
+        "beat": "result",
+        "text": "침대 옆에선 차분한 연말 무드",
+        "seconds": 2.6
+      },
+      {
+        "beat": "cta",
+        "text": "온결담, 검색해 보세요",
+        "seconds": 2.0
+      }
+    ]
+  },
+  "storyboard": {
+    "concept_id": "c-20261217-50000004-03",
+    "reference_id": null,
+    "shots": [
+      {
+        "n": 1,
+        "beat": "hook",
+        "seconds": 2.2,
+        "camera": "push_in",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-year-end-room"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 2,
+        "beat": "product_reveal",
+        "seconds": 2.0,
+        "camera": "tilt_up",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-year-end-room"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 3,
+        "beat": "context",
+        "seconds": 2.4,
+        "camera": "pan_right",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-wood-shelf"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 4,
+        "beat": "proof",
+        "seconds": 2.8,
+        "camera": "push_in",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-warm-fairy-lights"
+        },
+        "render": "i2v",
+        "prompt_ref": null
+      },
+      {
+        "n": 5,
+        "beat": "result",
+        "seconds": 2.6,
+        "camera": "pan_left",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-bedside-table"
+        },
+        "render": "i2v",
+        "prompt_ref": null
+      },
+      {
+        "n": 6,
+        "beat": "cta",
+        "seconds": 2.0,
+        "camera": "pull_out",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-bedside-table"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      }
+    ]
+  },
+  "meta": {
+    "prompt_ref": "plan@v2",
+    "attempts": 1,
+    "created_at": "2026-12-17T19:48:17+09:00",
+    "inputs": [
+      "yt:9_cnIBd9TCY",
+      "yt:ZzkY9U6ZGf4",
+      "yt:0uU1MSSoIXY",
+      "yt:ScEIr3LiOio",
+      "yt:J8WMu_GTiBw",
+      "yt:AEu47lBMCf8",
+      "naver:50000004:유리 향초"
+    ]
+  }
+}

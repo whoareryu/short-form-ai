@@ -16,8 +16,11 @@
   맞춘다(worker render.sfx, 2026-12-17 사용자 결정).
 - --plan ID: 기획(studio/library/plans/<ID>.json, 1C)을 읽어 기획의 angle과 훅 대사를 구성표 입력에 넣고, 편 meta.json에
   plan_id(concept.id)와 tags(기획의 hook·format·cta)를 적는다(3B 성과 연결, docs/design/commerce-3a-posting.md).
-  --plan next는 지금까지 배치(<out>/*/batch.json의 plan_id)에 가장 적게 쓰인 기획을 고른다(같으면 id 순 첫째, 3A D10).
-  기획이 하나도 없으면 시작하지 않는다.
+  --plan next는 편마다 그 상품과 카테고리(상품 category = 기획 concept.product.category)가 같은 기획 가운데 지금까지
+  배치(<out>/*/batch.json의 편별 plan_id, 예전 배치는 배치의 plan_id)에 가장 적게 쓰인 것을 고른다(같으면 id 순 첫째,
+  3A D10). --plan ID도 카테고리가 같은 상품에만 붙인다. 맞는 기획이 없는 상품은 뽑지 않고 로그와 batch.json
+  skipped_products에 남긴다(2026-12-17: 세럼에 니트 브러시 기획이 붙어 훅과 화면이 어긋났다). 기획이 하나도 없거나
+  맞는 상품이 하나도 없으면 시작하지 않는다.
 - 이미 devlog 대기열(queue/, failed 제외)이나 게시 기록(posts.json, beforeafter/*/published.json)에 var-<행 id>가 있는
   행, 게시 전 검사 기록(gate.jsonl)에 실패로 남은 행은 뽑지 않는다(같은 실패를 밤마다 되풀이하지 않는다). 남은 조합이
   없으면 "새 조합 없음"으로 0을 낸다.
@@ -51,6 +54,7 @@ from PIL import Image
 from studio import ROOT
 from studio.gen import scene
 from studio.matrix import sample
+from studio.plan import ONE_PHOTO_SINCE, one_photo
 from studio.rights import AD_BADGE, AD_CAPTION, AI_BADGE, NEEDS_REVIEW, VIRTUAL_BADGE, load_manifest
 from studio.schema import PLANS, Plan
 
@@ -177,15 +181,61 @@ def load_plan(plan_id: str, folder: Path = PLANS) -> Plan:
     return plan
 
 
-def next_plan(folder: Path = PLANS, out: Path = OUT) -> str | None:
-    """--plan next(3A D10): 배치(<out>/<배치>/batch.json)에 가장 적게 쓰인 기획 id, 같으면 id 순 첫째. 없으면 None."""
+def plan_uses(out: Path = OUT) -> Counter:
+    """배치(<out>/<배치>/batch.json)마다 쓰인 기획 수. 편별 plan_id가 있으면 편마다, 없으면(예전 배치) 배치 plan_id 한 번."""
     used = Counter()
     for path in out.glob("*/batch.json"):
         try:
-            used[json.loads(path.read_text(encoding="utf-8")).get("plan_id")] += 1
+            data = json.loads(path.read_text(encoding="utf-8"))
+            pieces = [p.get("plan_id") for p in data.get("pieces", []) if isinstance(p, dict) and p.get("plan_id")]
+            used.update(pieces or [data.get("plan_id")])
         except (OSError, ValueError, AttributeError):
             continue
-    return min(sorted(p.stem for p in folder.glob("*.json")), key=lambda pid: used[pid], default=None)
+    return used
+
+
+def next_plan(folder: Path = PLANS, out: Path = OUT, ids: list[str] | None = None, taken: Counter | None = None) -> str | None:
+    """--plan next(3A D10): 가장 적게 쓰인 기획 id(배치 기록 + taken), 같으면 id 순 첫째. ids가 있으면 그 안에서만. 없으면 None."""
+    used = plan_uses(out) + (taken or Counter())
+    pool = sorted(p.stem for p in folder.glob("*.json")) if ids is None else sorted(ids)
+    return min(pool, key=lambda pid: used[pid], default=None)
+
+
+def plan_category(plan: Plan) -> str:
+    return plan.concept.product.category
+
+
+def photo_plan(plan: Plan, product: dict) -> bool:
+    """변형(상품 사진 한 장 합성)에 쓸 수 있는 기획: 사진 한 장 조건이 있는 프롬프트(plan@v2 이상)로 만들었고, 훅·포맷이
+    한 장으로 보여 줄 수 있고(studio.plan.NOT_ONE_PHOTO), 각도·대사·상품 이름에 기준 사진과 어긋나는 말(상품
+    plan_avoid, 예: 불 켜지 않은 향초에 "불꽃")이 없다(2026-12-17 QA: v1 how_to 기획의 사용 과정·불 켠 향초)."""
+    ref = plan.meta.prompt_ref if plan.meta else ""
+    if not ref.startswith("plan@v") or int(ref.removeprefix("plan@v")) < ONE_PHOTO_SINCE:
+        return False
+    c = plan.concept
+    if not one_photo(c.hook, c.format):
+        return False
+    text = " ".join([c.angle, c.product.name, *(line.text for line in plan.script.lines)])
+    return not any(word in text for word in product.get("plan_avoid", []))
+
+
+def match_plans(library: dict, plans: dict[str, Plan]) -> tuple[dict[str, list[str]], list[dict]]:
+    """(상품 id → 카테고리가 같은 기획 id들, 맞는 기획이 없어 건너뛸 상품 기록). 상품에 category가 없으면 건너뛴다.
+    변형에 쓸 수 없는 기획(photo_plan이 거짓)은 붙이지 않는다.
+    같은 카테고리 안에서 기획 상품 이름에 상품의 plan_word(예: 텀블러)가 든 기획이 있으면 그것만 고른다(머그 기획이
+    텀블러에 붙지 않게). 없으면 카테고리가 같은 기획 전부."""
+    matched, skipped = {}, []
+    for p in library["product"]:
+        ids = [pid for pid, plan in plans.items() if p.get("category") and plan_category(plan) == p["category"]
+               and photo_plan(plan, p)]  # 개봉기·하울·비교, v1 기획, 기준 사진과 어긋나는 기획은 쓰지 않는다
+        named = [pid for pid in ids if p.get("plan_word") and p["plan_word"] in plans[pid].concept.product.name]
+        ids = named or ids
+        if ids:
+            matched[p["id"]] = ids
+        else:
+            skipped.append({"product": p["id"], "category": p.get("category"),
+                            "reason": "카테고리가 같고 사진 한 장으로 보여 줄 수 있는 기획이 없다", "plans": sorted({plan_category(x) for x in plans.values()})})
+    return matched, skipped
 
 
 def used_rows(base: Path = DEVLOG_OUT) -> set[str]:
@@ -233,10 +283,15 @@ def hook_line(plan: Plan) -> str:
     return next((line.text for line in plan.script.lines if line.beat == "hook"), plan.script.lines[0].text)
 
 
+SCENE_RULE = "장면 글은 그 장면 사진에 실제로 보이는 것만 말한다. 배경을 사진보다 넓게 설명하지 않는다."  # codex 지적(2026-12-17)
+
+
 def describe(product: dict, background: dict, plan: Plan | None = None) -> str:
-    text = f"{product['desc']} 배경은 {background['ko']}. 실제로 팔지 않는 가상 상품이다."
+    text = f"{product['desc']} 배경은 {background['ko']}. 실제로 팔지 않는 가상 상품이다. {SCENE_RULE}"
     if plan:
-        text += f" 기획 각도: {plan.concept.angle} 훅 문구는 이 대사를 따른다: {hook_line(plan)}"
+        text += (f" 기획 각도: {plan.concept.angle} 훅 문구는 이 대사를 따른다: {hook_line(plan)}"
+                 f" 기획의 상품({plan.concept.product.name})과 이 상품이 다르면 이름·종류·개수는 이 상품에 맞게 바꾸고"
+                 " 화면에 나오는 이 상품만 말한다.")
     return text
 
 
@@ -340,7 +395,9 @@ def throughput(done: int, wall: float, lock_wait: float) -> float:
 
 
 def batch(rows: list[dict], library: dict, products: dict, dest: Path, until: datetime, *, now=None,
-          maker=make_variant, **kw) -> dict:
+          maker=make_variant, plans: dict[str, Plan] | None = None, skipped: list[dict] | None = None, **kw) -> dict:
+    """rows를 한 편씩 만든다. plans는 행 id → 기획(편마다 다를 수 있다), skipped는 기획이 맞지 않아 뺀 상품 기록."""
+    plans = plans or {}
     now = now or (lambda: datetime.now().astimezone())
     llm = Claude(kw.pop("run", subprocess.run))
     dest.mkdir(parents=True, exist_ok=True)
@@ -352,23 +409,26 @@ def batch(rows: list[dict], library: dict, products: dict, dest: Path, until: da
         if now() + timedelta(seconds=longest) > until:
             log.info("%s: %s까지 끝내지 못할 것 같아 멈춘다(어림 %.0f초)", rid, until.strftime("%H:%M"), longest)
             break
+        plan = plans.get(rid)
+        link = {"plan_id": plan.concept.id} if plan else {}
         try:
-            timing = maker(row, library, products, dest / rid, run=llm.run, llm=llm, **kw)
+            timing = maker(row, library, products, dest / rid, run=llm.run, llm=llm, **({"plan": plan} if plan else {}), **kw)
         except Exception as e:  # 한 편이 실패해도(GPU 잠금 시간 초과 포함) 다음 편으로 간다
             log.error("%s 실패: %s", rid, e)
-            pieces.append({"id": rid, "ok": False, "error": str(e)[:500]})
+            pieces.append({"id": rid, "ok": False, "error": str(e)[:500], **link})
             continue
-        pieces.append({"id": rid, "ok": True, **timing})
+        pieces.append({"id": rid, "ok": True, **link, **timing})
         log.info("%s 완성 %s", rid, timing)
     wall = time.monotonic() - t0
     done = sum(p["ok"] for p in pieces)
     wait = sum(p.get("lock_wait_seconds", 0.0) for p in pieces)
+    ids = {p["plan_id"] for p in pieces if p.get("plan_id")}  # 한 기획만 썼으면 배치에도 적는다(예전 batch.json과 같다)
     summary = {"started_at": started.isoformat(timespec="seconds"), "ended_at": now().isoformat(timespec="seconds"),
                "until": until.isoformat(timespec="seconds"), "planned": len(rows), "done": done,
                "failed": sum(not p["ok"] for p in pieces), "wall_seconds": round(wall, 1), "lock_wait_seconds": round(wait, 1),
                "variant_throughput": throughput(done, wall, wait), "claude_calls": llm.calls,
-               "claude_cost_usd": round(llm.cost, 4), **({"plan_id": kw["plan"].concept.id} if kw.get("plan") else {}),
-               "pieces": pieces}
+               "claude_cost_usd": round(llm.cost, 4), **({"plan_id": next(iter(ids))} if len(ids) == 1 else {}),
+               **({"skipped_products": skipped} if skipped else {}), "pieces": pieces}
     (dest / "batch.json").write_text(json.dumps(summary, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     return summary
 
@@ -407,15 +467,29 @@ def main(argv: list[str] | None = None) -> int:
               "(아무것도 만들지 않았다)", file=sys.stderr)
         return 1
     candidates = {k: [x["id"] for x in library[k]] for k in ("character", "product", "background")}
+    matched, skipped = {}, []
+    if args.plan:
+        pool = sorted(p.stem for p in PLANS.glob("*.json")) if args.plan == "next" else [args.plan]
+        if not pool:
+            print(f"기획 파일이 없다({_rel(PLANS)}/*.json, 아무것도 만들지 않았다)", file=sys.stderr)
+            return 1
+        matched, skipped = match_plans(library, {pid: load_plan(pid, PLANS) for pid in pool})
+        for s in skipped:
+            log.warning("%s(%s): %s, 이 상품은 건너뛴다", s["product"], s["category"], s["reason"])
+        if not matched:
+            print(f"카테고리가 맞는 기획과 상품이 없다(기획 {skipped[0]['plans'] if skipped else []}, 아무것도 만들지 않았다)",
+                  file=sys.stderr)
+            return 1
+        candidates["product"] = [p for p in candidates["product"] if p in matched]
     rows = new_rows(candidates, args.n, args.seed, used_rows(args.devlog_out))
     if not rows:
         print("새 조합 없음: 모든 행이 대기열이나 게시 기록에 있다(아무것도 만들지 않았다)")
         return 0
-    plan_id = next_plan(PLANS, args.out) if args.plan == "next" else args.plan
-    if args.plan == "next" and plan_id is None:
-        print(f"기획 파일이 없다({_rel(PLANS)}/*.json, 아무것도 만들지 않았다)", file=sys.stderr)
-        return 1
-    plan = load_plan(plan_id, PLANS) if plan_id else None
+    plans, taken = {}, Counter()
+    for row in rows if args.plan else []:
+        pid = next_plan(PLANS, args.out, matched[row["product"]], taken)
+        taken[pid] += 1
+        plans[row_id(row)] = load_plan(pid, PLANS)
     if args.start_at:
         start = _at(args.start_at, datetime.now().astimezone())
         log.info("%s까지 기다린다", start.isoformat(timespec="minutes"))
@@ -423,7 +497,7 @@ def main(argv: list[str] | None = None) -> int:
             time.sleep(20)
     now = datetime.now().astimezone()
     summary = batch(rows, library, products, args.out / f"{now:%Y%m%d-%H%M}", _at(args.until, now),
-                    **({"plan": plan} if plan else {}))
+                    plans=plans, skipped=skipped)
     print(json.dumps({k: v for k, v in summary.items() if k != "pieces"}, ensure_ascii=False, indent=1))
     return 0 if summary["done"] else 1
 

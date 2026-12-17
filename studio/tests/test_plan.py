@@ -104,7 +104,8 @@ def test_generate_fills_rules_in_code_and_calls_safely():
     p = sp.generate(brief(), "c-20261217-50000004-01", run=run, now=NOW)
     assert p.concept.brand.kind == "virtual"
     assert p.concept.disclosure.ai is True and p.concept.disclosure.ad is False
-    assert p.script.prompt_ref == "plan@v1" and p.meta and p.meta.attempts == 1
+    assert p.script.prompt_ref == sp.PROMPT_REF == "plan@v2" and p.meta and p.meta.attempts == 1
+    assert "상품 사진 한 장과 배경으로 보여 줄 수 있는 기획만" in command_system(run)
     assert [s.n for s in p.storyboard.shots] == [1, 2]
     command, kwargs = run.calls[0]
     assert command[command.index("--tools") + 1] == ""
@@ -140,7 +141,7 @@ def test_fails_after_second_bad_answer():
 def test_make_plans_writes_files_and_runs_log(tmp_path, tagged):
     out = tmp_path / "plans"
     run = FakeRun(draft(), "x", draft(), "x", "y")  # 1번 첫 시도, 2번 다시 묻기, 3번 실패
-    written = sp.make_plans(tagged, [KW], out, count=3, run=run, now=NOW)
+    written = sp.make_plans(tagged, [KW], out, count=3, run=run, now=NOW, any_format=True)  # 표본 조합은 비교 시험
     assert [p.name for p in written] == ["c-20261217-50000004-01.json", "c-20261217-50000004-02.json"]
     for path in written:
         Plan.model_validate_json(path.read_text())
@@ -149,8 +150,48 @@ def test_make_plans_writes_files_and_runs_log(tmp_path, tagged):
         ("c-20261217-50000004-01", 1, True), ("c-20261217-50000004-02", 2, True),
         ("c-20261217-50000004-03", 2, False)]
     # 다음 실행은 실패한 03도 건너뛰고 04부터
-    sp.make_plans(tagged, [KW], out, count=1, run=FakeRun(draft()), now=NOW)
+    sp.make_plans(tagged, [KW], out, count=1, run=FakeRun(draft()), now=NOW, any_format=True)
     assert (out / "c-20261217-50000004-04.json").exists()
+
+
+def test_known_naver_category_fixes_product_category():
+    """키워드 분야 코드가 1분류 표에 있으면 product.category는 모델 답과 상관없이 그 이름(변형 상품 category와 맞춘다)."""
+    b = sp.brief(sp.top_combos(sp.tagged_trends(TRENDS))[0], sp.keyword("naver:50000008:텀블러"))
+    assert b["keyword"]["category"] == "생활/건강"
+    ans = draft(evidence=["yt:yt1", "yt:yt3", "naver:50000008:텀블러"], product={"name": "보온 텀블러", "category": "주방용품"})
+    assert sp.generate(b, "c-20261217-50000008-01", run=FakeRun(ans), now=NOW).concept.product.category == "생활/건강"
+    unknown = sp.brief(sp.top_combos(sp.tagged_trends(TRENDS))[0], sp.keyword("naver:59999999:말차"))
+    assert "category" not in unknown["keyword"]  # 표에 없는 코드는 모델 답을 그대로 둔다
+    ans = draft(evidence=["yt:yt1", "yt:yt3", "naver:59999999:말차"])
+    assert sp.generate(unknown, "c-x-01", run=FakeRun(ans), now=NOW).concept.product.category == "차"
+
+
+def command_system(run) -> str:
+    command, _ = run.calls[0]
+    return command[command.index("--system-prompt") + 1]
+
+
+def test_make_plans_skips_combos_one_photo_cannot_show(tmp_path):
+    """개봉·하울·비교·전후 조합은 상품 사진 한 장과 배경으로 못 보여 주므로 고르지 않는다(--any-format이면 고른다)."""
+    rows = [trend(f"u{i}", "unboxing_open", "unboxing", 900000 - i) for i in range(3)]  # 조회수가 가장 높다
+    rows += [trend(f"h{i}", "curiosity_gap", "haul", 800000 - i) for i in range(3)]
+    rows += [trend(f"s{i}", "pain_point", "product_showcase", 1000 + i) for i in range(3)]
+    path = tmp_path / "t.jsonl"
+    path.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows))
+    ok = draft(hook="pain_point", format="product_showcase", evidence=["yt:s0", "yt:s1", KW])
+    run = FakeRun(ok, ok)
+    sp.make_plans(path, [KW], tmp_path / "plans", count=2, run=run, now=NOW)
+    for _, kwargs in run.calls:
+        b = json.loads(kwargs["input"].split("<brief_json>\n")[1].split("\n</brief_json>")[0])
+        assert b["combo"] == {"hook": "pain_point", "format": "product_showcase"}
+    assert sp.one_photo("question", "how_to") and not sp.one_photo("unboxing_open", "how_to")
+    assert not sp.one_photo("question", "haul") and not sp.one_photo("question", "before_after")
+    only_bad = tmp_path / "bad.jsonl"
+    only_bad.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows[:6]))
+    with pytest.raises(ValueError):
+        sp.make_plans(only_bad, [KW], tmp_path / "plans2", count=1, run=FakeRun(ok), now=NOW)
+    assert sp.make_plans(only_bad, [KW], tmp_path / "plans3", count=1, now=NOW, any_format=True,
+                         run=FakeRun(draft(hook="unboxing_open", format="unboxing", evidence=["yt:u0", "yt:u1", KW])))
 
 
 def test_keyword_format():

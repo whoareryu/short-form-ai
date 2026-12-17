@@ -1,0 +1,165 @@
+{
+  "concept": {
+    "id": "c-20261217-50000008-10",
+    "taxonomy_version": 4,
+    "brand": {
+      "kind": "virtual",
+      "name": "온결담"
+    },
+    "product": {
+      "name": "온결담 데일리 스테인리스 텀블러",
+      "category": "생활/건강",
+      "asset_ids": []
+    },
+    "target": "책상과 외출길에 두루 쓸 텀블러를 찾는 직장인·학생",
+    "angle": "요즘 많이들 고른다는 분위기로 붙잡고, 텀블러 하나의 생김새를 일상 배경 속에서 차분히 소개",
+    "hook": "social_proof",
+    "format": "product_showcase",
+    "cta": "search",
+    "evidence": [
+      "naver:50000008:스테인리스 텀블러",
+      "yt:ScEIr3LiOio",
+      "yt:9_cnIBd9TCY",
+      "yt:J8WMu_GTiBw"
+    ],
+    "disclosure": {
+      "ai": true,
+      "ad": false,
+      "affiliate": false
+    }
+  },
+  "script": {
+    "concept_id": "c-20261217-50000008-10",
+    "prompt_ref": "plan@v2",
+    "lines": [
+      {
+        "beat": "hook",
+        "text": "요즘 다들 하나씩 들인다는 텀블러",
+        "seconds": 2.0
+      },
+      {
+        "beat": "product_reveal",
+        "text": "바로 온결담 스테인리스 텀블러예요",
+        "seconds": 2.5
+      },
+      {
+        "beat": "context",
+        "text": "출근한 책상 위에 툭 두기 좋은 모습",
+        "seconds": 3.0
+      },
+      {
+        "beat": "context",
+        "text": "주방 선반에 둬도 깔끔하게 어울리고",
+        "seconds": 3.0
+      },
+      {
+        "beat": "result",
+        "text": "하루 종일 곁에 두고 싶은 담백한 디자인",
+        "seconds": 3.0
+      },
+      {
+        "beat": "cta",
+        "text": "온결담 텀블러, 검색해 보세요",
+        "seconds": 2.5
+      }
+    ]
+  },
+  "storyboard": {
+    "concept_id": "c-20261217-50000008-10",
+    "reference_id": null,
+    "shots": [
+      {
+        "n": 1,
+        "beat": "hook",
+        "seconds": 2.0,
+        "camera": "push_in",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-cafe-table"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 2,
+        "beat": "product_reveal",
+        "seconds": 2.5,
+        "camera": "tilt_up",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-cafe-table"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 3,
+        "beat": "context",
+        "seconds": 3.0,
+        "camera": "pan_right",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-office-desk"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 4,
+        "beat": "context",
+        "seconds": 3.0,
+        "camera": "pan_left",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-kitchen-shelf"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 5,
+        "beat": "result",
+        "seconds": 3.0,
+        "camera": "pull_out",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-window-sunlight"
+        },
+        "render": "i2v",
+        "prompt_ref": null
+      },
+      {
+        "n": 6,
+        "beat": "cta",
+        "seconds": 2.5,
+        "camera": "static",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-window-sunlight"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      }
+    ]
+  },
+  "meta": {
+    "prompt_ref": "plan@v2",
+    "attempts": 1,
+    "created_at": "2026-12-17T20:10:13+09:00",
+    "inputs": [
+      "yt:9_cnIBd9TCY",
+      "yt:ZzkY9U6ZGf4",
+      "yt:0uU1MSSoIXY",
+      "yt:ScEIr3LiOio",
+      "yt:J8WMu_GTiBw",
+      "yt:AEu47lBMCf8",
+      "naver:50000008:스테인리스 텀블러"
+    ]
+  }
+}

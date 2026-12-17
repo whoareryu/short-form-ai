@@ -14,7 +14,8 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFilter
+import numpy as np
+from PIL import Image, ImageChops, ImageDraw, ImageFilter
 
 from studio import ROOT
 from studio.gen.i2v import gpu_lock
@@ -62,6 +63,28 @@ def cut(photo: Path, matte: Callable[[Image.Image], Image.Image]) -> tuple[Image
     return cutout(photo, matte)
 
 
+def ground_shadow(alpha: Image.Image, x: int, y: int, size: tuple[int, int]) -> Image.Image:
+    """상품 바닥에 붙는 그림자 층(L, 배경 크기, 값이 클수록 어둡다). 상품이 (x, y)에 붙을 때 바닥(알파 0.5 이상 맨 아랫줄)
+    폭과 위치에 맞춘다: 바닥선에 짙고 좁은 접촉 그림자, 그 아래로 넓고 옅은 그림자. 바닥선 위로는 바닥 폭의 4% 안에서
+    옅어져 상품 옆으로 번져 오르지 않는다(2026-12-17: 예전 타원은 바닥과 떨어져 상품이 떠 보였다)."""
+    solid = np.asarray(alpha) >= 128
+    rows = np.flatnonzero(solid.any(axis=1))
+    if rows.size == 0:
+        return Image.new("L", size, 0)
+    last = int(rows[-1])
+    band = solid[max(int(rows[0]), last - max(2, round(alpha.height * 0.03))):last + 1].any(axis=0)  # 바닥 띠의 가로 범위
+    cols = np.flatnonzero(band)
+    left, right, floor = x + int(cols[0]), x + int(cols[-1]) + 1, y + last + 1
+    w, mid = right - left, (left + right) / 2
+    soft, contact = Image.new("L", size, 0), Image.new("L", size, 0)
+    ImageDraw.Draw(soft).ellipse((mid - w * 0.7, floor - w * 0.04, mid + w * 0.7, floor + w * 0.2), fill=140)
+    ImageDraw.Draw(contact).ellipse((mid - w * 0.48, floor - w * 0.05, mid + w * 0.48, floor + w * 0.08), fill=190)
+    layer = ImageChops.lighter(soft.filter(ImageFilter.GaussianBlur(max(2, w * 0.08))),
+                               contact.filter(ImageFilter.GaussianBlur(max(1, w * 0.035))))
+    fade = np.clip((np.arange(size[1]) - (floor - w * 0.04)) / (w * 0.04), 0, 1)  # 바닥선 위로는 서서히 0(곧은 경계 없이)
+    return Image.fromarray((np.asarray(layer, np.float32) * fade[:, None]).round().astype(np.uint8))
+
+
 def place(product: Image.Image, background: Image.Image, view: int) -> tuple[Image.Image, list[float]]:
     """제품(RGBA)을 배경 위 view번째 자리에 그림자와 함께 붙인다. (장면 RGB, 장면 안 제품 상자 [x, y, w, h] 비율)."""
     bg = background.convert("RGB").copy()
@@ -71,13 +94,8 @@ def place(product: Image.Image, background: Image.Image, view: int) -> tuple[Ima
     p = product.resize((max(1, round(product.width * scale)), max(1, round(product.height * scale))),
                        Image.Resampling.LANCZOS)
     x, y = round(cx * bw - p.width / 2), round(bottom * bh - p.height)
-    shadow = Image.new("L", bg.size, 0)  # 밑변에 납작한 타원 그림자
-    sh = max(4, round(p.width * 0.12))
-    ImageDraw.Draw(shadow).ellipse((x + p.width * 0.05, y + p.height - sh / 2, x + p.width * 0.95, y + p.height + sh / 2),
-                                   fill=110)
-    shadow = shadow.filter(ImageFilter.GaussianBlur(max(2, sh // 2)))
-    bg.paste((0, 0, 0), (0, 0, bw, bh), shadow)
     alpha = p.getchannel("A")
+    bg.paste((0, 0, 0), (0, 0, bw, bh), ground_shadow(alpha, x, y, bg.size))
     bg.paste(p.convert("RGB"), (x, y), alpha)
     x0, y0, x1, y1 = alpha.point(lambda v: 255 if v >= 128 else 0).getbbox()
     return bg, [round((x + x0) / bw, 4), round((y + y0) / bh, 4), round((x1 - x0) / bw, 4), round((y1 - y0) / bh, 4)]

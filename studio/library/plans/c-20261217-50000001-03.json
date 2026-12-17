@@ -1,0 +1,162 @@
+{
+  "concept": {
+    "id": "c-20261217-50000001-03",
+    "taxonomy_version": 4,
+    "brand": {
+      "kind": "virtual",
+      "name": "올살림"
+    },
+    "product": {
+      "name": "올살림 리넨 스트링 파우치",
+      "category": "패션잡화",
+      "asset_ids": []
+    },
+    "target": "가방 속 소지품을 깔끔하게 나눠 담고 싶은 사람",
+    "angle": "정돈된 완성 모습부터 보여 주고 파우치 하나로 가방 속을 정리하는 요령 세 단계를 알려 준다",
+    "hook": "result_first",
+    "format": "how_to",
+    "cta": "search",
+    "evidence": [
+      "naver:50000001:리넨 파우치",
+      "yt:EBKyr1hVPCI",
+      "yt:AfLvrxqBHVQ",
+      "yt:lYJ65eaT4ZM"
+    ],
+    "disclosure": {
+      "ai": true,
+      "ad": false,
+      "affiliate": false
+    }
+  },
+  "script": {
+    "concept_id": "c-20261217-50000001-03",
+    "prompt_ref": "plan@v2",
+    "lines": [
+      {
+        "beat": "hook",
+        "text": "가방 속 정리, 이 모습이면 끝이에요",
+        "seconds": 2.0
+      },
+      {
+        "beat": "product_reveal",
+        "text": "준비물은 올살림 리넨 파우치 하나",
+        "seconds": 2.5
+      },
+      {
+        "beat": "demo",
+        "text": "첫째, 자주 꺼내는 것만 골라 두기",
+        "seconds": 3.0
+      },
+      {
+        "beat": "demo",
+        "text": "둘째, 납작한 것부터 안쪽에 담기",
+        "seconds": 3.0
+      },
+      {
+        "beat": "demo",
+        "text": "셋째, 끈을 조여 가방 위쪽에 두기",
+        "seconds": 3.0
+      },
+      {
+        "beat": "cta",
+        "text": "올살림 리넨 파우치, 검색해 보세요",
+        "seconds": 2.5
+      }
+    ]
+  },
+  "storyboard": {
+    "concept_id": "c-20261217-50000001-03",
+    "reference_id": null,
+    "shots": [
+      {
+        "n": 1,
+        "beat": "hook",
+        "seconds": 2.0,
+        "camera": "push_in",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-tidy-tote-top"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 2,
+        "beat": "product_reveal",
+        "seconds": 2.5,
+        "camera": "pull_out",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-beige-table"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 3,
+        "beat": "demo",
+        "seconds": 3.0,
+        "camera": "pan_right",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-wood-desk"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 4,
+        "beat": "demo",
+        "seconds": 3.0,
+        "camera": "tilt_down",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-linen-cloth"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 5,
+        "beat": "demo",
+        "seconds": 3.0,
+        "camera": "pan_left",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-canvas-bag-side"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      },
+      {
+        "n": 6,
+        "beat": "cta",
+        "seconds": 2.5,
+        "camera": "static",
+        "subject": {
+          "character": null,
+          "product": "p-001",
+          "background": "bg-window-shelf"
+        },
+        "render": "still_motion",
+        "prompt_ref": null
+      }
+    ]
+  },
+  "meta": {
+    "prompt_ref": "plan@v2",
+    "attempts": 1,
+    "created_at": "2026-12-17T19:48:26+09:00",
+    "inputs": [
+      "yt:EBKyr1hVPCI",
+      "yt:lYJ65eaT4ZM",
+      "yt:AfLvrxqBHVQ",
+      "naver:50000001:리넨 파우치"
+    ]
+  }
+}
