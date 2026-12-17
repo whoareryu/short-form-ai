@@ -1,0 +1,30 @@
+릴스 효과음 목록 (소리 파일은 git이 무시한다. 받기: worker/scripts/fetch_sfx.sh)
+
+고른 기준: CC0(퍼블릭 도메인 헌정)만. 배경음악은 넣지 않고(2026-12-17 사용자 결정) 장면 전환·첫 화면·끝 화면에
+짧은 효과음만 음성보다 작게 섞는다. 출처: OpenGameArt.org.
+라이선스 확인(2026-12-17): 각 페이지의 "License(s):" 칸이 CC0 하나뿐이고 링크가
+https://creativecommons.org/publicdomain/zero/1.0/ 인 것을 직접 확인했다.
+
+1. whoosh.wav (장면 전환)
+   제목: Air whoosh / 올린 사람: pyranostudios
+   페이지: https://opengameart.org/content/air-whoosh
+   원본 파일: https://opengameart.org/sites/default/files/whoosh2_0.wav
+   라이선스: CC0 1.0 Universal
+   sha256: d3fbff5bb78b289af16b2dfa29083f07ef83b0cbaff4514c48dfda16d082b468
+   쓰는 곳: 0.75~1.85초(소리가 커졌다 작아지는 한 번)만 잘라 쓴다
+
+2. pop.wav (첫 화면 강조)
+   제목: pop! / 올린 사람: 0f9ran
+   페이지: https://opengameart.org/content/pop
+   원본 파일: https://opengameart.org/sites/default/files/pop_.wav
+   라이선스: CC0 1.0 Universal
+   sha256: a8723f07545e892679939b74c69be02e118e0ac73eddb7c5efffaa509abb7a20
+
+3. ding.wav (끝 화면)
+   제목: Pleasing Bell Sound Effect / 올린 사람: Spring Spring
+   페이지: https://opengameart.org/content/pleasing-bell-sound-effect
+   원본 파일: https://opengameart.org/sites/default/files/pleasing-bell.wav
+   라이선스: CC0 1.0 Universal
+   sha256: 3c851939ccf9146e49c1be0272386fdca1b1442bb034a5e6dcdfb3e0e144a411
+
+CC0라 출처 표기 의무가 없어 캡션에 적지 않는다.

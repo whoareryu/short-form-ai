@@ -11,6 +11,27 @@ def test_load_voice_returns_none_without_model(tmp_path):
     assert voice.load_voice(tmp_path) is None
 
 
+def test_reel_voice_needs_its_style_file(tmp_path):
+    for name in voice.MODEL_FILES:  # 서비스 기본(F1)만 있다
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / name).write_bytes(b"")
+    assert voice.model_files(voice.REEL_STYLE)[-1] == f"voice_styles/{voice.REEL_STYLE}.json"
+    assert voice.REEL_STYLE != voice.STYLE and voice.load_reel_voice(tmp_path) is None
+
+
+def test_voice_passes_its_speed_to_engine():
+    seen = []
+
+    class Engine(_FakeEngine):
+        def __call__(self, text, lang, style, steps, speed):
+            seen.append((style, speed))
+            return super().__call__(text, lang, style, steps, speed)
+
+    voice.Voice(Engine(), "M", voice.REEL_SPEED).seconds("빠르게")
+    voice.Voice(Engine(), "F", ).seconds("기본")
+    assert seen == [("M", voice.REEL_SPEED), ("F", voice.SPEED)]
+
+
 def test_real_voice_reads_mixed_text(tmp_path):
     pytest.importorskip("onnxruntime")
     if not all((voice.MODEL_DIR / name).is_file() for name in voice.MODEL_FILES):
