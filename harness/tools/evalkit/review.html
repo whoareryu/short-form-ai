@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>평가 라벨 검수</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.4 system-ui, sans-serif; background: #f4f4f2; color: #222; }
+  header { display: flex; gap: 12px; align-items: center; padding: 8px 12px; background: #fff; border-bottom: 1px solid #ddd; }
+  header select, button, input, select { font: inherit; }
+  main { display: grid; grid-template-columns: minmax(0, 1fr) 460px; gap: 12px; padding: 12px; }
+  #stage { position: relative; background: #000; }
+  #stage video { display: block; width: 100%; max-height: 62vh; }
+  #overlay { position: absolute; left: 0; top: 0; cursor: crosshair; }
+  #timeline { width: 100%; height: 70px; display: block; background: #fff; margin-top: 6px; cursor: pointer; }
+  .bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 6px; }
+  .panel { background: #fff; border: 1px solid #ddd; padding: 8px; max-height: 86vh; overflow: auto; }
+  .tabs button { border: 1px solid #bbb; background: #eee; padding: 4px 10px; }
+  .tabs button.on { background: #222; color: #fff; }
+  table { border-collapse: collapse; width: 100%; }
+  td { padding: 2px; vertical-align: top; }
+  tr.now { background: #fff3c4; }
+  input.t { width: 68px; }
+  input.txt { width: 100%; }
+  .muted { color: #777; font-size: 12px; }
+  #status { margin-left: auto; }
+  .err { color: #b00020; }
+  .ok { color: #11743b; }
+  fieldset { border: 1px solid #ccc; margin: 8px 0; }
+  kbd { border: 1px solid #bbb; border-radius: 3px; padding: 0 3px; font-size: 12px; background: #fafafa; }
+</style>
+</head>
+<body>
+<header>
+  <strong>평가 라벨 검수</strong>
+  <select id="clip"></select>
+  <span class="muted">AI 초안입니다. 고친 절만 "검수 완료"로 저장하세요. 저장한 절만 정답으로 쓰입니다.</span>
+  <span id="status"></span>
+</header>
+<main>
+  <section>
+    <div id="stage"><video id="video" controls preload="auto"></video><canvas id="overlay"></canvas></div>
+    <canvas id="timeline"></canvas>
+    <div class="bar">
+      <span id="clock">0.00s</span>
+      <label>속도 <select id="rate"><option>1</option><option>1.5</option><option selected>2</option><option>3</option></select></label>
+      <label><input type="checkbox" id="showBoxes" checked> 얼굴 상자</label>
+      <span class="muted"><kbd>스페이스</kbd> 재생·멈춤 <kbd>,</kbd> <kbd>.</kbd> 1초 이동 <kbd>Delete</kbd> 고른 상자 지우기. 영상 위를 끌면 상자 추가</span>
+    </div>
+    <fieldset>
+      <legend>검수 완료(저장하면 확정·reviewed: true)</legend>
+      <label><input type="checkbox" data-done="faces"> 얼굴</label>
+      <label><input type="checkbox" data-done="stt"> 받아쓰기·무음</label>
+      <label><input type="checkbox" data-done="mood"> 분위기</label>
+      <label><input type="checkbox" data-done="split"> 숏폼 분할</label>
+      <button id="save">저장</button>
+    </fieldset>
+  </section>
+  <aside class="panel">
+    <div class="tabs"><button data-tab="faces" class="on">얼굴</button><button data-tab="stt">문장</button><button data-tab="sil">무음</button><button data-tab="etc">분위기·분할</button></div>
+    <div id="tab-faces">
+      <p class="muted">초안은 검출기가 찾은 얼굴뿐입니다. 놓친 얼굴은 영상 위를 끌어 더하고, 같은 사람은 같은 id로 맞춰 주세요.</p>
+      <div id="frameInfo"></div>
+      <div id="faceEdit"></div>
+      <p>주인공 id(쉼표) <input id="protagonists" class="txt"></p>
+      <p>화면에서 고를 주인공 인물(person_id, 쉼표) <input id="protagonistPids" class="txt"></p>
+      <p class="muted" id="ids"></p>
+    </div>
+    <div id="tab-stt" hidden>
+      <p>소리 <select id="audio"><option value="">(고르세요)</option><option value="clean">깨끗함 clean</option><option value="noisy">시끄러움 noisy</option></select>
+        <button id="addSentence">현재 시각에 문장 추가</button></p>
+      <table id="sentences"></table>
+    </div>
+    <div id="tab-sil" hidden>
+      <p class="muted">말이 없는 구간을 표시합니다. 초안은 문장 사이 1초 이상 빈 곳입니다.</p>
+      <p><button id="addSilence">현재 시각에 무음 추가</button></p>
+      <table id="silences"></table>
+    </div>
+    <div id="tab-etc" hidden>
+      <p>분위기 <select id="mood"><option value="">(고르세요)</option><option value="serious">진지함 serious</option><option value="fun">재미 fun</option></select></p>
+      <p class="muted">숏폼마다 "혼자 봐도 이해된다" 1~5점. 숏폼은 runner.local 산출물이 있을 때만 보입니다.</p>
+      <table id="shorts"></table>
+    </div>
+  </aside>
+</main>
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const video = $("video"), overlay = $("overlay"), timeline = $("timeline");
+let clip = null, label = null, dirty = false, selected = null, drag = null, playUntil = null;
+
+function el(tag, props = {}, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (k.startsWith("on")) e.addEventListener(k.slice(2), v); else if (k in e && k !== "list") e[k] = v; else e.setAttribute(k, v);
+  }
+  for (const k of kids) e.append(k);
+  return e;
+}
+const r2 = (v) => Math.round(v * 100) / 100;
+const f4 = (v) => Math.floor(v * 10000) / 10000;  // 내림이라 x + w가 1을 넘지 않는다
+function status(text, cls = "") { $("status").textContent = text; $("status").className = cls; }
+function touch() { dirty = true; status("저장 안 됨", "err"); }
+function duration() { return video.duration || label.duration || 1; }
+
+async function loadClips(open = true) {
+  const clips = await (await fetch("/api/clips")).json();
+  $("clip").replaceChildren(...clips.map((c) => {
+    const done = Object.entries(c.sections).filter(([, v]) => v).map(([k]) => k);
+    return el("option", { value: c.clip, textContent: `${c.clip}${done.length ? " (검수: " + done.join(",") + ")" : ""}` });
+  }));
+  if (!open) { $("clip").value = clip; return; }
+  if (clips.length) await openClip(clip && clips.some((c) => c.clip === clip) ? clip : clips[0].clip);
+  else status("라벨이 없습니다", "err");
+}
+
+async function openClip(name) {
+  if (dirty && !confirm("저장하지 않은 수정이 있습니다. 버릴까요?")) { $("clip").value = clip; return; }
+  clip = name; $("clip").value = name;
+  label = await (await fetch(`/api/label/${encodeURIComponent(name)}`)).json();
+  video.src = `/video/${encodeURIComponent(name)}`;
+  video.playbackRate = +$("rate").value;
+  selected = null; dirty = false; status("");
+  for (const box of document.querySelectorAll("[data-done]")) {
+    const sec = label[box.dataset.done];
+    box.disabled = !sec; box.checked = !!(sec && sec.reviewed);
+  }
+  renderAll();
+}
+
+// --- 얼굴 ---
+function frames() { return label.faces ? label.faces.frames : []; }
+function frameAt(t) {
+  let best = null;
+  for (const f of frames()) if (Math.abs(f.t - t) <= 0.5 && (!best || Math.abs(f.t - t) < Math.abs(best.t - t))) best = f;
+  return best;
+}
+function videoRect() {
+  const w = video.clientWidth, h = video.clientHeight, vw = video.videoWidth || label.width || 16, vh = video.videoHeight || label.height || 9;
+  const s = Math.min(w / vw, h / vh);
+  return { x: (w - vw * s) / 2, y: (h - vh * s) / 2, w: vw * s, h: vh * s };
+}
+function drawOverlay() {
+  overlay.width = video.clientWidth; overlay.height = video.clientHeight;
+  const ctx = overlay.getContext("2d"); ctx.clearRect(0, 0, overlay.width, overlay.height);
+  if (!label.faces || !$("showBoxes").checked) return;
+  const r = videoRect(), f = frameAt(video.currentTime);
+  const prot = new Set(label.faces.protagonists || []);
+  ctx.font = "13px system-ui"; ctx.lineWidth = 2;
+  for (const [i, face] of (f ? f.faces : []).entries()) {
+    const [x, y, w, h] = face.box;
+    const on = selected && selected.f === f && selected.i === i;
+    ctx.strokeStyle = on ? "#ffd400" : prot.has(face.id) ? "#3ad16f" : "#ff4d4d";
+    ctx.strokeRect(r.x + x * r.w, r.y + y * r.h, w * r.w, h * r.h);
+    ctx.fillStyle = ctx.strokeStyle; ctx.fillText(face.id, r.x + x * r.w + 2, r.y + y * r.h - 4);
+  }
+  if (drag) { ctx.strokeStyle = "#ffd400"; ctx.strokeRect(drag.x0, drag.y0, drag.x1 - drag.x0, drag.y1 - drag.y0); }
+}
+function allIds() { return [...new Set(frames().flatMap((f) => f.faces.map((x) => x.id)))].sort(); }
+function renderFaces() {
+  if (!label.faces) { $("frameInfo").textContent = "얼굴 절이 없습니다(얼굴 모델이 없었거나 얼굴이 없음)."; $("faceEdit").replaceChildren(); return; }
+  const f = frameAt(video.currentTime);
+  $("frameInfo").textContent = f ? `라벨 프레임 ${f.t}초: 얼굴 ${f.faces.length}개` : "이 시각에는 라벨 프레임이 없습니다(1초 간격).";
+  $("protagonists").value = (label.faces.protagonists || []).join(", ");
+  $("protagonistPids").value = (label.faces.protagonist_person_ids || []).join(", ");
+  $("ids").textContent = "영상 안 id: " + allIds().join(", ");
+  if (!selected) { $("faceEdit").replaceChildren(); return; }
+  const face = selected.f.faces[selected.i];
+  const idInput = el("input", { value: face.id, list: "idlist" });
+  $("faceEdit").replaceChildren(
+    el("datalist", { id: "idlist" }, ...allIds().map((v) => el("option", { value: v }))),
+    el("p", {}, `고른 상자(${selected.f.t}초) id `, idInput,
+      el("button", { textContent: "이 상자만", onclick: () => { face.id = idInput.value.trim(); touch(); renderAll(); } }),
+      el("button", { textContent: `"${face.id}" 전체를 바꾸기`, onclick: () => {
+        const from = face.id, to = idInput.value.trim();
+        for (const fr of frames()) for (const x of fr.faces) if (x.id === from) x.id = to;
+        touch(); renderAll();
+      } }),
+      el("button", { textContent: "상자 지우기", onclick: deleteSelected })));
+}
+function deleteSelected() {
+  if (!selected) return;
+  selected.f.faces.splice(selected.i, 1); selected = null; touch(); renderAll();
+}
+function canvasPoint(ev) { const b = overlay.getBoundingClientRect(); return [ev.clientX - b.left, ev.clientY - b.top]; }
+overlay.addEventListener("mousedown", (ev) => {
+  if (!label || !label.faces) return;
+  const [px, py] = canvasPoint(ev), r = videoRect(), f = frameAt(video.currentTime);
+  const hit = f ? f.faces.findIndex(({ box: [x, y, w, h] }) => px >= r.x + x * r.w && px <= r.x + (x + w) * r.w && py >= r.y + y * r.h && py <= r.y + (y + h) * r.h) : -1;
+  if (hit >= 0) { selected = { f, i: hit }; renderAll(); return; }
+  video.pause(); drag = { x0: px, y0: py, x1: px, y1: py };
+});
+overlay.addEventListener("mousemove", (ev) => { if (drag) { [drag.x1, drag.y1] = canvasPoint(ev); drawOverlay(); } });
+overlay.addEventListener("mouseup", () => {
+  if (!drag) return;
+  const r = videoRect(), d = drag; drag = null;
+  const clamp = (v) => Math.min(1, Math.max(0, v));  // 화면 밖으로 끈 부분은 자른다
+  const x = clamp((Math.min(d.x0, d.x1) - r.x) / r.w), y = clamp((Math.min(d.y0, d.y1) - r.y) / r.h);
+  const w = clamp((Math.max(d.x0, d.x1) - r.x) / r.w) - x, h = clamp((Math.max(d.y0, d.y1) - r.y) / r.h) - y;
+  if (w < 0.005 || h < 0.005) { selected = null; renderAll(); return; }
+  const t = Math.round(video.currentTime);
+  let f = frames().find((fr) => fr.t === t);
+  if (!f) { f = { t, faces: [], reviewed: false }; label.faces.frames.push(f); label.faces.frames.sort((a, b) => a.t - b.t); }
+  const ids = allIds();
+  f.faces.push({ id: selected ? selected.f.faces[selected.i]?.id || "?" : ids[0] || "?", box: [x, y, w, h].map(f4) });
+  selected = { f, i: f.faces.length - 1 };
+  video.currentTime = t; touch(); renderAll();
+});
+$("protagonists").addEventListener("change", (e) => { label.faces.protagonists = splitList(e.target.value); touch(); drawOverlay(); });
+$("protagonistPids").addEventListener("change", (e) => { label.faces.protagonist_person_ids = splitList(e.target.value); touch(); });
+function splitList(v) { return v.split(",").map((s) => s.trim()).filter(Boolean); }
+
+// --- 구간(문장·무음) ---
+function playRange(a, b) { video.currentTime = a; playUntil = b; video.play(); }
+function timeInput(get, set) {
+  return el("input", { type: "number", step: "0.01", className: "t", value: get(), onchange: (e) => { set(+e.target.value); touch(); renderAll(); } });
+}
+function renderSentences() {
+  const stt = label.stt;
+  $("audio").value = stt ? stt.audio || "" : "";
+  if (!stt) { $("sentences").replaceChildren(el("tr", {}, el("td", { textContent: "받아쓰기 절이 없습니다(무음 영상)." }))); return; }
+  const now = video.currentTime;
+  $("sentences").replaceChildren(...stt.sentences.map((s, i) => el("tr", { className: s.start <= now && now < s.end ? "now" : "" },
+    el("td", {}, timeInput(() => s.start, (v) => { s.start = v; sortStt(); }), el("br"), timeInput(() => s.end, (v) => { s.end = v; })),
+    el("td", { style: "width:100%" }, el("input", { className: "txt", value: s.text, onchange: (e) => { s.text = e.target.value; touch(); } }),
+      el("div", {},
+        el("button", { textContent: "재생", onclick: () => playRange(s.start, s.end) }),
+        el("button", { textContent: "시작=지금", onclick: () => { s.start = r2(video.currentTime); sortStt(); touch(); renderAll(); } }),
+        el("button", { textContent: "끝=지금", onclick: () => { s.end = r2(video.currentTime); touch(); renderAll(); } }),
+        el("button", { textContent: "지우기", onclick: () => { stt.sentences.splice(i, 1); touch(); renderAll(); } }))))));
+}
+function sortStt() { label.stt.sentences.sort((a, b) => a.start - b.start); }
+function renderSilences() {
+  const stt = label.stt;
+  if (!stt) { $("silences").replaceChildren(); return; }
+  $("silences").replaceChildren(...stt.silences.map((g, i) => el("tr", {},
+    el("td", {}, timeInput(() => g[0], (v) => { g[0] = v; stt.silences.sort((a, b) => a[0] - b[0]); })),
+    el("td", {}, timeInput(() => g[1], (v) => { g[1] = v; })),
+    el("td", {},
+      el("button", { textContent: "재생", onclick: () => playRange(g[0], g[1]) }),
+      el("button", { textContent: "시작=지금", onclick: () => { g[0] = r2(video.currentTime); touch(); renderAll(); } }),
+      el("button", { textContent: "끝=지금", onclick: () => { g[1] = r2(video.currentTime); touch(); renderAll(); } }),
+      el("button", { textContent: "지우기", onclick: () => { stt.silences.splice(i, 1); touch(); renderAll(); } })))));
+}
+$("audio").addEventListener("change", (e) => { if (label.stt) { label.stt.audio = e.target.value || null; touch(); } });
+$("addSentence").addEventListener("click", () => {
+  if (!label.stt) return;
+  const t = r2(video.currentTime);
+  label.stt.sentences.push({ start: t, end: r2(Math.min(t + 2, duration())), text: "", reviewed: false });
+  sortStt(); touch(); renderAll();
+});
+$("addSilence").addEventListener("click", () => {
+  if (!label.stt) return;
+  const t = r2(video.currentTime);
+  label.stt.silences.push([t, r2(Math.min(t + 1, duration()))]);
+  label.stt.silences.sort((a, b) => a[0] - b[0]); touch(); renderAll();
+});
+
+// --- 분위기·분할 ---
+function renderEtc() {
+  $("mood").value = label.mood ? label.mood.value || "" : "";
+  const split = label.split;
+  if (!split) { $("shorts").replaceChildren(); return; }
+  const shorts = split.shorts && split.shorts.length ? split.shorts : Object.keys(split.scores || {}).map((id) => ({ short_id: id }));
+  $("shorts").replaceChildren(...shorts.map((s) => el("tr", {},
+    el("td", { textContent: `${s.short_id} ${s.title || ""}` }),
+    el("td", {}, s.start != null ? el("button", { textContent: `재생 ${s.start}~${s.end}s`, onclick: () => playRange(s.start, s.end) }) : ""),
+    el("td", {}, (() => {
+      const sel = el("select", { onchange: (e) => { split.scores[s.short_id] = e.target.value ? +e.target.value : null; touch(); } },
+        el("option", { value: "", textContent: "-" }), ...[1, 2, 3, 4, 5].map((n) => el("option", { value: n, textContent: n })));
+      sel.value = split.scores[s.short_id] ?? "";
+      return sel;
+    })()))));
+}
+$("mood").addEventListener("change", (e) => { if (label.mood) { label.mood.value = e.target.value || null; touch(); } });
+
+// --- 시간선 ---
+function drawTimeline() {
+  timeline.width = timeline.clientWidth; timeline.height = 70;
+  const ctx = timeline.getContext("2d"), W = timeline.width, d = duration(), x = (t) => (t / d) * W;
+  ctx.clearRect(0, 0, W, 70); ctx.font = "11px system-ui";
+  const row = (y, color, items, name) => {
+    ctx.fillStyle = "#999"; ctx.fillText(name, 2, y + 11);
+    ctx.fillStyle = color;
+    for (const [a, b] of items) ctx.fillRect(x(a), y, Math.max(1, x(b) - x(a)), 14);
+  };
+  row(2, "rgba(40,110,220,.7)", label.stt ? label.stt.sentences.map((s) => [s.start, s.end]) : [], "문장");
+  row(19, "rgba(120,120,120,.6)", label.stt ? label.stt.silences : [], "무음");
+  row(36, "rgba(30,160,90,.7)", label.split && label.split.shorts ? label.split.shorts.map((s) => [s.start, s.end]) : [], "숏폼");
+  ctx.fillStyle = "rgba(220,60,60,.8)";
+  for (const f of frames()) if (f.faces.length) ctx.fillRect(x(f.t), 54, 2, 12);
+  ctx.fillStyle = "#000"; ctx.fillRect(x(video.currentTime), 0, 2, 70);
+}
+timeline.addEventListener("click", (ev) => { const b = timeline.getBoundingClientRect(); video.currentTime = ((ev.clientX - b.left) / b.width) * duration(); });
+
+function renderAll() { renderFaces(); renderSentences(); renderSilences(); renderEtc(); drawOverlay(); drawTimeline(); }
+let lastFrame = null, lastSentence = -1;
+video.addEventListener("timeupdate", () => {
+  $("clock").textContent = `${video.currentTime.toFixed(2)}s / ${duration().toFixed(1)}s`;
+  if (playUntil != null && video.currentTime >= playUntil) { video.pause(); playUntil = null; }
+  const f = frameAt(video.currentTime);
+  if (f !== lastFrame) { lastFrame = f; if (selected && selected.f !== f) selected = null; renderFaces(); }
+  drawOverlay(); drawTimeline();
+  const cur = label.stt ? label.stt.sentences.findIndex((s) => s.start <= video.currentTime && video.currentTime < s.end) : -1;
+  if (cur !== lastSentence) { lastSentence = cur; renderSentences(); }
+});
+video.addEventListener("loadedmetadata", renderAll);
+video.addEventListener("seeked", () => { drawOverlay(); drawTimeline(); renderSentences(); });
+window.addEventListener("resize", () => { drawOverlay(); drawTimeline(); });
+$("rate").addEventListener("change", (e) => { video.playbackRate = +e.target.value; });
+$("showBoxes").addEventListener("change", drawOverlay);
+$("clip").addEventListener("change", (e) => openClip(e.target.value));
+for (const b of document.querySelectorAll(".tabs button")) b.addEventListener("click", () => {
+  for (const o of document.querySelectorAll(".tabs button")) o.classList.toggle("on", o === b);
+  for (const t of ["faces", "stt", "sil", "etc"]) $("tab-" + t).hidden = t !== b.dataset.tab;
+});
+document.addEventListener("keydown", (e) => {
+  if (["INPUT", "SELECT", "TEXTAREA"].includes(e.target.tagName)) return;
+  if (e.key === " ") { e.preventDefault(); video.paused ? video.play() : video.pause(); }
+  else if (e.key === ",") { video.pause(); video.currentTime = Math.max(0, Math.round(video.currentTime) - 1); }
+  else if (e.key === ".") { video.pause(); video.currentTime = Math.min(duration(), Math.round(video.currentTime) + 1); }
+  else if (e.key === "Delete" || e.key === "Backspace") deleteSelected();
+});
+window.addEventListener("beforeunload", (e) => { if (dirty) e.preventDefault(); });
+
+$("save").addEventListener("click", async () => {
+  const done = [...document.querySelectorAll("[data-done]")].filter((b) => b.checked && !b.disabled).map((b) => b.dataset.done);
+  const res = await fetch(`/api/label/${encodeURIComponent(clip)}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ label, done }) });
+  const body = await res.json();
+  if (!res.ok) { status("저장 실패: " + body.error, "err"); return; }
+  label = body.label; dirty = false; selected = null;
+  status(`저장됨${done.length ? " (검수 완료: " + done.join(", ") + ")" : " (검수 완료로 고른 절 없음)"}`, "ok");
+  renderAll(); loadClips(false);
+});
+
+loadClips();
+</script>
+</body>
+</html>
