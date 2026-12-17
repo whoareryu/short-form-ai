@@ -3,6 +3,7 @@
  * 새 클립은 파일을 public/landing/에 넣고 CLIPS에 한 줄, 원본이 새로 생기면 SourceId·CREDITS에 한 줄, 편집기 판 순서는 HERO에 적는다.
  * 파일은 public/landing/<name>.{mp4,webm,jpg}(무음, 7~8초)에 있다. 모두 540x960이다(2배 화면에서 카드 폭 270px까지 선명).
  * 숏폼 원본 규칙은 docs/design/third-party-assets.md 5-1절(CC BY·CC0, 모르는 행인이 크게 나오는 장면은 빼기), 홍보 영상은 FLUX로 만든 가상 상품 사진으로 만든 것만 쓴다.
+ * 숏폼 5편의 아래 자막은 원본 영어 말을 한국어로 옮긴 것이다(2026-12-18, 만든 방법은 landing-showcase.md 5절).
  * 새 클립을 넣을 때는 프레임을 뽑아 행인·로고를 보고 CREDITS에 원본과 라이선스를 적는다. 원본별 확인 근거는 docs/review-verification/landing-showcase.md.
  */
 export type SourceId = "surf" | "ski" | "xian";
