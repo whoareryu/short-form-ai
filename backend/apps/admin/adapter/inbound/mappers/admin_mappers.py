@@ -34,7 +34,7 @@ def to_llm_costs_response(report: LlmCostReport) -> LlmCostsResponse:
 
 def to_feedback_report_response(report: FeedbackReport) -> FeedbackReportResponse:
     return FeedbackReportResponse(
-        range=report.range, since=report.since, total=report.total, good=report.good, bad=report.bad,
+        range=report.range, since=report.since, consent_only=report.consent_only, total=report.total, good=report.good, bad=report.bad,
         good_ratio=report.good_ratio,
         reasons=[FeedbackReasonCountResponse(reason=r, count=n) for r, n in report.reasons.items()],
         recent=[FeedbackRowResponse(**r.model_dump()) for r in report.recent],

@@ -124,7 +124,7 @@
 | 얼굴 검출·임베딩 | InsightFace(SCRFD + ArcFace) | **사전학습 가중치는 비상업 연구용 라이선스다.** 학생 데모는 괜찮지만 상용화할 때는 바꿔야 한다. 블러 단계는 원본 해상도(또는 타일)에서 검출해야 작은 얼굴을 놓치지 않는다. |
 | 추적 | ByteTrack, 또는 IoU 추적 + bbox 보간 | 단순한 쪽부터 쓴다 |
 | 인물 군집 | 트랙별 평균 임베딩 + 병합 군집(코사인 임계값) | 프레임 단위가 아니라 트랙 단위로 묶어야 샷이 바뀌어도 같은 사람으로 이어진다. UI에서 합치기·나누기를 지원한다. |
-| 번호판 | 공개 사전학습 YOLO, 또는 zero-shot 검출(YOLO-World·OWLv2에 "license plate") | 한국 번호판 파인튜닝은 확장 범위다. 데이터셋 라이선스와 신청 기간을 먼저 확인한다. |
+| 번호판 | 차량 검출(YOLOX-s, opencv_zoo, Apache 2.0) 안에서 번호판 검출(RT-DETRv2 R18, Open Images로 학습, Apache 2.0). 사용자 승인으로 2026-12-17에 넣었다(`docs/design/worker-plate-blur.md`) | YOLO 계열 공개 가중치는 GPL·AGPL 파생이라 쓰지 않았다. 한국 번호판 파인튜닝은 확장 범위다. 데이터셋 라이선스와 신청 기간을 먼저 확인한다. |
 | 블러 안정화 | bbox 20~30% 확대, 트랙을 놓친 뒤에도 약 5프레임 유지, 구간 사이 보간 | 블러가 깜빡이며 얼굴이 드러나는 일을 막는다 |
 | 장면·위치 분할 | PySceneDetect(샷 경계) + CLIP/SigLIP 샷 임베딩 유사도 | 4주 압축안에서는 PySceneDetect만 쓴다 |
 | STT | faster-whisper `large-v3-turbo` + Silero VAD | VAD 필터가 없으면 무음·음악 구간에 없는 말을 지어낸다. 한국어 단어 타임스탬프는 거칠어서 정밀 정렬은 확장 범위다. |
@@ -176,7 +176,7 @@
 | 백엔드 | 완료 | `editing`·`identity` BC, DB, R2, jobs 큐, 작업자 내부 API, 운영 배포(Cloudflare Tunnel, Watchtower) |
 | 작업자 뼈대 | 완료 | 폴링 루프, `plan` 처리기(LLM 구간 분할·분위기 판정), GPU PC 실행 안내(`docs/design/worker-runner.md`) |
 | 전처리 | 완료(맥북 경로) | 음성/무음 판정, 얼굴 검출·추적·군집·인물 리스트·썸네일(YuNet·SFace, CPU) (`preprocess` 처리기, `docs/design/worker-face-blur.md`) |
-| 분석 | 일부 완료 | mlx-whisper(맥)·faster-whisper(리눅스 GPU·CPU) 받아쓰기와 가짜 문장 거르기, 얼굴 블러 대상 트랙, 리프레이밍 키프레임(`worker/faces/reframe.py`) 됨. GPU PC(RTX 5060 Ti)에서 faster-whisper CUDA 받아쓰기 실행 확인(604초 영상 19.26초, `docs/review-verification/worker-gpu-pc.md`). 일치 CER 재측정은 남음. 번호판은 범위 밖(`docs/plans/decisions-2026-12-11.md` 2번) (`analyze` 처리기) |
+| 분석 | 일부 완료 | mlx-whisper(맥)·faster-whisper(리눅스 GPU·CPU) 받아쓰기와 가짜 문장 거르기, 얼굴 블러 대상 트랙, 리프레이밍 키프레임(`worker/faces/reframe.py`) 됨. GPU PC(RTX 5060 Ti)에서 faster-whisper CUDA 받아쓰기 실행 확인(604초 영상 19.26초, `docs/review-verification/worker-gpu-pc.md`). 일치 CER 재측정은 남음. 번호판은 preprocess가 얼굴 표본 프레임에서 함께 찾아 `analysis/faces.json`의 `plates`에 넣고 render가 흐림이 켜져 있으면 가린다(`docs/design/worker-plate-blur.md`). 한국 번호판 라벨 200장 재현율은 아직 재지 않음 (`analyze` 처리기) |
 | 무음 영상 구간 | 완료(다른 방식) | PySceneDetect 대신 화소 차이로 장면을 나누고 Claude가 장면 프레임을 보고 고른다(`worker/plan/silent.py`). 위치 분할 F1은 재지 않음 |
 | 렌더 | 완료 | 중앙 9:16 크롭(가로 원본은 흐린 배경 위), 주인공을 따라가는 리프레이밍(sendcmd 크롭, `docs/review-verification/worker-reframe.md`), 훅 제목, 자막, 안내 화면, 얼굴 블러 합성, 인코딩 됨. GPU PC에서 `video_encoder()`가 `h264_nvenc`를 고르고 10분 영상 렌더에 썼다(`docs/review-verification/server-wsl-prep.md`, `docs/review-verification/worker-gpu-pc.md`) (`render` 처리기). 실행 기록은 `docs/review-verification/worker-mac-pipeline.md` |
 | 스타일 자산 | 완료 | 자막 템플릿 2종(풀자막, 말하는 낱말 하이라이트) 됨(`docs/review-verification/worker-style-assets.md`). 스티커 8개(Fluent Emoji, 그림은 `worker/scripts/fetch_stickers.sh`로 받아 `worker/assets/stickers/`)와 색감 프리셋 3개(`worker/render/luts.py`, warm·cool·vivid) 중 분위기가 재미일 때 `plan` 처리기가 스티커와 warm을 EDL `stickers`·`filter`에 넣고 렌더(`worker/runner/handlers/render.py`)가 입힌다(`docs/design/worker-style-assets.md`) |

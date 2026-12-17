@@ -17,13 +17,15 @@ class FeedbackRow(BaseModel):
     short_id: str
     rating: str
     reasons: list[str]
-    note: str | None  # 사용자가 쓴 자유 메모
+    note: str | None  # 사용자가 쓴 자유 메모. 90일 지나면 지운다
+    training_consent: bool  # 프로젝트 소유자가 AI 개선에 쓰는 데 동의했는지
     updated_at: datetime
 
 
 class FeedbackReport(BaseModel):
     range: str
     since: datetime
+    consent_only: bool  # 동의한 프로젝트의 평가만 셌는지
     total: int
     good: int
     bad: int

@@ -17,6 +17,8 @@ EYES_CUT_SHARE = 0.5  # 두 눈이 화면 위로 나간 표본이 이 비율 이
 MIN_SECONDS = 1.0
 MAX_PERSONS = 20
 FACES_VERSION = 1
+MAX_TRACKS = 2000  # preprocess 결과의 트랙 상한(계약 4장)
+MAX_TRACK_THUMBS = 40  # 그중 썸네일이 있는 트랙 상한(계약 4장)
 
 
 def group(vecs: list[np.ndarray], threshold: float = SAME_PERSON) -> list[list[int]]:
@@ -109,3 +111,34 @@ def faces_doc(tracks: list[Track], track_person: list[str | None],
         doc["boxes"] = [[round(v, 4) for v in b] for b in t.boxes]
         out.append(doc)
     return {"version": FACES_VERSION, "sample_fps": SAMPLE_FPS, "tracks": out}
+
+
+def track_thumbnail(track_id: str) -> str:
+    return f"tracks/{track_id}.jpg"
+
+
+def person_tracks(doc: dict, sides: dict[str, float]) -> dict[str, list[dict]]:
+    """인물마다 그 인물로 묶인 faces.json 트랙 목록 `[{track_id, thumbnail_name}]`(계약 4장 `tracks`).
+
+    sides는 또렷한 얼굴이 있는 트랙의 가장 큰 얼굴 변(화소)이다. 썸네일은 MAX_TRACK_THUMBS개까지만 두는데, 인물마다
+    가장 큰 얼굴 트랙 하나를 먼저 남기고 나머지는 나온 시간이 긴 트랙부터 채운다. 그 밖과 또렷한 얼굴이 없는 트랙은
+    null이다. 트랙이 MAX_TRACKS개를 넘으면 썸네일 없는 짧은 트랙부터 뺀다. 순서는 썸네일 얼굴이 큰 트랙부터, 그다음
+    썸네일 없는 트랙을 나온 시간이 긴 순서로."""
+    tracks = [t for t in doc.get("tracks", []) if t.get("person_id") is not None]
+    length = {t["track_id"]: len(t["boxes"]) for t in tracks}
+    by_person: dict[str, list[str]] = {}
+    for t in tracks:
+        by_person.setdefault(t["person_id"], []).append(t["track_id"])
+    thumbs = set()
+    for ids in by_person.values():
+        clear = [i for i in ids if i in sides]
+        if clear:
+            thumbs.add(max(clear, key=lambda i: sides[i]))
+    rest = sorted((i for i in length if i in sides and i not in thumbs), key=lambda i: -length[i])
+    thumbs.update(rest[:max(0, MAX_TRACK_THUMBS - len(thumbs))])
+    if len(length) > MAX_TRACKS:
+        keep = set(sorted(length, key=lambda i: (i not in thumbs, -length[i]))[:MAX_TRACKS])
+        by_person = {p: [i for i in ids if i in keep] for p, ids in by_person.items()}
+    return {p: [{"track_id": i, "thumbnail_name": track_thumbnail(i) if i in thumbs else None}
+                for i in sorted(ids, key=lambda i: (i not in thumbs, -sides.get(i, 0) if i in thumbs else -length[i]))]
+            for p, ids in by_person.items()}

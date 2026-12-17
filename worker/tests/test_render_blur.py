@@ -61,12 +61,44 @@ P1 = (slice(730, 830), slice(70, 200))  # 주인공 상자 안쪽
 OUTSIDE = (slice(900, 1020), slice(800, 1000))
 
 
+@pytest.mark.parametrize("extra, kept", [
+    ({"protagonist_person_ids": ["p1"]}, "t1"),  # 예전 payload: protagonist_track_ids 키 없음
+    ({"protagonist_person_ids": [], "protagonist_track_ids": ["t1"]}, "t1"),  # 인물을 나눠 트랙으로 고름
+    ({"protagonist_person_ids": ["p2"], "protagonist_track_ids": []}, "t2"),
+    ({"protagonist_person_ids": [], "protagonist_track_ids": ["t2"]}, "t2"),
+])
+def test_load_blur_tracks_reads_person_and_track_ids(tmp_path, extra, kept):
+    (tmp_path / "analysis").mkdir()
+    (tmp_path / "analysis/faces.json").write_text(json.dumps(FACES), encoding="utf-8")
+    job = Job(job_id="j1", project_id="p1", kind="render", attempt=1, payload={}, source_url="")
+    ctx = Context(job=job, artifact_urls=lambda put, get: {"put": {}, "get": {n: (tmp_path / n).as_uri() for n in get}})
+    work = tmp_path / "work"
+    work.mkdir()
+    blurred = render.load_blur_tracks(ctx, {"blur_enabled": True, **extra}, work)
+    other = next(t for t in FACES["tracks"] if t["track_id"] != kept)
+    assert [b[0][1] for b in blurred] == [other["boxes"][0][1]]
+
+
 def test_blur_hides_other_face_keeps_protagonist_and_rest(checker_video, tmp_path):
     plain = run(checker_video, tmp_path / "a", blur=False)
     blurred = run(checker_video, tmp_path / "b", blur=True)
     for t in (0.4, 1.5):  # 첫 컷과 둘째 컷
         a, b = gray(plain, t), gray(blurred, t)
         assert a[P2].var() > 1000
+        assert b[P2].var() < a[P2].var() * 0.1
+        assert b[P1].var() == pytest.approx(a[P1].var(), rel=0.2)
+        assert b[OUTSIDE].var() == pytest.approx(a[OUTSIDE].var(), rel=0.2)
+
+
+# 번호판(plates)은 주인공과 상관없이 흐린다. 모든 얼굴이 주인공이어도 번호판 자리(P2와 같은 가운데)는 흐린다
+PLATES = {**FACES, "plates": [{"track_id": "plate-1", "boxes": [[t * 0.4, 0.4, 0.4, 0.2, 0.2] for t in range(7)]}]}
+
+
+def test_blur_hides_plates_even_when_every_face_is_protagonist(checker_video, tmp_path):
+    plain = run(checker_video, tmp_path / "a", blur=False, faces=PLATES)
+    blurred = run(checker_video, tmp_path / "b", blur=True, protagonists=("p1", "p2"), faces=PLATES)
+    for t in (0.4, 1.5):
+        a, b = gray(plain, t), gray(blurred, t)
         assert b[P2].var() < a[P2].var() * 0.1
         assert b[P1].var() == pytest.approx(a[P1].var(), rel=0.2)
         assert b[OUTSIDE].var() == pytest.approx(a[OUTSIDE].var(), rel=0.2)
@@ -91,6 +123,7 @@ def test_blurred_keeps_overlays(checker_video, tmp_path):
     {"blur": False},
     {"blur": True, "faces": None},  # faces.json이 없다(설치 전 preprocess)
     {"blur": True, "protagonists": ("p1", "p2")},  # 흐릴 사람이 없다
+    {"blur": False, "faces": PLATES},  # 흐림을 끄면 번호판도 흐리지 않는다
     {"blur": True, "edl": {"version": 1, "cuts": [{"start": 0, "end": 0.5}]},
      "faces": {"version": 1, "sample_fps": 5, "tracks": [
          {"track_id": "t1", "person_id": None, "boxes": [[2.0, 0.4, 0.4, 0.2, 0.2]]}]}},  # 구간 밖

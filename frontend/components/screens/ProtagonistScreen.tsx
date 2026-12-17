@@ -85,7 +85,8 @@ export function ProtagonistScreen({ project, onChange }: ScreenProps) {
         </div>
         <h1 className="m-0 text-title-work text-ink">영상에서 얼굴을 찾지 못했어요</h1>
         <p className="m-0 text-[15px] leading-[1.6] text-fg-muted">
-          고를 주인공이 없어서 블러 없이 다음 단계로 넘어갈게요. 번호판은 가려지지 않으니 공유 전에 확인해 주세요.
+          고를 주인공이 없어서 바로 다음 단계로 넘어갈게요.
+          {blur ? " 번호판은 자동으로 흐리지만 놓칠 수 있으니 공유 전에 확인해 주세요." : " 블러가 꺼져 있어 번호판이 그대로 보이니 공유 전에 확인해 주세요."}
         </p>
         {errorBox}
         <button
@@ -565,7 +566,7 @@ export function ProtagonistScreen({ project, onChange }: ScreenProps) {
             </div>
             <span className={`text-[13px] leading-[1.55] ${blur ? "text-fg-muted" : "text-danger"}`}>
               {blur
-                ? "주인공이 아닌 얼굴은 모두 블러됩니다. 번호판은 가려지지 않아요."
+                ? "주인공이 아닌 얼굴은 모두 블러되고 번호판도 자동으로 흐려요. 번호판은 놓칠 수 있으니 결과를 확인해 주세요."
                 : "블러를 끄면 모든 얼굴이 그대로 보여요. 공유 전에 꼭 확인하세요."}
             </span>
           </div>

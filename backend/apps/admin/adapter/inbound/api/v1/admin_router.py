@@ -144,9 +144,11 @@ def llm_costs(
 def feedback(
     use_case: Annotated[GetFeedbackReport, Depends(get_feedback_report)],
     range_key: Annotated[InsightRange, Query(alias="range")] = "7d",
+    consent_only: bool = False,
 ) -> FeedbackReportResponse:
-    """숏폼 평가: 좋아요 비율, 아쉬워요 이유별 수, 최근 50개(메모 포함). 기간은 today·7d·30d(한국 날짜)."""
-    return to_feedback_report_response(use_case.execute(range_key))
+    """숏폼 평가: 좋아요 비율, 아쉬워요 이유별 수, 최근 50개(메모, 동의 여부 포함). 기간은 today·7d·30d(한국 날짜).
+    consent_only=true면 AI 개선에 동의한 프로젝트의 평가만 센다(평가 세트에는 이것만 쓴다)."""
+    return to_feedback_report_response(use_case.execute(range_key, consent_only))
 
 
 @router.get("/visits", response_model=VisitsResponse)

@@ -5,7 +5,7 @@ import type {
   CreatedPhotoProject,
   CreatedProject,
   CreatePhotoProjectRequest,
-  CreateProjectRequest,
+  CreateVideoProjectRequest,
   EditHookTitleRequest,
   EditSubtitleStyleRequest,
   MergePersonsRequest,
@@ -13,6 +13,7 @@ import type {
   PartUrls,
   Project,
   SelectProtagonistRequest,
+  SetTrainingConsentRequest,
   ShortFeedback,
   Shorts,
   SignPartsRequest,
@@ -34,7 +35,7 @@ export function projectLimitMessage(e: unknown): string | null {
   return null;
 }
 
-export const createProject = (req: CreateProjectRequest) => api<CreatedProject>(P, post(req));
+export const createProject = (req: CreateVideoProjectRequest) => api<CreatedProject>(P, post(req));
 export const createPhotoProject = (req: CreatePhotoProjectRequest) => api<CreatedPhotoProject>(`${P}/photo`, post(req));
 export const reissueUploadUrl = (id: string) => api<CreatedProject>(`${P}/${id}/upload-url`, post());
 export const completeUpload = (id: string) => api<Project>(`${P}/${id}/upload-complete`, post());
@@ -68,6 +69,9 @@ export const deleteShortFeedback = (id: string, shortId: string) =>
 export function recordShortDownload(id: string, shortId: string): void {
   api<void>(`${shortPath(id, shortId)}/download`, post()).catch(() => {});
 }
+/** AI 개선 동의를 켜거나 끈다(언제든). */
+export const setTrainingConsent = (id: string, req: SetTrainingConsentRequest) =>
+  api<Project>(`${P}/${id}/training-consent`, { method: "PUT", body: JSON.stringify(req) });
 export const retryProject = (id: string) => api<Project>(`${P}/${id}/retry`, post());
 
 /**

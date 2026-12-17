@@ -25,7 +25,7 @@
 
 | 단계 | 키의 단계 이름 | 담는 것 | 담지 않는 것 |
 | --- | --- | --- | --- |
-| preprocess | `faces` | `analysis/faces.json`, `persons/{id}.jpg`, 인물 목록(`persons.json`) | 말소리 판정(무음 구간 1초 안팎이라 매번 계산) |
+| preprocess | `faces` | `analysis/faces.json`, `persons/{id}.jpg`, `tracks/{track_id}.jpg`, 인물 목록(`persons.json`, 인물마다 `tracks`) | 말소리 판정(무음 구간 1초 안팎이라 매번 계산) |
 | analyze | `stt` | `analysis/stt.json`(가짜 문장 거르기와 번호 매기기를 마친 것) | silent payload(계산이 없다) |
 
 - 적중하면 저장해 둔 바이트를 그대로 새 프로젝트의 산출물 이름으로 올린다. analyze 결과(`transcript`)는 적중이든 아니든 stt.json 내용에서 만들므로 두 경로의 결과가 같다.

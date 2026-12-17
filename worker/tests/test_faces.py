@@ -7,8 +7,10 @@ import pytest
 
 from faces import models
 from faces.models import Det, load_models
-from faces.persons import ATTACH_SAME, NEAR_KEEP, assign_persons, faces_doc, group, near_persons
-from faces.timeline import EXPAND, FEATHER, Timeline, smooth, blur_frame, blur_tracks, box_at, cut_frames, source_time
+from faces.persons import (ATTACH_SAME, MAX_TRACK_THUMBS, MAX_TRACKS, NEAR_KEEP, assign_persons, faces_doc, group,
+                           near_persons, person_tracks)
+from faces.timeline import (EXPAND, FEATHER, Timeline, smooth, blur_frame, blur_tracks, box_at, cut_frames, is_protagonist,
+                            source_time)
 from faces.tracks import GOOD_SCORE, is_clear, scan
 
 W, H = 200, 100
@@ -248,6 +250,60 @@ def test_faces_doc_format():
     assert faces_doc([tr], ["p1"])["tracks"][0] == {"track_id": "t1", "person_id": "p1", "boxes": boxes}
 
 
+# --- 인물마다 트랙 목록(계약 4장 tracks) ---
+
+def ftrack(tid, person, n=1, near=None):
+    t = {"track_id": tid, "person_id": person, "boxes": [[k / 5, 0.1, 0.1, 0.1, 0.1] for k in range(n)]}
+    if near:
+        t["near_person_id"] = near
+    return t
+
+
+def test_person_tracks_lists_all_person_tracks_without_null_ones():
+    doc = {"tracks": [ftrack("t1", "p1", 5), ftrack("t2", None, 9, near="p1"), ftrack("t3", "p1", 3),
+                      ftrack("t4", None, 9), ftrack("t5", "p2", 2), ftrack("t6", "p1", 8)]}
+    # t3은 약한 임베딩으로 붙은 트랙(또렷한 얼굴 없음)
+    assert person_tracks(doc, {"t1": 80, "t6": 120, "t5": 50}) == {
+        "p1": [{"track_id": "t6", "thumbnail_name": "tracks/t6.jpg"},  # 썸네일 얼굴이 큰 트랙부터
+               {"track_id": "t1", "thumbnail_name": "tracks/t1.jpg"},
+               {"track_id": "t3", "thumbnail_name": None}],  # 또렷한 얼굴 없음: 키는 남는다
+        "p2": [{"track_id": "t5", "thumbnail_name": "tracks/t5.jpg"}],
+    }
+
+
+def test_person_tracks_null_tracks_follow_by_length():
+    doc = {"tracks": [ftrack("t1", "p1", 2), ftrack("t2", "p1", 3), ftrack("t3", "p1", 7)]}
+    assert [t["track_id"] for t in person_tracks(doc, {"t1": 50})["p1"]] == ["t1", "t3", "t2"]
+
+
+def test_person_tracks_thumbnail_cap_keeps_one_per_person_then_longest():
+    # p1은 긴 트랙 60개, p2·p3는 짧은 트랙 하나씩(가장 큰 얼굴)
+    tracks = [ftrack(f"a{k}", "p1", 10 + k) for k in range(60)]
+    tracks += [ftrack("b0", "p2", 1), ftrack("b1", "p2", 2), ftrack("c0", "p3", 1)]
+    sides = {t["track_id"]: 100 for t in tracks} | {"b0": 300, "c0": 50, "a0": 200}
+    out = person_tracks({"tracks": tracks}, sides)
+    thumbs = {t["track_id"] for ts in out.values() for t in ts if t["thumbnail_name"]}
+    assert len(thumbs) == MAX_TRACK_THUMBS
+    assert {"a0", "b0", "c0"} <= thumbs  # 인물마다 가장 큰 얼굴 트랙 하나
+    assert "b1" not in thumbs  # 짧은 트랙은 남은 자리를 못 받는다
+    assert thumbs - {"a0", "b0", "c0"} == {f"a{k}" for k in range(60 - (MAX_TRACK_THUMBS - 3), 60)}  # 긴 것부터
+    assert sum(len(ts) for ts in out.values()) == 63  # 썸네일만 null이 되고 트랙은 다 남는다
+    assert all(any(t["thumbnail_name"] for t in ts) for ts in out.values())
+
+
+def test_person_tracks_total_cap_drops_short_null_tracks():
+    tracks = [ftrack("big", "p1", 1)] + [ftrack(f"x{k}", "p1", 1 + k % 7) for k in range(MAX_TRACKS + 10)]
+    out = person_tracks({"tracks": tracks}, {"big": 100})
+    ids = [t["track_id"] for t in out["p1"]]
+    assert len(ids) == MAX_TRACKS and ids[0] == "big" and len(set(ids)) == MAX_TRACKS
+    dropped = {f"x{k}" for k in range(MAX_TRACKS + 10)} - set(ids)
+    assert len(dropped) == 11 and all(int(i[1:]) % 7 == 0 for i in dropped)  # 가장 짧은 트랙부터 뺀다
+
+
+def test_person_tracks_empty_without_persons():
+    assert person_tracks({"tracks": [ftrack("t1", None, 3)]}, {"t1": 90}) == {}
+
+
 # --- 흐릴 상자 시간선 ---
 
 DOC = {"version": 1, "sample_fps": 5, "tracks": [
@@ -265,10 +321,62 @@ def test_blur_tracks_keep_unknown_track_near_a_protagonist_sharp():
     assert len(blur_tracks(doc, [])) == 2
 
 
+def test_is_protagonist_by_person_track_or_near():
+    assert is_protagonist({"track_id": "t1", "person_id": "p1"}, {"p1"}, set())
+    assert is_protagonist({"track_id": "t1", "person_id": "p1"}, set(), {"t1"})
+    assert is_protagonist({"track_id": "t2", "person_id": None, "near_person_id": "p1"}, {"p1"}, set())
+    assert not is_protagonist({"track_id": "t2", "person_id": None, "near_person_id": "p1"}, set(), {"t1"})
+    assert not is_protagonist({"track_id": "t3", "person_id": None}, {"p1"}, {"t1"})
+
+
+SPLIT = {"tracks": [  # p1의 트랙 t1·t2 중 t2를 떼어 냈다. t3은 p1 가까운 잘린 얼굴, t4는 p2
+    {"track_id": "t1", "person_id": "p1", "boxes": [[1.0, 0.1, 0.1, 0.1, 0.1]]},
+    {"track_id": "t2", "person_id": "p1", "boxes": [[1.0, 0.3, 0.1, 0.1, 0.1]]},
+    {"track_id": "t3", "person_id": None, "near_person_id": "p1", "boxes": [[1.0, 0.5, 0.1, 0.1, 0.1]]},
+    {"track_id": "t4", "person_id": "p2", "boxes": [[1.0, 0.7, 0.1, 0.1, 0.1]]},
+]}
+
+
+def blurred_x(doc, person_ids, track_ids=None):
+    args = (doc, person_ids) if track_ids is None else (doc, person_ids, track_ids)
+    return sorted(round(b[0][1], 2) for b in blur_tracks(*args))
+
+
+def test_blur_tracks_split_person_keeps_only_chosen_tracks():
+    # 남은 쪽(t1)만 주인공: 떼어 낸 t2는 person_id가 p1이어도 흐린다. 나눈 인물의 잘린 얼굴(t3)도 흐린다
+    assert blurred_x(SPLIT, [], ["t1"]) == [0.3, 0.5, 0.7]
+    # 떼어 낸 쪽(t2)만 주인공
+    assert blurred_x(SPLIT, [], ["t2"]) == [0.1, 0.5, 0.7]
+    # 나눈 인물 둘 다와 나누지 않은 p2를 함께 고름
+    assert blurred_x(SPLIT, ["p2"], ["t1", "t2"]) == [0.5]
+
+
+def test_blur_tracks_old_payload_without_track_ids():
+    assert blurred_x(SPLIT, ["p1"]) == [0.7]  # 예전대로: p1 트랙과 p1 가까운 잘린 얼굴은 안 흐린다
+    assert blurred_x(SPLIT, ["p1"], []) == [0.7]
+
+
 def test_blur_tracks_skip_protagonists_keep_unknown():
     assert [t[0][1] for t in blur_tracks(DOC, ["p1"])] == [0.0, 0.5]
     assert len(blur_tracks(DOC, ["p1", "p2"])) == 1  # 이름 없는 트랙은 늘 흐린다
     assert len(blur_tracks(DOC, [])) == 3
+
+
+def test_blur_tracks_always_include_plates():
+    plate = [[0.0, 0.3, 0.6, 0.1, 0.05], [0.4, 0.32, 0.6, 0.1, 0.05]]
+    doc = {**DOC, "plates": [{"track_id": "plate-1", "boxes": plate}, {"track_id": "plate-2", "boxes": []}]}
+    assert len(blur_tracks(doc, ["p1", "p2"])) == len(blur_tracks(DOC, ["p1", "p2"])) + 1
+    assert blur_tracks(doc, ["p1", "p2"])[-1] == plate  # 0.4초 간격이라 섞지 않는다(smooth의 NEXT 0.25초)
+
+
+@pytest.mark.parametrize("ids, track_ids", [([], []), (["p1", "p2"], []), ([], ["t1", "t2", "t3"]),
+                                            (["p1", "p2"], ["t3", "plate-1"])])
+def test_blur_tracks_include_plates_whatever_protagonists_or_track_ids(ids, track_ids):
+    # 번호판은 주인공·트랙 판정(is_protagonist)을 거치지 않는다. 트랙 id 목록에 번호판 id가 와도 흐린다
+    plate = [[0.0, 0.3, 0.6, 0.1, 0.05], [0.4, 0.32, 0.6, 0.1, 0.05]]
+    doc = {**DOC, "plates": [{"track_id": "plate-1", "boxes": plate}]}
+    faces = blur_tracks(DOC, ids, track_ids)
+    assert blur_tracks(doc, ids, track_ids) == faces + [plate]
 
 
 def test_box_at_expands_interpolates_and_holds():

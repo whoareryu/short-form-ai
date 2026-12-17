@@ -57,7 +57,8 @@ class FeedbackRowResponse(BaseModel):
     short_id: str
     rating: str  # good | bad
     reasons: list[str]
-    note: str | None  # 사용자가 쓴 자유 메모
+    note: str | None  # 사용자가 쓴 자유 메모. 90일 지나면 지운다(평가·이유는 남는다)
+    training_consent: bool  # 프로젝트 소유자가 AI 개선(평가 세트·학습)에 쓰는 데 동의했는지
     updated_at: datetime
 
 
@@ -66,6 +67,7 @@ class FeedbackReportResponse(BaseModel):
 
     range: str
     since: datetime
+    consent_only: bool  # true면 AI 개선에 동의한 프로젝트의 평가만 셌다
     total: int
     good: int
     bad: int

@@ -34,12 +34,22 @@ def smooth(boxes: Boxes) -> Boxes:
     return out
 
 
-def blur_tracks(doc: dict, protagonist_ids: list[str]) -> list[Boxes]:
-    """주인공이 아닌 트랙(person_id가 null인 트랙 포함)의 상자 목록(떨림을 줄인 것). null이어도 near_person_id가 주인공이면
-    (주인공의 잘린 얼굴) 흐리지 않는다."""
-    keep = set(protagonist_ids)
-    return [smooth(sorted(t["boxes"])) for t in doc.get("tracks", [])
-            if t["boxes"] and t.get("person_id") not in keep and t.get("near_person_id") not in keep]
+def is_protagonist(track: dict, person_ids, track_ids=()) -> bool:
+    """faces.json 트랙이 주인공인지(흐리지 않고 리프레이밍이 따라간다). 계약 3장: person_id나 near_person_id가
+    protagonist_person_ids에 있거나 track_id가 protagonist_track_ids에 있다. 인물을 나눴으면 백엔드가 그 인물의
+    person_id 대신 트랙 id만 보내므로 떼어 낸 트랙이 person_id로 다시 주인공이 되지 않는다. near_person_id는 person_ids와만
+    비교한다(나눈 인물의 잘린 얼굴은 어느 쪽인지 모르므로 흐린다)."""
+    return (track.get("person_id") in person_ids or track.get("track_id") in track_ids
+            or track.get("near_person_id") in person_ids)
+
+
+def blur_tracks(doc: dict, protagonist_ids: list[str], track_ids: list[str] = ()) -> list[Boxes]:
+    """주인공이 아닌 트랙(person_id가 null인 트랙 포함)의 상자 목록(떨림을 줄인 것). 주인공 판정은 `is_protagonist`.
+    번호판 트랙(plates, docs/design/worker-plate-blur.md)은 주인공 판정 없이 모두 흐린다."""
+    people, own = set(protagonist_ids), set(track_ids)
+    faces = [smooth(sorted(t["boxes"])) for t in doc.get("tracks", [])
+             if t["boxes"] and not is_protagonist(t, people, own)]
+    return faces + [smooth(sorted(t["boxes"])) for t in doc.get("plates", []) if t["boxes"]]
 
 
 def box_at(boxes: Boxes, t: float) -> tuple[float, float, float, float] | None:
