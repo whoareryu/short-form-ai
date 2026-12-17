@@ -1,6 +1,7 @@
 """숏폼에 붙는 글(post) 값 객체. 작업자가 만들고 사용자가 고친다(영상은 다시 만들지 않는다).
 
-해시태그는 `#` 없이 저장한다. 화면이 보여 줄 때 앞에 `#`을 붙인다. 공백·`#`·제어 문자는 쓸 수 없다."""
+해시태그는 `#` 없이 저장한다. 화면이 보여 줄 때 앞에 `#`을 붙인다. 공백·`#`·제어 문자(Cc)는 쓸 수 없다.
+서식 문자(Cf)는 허용한다: 합성 이모지가 ZWJ(U+200D)로 이어진다."""
 
 import unicodedata
 from collections.abc import Sequence
@@ -27,7 +28,7 @@ def _text(value: str, what: str, *, min_len: int, max_len: int) -> None:
 
 def _hashtag(tag: str) -> None:
     _text(tag, "해시태그", min_len=1, max_len=MAX_HASHTAG)
-    if any(c == "#" or c.isspace() or unicodedata.category(c).startswith("C") for c in tag):
+    if any(c == "#" or c.isspace() or unicodedata.category(c) == "Cc" for c in tag):
         raise InvalidValue("해시태그는 # 없이 쓰고 공백·제어 문자를 넣을 수 없다")
 
 

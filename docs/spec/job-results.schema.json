@@ -169,7 +169,7 @@
       }
     },
     "post": {
-      "description": "숏폼과 함께 내는 글(선택 키). 형식이 틀리면 백엔드는 글만 버리고(경고 로그) 작업은 완료한다. 해시태그는 # 없이 쓴다. 제목·캡션·소제목·단락은 공백만이면 안 된다.",
+      "description": "숏폼과 함께 내는 글(선택 키). 형식이 틀리면 백엔드는 글만 버리고(경고 로그) 작업은 완료한다. 해시태그는 # 없이 쓰고 공백·#·제어 문자(Cc)를 넣을 수 없다(합성 이모지의 ZWJ는 된다). 제목·캡션·소제목·단락은 공백만이면 안 된다.",
       "type": "object",
       "additionalProperties": false,
       "required": ["title", "caption", "hashtags"],
@@ -177,7 +177,7 @@
         "title": {"type": "string", "minLength": 1, "maxLength": 40},
         "caption": {"type": "string", "minLength": 1, "maxLength": 300},
         "hashtags": {"type": "array", "maxItems": 10,
-                     "items": {"type": "string", "minLength": 1, "maxLength": 30, "pattern": "^[^\\s#]+$"}},
+                     "items": {"type": "string", "minLength": 1, "maxLength": 30, "pattern": "^[^\\s#\\u0000-\\u001f\\u007f-\\u009f]+$"}},
         "body": {"type": ["string", "null"], "minLength": 1, "maxLength": 3000},
         "sections": {"type": ["array", "null"], "minItems": 1, "maxItems": 10, "items": {"$ref": "#/$defs/post_section"}}
       }

@@ -50,6 +50,21 @@ def test_invalid_section(heading, text):
         PostSection(heading, text)
 
 
+@pytest.mark.parametrize("tag", ["a\x07", "a\x1b", "a\x7f", "a\x85", "a\u3000", "#a", "a b"])
+def test_hashtag_rejects_control_space_and_hash(tag):
+    with pytest.raises(InvalidValue):
+        Post("제목", "캡션", [tag])
+    with pytest.raises(ValidationError):
+        PostDto.model_validate({**POST, "hashtags": [tag]})
+
+
+def test_hashtag_allows_joined_emoji():
+    """합성 이모지는 ZWJ(U+200D, Cf)로 잇는다. 제어 문자(Cc)만 막는다."""
+    family = "가족\U0001f468\u200d\U0001f469\u200d\U0001f467"
+    assert Post("제목", "캡션", [family]).hashtags == (family,)
+    assert PostDto.model_validate({**POST, "hashtags": [family]}).hashtags == [family]
+
+
 def test_post_limits_are_inclusive():
     Post("가" * 40, "가" * 300, ["가" * 30] * 10, "가" * 3000, [PostSection("가" * 40, "가" * 1000)] * 10)
 
@@ -89,6 +104,16 @@ def test_invalid_plan_post_is_dropped_and_logged(env_video, bad, caplog):
     assert project.shorts[0].post is None and project.shorts[1].post is not None
     assert "post" in caplog.text
     assert "\x00" not in caplog.text and "가" * 41 not in caplog.text  # 받은 글 원문은 남기지 않는다
+
+
+def test_unknown_keys_in_dropped_post_are_masked_in_log(env_video, caplog):
+    a, b = video.SHORTS["shorts"]
+    bad = {**LONG_POST, "secret_key_name": 1, "sections": [{"heading": "h", "text": "t", "other_key": 2}]}
+    with caplog.at_level(logging.WARNING):
+        project = _plan(env_video, [{**a, "post": bad}, b])
+    assert project.shorts[0].post is None
+    assert "secret_key_name" not in caplog.text and "other_key" not in caplog.text  # 모르는 키 이름은 가린다
+    assert "'?'" in caplog.text and "extra_forbidden" in caplog.text and "sections" in caplog.text
 
 
 def test_compose_result_post_is_saved_and_invalid_one_is_dropped(env_photo):
