@@ -38,7 +38,7 @@ function CategoryTile({ c, n }: { c: Category; n: number }) {
           <span
             className={`pointer-events-none absolute right-2 top-2 rounded-md px-1.5 py-1 text-[11px] font-bold leading-none md:right-2.5 md:top-2.5 md:text-xs ${c.ready ? "bg-cobalt text-white" : "bg-white/12 text-white/85 ring-1 ring-white/20 backdrop-blur-sm"}`}
           >
-            {c.ready ? "지금 만들기" : "준비 중"}
+            {c.ready ? "만들 수 있어요" : "준비 중"}
           </span>
         </div>
         <div className="flex flex-1 flex-col gap-1.5 px-3 pb-3.5 pt-3 md:gap-2 md:px-4 md:pb-4 md:pt-3.5">

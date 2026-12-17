@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { AuthMenu } from "@/components/AuthMenu";
 import { Logo } from "@/components/Logo";
 import { NicknameGate } from "@/components/NicknameGate";
@@ -44,7 +45,7 @@ function CategoryNav({ current, mobile = false }: { current?: CategorySlug; mobi
           const on = c.slug === current;
           return (
             <li key={c.slug} className="min-w-0">
-              <a
+              <Link
                 href={`/c/${c.slug}`}
                 aria-current={on ? "page" : undefined}
                 className={`relative flex items-center justify-center gap-1.5 whitespace-nowrap font-semibold no-underline transition-colors duration-150 ${mobile ? "h-10 px-1 text-[13px]" : "h-11 px-2.5 text-[15px] lg:px-3"} ${on ? "text-fg" : c.ready ? "text-fg-muted [@media(hover:hover)]:hover:text-fg" : "text-fg-subtle [@media(hover:hover)]:hover:text-fg-muted"}`}
@@ -63,7 +64,7 @@ function CategoryNav({ current, mobile = false }: { current?: CategorySlug; mobi
                   ))}
                 {!c.ready && <span className={SR}>, 준비 중</span>}
                 <span aria-hidden="true" className={`absolute inset-x-3 bottom-0 h-0.5 bg-fg transition-opacity duration-150 ${on ? "opacity-100" : "opacity-0"}`} />
-              </a>
+              </Link>
             </li>
           );
         })}
