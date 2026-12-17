@@ -1,4 +1,5 @@
-"""파이프라인 산출물로 라벨 "후보"를 만든다. 정답이 아니다: 사람이 고치고 절마다 "confirmed": true로 바꿔야 평가에 쓰인다.
+"""파이프라인 산출물로 라벨 "후보"를 만든다. 정답이 아니다: 사람이 검수 화면(review)에서 고치고 저장해 절마다
+"confirmed": true, "reviewed": true가 되어야 평가에 쓰인다. 절·얼굴 프레임·문장마다 "reviewed": false가 붙어 나온다.
 
     worker/.venv/bin/python -m harness.tools.evalkit.candidates <산출물 폴더> <라벨 폴더> [--force]
 
@@ -7,7 +8,7 @@
 - faces.frames: 0초부터 1초 간격, analysis/faces.json 트랙의 가장 가까운 표본(간격 절반 안) 상자. id는 person_id,
   null이면 "?트랙id". 검출기가 놓친 얼굴은 후보에 없다. 사람이 더하지 않으면 블러 비율이 실제보다 좋게 나온다.
 - stt.sentences: analysis/stt.json 문장(시각·글자 그대로), silences: 문장 사이 1초 이상 빈 곳. audio는 null.
-- mood.value와 split.scores는 비워 둔다(모델 답을 미리 넣으면 사람이 그대로 넘기기 쉽다).
+- mood.value와 split.scores는 비워 둔다(모델 답을 미리 넣으면 사람이 그대로 넘기기 쉽다). split.shorts는 숏폼 구간 참고값.
 """
 
 import argparse
@@ -45,27 +46,34 @@ def silence_gaps(segments: list[dict], duration: float | None) -> list[list[floa
     return [[round(a, 3), round(b, 3)] for a, b in gaps if b - a >= GAP]
 
 
-def candidate(out: Path) -> dict:
+def candidate(out: Path, video: Path | None = None) -> dict:
+    """video를 주면 그 파일을, 아니면 report.json의 원본을 읽는다."""
     report = _json(out / "report.json") or {}
-    video = Path(report.get("video", ""))
-    info = probe(video) if report.get("video") and video.is_file() else None
+    video = video or (Path(report["video"]) if report.get("video") else None)
+    info = probe(video) if video and video.is_file() else None
     faces = _json(out / "artifacts" / "analysis" / "faces.json")
     stt = _json(out / "artifacts" / "analysis" / "stt.json")
     duration = info.duration if info else None
     label = {"source": "파이프라인 산출물로 만든 후보(정답 아님). 고치지 않고 confirmed만 바꾸면 만점이 나온다: STT 문장은 "
-                       "듣고 직접 고치고, 무음 구간과 놓친 얼굴은 사람이 표시한 뒤 그 절만 confirmed: true",
+                       "듣고 직접 고치고, 무음 구간과 놓친 얼굴은 사람이 표시한 뒤 검수 화면에서 그 절만 검수 완료로 저장",
              "width": info.width if info else None, "height": info.height if info else None, "duration": duration}
     if faces is not None:
         last = max((b[0] for tr in faces.get("tracks", []) for b in tr["boxes"]), default=0.0)
-        label["faces"] = {"confirmed": False, "protagonists": [], "protagonist_person_ids": [],
-                          "frames": face_frames(faces, duration if duration is not None else last)}
+        label["faces"] = {"confirmed": False, "reviewed": False, "protagonists": [], "protagonist_person_ids": [],
+                          "frames": [{**f, "reviewed": False}
+                                     for f in face_frames(faces, duration if duration is not None else last)]}
     if stt is not None:
         segs = stt["segments"]
-        label["stt"] = {"confirmed": False, "audio": None,
-                        "sentences": [{"start": s["start"], "end": s["end"], "text": s["text"]} for s in segs],
+        label["stt"] = {"confirmed": False, "reviewed": False, "audio": None,
+                        "sentences": [{"start": s["start"], "end": s["end"], "text": s["text"], "reviewed": False}
+                                      for s in segs],
                         "silences": silence_gaps(segs, duration)}
-    label["mood"] = {"confirmed": False, "value": None}
-    label["split"] = {"confirmed": False, "scores": {s["short_id"]: None for s in report.get("shorts", [])}}
+    label["mood"] = {"confirmed": False, "reviewed": False, "value": None}
+    label["split"] = {"confirmed": False, "reviewed": False,
+                      "scores": {s["short_id"]: None for s in report.get("shorts", [])},
+                      # 검수 화면에서 숏폼 구간을 재생하려는 참고값(정답 아님)
+                      "shorts": [{k: s.get(k) for k in ("short_id", "title", "start", "end")}
+                                 for s in report.get("shorts", [])]}
     return label
 
 

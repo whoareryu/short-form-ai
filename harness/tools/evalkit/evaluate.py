@@ -2,7 +2,9 @@
 
     worker/.venv/bin/python -m harness.tools.evalkit.evaluate <라벨 폴더> <산출물 폴더>
 
-- 라벨: <라벨 폴더>/<클립>.json. 절(faces, stt, mood, split)마다 "confirmed": true인 것만 쓴다. 확정 안 된 절은 제외 목록에 남는다.
+- 라벨: <라벨 폴더>/<클립>.json. 절(faces, stt, mood, split)마다 "confirmed": true이고 "reviewed": true(절과 그 안
+  얼굴 프레임·문장 모두)인 것만 쓴다. 확정 안 된 절은 제외 목록에 남는다. 검수 안 된 절(AI 초안)은 경고를 내고 뺀다:
+  초안이 그대로 정답이 되어 평가가 부풀지 않게 하려는 것이다.
 - 산출물: <산출물 폴더>/<클립>/ = python -m runner.local의 --out 폴더(report.json, artifacts/analysis/faces.json·stt.json,
   artifacts/edl/<short_id>.json). 선택으로 vram.log(nvidia-smi 기록).
 - 끝 코드: 판정한 기준이 하나라도 실패면 1, 판정한 기준이 하나도 없으면(모두 자료 없음) 2, 아니면 0.
@@ -19,6 +21,7 @@ from harness.tools.evalkit.metrics import (THRESHOLDS, UNDERSTAND_SCORE, blur_st
                                            sync_offsets)
 
 SECTIONS = ("faces", "stt", "mood", "split")
+ITEMS = {"faces": "frames", "stt": "sentences"}  # 절 안에서 항목마다 "reviewed"가 붙는 목록
 STAGES = ("preprocess", "analyze", "plan", "render")
 
 
@@ -32,20 +35,37 @@ def _segments(out: Path) -> list[dict]:
 
 def load(labels_dir: Path, outputs_dir: Path) -> tuple[dict[str, dict], list[str]]:
     """{클립: 라벨(확정된 절만)}, 제외 사유 목록."""
-    labels, skipped = {}, []
+    labels, skipped, unreviewed = {}, [], []
     for path in sorted(labels_dir.glob("*.json")):
         clip, label = path.stem, _json(path)
         if not (outputs_dir / clip).is_dir():
             skipped.append(f"{clip}: 산출물 폴더 없음")
             continue
         for name in SECTIONS:
-            if name in label and label[name].get("confirmed") is not True:
+            if name not in label:
+                continue
+            if label[name].get("confirmed") is not True:
                 skipped.append(f"{clip}.{name}: 확정 안 됨")
+                del label[name]
+            elif not reviewed(name, label[name]):
+                skipped.append(f"{clip}.{name}: 검수 안 됨(AI 초안)")
+                unreviewed.append(f"{clip}.{name}")
+                del label[name]
+            elif name in ("mood", "split") and not (outputs_dir / clip / "report.json").is_file():
+                skipped.append(f"{clip}.{name}: report.json 없음(runner.local 산출물 필요)")
                 del label[name]
         if problem := _unfilled(label):
             raise ValueError(f"{path}: {problem}")
         labels[clip] = label
+    if unreviewed:
+        print(f"경고: 검수하지 않은 AI 초안 라벨이 섞여 있어 정답에서 뺐다: {', '.join(unreviewed)}", file=sys.stderr)
     return labels, skipped
+
+
+def reviewed(name: str, section: dict) -> bool:
+    """절과 그 안 항목이 모두 "reviewed": true인지. 표시가 없으면 검수 안 된 것으로 본다."""
+    items = (section.get(ITEMS[name]) or []) if name in ITEMS else []
+    return section.get("reviewed") is True and all(i.get("reviewed") is True for i in items)
 
 
 def _unfilled(label: dict) -> str | None:
