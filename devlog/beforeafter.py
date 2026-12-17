@@ -39,7 +39,7 @@ NO_MODELS = "얼굴 모델이 없어 사람이 나오는지 확인할 수 없다
 # 이 밖으로 나가는 숏폼은 쓰지 않는다. 없는 원본은 전체를 쓴다
 CLEAN = {"ba-wicklow-mountains": (15.0, 262.0)}
 SUBJECTS = {"silent-camping": "캠핑", "silent-barcelona": "여행", "ba-wicklow-mountains": "드론",
-            "ba-flowers-macro": "꽃"}  # 훅의 "N분 ○○ 영상"
+            "ba-flowers-macro": "꽃", "ba-namsan-timelapse": "남산"}  # 훅의 "N분 ○○ 영상"(훅 20자 이하)
 NATIVE = ("한", "두", "세", "네", "다섯", "여섯", "일곱", "여덟", "아홉", "열", "열한", "열두", "열세", "열네",
           "열다섯", "열여섯", "열일곱", "열여덟", "열아홉", "스무")  # 장면 수는 고유어로(음성이 "구 장면"으로 읽지 않게)
 HOOK_AT = 0.15  # 첫 음성 시작
