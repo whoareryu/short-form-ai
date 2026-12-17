@@ -199,10 +199,11 @@ def outro_card(last_frame: Path, credit: str, path: Path,
 
 def filter_graph(dur: float, short_len: float, blur_intro: bool, mute_short: bool, intro: float = INTRO,
                  outro: float = OUTRO, voices: list[float] = (), bar: tuple[int, int] | None = None,
-                 strong: bool = False) -> str:
+                 strong: bool = False, changes: list[float] = ()) -> str:
     """ffmpeg 그래프. 입력 0 원본(훑을 구간), 1 숏폼, 2~4 겹칠 그림, 5 무음, 6 재생 막대 그림(bar가 있으면),
     strong이면 7 가장 센 장면(원본 구간)·8 첫 순간 그림, 그 뒤 음성 wav(voices는 그 시작 초).
-    mute_short면 숏폼 소리를 빼고 무음(효과음은 뒤에 섞는다). strong이면 bar가 있어야 한다."""
+    mute_short면 숏폼 소리를 빼고 무음(효과음은 뒤에 섞는다). strong이면 bar가 있어야 한다.
+    changes는 숏폼 위 그림을 바꿀 시각(숏폼 안 초)이고, 그 그림들은 음성 뒤 입력이다(앞 그림은 다음 시각까지만 보인다)."""
     total = intro + short_len + outro
     scan = intro - STRONG_FULL if strong else intro  # 원본을 훑는 길이
     rate = scan * FPS / dur  # 원본을 scan초에 고르게 훑는다
@@ -247,11 +248,24 @@ def filter_graph(dur: float, short_len: float, blur_intro: bool, mute_short: boo
         head += "[ifull][iscan]concat=n=2:v=1:a=0[intro];"
     return (
         head
-        + f"[1:v]fps={FPS},scale={W}:{H},setsar=1[sv];[sv][3:v]overlay=0:0,format=yuv420p[short];"
-        f"[4:v]loop=-1:1,trim=duration={outro},fps={FPS},setsar=1,format=yuv420p[outro];"
+        + f"[1:v]fps={FPS},scale={W}:{H},setsar=1[sv];" + short_overlays(first + len(voices), changes)
+        + f"[4:v]loop=-1:1,trim=duration={outro},fps={FPS},setsar=1,format=yuv420p[outro];"
         f"[intro][short][outro]concat=n=3:v=1:a=0[v];"
         f"{audio}"
     )
+
+
+def short_overlays(start: int, changes: list[float]) -> str:
+    """숏폼 위 그림 잇기: 입력 3은 첫 시각(changes[0])까지, 입력 start+k는 changes[k]부터 다음 시각까지."""
+    if not changes:
+        return "[sv][3:v]overlay=0:0,format=yuv420p[short];"
+    bounds = list(changes) + [None]
+    out = f"[sv][3:v]overlay=0:0:enable='lt(t,{changes[0]:.3f})'[p0];"
+    for k, at in enumerate(changes):
+        end = bounds[k + 1]
+        when = f"gte(t,{at:.3f})" if end is None else f"between(t,{at:.3f},{end - 0.001:.3f})"
+        out += f"[p{k}][{start + k}:v]overlay=0:0:enable='{when}'[p{k + 1}];"
+    return out + f"[p{len(changes)}]format=yuv420p[short];"
 
 
 def recut_command(source: Path, cuts: list[dict], out: Path) -> list[str]:
@@ -298,6 +312,8 @@ def main() -> None:
     p.add_argument("--outro-seconds", type=float, default=OUTRO, help="마무리 카드 길이(초)")
     p.add_argument("--voice", nargs=2, action="append", default=[], metavar=("WAV", "시작초"),
                    help="음성 wav와 영상 안 시작 시각(여러 번)")
+    p.add_argument("--pick-change", nargs=2, action="append", default=[], metavar=("문구", "숏폼안초"),
+                   help="숏폼 위 테이프 문구를 그 시각부터 바꾼다(가운데 음성과 맞추기, --cuts일 때, 여러 번)")
     p.add_argument("--strong", nargs=2, type=float, metavar=("시작초", "끝초"),
                    help="0초에 화면 가득 보이고 위아래 맞대기 아래에 둘 원본 구간(숏폼의 가장 센 장면)")
     p.add_argument("--scan", nargs=2, type=float, metavar=("시작초", "끝초"),
@@ -322,6 +338,8 @@ def main() -> None:
         bar = playhead(t / "bar.png")
         if a.cuts:
             pick_overlay(short_len, a.pick_label, t / "short.png", dur)
+            for k, (text, _) in enumerate(a.pick_change):
+                pick_overlay(short_len, text, t / f"short-{k}.png", dur)
         else:
             short_overlay(short_len, a.pick_label, a.pick_top, a.pick_scale, t / "short.png", a.result_label, dur)
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-sseof", "-0.6", "-i", str(short), "-frames:v", "1",
@@ -329,7 +347,9 @@ def main() -> None:
         outro_card(t / "last.png", a.credit, t / "outro.png", tuple(a.outro))
         total = a.intro + short_len + a.outro_seconds
         graph = filter_graph(scan_to - scan_from, short_len, a.blur_intro, mute, a.intro, a.outro_seconds,
-                             [float(start) for _, start in a.voice], bar, bool(a.strong))
+                             [float(start) for _, start in a.voice], bar, bool(a.strong),
+                             [float(at) for _, at in a.pick_change] if a.cuts else [])
+        changes = [arg for k in range(len(a.pick_change) if a.cuts else 0) for arg in ("-i", str(t / f"short-{k}.png"))]
         strong = (["-ss", f"{a.strong[0]:.3f}", "-t", f"{a.strong[1] - a.strong[0]:.3f}", "-i", str(a.source),
                    "-i", str(t / "full.png")] if a.strong else [])
         voices = [arg for wav, _ in a.voice for arg in ("-i", wav)]
@@ -338,7 +358,7 @@ def main() -> None:
                         "-i", str(a.source), "-i", str(short),
                         "-i", str(t / "intro.png"), "-i", str(t / "short.png"), "-i", str(t / "outro.png"),
                         "-f", "lavfi", "-t", f"{total}", "-i", "anullsrc=r=48000:cl=stereo",
-                        "-i", str(t / "bar.png"), *strong, *voices,
+                        "-i", str(t / "bar.png"), *strong, *voices, *changes,
                         "-filter_complex", graph, "-map", "[v]", "-map", "[a]",
                         "-c:v", "libx264", "-preset", "medium", "-crf", "19", "-pix_fmt", "yuv420p",
                         "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-movflags", "+faststart",

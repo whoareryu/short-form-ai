@@ -46,6 +46,16 @@ def test_graph_mixes_voices_at_their_starts_and_moves_playhead():
     assert "[7:a]" not in demo_reel.filter_graph(600.0, 30.0, False, True)
 
 
+def test_short_overlays_switch_tape_at_each_change():
+    """숏폼 위 테이프 그림: 처음 그림은 첫 바뀜 전까지, 바뀐 그림은 다음 바뀜 전까지, 마지막은 끝까지."""
+    graph = demo_reel.filter_graph(247.0, 27.0, False, True, 3.2, 3.3, [0.15, 3.6, 12.2], (900, 20), True,
+                                   [9.0, 21.0])
+    assert "[sv][3:v]overlay=0:0:enable='lt(t,9.000)'[p0]" in graph
+    assert "[p0][12:v]overlay=0:0:enable='between(t,9.000,20.999)'[p1]" in graph  # 음성 9·10·11 뒤 12번 입력
+    assert "[p1][13:v]overlay=0:0:enable='gte(t,21.000)'[p2]" in graph and "[p2]format=yuv420p[short]" in graph
+    assert "enable" not in demo_reel.short_overlays(9, [])
+
+
 def test_recut_command_cuts_each_span_full_screen(tmp_path):
     cmd = demo_reel.recut_command(tmp_path / "s.mp4", [{"start": 1.0, "end": 4.0}, {"start": 10.0, "end": 12.5}],
                                   tmp_path / "o.mp4")
@@ -88,7 +98,8 @@ def test_script_renders_full_screen_recut_with_voice(tmp_path, fake_sfx_dir):
     subprocess.run([sys.executable, str(ROOT / "devlog/scripts/demo_reel.py"), str(source), str(short), str(out),
                     "--source-label", "20초 영상, 5초만 남겼어요", "--credit", "원본: 시험", "--cuts", str(edl),
                     "--pick-label", "두 장면만 골라 이었어요", "--intro", "2.6", "--outro-seconds", "3.3",
-                    "--voice", str(voice), "0.15", "--scan", "1", "18", "--strong", "10", "12"],
+                    "--voice", str(voice), "0.15", "--scan", "1", "18", "--strong", "10", "12",
+                    "--pick-change", "장면마다 2초씩 잘랐어요", "3.0"],
                    check=True, env={**os.environ, "CUTPICK_SFX_DIR": str(fake_sfx_dir)})
     assert abs(_seconds(out) - (2.6 + 5.0 + 3.3)) < 0.15
     info = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height",

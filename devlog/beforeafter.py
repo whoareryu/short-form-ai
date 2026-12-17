@@ -124,7 +124,8 @@ def duration(path: Path) -> float:
 def make_reel(source: Path, short: Path, out: Path, source_label: str, credit: str, *, cuts: Path | None = None,
               pick: str = "", outro: tuple[str, str] | list[str] = (), voices: list[tuple[Path, float]] = (),
               intro: float | None = None, outro_seconds: float | None = None,
-              scan: tuple[float, float] | None = None, strong: tuple[float, float] | None = None) -> Path:
+              scan: tuple[float, float] | None = None, strong: tuple[float, float] | None = None,
+              changes: list[tuple[str, float]] = ()) -> Path:
     """배경음악 없이 음성과 효과음만(demo_reel.py, 2026-12-17 사용자 결정). 숏폼 소리는 뺀다(원본 음악이 섞일 수 있다)."""
     out.parent.mkdir(parents=True, exist_ok=True)
     cmd = [sys.executable, str(ROOT / "devlog/scripts/demo_reel.py"), str(source), str(short), str(out),
@@ -145,6 +146,8 @@ def make_reel(source: Path, short: Path, out: Path, source_label: str, credit: s
         cmd += ["--scan", f"{scan[0]:.2f}", f"{scan[1]:.2f}"]
     if strong:
         cmd += ["--strong", f"{strong[0]:.2f}", f"{strong[1]:.2f}"]
+    for text, at in changes:
+        cmd += ["--pick-change", text, f"{at:.3f}"]
     subprocess.run(cmd, check=True)
     return out
 
@@ -275,11 +278,13 @@ def render(source: Path, short: Path, cuts: Path | None, out: Path, copy: dict, 
     folder.mkdir(parents=True)
     with lock() if voice else contextlib.nullcontext():
         wavs = [(voice.synth(text, folder / f"voice-{k}.wav"), at) for k, (text, at) in enumerate(plan)]
+    mids = [(text, round(at - MID_AFTER - intro, 3)) for text, at in plan if text in (copy.get("mid") or [])]
     reel(source, short, out, copy["hook"], credit, cuts=cuts, pick=copy["pick"], outro=copy["outro"], voices=wavs,
-         intro=intro, outro_seconds=outro, scan=scan, strong=(strong["start"], strong["end"]) if strong else None)
+         intro=intro, outro_seconds=outro, scan=scan, strong=(strong["start"], strong["end"]) if strong else None,
+         changes=mids if cuts else [])  # 가운데 음성이 나오는 장면부터 위 테이프도 그 줄로
     end = intro + short_seconds
     marks = [intro] + [at - MID_AFTER for text, at in plan if text in (copy.get("mid") or [])] + [end]
-    texts = [copy["pick"]] + [f"{copy['pick']} (음성: {text})" for text, _ in plan if text in (copy.get("mid") or [])]
+    texts = [copy["pick"]] + [text for text, _ in plan if text in (copy.get("mid") or [])]
     first = "위 원본 빨리 훑기 · 아래 숏폼 장면" if strong else "원본 빨리 훑기"
     return {"copy": copy, "narration": [text for text, _ in plan],
             "timeline": [{"from": 0.0, "to": round(intro, 2), "text": f"{copy['hook']} ({first})"}]

@@ -171,7 +171,9 @@ def test_build_voices_hook_pick_and_outro(tmp_path):
     assert meta["render"]["cut_count"] == 9 and meta["render"]["strong"] == {"start": 20.0, "end": 23.0}
     assert [t["from"] for t in meta["timeline"]] == [0.0, 2.6, 11.6, 23.6, 32.6]
     assert meta["timeline"][0]["text"].endswith("(위 원본 빨리 훑기 · 아래 숏폼 장면)")
-    assert meta["timeline"][2]["text"] == "아홉 장면만 골라 이었어요 (음성: 장면마다 3초씩 잘랐어요)"  # 화면 글은 그대로
+    # 가운데 음성이 나오는 장면부터 위 테이프도 그 줄(장면 시작, 숏폼 안 초)
+    assert meta["timeline"][2]["text"] == "장면마다 3초씩 잘랐어요"
+    assert call["changes"] == [("장면마다 3초씩 잘랐어요", 9.0), ("원본 한 구간에서 모았어요", 21.0)]
 
 
 def test_build_skips_watermarked_source(tmp_path, capsys):
@@ -405,10 +407,11 @@ def test_make_reel_passes_cuts_voices_and_lengths(tmp_path, monkeypatch):
     monkeypatch.setattr(beforeafter.subprocess, "run", lambda cmd, **k: calls.append(cmd))
     beforeafter.make_reel(tmp_path / "s.mp4", tmp_path / "c.mp4", tmp_path / "r.mp4", "훅", "A", cuts=tmp_path / "e.json",
                           pick="고른 말", outro=["큰 줄", "작은 줄"], voices=[(tmp_path / "v0.wav", 0.15)],
-                          intro=2.6, outro_seconds=3.3, scan=(15.0, 262.0))
+                          intro=2.6, outro_seconds=3.3, scan=(15.0, 262.0), changes=[("둘째 줄", 9.0)])
     cmd = calls[0]
     assert cmd[cmd.index("--cuts") + 1] == str(tmp_path / "e.json") and cmd[cmd.index("--pick-label") + 1] == "고른 말"
     assert cmd[cmd.index("--outro") + 1:cmd.index("--outro") + 3] == ["큰 줄", "작은 줄"]
     assert cmd[cmd.index("--voice") + 1:cmd.index("--voice") + 3] == [str(tmp_path / "v0.wav"), "0.150"]
     assert cmd[cmd.index("--intro") + 1] == "2.60" and cmd[cmd.index("--outro-seconds") + 1] == "3.30"
     assert cmd[cmd.index("--scan") + 1:cmd.index("--scan") + 3] == ["15.00", "262.00"]
+    assert cmd[cmd.index("--pick-change") + 1:cmd.index("--pick-change") + 3] == ["둘째 줄", "9.000"]
