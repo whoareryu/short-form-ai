@@ -4,6 +4,7 @@ email_masked: /users·상세 응답 어디에도 원문 이메일·이름·파�
 집계는 실제 마이그레이션 뒤 스키마에서 테이블 이름으로 읽으므로, 다른 BC의 열이 바뀌면 여기서 깨진다.
 """
 
+from collections import Counter
 from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
@@ -127,13 +128,14 @@ def test_reveal_email_is_audited(client, db_session, admin_id):
     assert client.post(f"{ADMIN}/users/{missing}/email").status_code == 404
     assert client.post(f"{ADMIN}/users/{user}/email", json={"reason": "x" * 101}).status_code == 422
     client.get(f"{ADMIN}/users/{user}")
-    assert audit_rows(admin_id) == [
+    # at은 벽시계라 요청 순서를 보장하지 않는다(WSL에서 뒤로 점프). 순서 없이 줄과 개수를 비교한다
+    assert Counter(audit_rows(admin_id)) == Counter([
         ("reveal_email", f"user:{user}", "문의 회신", 200),
         ("reveal_email", f"user:{user}", None, 200),
         ("reveal_email", f"user:{missing}", None, 404),  # 없는 사용자도 시도로 남긴다
         ("view", None, None, 422),  # 사유가 형식에 맞지 않으면 라우트에 닿지 않는다
         ("view", None, None, 200),
-    ]
+    ])
 
 
 def test_pages_by_last_activity(client, db_session, monkeypatch):
