@@ -9,6 +9,7 @@ from pathlib import Path
 from devlog import ROOT, reelqueue
 from devlog.sources import SOURCE_CREDITS
 from llm.claude_cli import LlmError, run_claude
+from studio.wording import reel_audio
 
 MAX_PER_SOURCE = 1  # 원본당 1편(사용자 결정 2026-12-15, 같은 원본이 피드에 반복돼 보였다)
 TAGS = "#CutPick #개발일지 #숏폼편집 #영상편집자동화 #자동편집"
@@ -91,6 +92,16 @@ def make_reel(source: Path, short: Path, out: Path, source_label: str, credit: s
     return out
 
 
+def demo_cues(short_seconds: float) -> list[tuple[str, float]]:
+    """demo_reel.py가 섞는 효과음 자리(대기열 meta의 소리 표시용). 스크립트 파일을 모듈로 읽는다."""
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("demo_reel", ROOT / "devlog/scripts/demo_reel.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod.cues(short_seconds)
+
+
 def _run_local(video: Path, out_dir: Path):
     from runner.local import run_local
     return run_local(video, out_dir)
@@ -130,7 +141,7 @@ def build(name: str, base: Path, *, root: Path = ROOT, local=_run_local, face=ha
         text = label(source_seconds, short_seconds)
         out = reel(source, short, work / "reels" / f"{short_id}.mp4", text, credit)
         meta = {"source_seconds": source_seconds, "short_seconds": short_seconds, "label": text,
-                "hook_title": item.get("hook_title")}
+                "hook_title": item.get("hook_title"), "audio": reel_audio(demo_cues(short_seconds), voiced=False)}
         body = caption(text, blurb(credit, item.get("hook_title")), credit)
         made.append(reelqueue.add(base, name, short_id, out, body, meta))
     return made

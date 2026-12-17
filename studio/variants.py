@@ -54,7 +54,7 @@ from studio.matrix import sample
 from studio.rights import AD_BADGE, AD_CAPTION, AI_BADGE, NEEDS_REVIEW, VIRTUAL_BADGE, load_manifest
 from studio.schema import PLANS, Plan
 
-from studio.wording import compose_reel, cut_times
+from studio.wording import audio_meta, compose_reel, cut_times
 from render import sfx  # noqa: E402
 from render.reelstyle import MARGIN, TAG_TOP, tag_png  # noqa: E402
 from render.promo import build_promo_command, narration_plan, promo_overlays, scene_frame, total_seconds  # noqa: E402
@@ -315,7 +315,7 @@ def _make(row: dict, library: dict, products: dict, folder: Path, *, run=subproc
               "source": f"bg/shot-{k + 1}.png에 기준 사진({ref['photo']})을 잘라 붙인 합성(studio/gen/scene.place)",
               "prompt_ref": f"bg/spec.json#{k}"} for k, s in enumerate(shots)]
     meta = {"id": rid, "row": row, "product": product, "background": background, "storyboard": storyboard,
-            "duration": round(total, 2), "voice": bool(voice),
+            "duration": round(total, 2), "voice": bool(voice), "audio": audio_meta(storyboard, bool(voice)),
             "disclosure": {"ai": True, "ad": ad, "virtual": virtual, "badges": [{**badge, "start": 0.0, "end": round(total, 2)}],
                            "caption_first_line": first, "needs_review": list(NEEDS_REVIEW) if ad else []},
             "rights": [{**m, "sha256": _sha256(ROOT / m["path"]), "license": "ai_generated", "model": IMAGE_MODEL,

@@ -110,7 +110,8 @@ def _link(folder: Path) -> dict:
         meta = json.loads((folder / "meta.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
-    return {k: meta[k] for k in ("plan_id", "tags") if isinstance(meta, dict) and meta.get(k)}
+    # audio: 새 소리 방식 표시(배경음악 없음). 게시 전 교차검증이 대기열 meta에서 읽는다
+    return {k: meta[k] for k in ("plan_id", "tags", "audio") if isinstance(meta, dict) and meta.get(k)}
 
 
 def judged(base: Path) -> dict[tuple[str, str], dict]:

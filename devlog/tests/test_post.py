@@ -512,6 +512,20 @@ def test_codex_error_blocks_queue_item_and_moves_it_to_failed(tmp_path):
     assert "codex를 찾지 못했다" in notes[0][1]
 
 
+def test_unexpected_review_exception_blocks_and_notifies(tmp_path):
+    folder = _queue(tmp_path, source="promo-x")
+    send, notes = Sender(), []
+
+    def boom(*a):
+        raise RuntimeError("meta가 깨졌다")
+
+    assert post.run(TODAY, tmp_path, send, kind="beforeafter", review=boom,
+                    notify=lambda t, b: notes.append((t, b))) == 1
+    assert send.calls == [] and not folder.exists()  # 올리지 않고 failed로
+    assert (tmp_path / reelqueue.QUEUE / reelqueue.FAILED / folder.name).is_dir()
+    assert "RuntimeError" in notes[0][1]
+
+
 def test_var_gate_recheck_runs_before_codex(tmp_path, monkeypatch):
     folder = _queue(tmp_path, source="var-row")
     monkeypatch.setattr(post.variantqueue, "gate_problem", lambda f: "gate.json이 없다")

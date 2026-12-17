@@ -105,6 +105,11 @@ def test_build_makes_one_and_skips_faces(tmp_path, capsys):
     assert "short-1" in capsys.readouterr().out
     meta = reelqueue._meta(made[0])
     assert meta["label"] == "원본 10분 → 숏폼 30초" and meta["hook_title"] == "훅 short-2"
+    # 새 소리 방식 표시: 교차검증이 예전 방식(배경음악 있을 수 있음)으로 보지 않는다
+    assert meta["audio"]["music"] is False and meta["audio"]["voice"] is None
+    assert [c["name"] for c in meta["audio"]["sfx"]] == ["pop", "whoosh", "whoosh", "ding"]
+    from devlog import codexgate
+    assert codexgate.music_free(made[0], "beforeafter")
     assert (made[0] / "caption.txt").read_text(encoding="utf-8").startswith("원본 10분 → 숏폼 30초 ✂️\n\n한 줄")
 
 

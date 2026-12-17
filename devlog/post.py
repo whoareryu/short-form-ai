@@ -173,7 +173,10 @@ def run(today: date, base: Path, send: Callable[[Path, str], str | None] = _send
             print(f"게시 막음: {folder.name}: {problem}. {dest}로 옮김", file=sys.stderr)
             notify("CutPick 3A: 게시 직전 재확인 실패", f"{folder.name}: {problem}. queue/failed/로 옮겼다")
             return 1
-    verdict = (review or _review)(folder, video, kind, base)
+    try:
+        verdict = (review or _review)(folder, video, kind, base)
+    except Exception as e:  # 예상하지 못한 오류(meta 깨짐 등)도 올리지 않는다(fail closed)
+        verdict = codexgate.Verdict(False, [], f"교차검증 중 예외: {type(e).__name__}: {e}")
     if not verdict.passed:  # codex 교차검증 실패·실행 불가면 올리지 않는다(fail closed)
         why = verdict.error or "; ".join(verdict.issues[:5]) or "통과하지 못했다"
         where = f"{reelqueue.reject(folder)}로 옮김" if kind == "beforeafter" else "폴더는 그대로"

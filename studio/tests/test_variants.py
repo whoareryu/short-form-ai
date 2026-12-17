@@ -96,6 +96,8 @@ def test_make_variant(tmp_path, monkeypatch):
     assert not any(str(a).endswith(".mp3") for c in calls for a in c)
     meta = json.loads((folder / "meta.json").read_text(encoding="utf-8"))
     assert meta["storyboard"]["end_card"]["cta"] == variants.END_CTA
+    assert meta["audio"]["music"] is False and meta["audio"]["voice"] is None  # 음성 모델 없이 만든 편
+    assert meta["audio"]["sfx"][0]["name"] == "pop"
     badge = meta["disclosure"]["badges"][0]
     assert badge["start"] == 0.0 and badge["end"] == meta["duration"]
     assert {r["kind"] for r in meta["rights"]} == {"background", "generated", "product_photo"}

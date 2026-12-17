@@ -24,6 +24,7 @@ from render.reelstyle import font as style_font  # noqa: E402
 LOGO = ROOT / "frontend/app/icon.png"
 W, H, FPS = 1080, 1920, 30
 INTRO, OUTRO = 4.0, 3.0
+DING_AFTER = 0.4  # whoosh(0.25초 앞부터 0.6초)가 거의 끝난 뒤
 SCAN_TOP, SCAN_H = 420, 760  # 원본 훑기 화면 자리(가운데를 잘라 크게)
 TRACK_Y = SCAN_TOP + SCAN_H + 34  # 원본 길이 막대(원본 화면 바로 아래)
 TRACK = (51, 65, 85)
@@ -154,9 +155,10 @@ def filter_graph(dur: float, short_len: float, blur_intro: bool, mute_short: boo
 
 
 def cues(short_len: float) -> list[tuple[str, float]]:
-    """훑기 → 숏폼, 숏폼 → 마무리 카드 전환에 whoosh, 마무리 카드에 ding."""
+    """훑기 → 숏폼, 숏폼 → 마무리 카드 전환에 whoosh, 마무리 카드가 자리 잡은 뒤(DING_AFTER초) ding.
+    같은 시각에 두면 whoosh와 ding이 겹쳐 뭉개진다."""
     end = INTRO + short_len
-    return sfx.cues([INTRO, end], end, end + OUTRO)
+    return sfx.cues([INTRO, end], end + DING_AFTER, end + OUTRO)
 
 
 def main() -> None:

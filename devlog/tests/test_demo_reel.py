@@ -18,7 +18,7 @@ def test_graph_mute_short_uses_silence_only():
 
 
 def test_cues_whoosh_at_both_cuts_and_ding_at_outro():
-    assert demo_reel.cues(30.0) == [("pop", 0.0), ("whoosh", 4.0), ("whoosh", 34.0), ("ding", 34.0)]
+    assert demo_reel.cues(30.0) == [("pop", 0.0), ("whoosh", 4.0), ("whoosh", 34.0), ("ding", 34.4)]
 
 
 def test_long_credit_wraps_inside_screen():

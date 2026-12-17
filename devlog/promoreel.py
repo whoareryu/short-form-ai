@@ -30,8 +30,8 @@ from render.reelstyle import MARGIN, TAG_TOP, foot_png, tag_png
 from render.promo import build_promo_command, narration_plan, promo_overlays, scene_frame, total_seconds
 # 작업자와 같은 잠금 파일. 30분 안에 못 잡으면 GpuBusy(promoreel.GpuBusy로도 부른다)
 from runner.gpu_lock import GpuBusy, gpu_lock_wait as gpu_lock  # noqa: F401
-from studio.wording import COPY_RULES, body_problems, compose_reel, cut_times
-from tts.voice import REEL_SPEED, REEL_STYLE, load_reel_voice
+from studio.wording import COPY_RULES, audio_meta, body_problems, compose_reel, cut_times
+from tts.voice import load_reel_voice
 
 PREFIX = "promo-"  # 대기열 source 앞머리. 12:00 자리를 전후 비교와 함께 쓴다
 MIN_QUEUE = 2  # 대기열이 이보다 적으면 23:55에 한 편 더 만든다
@@ -153,13 +153,6 @@ def render(c: Concept, photos: list[Path], work: Path, out: Path, run=subprocess
     cuts, end_at, total = cut_times(storyboard)
     finish(raw, out, sfx.cues(cuts, end_at, total), total, bool(narration), run=run)
     return storyboard
-
-
-def audio_meta(storyboard: dict) -> dict:
-    """새 소리 방식 표시(배경음악 없음). 이 표시가 없는 예전 편은 게시 전 교차검증이 먼저 다시 만든다."""
-    cuts, end_at, total = cut_times(storyboard)
-    return {"music": False, "voice": {"style": REEL_STYLE, "speed": REEL_SPEED},
-            "sfx": [{"name": n, "at": round(a, 3)} for n, a in sfx.cues(cuts, end_at, total)], "loudness": sfx.LOUDNESS}
 
 
 def caption(c: Concept, photos: int) -> str:

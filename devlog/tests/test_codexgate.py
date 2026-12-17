@@ -97,6 +97,21 @@ def test_missing_codex_fails_closed(tmp_path, monkeypatch):
     assert _log(tmp_path)[0]["error"] and not (folder / codexgate.MARK).exists()
 
 
+def test_codex_timeout_fails_closed(tmp_path, monkeypatch):
+    """codex가 시간 안에 끝나지 않으면(TimeoutExpired) 실패로 기록하고 고치지도 올리지도 않는다."""
+    folder = _promo_item(tmp_path)
+    codex = tmp_path / "codex"
+    codex.write_text("")
+
+    def hang(cmd, **kw):
+        raise subprocess.TimeoutExpired(cmd, kw.get("timeout"))
+
+    judge = lambda sheet, texts, audio, kind: codexgate.judge_with_codex(sheet, texts, audio, kind, codex, hang)  # noqa: E731
+    v = codexgate.review(folder, "reel.mp4", "promo", tmp_path, judge=judge, fixer=lambda i: pytest.fail("고치면 안 된다"))
+    assert not v.passed and "CodexError" in v.error and "codex 실행 실패" in v.error
+    assert _log(tmp_path)[0]["error"] and not (folder / codexgate.MARK).exists()
+
+
 def test_old_item_with_music_is_remade_before_judging(tmp_path):
     folder = _promo_item(tmp_path)
     meta = json.loads((folder / "meta.json").read_text())

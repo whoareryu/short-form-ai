@@ -116,3 +116,21 @@ def cut_times(storyboard: dict) -> tuple[list[float], float, float]:
         at += length
         cuts.append(round(at + FADE / 2, 3))
     return cuts, round(total - _end_card_seconds(storyboard), 3), total
+
+
+def reel_audio(cue_list: list[tuple[str, float]], voiced: bool = True) -> dict:
+    """대기열·편 meta의 새 소리 방식 표시(배경음악 없음, 릴스 목소리, 효과음 자리, 목표 크기). 이 표시가 없는 편은
+    게시 전 교차검증(devlog codexgate.music_free)이 예전 방식(배경음악이 있을 수 있음)으로 본다."""
+    from render import sfx
+    from tts.voice import REEL_SPEED, REEL_STYLE
+
+    return {"music": False, "voice": {"style": REEL_STYLE, "speed": REEL_SPEED} if voiced else None,
+            "sfx": [{"name": n, "at": round(a, 3)} for n, a in cue_list], "loudness": sfx.LOUDNESS}
+
+
+def audio_meta(storyboard: dict, voiced: bool = True) -> dict:
+    """사진 홍보 렌더(가상 상품·변형)의 소리 표시: 효과음 자리는 cut_times로 계산한다."""
+    from render import sfx
+
+    cuts, end_at, total = cut_times(storyboard)
+    return reel_audio(sfx.cues(cuts, end_at, total), voiced)
