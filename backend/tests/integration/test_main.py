@@ -38,6 +38,9 @@ _ERRORS = {
     ("post", _P + "/{project_id}/shorts/{short_id}/style"): {401, 404, 409, 422, 429, 503},
     ("post", _P + "/{project_id}/persons/merge"): {401, 404, 409, 422, 503},
     ("post", _P + "/{project_id}/persons/reset"): {401, 404, 409, 422, 503},
+    ("put", _P + "/{project_id}/shorts/{short_id}/feedback"): {401, 404, 409, 422},
+    ("delete", _P + "/{project_id}/shorts/{short_id}/feedback"): {401, 404, 422},
+    ("post", _P + "/{project_id}/shorts/{short_id}/download"): {401, 404, 409, 422},
 }
 
 

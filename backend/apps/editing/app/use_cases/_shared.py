@@ -6,12 +6,14 @@
 from datetime import datetime, timedelta
 from uuid import UUID, uuid4
 
+from apps.editing.app.dtos.feedback_dtos import ShortFeedbackDto
 from apps.editing.app.dtos.settings import EditingSettings
 from apps.editing.app.ports.output.clock import Clock
 from apps.editing.app.ports.output.job_repository import JobRepository
 from apps.editing.app.ports.output.project_repository import ProjectRepository
 from apps.editing.domain.entities.job import Job
 from apps.editing.domain.entities.project import Project
+from apps.editing.domain.entities.short_feedback import ShortFeedback
 from apps.editing.domain.value_objects.short import Short
 from apps.editing.domain.errors import (
     DailyProjectLimitReached,
@@ -149,3 +151,9 @@ def promo_render_payload(project: Project, short: Short | None = None) -> dict:
     if short is None:
         [short] = project.shorts
     return {"storyboard": dict(short.edl), "photos": [p.name for p in project.photos]}
+
+
+def to_feedback_dto(feedback: ShortFeedback) -> ShortFeedbackDto:
+    """평가 응답과 숏폼 목록이 함께 쓴다."""
+    return ShortFeedbackDto(rating=feedback.rating.value, reasons=[r.value for r in feedback.reasons],
+                            note=feedback.note, updated_at=feedback.updated_at)

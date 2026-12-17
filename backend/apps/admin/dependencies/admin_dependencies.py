@@ -7,6 +7,7 @@ from apps.admin.adapter.outbound.files.file_weekly_report_reader import FileWeek
 from apps.admin.adapter.outbound.notify.slack_webhook_sender import SlackWebhookSender
 from apps.admin.adapter.outbound.readers.sql_access_log_reader import SqlAccessLogReader
 from apps.admin.adapter.outbound.readers.sql_customer_reader import SqlCustomerReader
+from apps.admin.adapter.outbound.readers.sql_feedback_reader import SqlFeedbackReader
 from apps.admin.adapter.outbound.readers.sql_llm_cost_reader import SqlLlmCostReader
 from apps.admin.adapter.outbound.readers.sql_service_metrics_reader import SqlServiceMetricsReader
 from apps.admin.adapter.outbound.readers.sql_user_reader import SqlUserReader
@@ -16,6 +17,7 @@ from apps.admin.app.dtos.admin_dtos import AdminCall
 from apps.admin.app.ports.input.admin_use_cases import GetAdminMe, GetLlmCosts
 from apps.admin.app.ports.input.alert_use_cases import SendSecurityAlerts
 from apps.admin.app.ports.input.customer_use_cases import GetCustomer, ListCustomers, RevealCustomerEmail
+from apps.admin.app.ports.input.feedback_use_cases import GetFeedbackReport
 from apps.admin.app.ports.input.insight_use_cases import GetServiceInsights, GetWeeklyReports
 from apps.admin.app.ports.input.visit_use_cases import GetIpRequests, GetSecurityReport, GetVisits
 from apps.admin.app.use_cases.admin_use_cases import GetAdminMeService, GetLlmCostsService, RecordAdminCallService
@@ -25,6 +27,7 @@ from apps.admin.app.use_cases.customer_use_cases import (
     ListCustomersService,
     RevealCustomerEmailService,
 )
+from apps.admin.app.use_cases.feedback_use_cases import GetFeedbackReportService
 from apps.admin.app.use_cases.insight_use_cases import GetServiceInsightsService, GetWeeklyReportsService
 from apps.admin.app.use_cases.visit_use_cases import GetIpRequestsService, GetSecurityReportService, GetVisitsService
 from core.matrix.grid_keymaker_secret_manager import get_settings
@@ -44,6 +47,10 @@ def get_get_admin_me(session: SessionDep) -> GetAdminMe:
 
 def get_get_llm_costs(session: SessionDep) -> GetLlmCosts:
     return GetLlmCostsService(SqlLlmCostReader(session), SystemClock())
+
+
+def get_feedback_report(session: SessionDep) -> GetFeedbackReport:
+    return GetFeedbackReportService(SqlFeedbackReader(session), SystemClock())
 
 
 def get_list_customers(session: SessionDep) -> ListCustomers:

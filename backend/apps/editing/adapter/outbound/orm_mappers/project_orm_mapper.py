@@ -1,6 +1,7 @@
 """Project ↔ ORM 변환."""
 
 import logging
+from datetime import datetime
 from typing import Any
 
 from apps.editing.adapter.outbound.orms.project_orm import ProjectOrm
@@ -34,6 +35,7 @@ def _short_to_dict(s: Short) -> dict[str, Any]:
         "end": float(s.end),
         "edl": dict(s.edl),
         "output_name": s.output_name,
+        "rendered_at": s.rendered_at.isoformat() if s.rendered_at else None,
     }
 
 
@@ -47,6 +49,7 @@ def _short_from_dict(d: dict[str, Any]) -> Short:
         end=d["end"],
         edl=d["edl"],
         output_name=d["output_name"],
+        rendered_at=datetime.fromisoformat(d["rendered_at"]) if d.get("rendered_at") else None,  # 예전 행에는 없다
     )
 
 

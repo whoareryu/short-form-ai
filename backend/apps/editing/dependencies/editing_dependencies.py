@@ -10,12 +10,21 @@ from apps.editing.adapter.outbound.repositories.sqlalchemy_job_repository import
 from apps.editing.adapter.outbound.repositories.sqlalchemy_project_repository import (
     SqlAlchemyProjectRepository,
 )
+from apps.editing.adapter.outbound.repositories.sqlalchemy_short_download_log import SqlAlchemyShortDownloadLog
+from apps.editing.adapter.outbound.repositories.sqlalchemy_short_feedback_repository import (
+    SqlAlchemyShortFeedbackRepository,
+)
 from apps.editing.adapter.outbound.storage.r2_object_storage import (
     R2ObjectStorage,
     UnconfiguredObjectStorage,
     create_r2_client,
 )
 from apps.editing.app.dtos.settings import EditingSettings
+from apps.editing.app.ports.input.feedback_use_cases import (
+    DeleteShortFeedback,
+    RecordShortDownload,
+    SubmitShortFeedback,
+)
 from apps.editing.app.ports.input.project_use_cases import (
     CompleteUpload,
     ConfirmTranscript,
@@ -43,6 +52,11 @@ from apps.editing.app.ports.input.worker_use_cases import (
 )
 from apps.editing.app.ports.output.clock import Clock
 from apps.editing.app.ports.output.object_storage import ObjectStorage
+from apps.editing.app.use_cases.feedback_use_cases import (
+    DeleteShortFeedbackService,
+    RecordShortDownloadService,
+    SubmitShortFeedbackService,
+)
 from apps.editing.app.use_cases.project_use_cases import (
     CompleteUploadService,
     ConfirmTranscriptService,
@@ -168,7 +182,21 @@ def get_confirm_transcript(session: SessionDep, storage: StorageDep, clock: Cloc
 
 
 def get_list_shorts(session: SessionDep, storage: StorageDep, settings: SettingsDep) -> ListShorts:
-    return ListShortsService(SqlAlchemyProjectRepository(session), storage, settings)
+    return ListShortsService(SqlAlchemyProjectRepository(session), SqlAlchemyShortFeedbackRepository(session),
+                             storage, settings)
+
+
+def get_submit_short_feedback(session: SessionDep, clock: ClockDep) -> SubmitShortFeedback:
+    return SubmitShortFeedbackService(SqlAlchemyProjectRepository(session), SqlAlchemyShortFeedbackRepository(session),
+                                      clock)
+
+
+def get_delete_short_feedback(session: SessionDep) -> DeleteShortFeedback:
+    return DeleteShortFeedbackService(SqlAlchemyProjectRepository(session), SqlAlchemyShortFeedbackRepository(session))
+
+
+def get_record_short_download(session: SessionDep, clock: ClockDep) -> RecordShortDownload:
+    return RecordShortDownloadService(SqlAlchemyProjectRepository(session), SqlAlchemyShortDownloadLog(session), clock)
 
 
 def get_retry_project(session: SessionDep, storage: StorageDep, clock: ClockDep,

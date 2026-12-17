@@ -62,6 +62,7 @@ from tests.pure.editing.fakes import (
     FixedClock,
     InMemoryJobRepository,
     InMemoryProjectRepository,
+    InMemoryShortFeedbackRepository,
 )
 
 T0 = datetime(2026, 1, 1, tzinfo=UTC)
@@ -277,7 +278,7 @@ def test_other_users_project_looks_missing(env):
         GetProjectService(env.projects, env.jobs, env.storage, env.clock, SETTINGS),
         CompleteUploadService(env.projects, env.jobs, env.storage, env.clock, SETTINGS),
         GetTranscriptService(env.projects),
-        ListShortsService(env.projects, env.storage, SETTINGS),
+        ListShortsService(env.projects, InMemoryShortFeedbackRepository(), env.storage, SETTINGS),
         RetryProjectService(env.projects, env.jobs, env.storage, env.clock, SETTINGS),
         IssueUploadUrlService(env.projects, env.storage, SETTINGS),
     ]
@@ -500,7 +501,7 @@ def test_list_shorts_with_download_urls(env):
     project.confirm_transcript({}, T0)
     project.record_plan([Short("a", 0, "A", SubtitleStyle.HIGHLIGHT, 0, 5, {}),
                          Short("b", 1, "B", SubtitleStyle.FULL_SUBTITLE, 5, 9, {})], T0)
-    service = ListShortsService(env.projects, env.storage, SETTINGS)
+    service = ListShortsService(env.projects, InMemoryShortFeedbackRepository(), env.storage, SETTINGS)
     assert [s.download_url for s in service.execute(project.id, OWNER)] == [None, None]
     project.record_render({"a": "out/a.mp4", "b": "out/b.mp4"}, T0)
     shorts = service.execute(project.id, OWNER)
@@ -790,7 +791,8 @@ def test_edit_subtitle_style_errors(env):
 
 def test_list_shorts_includes_hook_title(env):
     project = done_project(env)
-    shorts = ListShortsService(env.projects, env.storage, SETTINGS).execute(project.id, OWNER)
+    shorts = ListShortsService(env.projects, InMemoryShortFeedbackRepository(), env.storage,
+                               SETTINGS).execute(project.id, OWNER)
     assert [s.hook_title for s in shorts] == ["때렸으면", "때렸으면"]
 
 
@@ -800,7 +802,8 @@ def test_list_shorts_includes_cuts_in_order(env):
     cuts = [{"start": 1, "end": 4}, {"start": 30.5, "end": 38}]
     project.record_plan([Short("a", 0, "A", SubtitleStyle.HIGHLIGHT, 1, 38, {"version": 1, "cuts": cuts}),
                          Short("b", 1, "B", SubtitleStyle.HIGHLIGHT, 40, 45, {})], T0)
-    a, b = ListShortsService(env.projects, env.storage, SETTINGS).execute(project.id, OWNER)
+    a, b = ListShortsService(env.projects, InMemoryShortFeedbackRepository(), env.storage,
+                             SETTINGS).execute(project.id, OWNER)
     assert [(c.start, c.end) for c in a.cuts] == [(1, 4), (30.5, 38)]
     assert b.cuts == []
 
