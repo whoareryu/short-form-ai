@@ -29,7 +29,7 @@ echo "$FILES" | while read -r name url sha; do
       exit 1
     fi
   else
-    curl -sSfL --retry 3 -o "$dest.part" "$url"
+    curl -sSfL --connect-timeout 10 --max-time 120 --retry 3 -o "$dest.part" "$url"
     got=$(sha256 "$dest.part")
     if [ "$got" != "$sha" ]; then
       rm -f "$dest.part"

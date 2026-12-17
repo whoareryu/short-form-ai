@@ -33,7 +33,7 @@ FREE_TOKENS = {"badge": (AI_BADGE, VIRTUAL_BADGE), "caption": (AI_BADGE, VIRTUAL
 SAMPLE_FPS = 2
 TEXT_MATCH = 0.85  # 표본 하나에서 노랑에 가까워야 하는 글자 화소 비율
 YELLOW_DIST = 80  # RGB 거리
-PILL_MAX = 110  # 바탕(검정 170/255 덮음) 화소 밝기 90분위 상한. 흰 화면 위에서도 약 85
+PILL_MAX = 110  # 바탕(잉크 #0F172A를 235/255로 덮음, render.reelstyle.TAPE_ALPHA) 화소 밝기 90분위 상한. 흰 화면 위에서도 약 41
 YELLOW = np.array([0xF2, 0xC1, 0x4E])
 
 

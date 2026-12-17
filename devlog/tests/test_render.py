@@ -71,3 +71,21 @@ def test_music_pick_is_stable_and_covers_tracks():
     assert music.pick(days[0]) == music.pick(days[0])
     assert {music.pick(d) for d in days} == set(music.TRACKS)
     assert all(t.license == "CC0" for t in music.TRACKS)
+
+
+@pytest.mark.parametrize("text", ["같은 사람이 둘로 나뉘던 문제, 오늘 고쳤어요",
+                                  "얼굴이 조금만 돌아가도 다른 사람으로 봤던 인물 묶기를 오늘 처음부터 다시 고쳐 썼어요"])
+def test_hook_head_and_subtitle_stay_in_instagram_safe_area(text):
+    from PIL import ImageDraw
+
+    def drawn(paint):
+        img = Image.new("RGBA", (frames.W, frames.H), (0, 0, 0, 0))
+        paint(img)
+        return img.getchannel("A").getbbox()
+
+    hook = drawn(lambda img: frames._hook(img, text))
+    head = drawn(lambda img: frames._running_head(ImageDraw.Draw(img), text))
+    sub = drawn(lambda img: frames._subtitle(ImageDraw.Draw(img), text, []))
+    assert hook[1] >= 220 and head[1] >= 220  # 인스타 위 UI 아래
+    assert sub[3] <= 1540  # 인스타 아래 UI(약 380px) 위
+    assert max(hook[2], head[2], sub[2]) <= frames.W - frames.RIGHT_SAFE
