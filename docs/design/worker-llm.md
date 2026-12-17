@@ -43,6 +43,7 @@ claude -p --bare --output-format json --model <CUTPICK_LLM_MODEL> --max-turns 1 
 | `judge_mood(sentences)` | `"serious"` 또는 `"fun"` | 그 밖의 값과 키 금지 |
 | `pick_scenes(candidates)` | `[ScenePick{scenes, reason}]` | 무음 영상(`docs/design/worker-silent-plan.md`). 입력은 후보 장면 `{at, seconds, image}`(번호는 순서대로 1부터, 대표 프레임 이미지). 1~2개, 번호는 후보 안, 숏폼 안 중복·숏폼끼리 겹침 금지, 컷 길이 합 15~40초, `reason` 1~200자, 정의되지 않은 키 금지. 숏폼마다 번호를 오름차순(시간순)으로 돌려준다 |
 | `judge_speech(sentences)` | `true`(사람이 말하는 대화·설명·브이로그) 또는 `false`(노래 가사·의미 없는 조각) | `{"speech": bool}` 하나만, 그 밖의 값과 키 금지. plan이 구간 고르기 전에 먼저 부르고, `false`면 무음 방식으로 간다(`docs/design/worker-silent-plan.md` 1장) |
+| `write_short_post(title, hook_title, transcript)`, `write_promo_post(prompt, storyboard)` | 글 `{title, caption, hashtags}` 또는 실패 시 `None` | 6장 |
 | `compose_storyboard(prompt, photos)` | 장면 구성표 `{hook_title, scenes, end_card, music}` | 사진 홍보 영상(`docs/design/promo-video.md`). 입력은 프롬프트(데이터 블록)와 사진(긴 변 1024 JPEG, 번호는 1부터). 규칙은 그 문서 6장(장면 3~8개, 모든 사진 한 번 이상, 길이 합 15~30초 등), 정의되지 않은 키 금지 |
 
 - 모델은 시간값이 아니라 `segment_id`만 돌려준다. 숏폼의 `start`·`end`와 EDL `cuts`는 작업자가 id로 계산한다(이 모듈 범위 밖).
@@ -62,6 +63,7 @@ claude -p --bare --output-format json --model <CUTPICK_LLM_MODEL> --max-turns 1 
 - 호출 한 번의 상한은 `CUTPICK_LLM_MAX_BUDGET_USD`(기본 0.25달러)다. 기본 라우팅에서 유료 호출은 말 영상의 분할(재시도 포함 최대 두 번)과 무음 영상의 장면 고르기(최대 두 번)뿐이라 영상당 최대 비용은 상한의 2배다. 모두 `claude`로 되돌리면(`CUTPICK_LLM_ROUTE=claude`) 말 영상은 말 판정·분할·분위기 세 번, 재시도를 합쳐 최대 여섯 번(상한의 6배)이다.
 - 모델은 `CUTPICK_LLM_MODEL`(기본 `sonnet`)로 고른다. 로컬로 보내는 작업은 API 비용이 없다.
 - 쓴 비용은 봉투의 `total_cost_usd`를 작업 단위로 더해 complete 결과의 선택 키 `llm_cost_usd`로 백엔드에 알린다(`docs/spec/editing-worker-contract.md` 4장). 관리자 API가 일별·작업 종류별로 더해 보인다(`docs/design/admin-dashboard.md` 3.1).
+- 글 만들기(6장)는 글 하나에 최대 두 번(첫 질문, 다시 묻기) 더 부른다. 두 호출 앞마다 작업에서 이미 쓴 비용을 보고 0.5달러 이상이면 묻지 않는다(사용자 결정). 그래서 넘는 양은 마지막 호출 한 번의 상한(`CUTPICK_LLM_MAX_BUDGET_USD`, 기본 0.25달러)까지다.
 - 자동 테스트는 가짜 실행기만 쓴다. 실제 호출 테스트(`worker/tests/test_llm_live.py`)는 `CUTPICK_LLM_LIVE=1`일 때만 돈다.
 
 ## 5. 숏폼 나누기 응답 보정
@@ -92,3 +94,18 @@ claude -p --bare --output-format json --model <CUTPICK_LLM_MODEL> --max-turns 1 
 - 보정은 `_ask`의 응답 검사(`parse`) 안에서 돌아 라우팅(로컬 Ollama·Claude API 키)과 상관없이 두 백엔드 응답에 똑같이 적용된다. 바뀐 동작: 예전에는 위 "보정함" 경우와 버릴 숏폼이 섞인 응답(남은 숏폼이 2개 이상)을 다시 물었지만 이제 보정해 받는다. 다시 묻는 경우는 보정으로도 규칙을 못 맞출 때뿐이다.
 - 보정한 내용은 작업자 로그에 `숏폼 나누기 응답 보정:` 한 줄로 남는다.
 - 구간 보정은 모델이 정한 끝점을 바꾼다. 늘린 뒷문장이 결과·답을 밝히거나, 60초 초과에서 뺀 끝문장이 펀치라인일 수 있다. 실측에서 바뀐 길이는 검증 기록에 적는다.
+
+## 6. 글 만들기(post)
+
+숏폼·사진 홍보 영상과 함께 올릴 글(제목, 캡션, 해시태그)을 만든다(`worker/llm/caption.py`, 경로 키 `caption`, 기본 `claude`). 영상 결과를 만든 뒤 따로 묻고, 결과 키는 계약의 선택 키 `post`다(plan은 `shorts[].post`, compose는 최상위 `post`). 숏폼 나누기·구성표 프롬프트는 바꾸지 않는다.
+
+| 곳 | 입력(`<post_json>` 데이터 블록) | 붙이지 않는 경우 |
+| --- | --- | --- |
+| plan | 숏폼 제목, 훅 제목, 그 숏폼의 받아쓰기 발췌(60초로 자른 뒤 문장은 뺀다) | 무음 방식 숏폼 |
+| compose | 사용자 프롬프트, 구성표 문구(훅, 장면 문구, 끝 카드). 사진은 다시 보내지 않는다 | studio·devlog가 부르는 `compose_storyboard`·`compose_reel` |
+
+- 형식: 계약 `$defs/post`(`docs/spec/job-results.schema.json`)와 같다. `title` 1~40자, `caption` 1~300자(둘 다 전각 공백·탭을 포함해 공백만이면 거부), `hashtags` 10개 이하·각 30자 이하·스키마와 같은 패턴(`#`·공백·제어 문자 금지), 정의되지 않은 키(`body` 포함)와 NUL 금지. 해시태그 앞 `#`은 떼고 중복은 뺀 뒤 검사한다. `worker/tests/test_compose_contract.py`가 스키마와 맞춰 본다.
+- 사실: 받아쓰기·구성표 문구(사진에 보인 것)·사용자 입력만 쓴다. 가게 이름·가격·날씨·사람 이름을 지어내지 말라고 시스템 프롬프트에 적고, 가격(숫자+원)·전화번호·주소 꼴(도로명+번호, 번지, 시·도 이름+구·군·시)은 코드로 찾는다. 오탐을 줄이려고 조사 "으로"로 끝나는 말, 뒤에 세는 단위가 오는 숫자("2시간", "3가지", "2차선"), 흔한 낱말("친구", "도시", "다시"), "원" 뒤에 낱말이 이어지는 경우("3원칙")는 뺀다. 가격은 데이터 블록에 띄어쓰기만 빼고 그대로 있으면 허용하고, 전화번호·주소는 개인정보라 데이터에 있어도 막는다.
+- 문체: 해요체 입말. 번역투·과장 문구(우리 릴스 문장 규칙과 같은 목록, `studio/wording.py`가 이 모듈에서 가져다 쓴다)와 게시글 상투어를 코드로 거른다. 데이터에 있는 말은 허용한다.
+- 형식·규칙을 어기면 한 번 다시 묻는다. 다시 물을 때는 데이터 블록 밖에 어긴 필드와 종류(예: caption에 주소 꼴)만 덧붙이고 걸린 글자는 넣지 않는다. 이 처리는 `caption.py` 안에 있어 다른 작업의 `_ask`는 그대로다. 그래도 어기면 로그(`글 만들기 실패`)만 남기고 그 글 없이 영상 결과를 낸다.
+- 실행 실패(키 없음, 시간 초과, 비정상 종료)는 다시 묻지 않는다. plan에서 한 번 나면 그 작업의 남은 숏폼은 묻지 않고 글 없이 간다(plan 기한을 지킨다, `ShortPosts`).

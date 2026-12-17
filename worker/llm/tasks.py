@@ -37,9 +37,9 @@ MAX_STICKERS = 3  # 숏폼 하나의 스티커 수 상한
 Mood = Literal["serious", "fun"]
 
 # 작업별 LLM 백엔드 기본값(docs/design/worker-local-llm.md 3장). local은 이 PC의 Ollama, claude는 claude -p(API 키).
-# split은 로컬 통과율이 낮고(2/15) scenes는 아직 재지 않아 claude로 둔다.
+# split은 로컬 통과율이 낮고(2/15) scenes는 아직 재지 않아 claude로 둔다. caption(글, llm/caption.py)은 사용자 결정으로 claude다.
 ROUTE_DEFAULTS = {"speech": "local", "mood": "local", "compose": "local", "stickers": "local",
-                  "split": "claude", "scenes": "claude"}
+                  "split": "claude", "scenes": "claude", "caption": "claude"}
 BACKENDS = ("local", "claude")
 
 
