@@ -90,11 +90,21 @@ export type Short = {
   download_url: string | null;
   /** 원본 기준 컷(시간순, 겹치지 않음). 몽타주는 여럿이다. 길이는 컷 길이의 합. 없으면 start~end 하나로 본다 */
   cuts?: Cut[];
+  /** 내 평가. 없으면 null */
+  feedback: ShortFeedback | null;
 };
 /** 앞뒤 공백을 뗀 1~40자. 같은 값이면 아무것도 하지 않고 done 그대로, 다르면 그 숏폼만 다시 만들어 rendering이 된다. */
 export type EditHookTitleRequest = { hook_title: string };
 /** 영상 프로젝트만(사진은 409). 같은 값이면 done 그대로, 다르면 그 숏폼만 다시 만들어 rendering이 된다. highlight는 자막에 낱말 시각이 있을 때만 낱말을 칠하고, 없으면 풀자막과 같게 보인다. */
 export type EditSubtitleStyleRequest = { style: SubtitleStyle };
+export type FeedbackRating = "good" | "bad";
+export type FeedbackReason = "bad_cut" | "bad_subtitle" | "bad_blur" | "bad_framing" | "boring" | "other";
+/**
+ * 숏폼 평가(PUT, 다시 보내면 덮어쓴다). 이유는 아쉬워요(bad)일 때만(좋아요에 이유가 있으면 422), 중복 없이.
+ * 메모는 300자 이하, 앞뒤 공백을 떼고 비면 null. 결과 영상이 없으면 409, 없는 short_id면 422. 사진 프로젝트도 받는다.
+ */
+export type SubmitShortFeedbackRequest = { rating: FeedbackRating; reasons?: FeedbackReason[]; note?: string | null };
+export type ShortFeedback = { rating: FeedbackRating; reasons: FeedbackReason[]; note: string | null; updated_at: string };
 /** 준비 전 상태에서도 200 + 빈 목록이다. status가 done일 때만 읽는다. */
 export type Shorts = { shorts: Short[] };
 
