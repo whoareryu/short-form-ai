@@ -9,7 +9,7 @@ codex가 같은 글자를 다르다고 짚는 오판이 있어, 대본과 화면
   아래로 이은 글과 기대 문장이 순서대로 맞는 글자 비율(difflib 일치 구간 합 / 기대 글자 수)이 점수다.
 - 장면마다 SAMPLES 자리에서 뽑아(페이드 구간은 뺀다) 가장 높은 점수를 쓴다(1.0이면 그만 뽑는다). THRESHOLD 미만이면
   불일치. 영상이 그 장면 전에 끝나도 불일치.
-- 오류 화면: 읽은 모든 프레임(장면 프레임 + 첫 2초와 영상 25·50·75% 자리)에서 웹 오류 문구(ERROR_PHRASES, 404)가
+- 오류 화면: 읽은 모든 프레임(장면 프레임 + 첫 2초와 영상 25·50·75% 자리)에서 오류 문구(ERROR_PHRASES, ERROR_CODE)가
   보이면 실패다(대본 자막의 일부인 줄은 뺀다). 깨진 화면 캡처('This page couldn't load')를 codex가 통과시킨 일이 있었다.
 - OCR 실행이 실패하면 OcrError(올리지 않는다).
 """
@@ -30,10 +30,20 @@ SAMPLES = (0.45, 0.65, 0.85)  # 장면 안 위치(비율). 글자가 튀어나�
 SCAN = (0.5, 1.5)  # 오류 화면만 보려고 더 읽는 초(첫 2초)
 SCAN_AT = (0.25, 0.5, 0.75)  # 그리고 영상 길이의 이 비율 자리
 SKIP = {"끝 화면(일차·계정)"}  # 화면 글이 아니라 설명인 timeline 항목(개발 일지 끝 화면)
-ERROR_PHRASES = ("couldntload", "couldnotload", "applicationerror", "unhandledruntimeerror", "runtimeerror",
-                 "thispageisntworking", "pagenotfound", "internalservererror", "somethingwentwrong", "failedtoload",
-                 "reloadtotryagain", "errconnection", "errnamenotresolved", "thissitecantbereached")  # 정규화한 글
-ERROR_404 = re.compile(r"(?<![\d.,])404(?![\d.,])")
+ERROR_PHRASES = (  # 정규화한 글(공백·문장 부호 없음). OCR이 줄을 나눠 읽어도 잡히게 핵심만 둔다
+    # 브라우저·Next.js 오류 화면
+    "couldntload", "couldnotload", "applicationerror", "unhandledruntimeerror", "runtimeerror", "thispageisntworking",
+    "pagenotfound", "pagecouldnotbefound", "internalservererror", "somethingwentwrong", "failedtoload",
+    "reloadtotryagain", "errconnection", "errnamenotresolved", "thissitecantbereached",
+    # 게이트웨이·Cloudflare Tunnel(Error 10xx는 ERROR_CODE)
+    "badgateway", "serviceunavailable", "gatewaytimeout", "webserverisdown",
+    # 우리 화면의 실패 문구(frontend FailedScreen·PhotoPromoScreen·UploadScreen·NotFound). 정상 화면에는 나오지 않는다
+    "알수없는문제가생겼", "처리서버가응답하지않", "서버에연결할수없", "주소가잘못되었거나",
+)
+# 숫자 오류 코드: 404는 뒤에 Not Found·page·페이지 같은 맥락이 있거나 'Error 404'일 때만('테스트 404개 통과'는 아니다),
+# Cloudflare는 'Error 10xx'(예: 1033 Tunnel 오류)
+ERROR_CODE = re.compile(r"(?<![\d.,])404(?![\d.,])\s*[|:·\-]?\s*(?:not\s*found|this\s*page|page|페이지|error)"
+                        r"|\berror\s*(?:404|5\d\d|10\d\d)\b", re.IGNORECASE)
 
 Reader = Callable[[Path], list[str]]
 
@@ -86,7 +96,7 @@ def error_lines(lines: list[str], captions: list[str] = ()) -> list[str]:
     """웹 오류 문구가 읽힌 줄. 대본 자막의 일부인 줄은 뺀다(자막이 '404'를 말할 수도 있다)."""
     own = {line for c in captions if normalize(c) for line in caption_lines(c, lines)}
     return [line for line in lines if line not in own
-            and (any(p in normalize(line) for p in ERROR_PHRASES) or ERROR_404.search(line))]
+            and (any(p in normalize(line) for p in ERROR_PHRASES) or ERROR_CODE.search(line))]
 
 
 _engine = None

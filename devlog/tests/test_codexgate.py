@@ -509,6 +509,22 @@ def test_error_lines_find_web_errors_but_not_own_captions():
     assert ocrcheck.error_lines(["Application error: a client-side exception has occurred"])
     assert ocrcheck.error_lines(["Unhandled Runtime Error"]) and ocrcheck.error_lines(["404 | This page could not be found."])
     assert ocrcheck.error_lines(["4040원", "1.404초", "30분 영상까지"]) == []
+
+
+@pytest.mark.parametrize("line", ["502 Bad Gateway", "503 Service Unavailable", "504 Gateway Time-out",
+                                  "Error 1033", "Cloudflare Tunnel error · Error 1016", "Bad gateway",
+                                  "Web server is down", "404 Not Found", "404: page not found", "404 페이지",
+                                  "Error 404", "This page could not be found.", "처리 중 알 수 없는 문제가 생겼어요.",
+                                  "지금 처리 서버가 응답하지 않아요.", "서버에 연결할 수 없어요. 잠시 뒤 다시 시도해 주세요.",
+                                  "주소가 잘못되었거나 삭제된 프로젝트예요."])
+def test_error_lines_catch_gateway_cloudflare_and_our_failure_screens(line):
+    assert ocrcheck.error_lines([line]) == [line]
+
+
+@pytest.mark.parametrize("line", ["테스트 404개 통과", "404개 고쳤어요", "오늘 커밋 404줄", "업로드 실패 0건", "실패한 편을 다시 만들어요",
+                                  "Error 0.5초", "저장하지 못했어요. 잠시 뒤 다시 시도해 주세요."])
+def test_error_lines_ignore_ordinary_numbers_and_words(line):
+    assert ocrcheck.error_lines([line]) == []
     assert ocrcheck.error_lines(["404 페이지를 고쳤어요"], ["404 페이지를 고쳤어요"]) == []  # 대본 자막이면 뺀다
 
 
