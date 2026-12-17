@@ -376,3 +376,44 @@ def test_first_scene_cuts_to_new_framing_by_1_5_seconds(tmp_path):
     assert _diff(_gray(out, 0.2), _gray(out, 1.2)) < 1  # 훅 동안은 한 구도(static)
     assert _diff(_gray(out, 1.2), _gray(out, 1.6)) > 10  # 1.5초 안에 다른 구도로 자른다
     assert _diff(_gray(out, 1.6), _gray(out, 4.2)) > 10  # 같은 사진을 쓰는 둘째 장면은 첫 장면 끝과 다른 구도
+
+
+def _row(path, t, y):
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-ss", str(t), "-i", str(path), "-frames:v", "1", "-vf",
+                          f"crop={W}:1:0:{y},format=rgb24", "-f", "rawvideo", "-"], check=True, capture_output=True).stdout
+    return [tuple(raw[i:i + 3]) for i in range(0, len(raw), 3)]
+
+
+def test_landscape_photo_new_framing_keeps_both_edges(tmp_path):
+    """가로 사진(바탕 위에 통째로 둔 장면)은 다른 구도로 바꿀 때 키우지 않고 줄여서 좌우 끝이 잘리지 않는다."""
+    img = Image.new("RGB", (1600, 900), (240, 160, 0))
+    img.paste((230, 20, 20), (0, 0, 40, 900))  # 왼쪽 끝 빨강
+    img.paste((20, 40, 230), (1560, 0, 1600, 900))  # 오른쪽 끝 파랑
+    img.save(tmp_path / "land.png")
+    frame = scene_frame(tmp_path / "land.png", tmp_path / "f-land.png")
+    photo(tmp_path / "p2.png", (1080, 1920), "green")
+    board = storyboard(["static"] * 2, seconds=2.5)
+    board["hook_seconds"] = 1.4
+    board["scenes"][0]["photo"], board["scenes"][1]["photo"] = 1, 2
+    out = tmp_path / "o.mp4"
+    subprocess.run(build_promo_command(board, [frame, tmp_path / "p2.png"], [], None, out), check=True,
+                   capture_output=True)
+    before, after = _row(out, 1.0, 960), _row(out, 1.8, 960)
+    red = lambda px: px[0] > 150 and px[1] < 90 and px[2] < 90  # noqa: E731
+    blue = lambda px: px[2] > 150 and px[0] < 90  # noqa: E731
+    for row in (before, after):
+        assert any(red(px) for px in row[:120]) and any(blue(px) for px in row[-120:])
+    assert sum(map(red, before)) > sum(map(red, after)) > 0  # 다른 구도(줄임)로 바뀌었다
+
+
+def test_recut_waits_for_hook_end_when_new_framing_puts_hook_on_a_face(tmp_path, monkeypatch):
+    frame = photo(tmp_path / "tall.png", (1080, 1920), "red")
+    board = storyboard(["static"] * 3, seconds=3.0)
+    board["hook_seconds"] = 2.0
+    monkeypatch.setattr(promo, "hook_band_top", lambda faces, motion: HOOK_BAND[0])  # 훅 글자 300~600
+    monkeypatch.setattr(promo, "face_spans", lambda f: [((610.0, 650.0), (615.0, 625.0))])  # 다시 잡으면 591~643
+    cmd = " ".join(build_promo_command(board, [frame] * 3, [], None, tmp_path / "o.mp4"))
+    assert "d=60:" in cmd.split("[a0]")[0]  # 훅이 끝나는 2.0초에 바꾼다
+    monkeypatch.setattr(promo, "face_spans", lambda f: [])
+    cmd = " ".join(build_promo_command(board, [frame] * 3, [], None, tmp_path / "o.mp4"))
+    assert "d=45:" in cmd.split("[a0]")[0]  # 얼굴이 없으면 1.5초에 바꾼다

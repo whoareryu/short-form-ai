@@ -13,7 +13,7 @@ from devlog.privacy import redact
 from devlog.sources import Materials
 from llm.claude_cli import LlmOutputError, run_claude
 from plan.subtitles import has_word
-from devlog.frames import SUB_MIN, subtitle_fits
+from devlog.frames import LINE_CHARS, SUB_MIN, subtitle_fits
 from studio.wording import COPY_RULES, MAX_HOOK, body_problems, feedback, line_problems, repeat_problems
 
 MIN_SCENES, MAX_SCENES = 4, 6
@@ -84,9 +84,9 @@ SYSTEM = (
     "쓰지 않는다.\n"
     f"- scenes: 장면 {MIN_SCENES}~{MAX_SCENES}개. 가장 눈에 띄는 변화부터 보여 준다. 장면마다 image 또는 card 중 "
     "하나만 채운다.\n"
-    "  - 첫 장면은 영상의 첫 2초다. pictures에 우리 화면 캡처(label이 'worker/out/screens/'로 시작)가 있으면 첫 장면 "
-    "image는 pictures의 id(실제 화면이나 만든 결과)로 한다. 글자 카드(card, card:explain, card:stats, card:log)를 "
-    "첫 장면에 두지 않는다.\n"
+    "  - 첫 장면은 영상의 첫 2초다. 우리 화면 캡처(label이 'worker/out/screens/'로 시작) 중 오늘 변화를 실제로 "
+    "보여 주는 것을 장면에 쓴다면, 첫 장면 image는 pictures의 id(실제 화면이나 만든 결과)로 하고 글자 카드(card, "
+    "card:explain, card:stats, card:log)를 첫 장면에 두지 않는다. 오늘 변화와 무관한 화면을 억지로 쓰지 않는다.\n"
     "  - image: pictures의 id나 built_in_cards의 id. 한 영상에서 같은 id를 두 번 쓰지 않는다. pictures는 label(파일 "
     "경로, 숏츠의 훅 제목)로 내용을 짐작한다. 그 장면이 말하는 변화를 실제로 보여 주는 이미지만 쓴다(예: 제목 "
     "고치기는 그 화면 캡처). '만든 숏츠 프레임'은 숏츠를 골라 만들어 준다는 장면에만 "
@@ -98,7 +98,7 @@ SYSTEM = (
     "before_after ['아이폰 영상 색이 바램', '원래 색 그대로']). 자막과 같은 문장을 되풀이하지 않는다.\n"
     f"  - card: 맞는 이미지가 없을 때 화면 가운데에 크게 띄울 짧은 제목({MAX_CARD}자 이하, 10자 안팎). 자막과 같은 "
     "말을 되풀이하지 않는다. built_in_cards의 id는 card가 아니라 image에 쓴다.\n"
-    f"  - subtitle: 화면 아래 자막이자 음성으로 읽는 문장. 한두 줄, 전체 {MAX_SUBTITLE}자 이하, 줄을 나누려면 "
+    f"  - subtitle: 화면 아래 자막이자 음성으로 읽는 문장. 한두 줄, 한 줄 {LINE_CHARS}자 안팎, 전체 {MAX_SUBTITLE}자 이하, 줄을 나누려면 "
     "\\n을 한 번만 쓴다. 서술어로 끝나는 한 문장.\n"
     "  - emphasis: 자막에서 노란색으로 강조할 단어 0~1개. 자막에 적힌 그대로 옮긴다.\n"
     f"  - seconds: 장면 길이 {MIN_SECONDS}~{MAX_SECONDS}초. 자막을 읽을 시간을 준다. 모든 장면 seconds의 합은 "
@@ -140,39 +140,42 @@ def check(raw: Any, m: Materials, voiced_total: Callable[[Script], float] | None
         raise LlmOutputError(f"모델 응답 형식 오류: {e.errors(include_url=False)}") from None
     ids = {p.id for p in m.pictures} | set(BUILT_IN_CARDS)
     used = [s.image for s in script.scenes if s.image and s.image != EXPLAIN]
+    out = []  # 다시 물을 때 걸린 까닭을 모두 알려 주려고 모은다
     for n, s in enumerate(script.scenes, 1):
         if (s.image is None) == (s.card is None):
-            raise LlmOutputError(f"{n}번째 장면은 image와 card 중 하나만 채워야 한다")
+            out.append(f"{n}번째 장면은 image와 card 중 하나만 채워야 한다")
         if s.card is not None and s.card.startswith("card:"):
-            raise LlmOutputError(f"{n}번째 장면의 card에 카드 id를 적었다(image에 적어야 한다): {s.card}")
+            out.append(f"{n}번째 장면의 card에 카드 id를 적었다(image에 적어야 한다): {s.card}")
         if s.image is not None and s.image not in ids:
-            raise LlmOutputError(f"{n}번째 장면의 image가 없는 id다: {s.image}")
+            out.append(f"{n}번째 장면의 image가 없는 id다: {s.image}")
         if (s.image == EXPLAIN) != (s.explain is not None):
-            raise LlmOutputError(f"{n}번째 장면: explain은 image가 {EXPLAIN}일 때만, 그때는 꼭 채운다")
+            out.append(f"{n}번째 장면: explain은 image가 {EXPLAIN}일 때만, 그때는 꼭 채운다")
         if s.explain and s.explain.kind == "before_after" and len(s.explain.items) != 2:
-            raise LlmOutputError(f"{n}번째 장면: before_after의 items는 2개(전, 후)여야 한다")
+            out.append(f"{n}번째 장면: before_after의 items는 2개(전, 후)여야 한다")
         if s.explain and s.explain.kind == "points" and len(s.explain.items) > 3:
-            raise LlmOutputError(f"{n}번째 장면: points의 items는 3개 이하여야 한다")
+            out.append(f"{n}번째 장면: points의 items는 3개 이하여야 한다")
         if s.subtitle.count("\n") > 1:
-            raise LlmOutputError(f"{n}번째 장면 자막이 두 줄을 넘는다")
-        if not subtitle_fits(s.subtitle):
-            raise LlmOutputError(f"{n}번째 장면 자막이 {SUB_MIN}px 글자로 두 줄에 들어가지 않는다. 줄인다: {s.subtitle!r}")
+            out.append(f"{n}번째 장면 자막이 두 줄을 넘는다")
+        elif not subtitle_fits(s.subtitle):
+            out.append(f"{n}번째 장면 자막이 {SUB_MIN}px 글자로 두 줄에 들어가지 않는다(한 줄 {LINE_CHARS}자 안팎). "
+                       f"줄인다: {s.subtitle!r}")
         bad = [w for w in s.emphasis if not has_word(s.subtitle, w)]
         if bad:
-            raise LlmOutputError(f"{n}번째 장면 강조 단어가 자막에 없다: {bad}")
+            out.append(f"{n}번째 장면 강조 단어가 자막에 없다: {bad}")
     if len(used) != len(set(used)):
-        raise LlmOutputError("같은 image를 두 번 썼다")
-    real = {p.id for p in m.pictures}
-    if any(p.credit is None for p in m.pictures) and script.scenes[0].image not in real:
-        raise LlmOutputError("우리 화면 캡처가 있는데 첫 장면이 글자 카드다. 첫 장면 image는 pictures의 id로 한다")
+        out.append("같은 image를 두 번 썼다")
+    captures = {p.id for p in m.pictures if p.credit is None}  # 우리 화면 캡처(숏츠 프레임 제외)
+    if captures & set(used) and script.scenes[0].image not in {p.id for p in m.pictures}:
+        out.append("오늘 변화를 보여 주는 화면 캡처를 썼는데 첫 장면이 글자 카드다. 첫 장면 image는 pictures의 id로 한다")
     total = total_seconds(script.scenes)
     if not MIN_TOTAL <= total <= MAX_TOTAL:
-        raise LlmOutputError(f"완성 길이가 {total:.1f}초다({MIN_TOTAL}~{MAX_TOTAL}초여야 한다)")
-    problems = wording_problems(script)
-    if problems:
-        raise LlmOutputError("문장 규칙 위반: " + "; ".join(problems))
+        out.append(f"완성 길이가 {total:.1f}초다({MIN_TOTAL}~{MAX_TOTAL}초여야 한다)")
+    if problems := wording_problems(script):
+        out.append("문장 규칙 위반: " + "; ".join(problems))
     if voiced_total is not None and (voiced := voiced_total(script)) > MAX_VOICED_TOTAL:
-        raise LlmOutputError(f"음성을 넣으면 {voiced:.1f}초다({MAX_VOICED_TOTAL}초 이하여야 한다). 자막을 줄인다")
+        out.append(f"음성을 넣으면 {voiced:.1f}초다({MAX_VOICED_TOTAL}초 이하여야 한다). 자막을 줄인다")
+    if out:
+        raise LlmOutputError(" / ".join(out))
     return script
 
 

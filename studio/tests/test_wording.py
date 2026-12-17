@@ -8,6 +8,7 @@ from studio.wording import repeat_problems, storyboard_problems
 @pytest.mark.parametrize("hook, first", [
     ("자막 모양을 바꿀 수 있어요", "다 만든 숏폼도 자막 모양을 바꿔요"),
     ("두 명으로 잡힌 사람 합칠 수 있어요", "한 사람이 둘로 떠도 직접 합치면 돼요"),  # 합칠·합치면은 같은 말
+    ("가죽 지갑이 얇아졌어요", "카드 다섯 장 넣어도 지갑이 얇아요"),  # 새 낱말이 있어도 서술어까지 같다
 ])
 def test_first_line_repeating_hook_is_a_problem(hook, first):
     assert repeat_problems(hook, first, "첫 자막")
@@ -17,6 +18,9 @@ def test_first_line_repeating_hook_is_a_problem(hook, first):
     ("라테에서 군밤이 씹혀요", "달기만 한 라테, 아쉬웠어요?"),
     ("말 없는 영상도 이제 잘라 줘요", "소리만 있는 구간을 골라 내요"),
     ("사진 네 장이 광고가 됐어요", "설명 몇 줄만 적으면 돼요"),
+    ("자막 색을 바꿀 수 있어요", "자막 색은 결과 화면에서 골라요"),  # 조사(을·은)를 떼고 본다
+    ("숏폼 평가를 남길 수 있어요", "별점 하나로 숏폼 평가가 끝나요"),  # 같은 낱말이 있어도 서술어가 다르다
+    ("밤 라테에 군밤이 들어가요", "군밤을 껍질째 구워 라테에 넣어요"),
 ])
 def test_first_line_with_new_information_is_fine(hook, first):
     assert repeat_problems(hook, first, "첫 자막") == []

@@ -105,25 +105,27 @@ def test_copy_leaves_env_files_and_build_output_behind(tmp_path):
 
 # 2026-12-17: 가짜 API가 인물 응답 계약을 못 따라가 인물 고르기 화면이 Next.js 오류 화면으로 찍혔고, 그 그림이 개발
 # 일지 첫 장면에 들어갔다. 찍기 도구가 찍기 직전 화면 글자·스크립트 오류·응답 코드로 거른다.
-@pytest.mark.parametrize("text, errors, status, why", [
-    ("This page couldn’t load\nReload to try again, or go back.", [], 200, "This page couldn’t load"),
-    ("Application error: a client-side exception has occurred", [], 200, "Application error"),
-    ("Unhandled Runtime Error\nTypeError: x is undefined", [], 200, "Unhandled Runtime Error"),
-    ("404\nThis page could not be found.", [], 404, "응답 404"),
-    ("프로그램 · --:--:--:--\n프로젝트를\n찾을 수 없어요\n주소가 잘못되었거나", [], 200, "프로젝트를 찾을 수 없어요"),
-    ("주인공을 골라 주세요 AI가 영상에서 3명을 찾았어요", ["TypeError: p.members is undefined"], 200, "스크립트 오류"),
-    ("  \n ", [], 200, "빈 화면"),
+@pytest.mark.parametrize("text, status, why", [
+    ("This page couldn’t load\nReload to try again, or go back.", 200, "This page couldn’t load"),
+    ("Application error: a client-side exception has occurred", 200, "Application error"),
+    ("Unhandled Runtime Error\nTypeError: x is undefined", 200, "Unhandled Runtime Error"),
+    ("404\nThis page could not be found.", 404, "응답 404"),
+    ("주인공을 골라 주세요 AI가 영상에서 3명을 찾았어요", 500, "응답 500"),
+    ("프로그램 · --:--:--:--\n프로젝트를\n찾을 수 없어요\n주소가 잘못되었거나", 200, "프로젝트를 찾을 수 없어요"),
+    ("  \n ", 200, "빈 화면"),
 ])
-def test_shoot_flags_error_and_empty_screens(text, errors, status, why):
+def test_shoot_flags_error_and_empty_screens(text, status, why):
     from devlog.capture.shoot import broken
 
-    assert why in broken(text, errors, status)
+    assert why in broken(text, status)
 
 
 def test_shoot_passes_normal_screen():
+    """자동 재생 거부(NotAllowedError) 같은 스크립트 오류는 broken이 받지 않는다(찍기 도구가 경고로만 남긴다)."""
     from devlog.capture.shoot import broken
 
-    assert broken("주인공을 골라 주세요\nAI가 영상에서 3명을 찾았어요. 같은 사람 합치기", [], 200) is None
+    assert broken("주인공을 골라 주세요\nAI가 영상에서 3명을 찾았어요. 같은 사람 합치기", 200) is None
+    assert broken("결과 숏폼 3개가 준비됐어요. 내려받기", None) is None
 
 
 def test_capture_keeps_only_good_shots_and_logs_failures(monkeypatch, tmp_path, capsys):
@@ -156,3 +158,19 @@ def test_failed_screen_removes_same_day_earlier_capture(tmp_path, capsys):
     assert not today.exists() and older.exists() and other.exists()
     log = capsys.readouterr().err
     assert "캡처 실패 protagonist" in log and "protagonist.png을 지웠다" in log
+
+
+
+def test_drop_failed_only_removes_known_scene_names(tmp_path, capsys):
+    dest = tmp_path / "auto"
+    dest.mkdir()
+    start, _ = screens._bounds(DAY)
+    keep = [_png(dest / "notes.png"), _png(tmp_path / "upload.png")]
+    for p in keep:
+        os.utime(p, (start.timestamp() + 3600,) * 2)
+    err = ("캡처 실패 notes: 빈 화면(글자 0자)\n캡처 실패 ../upload: 빈 화면(글자 0자)\n"
+           "캡처 경고 result: 스크립트 오류 NotAllowedError: play() failed\n")
+    assert screens.drop_failed(err, dest, DAY) == []
+    assert all(p.exists() for p in keep)
+    log = capsys.readouterr().err
+    assert "모르는 화면 이름" in log and "캡처 경고 result" in log

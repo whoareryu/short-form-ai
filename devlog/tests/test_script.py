@@ -160,3 +160,24 @@ def test_subtitle_too_long_for_big_letters_is_rejected():
     scenes[1] = scene("i2", subtitle="얼얼얼얼얼얼얼얼얼얼얼얼얼얼얼얼얼얼얼얼\n얼얼얼얼얼얼얼얼얼요")
     with pytest.raises(LlmOutputError, match="두 줄에 들어가지"):
         write_script(materials(), FakeRun(answer(scenes=scenes), answer(scenes=scenes)))
+
+
+def test_card_first_is_fine_when_no_capture_is_used():
+    """그날 캡처가 있어도 변화와 무관해 하나도 고르지 않았다면 카드로 시작해도 된다(무관한 화면을 억지로 두지 않게)."""
+    scenes = [ex_scene(), scene("card:stats"), scene("card:log"), scene(card="색이 살아나요"),
+              ex_scene(kind="points", items=("하나", "둘"))]
+    assert write_script(materials(), FakeRun(answer(scenes=scenes))).scenes[0].image == "card:explain"
+
+
+def test_retry_gets_every_problem_not_just_the_first():
+    scenes = [scene("i9"), scene("i2", emphasis=["없는말"]), scene("card:stats"), scene("card:log"), scene(card="b")]
+    run = FakeRun(answer(scenes=scenes), answer())
+    write_script(materials(), run)
+    retry = run.calls[1][0][run.calls[1][0].index("--system-prompt") + 1].split("고칠 점")[-1]
+    assert "없는 id" in retry and "강조 단어" in retry
+
+
+def test_prompt_tells_subtitle_line_length():
+    from devlog.frames import LINE_CHARS
+
+    assert f"한 줄 {LINE_CHARS}자" in SYSTEM

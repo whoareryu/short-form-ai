@@ -3,7 +3,8 @@
 사용: shoot.py <화면 주소> <미디어 폴더> <출력 폴더>
 API(API 주소)와 미디어(MEDIA 주소)는 모두 가로채서 답한다. 실제 백엔드·R2에는 닿지 않는다.
 제대로 찍은 화면 경로만 표준 출력에 한 줄씩 낸다. 찍기 직전 오류 화면·빈 화면이면(broken) 그 화면은 내지 않고
-표준 오류에 "캡처 실패 <이름>: <까닭>"을 남긴다(devlog.screens가 로그로 옮긴다).
+표준 오류에 "캡처 실패 <이름>: <까닭>"을, 스크립트 오류는 "캡처 경고 <이름>: ..."를 남긴다(devlog.screens가 로그로
+옮긴다).
 """
 
 import sys
@@ -91,17 +92,16 @@ ERROR_TEXTS = ("This page couldn't load", "This page couldn’t load", "Applicat
 MIN_TEXT = 20  # 화면 글자가 이보다 적으면 빈 화면
 
 
-def broken(text: str, page_errors: list[str], status: int | None) -> str | None:
-    """찍기 직전 화면이 오류·빈 화면인 까닭. 멀쩡하면 None. text는 body 글자, page_errors는 잡히지 않은 스크립트
-    오류(pageerror), status는 화면 문서 응답 코드."""
+def broken(text: str, status: int | None) -> str | None:
+    """찍기 직전 화면이 오류·빈 화면인 까닭. 멀쩡하면 None. text는 body 글자, status는 화면 문서 응답 코드.
+    잡히지 않은 스크립트 오류(pageerror)는 자동 재생 거부(NotAllowedError)처럼 무해한 것도 있어 실패로 보지 않고
+    로그로만 남긴다(shoot)."""
     flat = " ".join(text.split())
     if status is not None and status >= 400:
         return f"화면 응답 {status}"
     found = next((t for t in ERROR_TEXTS if t in flat), None)
     if found:
         return f"오류 화면 글자 '{found}'"
-    if page_errors:
-        return f"스크립트 오류: {page_errors[0][:120]}"
     if len(flat) < MIN_TEXT:
         return f"빈 화면(글자 {len(flat)}자)"
     return None
@@ -157,7 +157,9 @@ def shoot(base: str, media: Path, out: Path) -> list[Path]:
             except TimeoutError:
                 pass
             page.evaluate(WAIT_MEDIA)
-            why = broken(page.inner_text("body"), errors, response.status if response else None)
+            for e in errors:
+                print(f"캡처 경고 {name}: 스크립트 오류 {e[:160]}", file=sys.stderr)
+            why = broken(page.inner_text("body"), response.status if response else None)
             if why:
                 print(f"캡처 실패 {name}: {why}", file=sys.stderr)
                 ctx.close()

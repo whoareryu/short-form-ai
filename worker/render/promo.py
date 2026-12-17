@@ -6,7 +6,9 @@ VOICE_DELAY에 읽고(docs/design/promo-curiosity.md 4.1), 배경음악은 음�
 훅만큼, 마지막 장면은 끝 카드만큼 길게 보여 준다. 장면 사이는 0.3초 xfade로 겹치는데, 전체 길이가 줄지 않도록 앞 장면
 입력을 0.3초 더 길게 넣는다. 움직임은 zoompan(30fps)이고, 2배로 키운 뒤 잘라 정수 좌표 떨림을 줄인다.
 첫 화면이 한 사진으로 3초 넘게 멈춰 보이지 않게, 첫 장면은 RECUT초(훅이 더 짧으면 훅 끝)에 같은 사진을 다른 구도
-(REFRAME배로 키워 위쪽을 잡음)로 바로 잘라 잇는다. 앞 장면과 같은 사진을 쓰는 장면도 앞 장면 끝 구도와 다른 구도로 둔다.
+(화면을 채운 사진은 REFRAME배로 키워 위쪽을 잡고, 바탕 위 가로·정사각 사진은 잘리지 않게 SHRINK배로 줄임)로 바로
+잘라 잇는다. 다른 구도에서 훅이 얼굴을 가리게 되면 훅이 끝난 뒤에 바꾼다. 앞 장면과 같은 사진을 쓰는 장면도 앞 장면
+끝 구도와 다른 구도로 둔다.
 """
 
 from collections.abc import Callable
@@ -32,7 +34,8 @@ MUSIC_UNDER_VOICE = 0.5  # 음성과 섞을 때 음악 크기(시험본 sample-F
 VOICE_GAIN = 1.6
 DUCK = "sidechaincompress=threshold=0.03:ratio=8:attack=20:release=400"  # 음성이 나올 때 음악을 줄인다(시험본 값)
 RECUT = 1.5  # 첫 장면을 이 시각 안에 다른 구도로 자른다(첫 2초에 움직임)
-REFRAME = 1.3  # 다른 구도: 화면을 이만큼 키워 잘라 낸다
+REFRAME = 1.3  # 다른 구도: 화면을 채운 사진은 이만큼 키워 잘라 낸다
+SHRINK = 0.9  # 다른 구도: 바탕 위에 통째로 둔 사진(가로·정사각)은 잘리지 않게 화면째 이만큼 줄인다
 MOTIONS = ["zoom_in", "zoom_out", "pan_left", "pan_right", "pan_up", "pan_down", "static"]
 
 
@@ -195,13 +198,50 @@ def _zoompan(motion: str, frames: int) -> str:
     return f"zoompan=z='{zoom}':x='{x}':y='{y}':d={frames}:s={W}x{H}:fps={FPS}"
 
 
-def _reframe() -> str:
-    """같은 사진의 다른 구도: REFRAME배로 키운 만큼 잘라 내되 가운데보다 조금 위(상품 윗부분)를 잡는다."""
-    return f"crop=iw/{REFRAME}:ih/{REFRAME}:(iw-iw/{REFRAME})/2:(ih-ih/{REFRAME})*0.35,"
+def _fills(frame: Path) -> bool:
+    """scene_frame이 사진으로 화면을 채웠는가(네 귀퉁이가 미리보기 바탕색이 아니다). 그림을 못 열면 채운 것으로 본다."""
+    try:
+        with Image.open(frame) as img:
+            rgb = img.convert("RGB")
+            corners = ((0, 0), (rgb.width - 1, 0), (0, rgb.height - 1), (rgb.width - 1, rgb.height - 1))
+            return any(rgb.getpixel(c) != DECK for c in corners)
+    except OSError:
+        return True
 
 
-def _shot(src: str, motion: str, frames: int, reframed: bool, label: str) -> str:
-    return (f"{src}{_reframe() if reframed else ''}scale={2 * W}:{2 * H},{_zoompan(motion, frames)},"
+def _reframe(fills: bool) -> str:
+    """같은 사진의 다른 구도. 화면을 채운 사진은 REFRAME배로 키운 만큼 잘라 내되 가운데보다 조금 위(상품 윗부분)를
+    잡는다. 바탕 위에 통째로 둔 사진(가로·정사각)은 키우면 좌우가 잘리므로 화면째 SHRINK배로 줄여 바탕을 넓힌다."""
+    if fills:
+        return f"crop=iw/{REFRAME}:ih/{REFRAME}:(iw-iw/{REFRAME})/2:(ih-ih/{REFRAME})*0.35,"
+    w, h = round(W * SHRINK / 2) * 2, round(H * SHRINK / 2) * 2
+    return f"scale={w}:{h},pad={W}:{H}:(ow-iw)/2:(oh-ih)/2:color=0x{bytes(DECK).hex()},"
+
+
+def _reframed_y(y: float, fills: bool) -> float:
+    """다른 구도(_reframe)에서 화면 y가 옮겨 가는 자리."""
+    if fills:
+        return (y - (H - H / REFRAME) * 0.35) * REFRAME
+    return H / 2 + (y - H / 2) * SHRINK
+
+
+def _hook_clear_after_recut(frame: Path, motion: str, fills: bool) -> bool:
+    """훅이 아직 떠 있는 동안 다른 구도로 바꿔도 훅 띠(hook_band_top이 고른 자리)가 얼굴을 새로 가리지 않는가."""
+    faces = face_spans(frame) if frame.is_file() else []
+    if not faces:
+        return True
+    start = max(hook_band_top(faces, motion), HOOK_TOP_MIN)
+    end = start + HOOK_BAND[1] - HOOK_BAND[0]
+    slack = 0 if motion == "static" else PAN * W / 2 * (1 + ZOOM)
+    for (a, b), _ in faces:
+        top, bottom = _reframed_y(a, fills) - slack, _reframed_y(b, fills) + slack
+        if top < end and bottom > start:
+            return False
+    return True
+
+
+def _shot(src: str, motion: str, frames: int, reframed: bool, label: str, fills: bool = True) -> str:
+    return (f"{src}{_reframe(fills) if reframed else ''}scale={2 * W}:{2 * H},{_zoompan(motion, frames)},"
             f"setsar=1,format=yuv420p[{label}]")
 
 
@@ -217,18 +257,24 @@ def build_promo_command(storyboard: dict, frames: list[Path], overlays: list[tup
     cmd = ["ffmpeg", "-v", "error", "-y", "-threads", THREADS]
     graph = []
     reframed = False  # 앞 장면이 끝날 때의 구도
+    hook = _hook_seconds(storyboard)
     for i, (scene, length) in enumerate(zip(scenes, lengths)):
-        cmd += ["-i", str(frames[scene["photo"] - 1])]
+        frame = frames[scene["photo"] - 1]
+        cmd += ["-i", str(frame)]
+        fills = _fills(frame)
         count = round((length + (FADE if i < len(scenes) - 1 else 0.0)) * FPS)  # 다음 장면과 겹치는 만큼 더 넣는다
-        cut = round(min(RECUT, _hook_seconds(storyboard)) * FPS)
+        cut = min(RECUT, hook)
+        if i == 0 and cut < hook and not _hook_clear_after_recut(frame, scene["motion"], fills):
+            cut = hook  # 다른 구도에서는 훅이 얼굴을 가린다: 훅이 끝난 뒤에 바꾼다
+        cut = round(cut * FPS)
         if i == 0 and count - cut >= FPS:  # 훅 구간과 나머지를 다른 구도로 바로 잇는다
             graph += ["[0:v]split[h0][r0]", _shot("[h0]", scene["motion"], cut, False, "a0"),
-                      _shot("[r0]", scene["motion"], count - cut, True, "b0"),
+                      _shot("[r0]", scene["motion"], count - cut, True, "b0", fills),
                       f"[a0][b0]concat=n=2:v=1:a=0,settb=1/{FPS}[s0]"]
             reframed = True
             continue
         reframed = i > 0 and scene["photo"] == scenes[i - 1]["photo"] and not reframed
-        graph.append(_shot(f"[{i}:v]", scene["motion"], count, reframed, f"s{i}"))
+        graph.append(_shot(f"[{i}:v]", scene["motion"], count, reframed, f"s{i}", fills))
     last, at = "s0", 0.0
     for i in range(1, len(scenes)):
         at += lengths[i - 1]

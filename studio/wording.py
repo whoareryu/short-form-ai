@@ -16,14 +16,14 @@ HYPE = ("완벽한", "최고의", "역대급", "놀라운", "혁신적", "인생
         "감성 가득", "특별한 경험", "새로운 경험", "선사", "만끽", "단 하나뿐", "강력 추천")
 # 서술어 끝(입말 문장으로 끝났는지). 마지막 한글 글자로 본다
 ENDINGS = set("요다까죠네게어아야지래걸데나니라자군고봐줘해돼와워세")
-# 훅과 첫 문장이 같은 말을 되풀이하는지: 낱말 안 두 글자 묶음(뒷글자 받침은 떼어 합칠·합치면을 같게 본다)이
-# 짧은 쪽의 이만큼 이상(그리고 REPEAT_MIN개 이상) 겹치면
-REPEAT_SHARE = 0.4
+# 훅과 첫 문장이 같은 말을 되풀이하는지: 낱말마다 조사를 떼고 앞 두 글자 열쇠(첫 글자는 받침을 떼고 둘째 글자는
+# 첫 자음만: 합칠·합치면·합쳐 → 같다)를 만든다. 겹친 열쇠가 REPEAT_MIN개 이상이고 그 안에 훅의 서술어(마지막 낱말)가
+# 있으면 같은 말을 다시 한 것으로 본다(서술어가 다르면 새 정보를 말한 것)
 REPEAT_MIN = 2
-# 어느 문장에나 나오는 말끝 묶음은 겹침으로 세지 않는다
-FILLER = {"있어", "어요", "해요", "돼요", "에요", "예요", "이에", "까요", "세요", "줘요", "워요", "봐요", "네요", "지요",
-          "니다", "습니", "없어", "아요", "져요", "할수", "수있"}
-
+JOSA_END = ("에서는", "에서", "으로", "에게", "한테", "까지", "부터", "처럼", "보다", "이랑", "랑", "은", "는", "이", "가",
+            "을", "를", "에", "로", "도", "만", "의", "와", "과")
+AUX_WORDS = {"수", "있어요", "있어", "없어요", "돼요", "해요", "줘요", "줘", "돼", "거예요", "거", "것", "이제", "더",
+             "다", "또", "잘", "바로"}
 COPY_RULES = (
     "문장 규칙(제목·자막·음성 대본·캡션 모두):\n"
     "- 실제 한국 크리에이터가 카메라 앞에서 말하듯 쓴다. 해요체 입말, 짧은 문장.\n"
@@ -79,17 +79,24 @@ def _open(ch: str) -> str:
     return chr(0xAC00 + code - code % 28)
 
 
-def _pairs(text: str) -> set[str]:
-    pairs = {w[i:i + 2] for w in re.findall(r"[가-힣]+", text) for i in range(len(w) - 1)} - FILLER
-    return {p[0] + _open(p[1]) for p in pairs}
+def _keys(text: str) -> list[str]:
+    """낱말마다 조사를 떼고 만든 열쇠(앞 글자 받침 뗌 + 둘째 글자 첫 자음). 한 글자 낱말과 보조 말은 뺀다."""
+    keys = []
+    for word in re.findall(r"[가-힣]+", text):
+        if word in AUX_WORDS:
+            continue
+        stem = next((word[:-len(j)] for j in JOSA_END if word.endswith(j) and len(word) > len(j)), word)
+        if len(stem) >= 2:
+            keys.append(_open(stem[0]) + chr(0x1100 + (ord(stem[1]) - 0xAC00) // 588))
+    return keys
 
 
 def repeat_problems(hook: str, first: str, where: str) -> list[str]:
-    """훅과 바로 다음 문장이 같은 낱말을 크게 겹쳐 쓰면(같은 말 되풀이) 문제."""
-    a, b = _pairs(hook), _pairs(first)
-    common = a & b
-    if a and b and len(common) >= REPEAT_MIN and len(common) >= REPEAT_SHARE * min(len(a), len(b)):
-        return [f"{where}: 훅과 같은 말을 되풀이한다(겹친 말: {', '.join(sorted(common))}). 훅 다음 정보를 말한다: "
+    """훅 바로 다음 문장이 훅의 낱말을 겹쳐 쓰면서 서술어까지 같으면(같은 말 되풀이) 문제. 서술어가 다르면 새 정보다."""
+    a, b = _keys(hook), _keys(first)
+    common = set(a) & set(b)
+    if a and len(common) >= REPEAT_MIN and a[-1] in common:
+        return [f"{where}: 훅과 같은 말을 되풀이한다(같은 낱말 {len(common)}개, 서술어도 같다). 훅 다음 정보를 말한다: "
                 f"{' '.join(first.split())}"]
     return []
 

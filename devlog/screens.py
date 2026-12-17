@@ -19,6 +19,7 @@ from pathlib import Path
 from PIL import Image, ImageChops, ImageDraw
 
 from devlog import ROOT
+from devlog.capture.shoot import SCENES
 from devlog.sources import KST, _bounds, _on_day
 from render.overlays import _font
 
@@ -125,11 +126,18 @@ def drop_failed(stderr: str, dest: Path, day: date) -> list[Path]:
     """찍기 도구가 실패로 남긴 화면("캡처 실패 <이름>: <까닭>")을 로그로 옮기고, 그날 앞서 찍혀 재료 폴더에 있는 같은
     이름 그림을 지운다(깨진 화면이 그날 일지에 쓰이느니 카드로 만든다). 지운 파일 목록."""
     removed = []
+    names = {scene[0] for scene in SCENES}
     for line in stderr.splitlines():
+        if line.startswith("캡처 경고"):
+            print(line, file=sys.stderr)
         if not line.startswith("캡처 실패"):
             continue
         print(line, file=sys.stderr)
-        old = dest / f"{line.removeprefix('캡처 실패').split(':', 1)[0].strip()}.png"
+        name = line.removeprefix("캡처 실패").split(":", 1)[0].strip()
+        if name not in names or Path(name).name != name:  # 찍기 도구가 아는 화면 이름만(경로가 섞인 이름은 지우지 않는다)
+            print(f"모르는 화면 이름이라 지우지 않는다: {name!r}", file=sys.stderr)
+            continue
+        old = dest / f"{name}.png"
         if old.is_file() and _on_day(old, day):
             old.unlink()
             removed.append(old)

@@ -29,6 +29,7 @@ SUB_TOP = STAGE_BOTTOM + 20  # 자막 첫 줄 윗변(두 줄 56px이 인스타 �
 FOOT_TOP = 1580  # 바닥 띠 윗변(인스타 아래 UI가 가리는 자리라 꼭 읽혀야 할 것은 두지 않는다)
 SUB_SIZE, SUB_MIN = 56, 48  # 자막 글자 크기(두 줄이 안 들어가면 SUB_MIN까지 줄인다)
 SUB_W = W - MARGIN - RIGHT_SAFE  # 자막 폭
+LINE_CHARS = 19  # SUB_MIN 글자로 자막 한 줄에 드는 한글 수(810px, 대본 프롬프트에 알려 준다)
 
 
 def _contain(img: Image.Image, size: tuple[int, int]) -> Image.Image:
