@@ -7,16 +7,21 @@ from uuid import UUID
 from apps.editing.app.dtos.settings import EditingSettings
 from apps.editing.app.ports.output.clock import Clock
 from apps.editing.app.ports.output.job_repository import JobRepository
+from apps.editing.app.ports.output.multipart_upload_storage import MultipartUploadStorage
 from apps.editing.app.ports.output.object_storage import ObjectStorage
 from apps.editing.app.ports.output.project_repository import ProjectRepository
+from apps.editing.app.ports.output.short_download_log import ShortDownloadLog
+from apps.editing.app.ports.output.short_feedback_repository import ShortFeedbackRepository
 from apps.editing.domain.entities.job import Job
 from apps.editing.domain.entities.project import Project
+from apps.editing.domain.entities.short_feedback import ShortFeedback
 from apps.editing.domain.value_objects.statuses import WORKING_STATUSES, JobKind, JobStatus
 
 OWNER = UUID("00000000-0000-4000-8000-000000000001")  # 테스트 프로젝트의 소유자
 
 SETTINGS = EditingSettings(
-    max_upload_bytes=1000, presign_expires_seconds=600, job_lease_seconds=60, job_max_attempts=2
+    max_upload_bytes=1000, presign_expires_seconds=600, job_lease_seconds=60, job_max_attempts=2,
+    upload_part_bytes=300,
 )
 
 
@@ -140,6 +145,40 @@ class FakeObjectStorage(ObjectStorage):
         return self.sizes.get(key)
 
 
+class FakeMultipartStorage(FakeObjectStorage, MultipartUploadStorage):
+    """나눠 올리기도 흉내 낸다. 완료하면 서명한 파트 길이의 합을 객체 크기로 둔다."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.uploads: dict[str, tuple[str, str]] = {}  # upload_id -> (key, content_type)
+        self.part_lengths: dict[tuple[str, int], int] = {}  # (upload_id, 파트 번호) -> 서명에 묶은 길이
+        self.part_expires: dict[tuple[str, int], int] = {}
+        self.completed: list[tuple[str, str, list[tuple[int, str]]]] = []
+        self.aborted: list[tuple[str, str]] = []
+
+    def start_multipart(self, key: str, *, content_type: str) -> str:
+        upload_id = f"up{len(self.uploads) + 1}"
+        self.uploads[upload_id] = (key, content_type)
+        return upload_id
+
+    def presign_upload_part(self, key: str, upload_id: str, part_number: int, *, content_length: int,
+                            expires_seconds: int) -> str:
+        self.part_lengths[(upload_id, part_number)] = content_length
+        self.part_expires[(upload_id, part_number)] = expires_seconds
+        return f"https://fake/part/{key}?upload={upload_id}&part={part_number}"
+
+    def complete_multipart(self, key: str, upload_id: str, parts: list[tuple[int, str]]) -> None:
+        if self.uploads.get(upload_id, (None,))[0] != key:
+            return  # 이미 끝났거나 취소한 업로드
+        self.completed.append((key, upload_id, parts))
+        self.sizes[key] = sum(self.part_lengths[(upload_id, n)] for n, _ in parts)
+        del self.uploads[upload_id]
+
+    def abort_multipart(self, key: str, upload_id: str) -> None:
+        self.aborted.append((key, upload_id))
+        self.uploads.pop(upload_id, None)
+
+
 class FixedClock(Clock):
     def __init__(self, now: datetime) -> None:
         self.current = now
@@ -149,3 +188,28 @@ class FixedClock(Clock):
 
     def advance(self, seconds: float) -> None:
         self.current += timedelta(seconds=seconds)
+
+
+class InMemoryShortFeedbackRepository(ShortFeedbackRepository):
+    def __init__(self) -> None:
+        self.items: dict[tuple[UUID, str], ShortFeedback] = {}
+
+    def get(self, project_id: UUID, short_id: str) -> ShortFeedback | None:
+        return self.items.get((project_id, short_id))
+
+    def save(self, feedback: ShortFeedback) -> None:
+        self.items[(feedback.project_id, feedback.short_id)] = feedback
+
+    def delete(self, project_id: UUID, short_id: str) -> None:
+        self.items.pop((project_id, short_id), None)
+
+    def list_for_project(self, project_id: UUID) -> list[ShortFeedback]:
+        return [f for (pid, _), f in self.items.items() if pid == project_id]
+
+
+class InMemoryShortDownloadLog(ShortDownloadLog):
+    def __init__(self) -> None:
+        self.records: dict[tuple[UUID, str], list[datetime]] = {}  # 누른 시각들
+
+    def record(self, project_id: UUID, short_id: str, now: datetime) -> None:
+        self.records.setdefault((project_id, short_id), []).append(now)

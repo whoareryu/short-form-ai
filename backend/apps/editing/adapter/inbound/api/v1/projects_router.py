@@ -3,9 +3,16 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, Query, Response, status
 
 from apps.editing.adapter.inbound.api.schemas.error_schemas import ErrorResponse, ValidationErrorResponse
+from apps.editing.adapter.inbound.api.schemas.multipart_upload_schemas import (
+    AbortMultipartRequest,
+    CompleteMultipartRequest,
+    MultipartUploadResponse,
+    PartUrlsResponse,
+    SignPartsRequest,
+)
 from apps.editing.adapter.inbound.api.schemas.project_schemas import (
     ConfirmTranscriptRequest,
     CreatedPhotoProjectResponse,
@@ -18,10 +25,24 @@ from apps.editing.adapter.inbound.api.schemas.project_schemas import (
     ProjectListResponse,
     ProjectResponse,
     SelectProtagonistRequest,
+    ShortFeedbackResponse,
     ShortsResponse,
+    SubmitShortFeedbackRequest,
     TranscriptResponse,
 )
+from apps.editing.adapter.inbound.mappers import multipart_upload_mappers as mm
 from apps.editing.adapter.inbound.mappers import project_mappers as m
+from apps.editing.app.ports.input.feedback_use_cases import (
+    DeleteShortFeedback,
+    RecordShortDownload,
+    SubmitShortFeedback,
+)
+from apps.editing.app.ports.input.multipart_upload_use_cases import (
+    AbortMultipartUpload,
+    CompleteMultipartUpload,
+    SignUploadParts,
+    StartMultipartUpload,
+)
 from apps.editing.app.ports.input.project_use_cases import (
     CompleteUpload,
     ConfirmTranscript,
@@ -41,10 +62,13 @@ from apps.editing.app.ports.input.project_use_cases import (
 )
 from apps.editing.dependencies.editing_dependencies import (
     CurrentUserIdDep,
+    get_abort_multipart_upload,
+    get_complete_multipart_upload,
     get_complete_upload,
     get_confirm_transcript,
     get_create_photo_project,
     get_create_project,
+    get_delete_short_feedback,
     get_edit_hook_title,
     get_edit_subtitle_style,
     get_get_project,
@@ -54,8 +78,12 @@ from apps.editing.dependencies.editing_dependencies import (
     get_list_shorts,
     get_merge_persons,
     get_reset_persons,
+    get_record_short_download,
     get_retry_project,
     get_select_protagonist,
+    get_sign_upload_parts,
+    get_start_multipart_upload,
+    get_submit_short_feedback,
 )
 
 router = APIRouter(prefix="/api/v1/projects", tags=["projects"])
@@ -121,6 +149,43 @@ def complete_upload(
     project_id: UUID, user_id: CurrentUserIdDep, use_case: Annotated[CompleteUpload, Depends(get_complete_upload)]
 ) -> ProjectResponse:
     return m.to_project_response(use_case.execute(project_id, user_id))
+
+
+@router.post("/{project_id}/multipart-upload", responses=_errors(404, 409, 422, 503))
+def start_multipart_upload(
+    project_id: UUID, user_id: CurrentUserIdDep,
+    use_case: Annotated[StartMultipartUpload, Depends(get_start_multipart_upload)],
+) -> MultipartUploadResponse:
+    """큰 원본 영상을 파트로 나눠 올린다. 파트마다 presigned PUT URL을 준다. 작은 파일은 upload_url 하나로 올린다."""
+    return mm.to_multipart_response(use_case.execute(project_id, user_id))
+
+
+@router.post("/{project_id}/multipart-upload/parts", responses=_errors(404, 409, 422, 503))
+def sign_upload_parts(
+    project_id: UUID, user_id: CurrentUserIdDep, req: SignPartsRequest,
+    use_case: Annotated[SignUploadParts, Depends(get_sign_upload_parts)],
+) -> PartUrlsResponse:
+    """고른 파트의 URL을 다시 준다(만료됐거나 파트를 다시 올릴 때)."""
+    return mm.to_part_urls_response(use_case.execute(project_id, user_id, req.upload_id, req.part_numbers))
+
+
+@router.post("/{project_id}/multipart-upload/complete", responses=_errors(404, 409, 422, 429, 503))
+def complete_multipart_upload(
+    project_id: UUID, user_id: CurrentUserIdDep, req: CompleteMultipartRequest,
+    use_case: Annotated[CompleteMultipartUpload, Depends(get_complete_multipart_upload)],
+) -> ProjectResponse:
+    """파트를 합치고 upload-complete와 같이 크기를 확인해 전처리를 시작한다. 다시 보내면 현재 상태를 준다."""
+    return m.to_project_response(use_case.execute(mm.to_complete_multipart_command(project_id, user_id, req)))
+
+
+@router.post("/{project_id}/multipart-upload/abort", status_code=status.HTTP_204_NO_CONTENT,
+             responses=_errors(404, 409, 422, 503))
+def abort_multipart_upload(
+    project_id: UUID, user_id: CurrentUserIdDep, req: AbortMultipartRequest,
+    use_case: Annotated[AbortMultipartUpload, Depends(get_abort_multipart_upload)],
+) -> None:
+    """올리던 파트를 버린다. 없는 업로드여도 204."""
+    use_case.execute(project_id, user_id, req.upload_id)
 
 
 @router.get("/{project_id}", responses=_errors(404, 422, 503))
@@ -198,6 +263,38 @@ def edit_subtitle_style(
 ) -> ProjectResponse:
     """숏폼 하나의 자막 스타일을 바꾸고 그 숏폼만 다시 렌더한다(영상 프로젝트만, 사진 프로젝트는 409)."""
     return m.to_project_response(use_case.execute(m.to_style_command(project_id, short_id, user_id, req)))
+
+
+@router.put("/{project_id}/shorts/{short_id}/feedback", responses=_errors(404, 409, 422))
+def submit_short_feedback(
+    project_id: UUID, short_id: str, user_id: CurrentUserIdDep,
+    req: SubmitShortFeedbackRequest,
+    use_case: Annotated[SubmitShortFeedback, Depends(get_submit_short_feedback)],
+) -> ShortFeedbackResponse:
+    """숏폼 하나를 평가한다(결과 영상이 있을 때: done, 재렌더 중). 다시 보내면 덮어쓴다."""
+    return m.to_feedback_response(use_case.execute(m.to_feedback_command(project_id, short_id, user_id, req)))
+
+
+@router.delete("/{project_id}/shorts/{short_id}/feedback", status_code=status.HTTP_204_NO_CONTENT,
+               responses=_errors(404, 422))
+def delete_short_feedback(
+    project_id: UUID, short_id: str, user_id: CurrentUserIdDep,
+    use_case: Annotated[DeleteShortFeedback, Depends(get_delete_short_feedback)],
+) -> Response:
+    """내 평가를 지운다. 없어도 204."""
+    use_case.execute(project_id, short_id, user_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post("/{project_id}/shorts/{short_id}/download", status_code=status.HTTP_204_NO_CONTENT,
+             responses=_errors(404, 409, 422))
+def record_short_download(
+    project_id: UUID, short_id: str, user_id: CurrentUserIdDep,
+    use_case: Annotated[RecordShortDownload, Depends(get_record_short_download)],
+) -> Response:
+    """다운로드를 눌렀다고 기록한다(횟수, 처음·마지막 시각). 주소는 GET /shorts의 download_url을 쓴다."""
+    use_case.execute(project_id, short_id, user_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.post("/{project_id}/retry", responses=_errors(404, 409, 422, 429, 503))
