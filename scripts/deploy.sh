@@ -55,6 +55,16 @@ if [ ! -f worker/assets/fonts/Pretendard-SemiBold.otf ] || [ ! -f worker/assets/
   worker/scripts/fetch_fonts.sh || echo "경고: 릴스 글꼴을 받지 못했다. ExtraBold로 그린다(worker/scripts/fetch_fonts.sh를 다시 실행한다)"
 fi
 
+# 릴스 목소리(M1)·효과음(git 밖)도 없을 때만 받는다. 받지 못해도 배포는 계속한다
+# (목소리가 없으면 개발 일지는 효과음만, 가상 상품 릴스는 음성 없이 만들고 변형 배치는 시작하지 않는다. 효과음이 없으면 빼고 만든다)
+tts=worker/assets/models/supertonic
+if [ ! -f "$tts/voice_styles/M1.json" ] || [ ! -f "$tts/onnx/vocoder.onnx" ]; then
+  worker/scripts/fetch_tts.sh || echo "경고: 릴스 목소리를 받지 못했다(worker/scripts/fetch_tts.sh를 다시 실행한다)"
+fi
+if [ ! -f worker/assets/sfx/whoosh.wav ] || [ ! -f worker/assets/sfx/pop.wav ] || [ ! -f worker/assets/sfx/ding.wav ]; then
+  worker/scripts/fetch_sfx.sh || echo "경고: 릴스 효과음을 받지 못했다. 효과음 없이 만든다(worker/scripts/fetch_sfx.sh를 다시 실행한다)"
+fi
+
 compose=(docker compose -f backend/docker-compose.prod.yml)
 if [ -n "$("${compose[@]}" ps -q)" ]; then
   mkdir -p ~/Backups/cutpick-db/pre-migrate  # 백엔드 마이그레이션 직전 덤프. docker가 만들면 root 소유가 된다

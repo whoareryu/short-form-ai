@@ -50,9 +50,21 @@ def test_cues_order_and_bounds():
     assert sfx.cues([], None, 5.0) == [("pop", 0.0)]
 
 
-def test_missing_sfx_files_stop(tmp_path):
-    with pytest.raises(FileNotFoundError, match="fetch_sfx.sh"):
-        sfx.finish(tmp_path / "v.mp4", tmp_path / "o.mp4", [("pop", 0.0)], 1.0, False, folder=tmp_path)
+def test_missing_sfx_files_are_left_out_with_a_warning(tmp_path, fx, capsys):
+    """효과음이 없어도 멈추지 않는다: 없는 것만 빼고, 음성은 그대로 −14 LUFS로 맞춘다."""
+    (fx / sfx.SFX["whoosh"].file).unlink()
+    video = _video(tmp_path / "v.mp4", 6.0, voice=True)
+    out = sfx.finish(video, tmp_path / "o.mp4", [("pop", 0.0), ("whoosh", 4.0), ("ding", 5.0)], 6.0, True, folder=fx)
+    assert "fetch_sfx.sh" in capsys.readouterr().err
+    assert abs(sfx.loudness(out)["lufs"] - sfx.LOUDNESS) <= 1.0
+    assert _band_db(out, 3.8, 4.2, 2800, 3200) < -60  # 빠진 whoosh
+    assert _band_db(out, 4.9, 5.4, 2800, 3200) > -60  # 남은 ding
+
+
+def test_no_sfx_files_at_all_still_renders(tmp_path):
+    video = _video(tmp_path / "v.mp4", 4.0, voice=True)
+    out = sfx.finish(video, tmp_path / "o.mp4", [("pop", 0.0), ("ding", 3.0)], 4.0, True, folder=tmp_path)
+    assert abs(sfx.loudness(out)["lufs"] - sfx.LOUDNESS) <= 1.0
 
 
 def test_voice_with_sfx_is_ducked_and_normalized(tmp_path, fx):

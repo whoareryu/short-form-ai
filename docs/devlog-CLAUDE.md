@@ -6,7 +6,7 @@
 
 ## 명령
 - 만들기: `worker/.venv/bin/python -m devlog.make --date YYYY-MM-DD [--out DIR]`(저장소 루트에서, 기본 오늘·한국 시간). 결과는 `devlog/out/<날짜>/`(git 무시)
-- 효과음·목소리 받기: `worker/scripts/fetch_sfx.sh`, `worker/scripts/fetch_tts.sh`(sha256 확인, 파일은 git 무시)
+- 효과음·목소리 받기: `worker/scripts/fetch_sfx.sh`, `worker/scripts/fetch_tts.sh`(sha256 확인, 파일은 git 무시). 운영은 `scripts/deploy.sh`가 파일이 없을 때 부르고, 못 받으면 경고만 남긴다(효과음이 없으면 빼고 만든다)
 - 데모 릴스: `worker/.venv/bin/python devlog/scripts/demo_reel.py <원본> <숏폼> <출력> --source-label ... --credit ...`(예시는 `devlog/copy/intro-posts.md`)
 - 소개 카드뉴스: `worker/.venv/bin/python devlog/scripts/intro_cards.py "$PWD" devlog/out/intro-cards`(문구는 `devlog/copy/intro-posts.md`)
 - 게시: 19:00 그날 개발 일지 만들기+게시 `worker/.venv/bin/python -m devlog.post`, 12:00 전후 비교 `-m devlog.post --kind beforeafter`(`[--date YYYY-MM-DD]`). 23:55 `-m devlog.daily`는 인사이트 모으기와 만들기만(운영 WSL PC의 systemd `deploy/cutpick-devlog-{post,beforeafter,daily}.timer`, 로그는 `journalctl -u <단위>`)

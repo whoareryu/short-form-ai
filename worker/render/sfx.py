@@ -9,6 +9,7 @@ loudnorm 두 번 맞추기는 잰 LRA가 목표보다 크면 동적 모드로 �
 import os
 import re
 import subprocess
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -59,8 +60,11 @@ def _graph(cue_list: list[tuple[str, float]], total: float, has_voice: bool, nor
         parts.append(f"[{k + 1}:a]atrim={s.start:.3f}:{s.start + s.length:.3f},asetpts=PTS-STARTPTS,"
                      f"aresample={FPS_AUDIO},aformat=channel_layouts=stereo,afade=t=out:st={s.length - 0.05:.3f}:d=0.05,"
                      f"volume={s.gain_db}dB,adelay=delays={round(delay * 1000)}:all=1[e{k}]")
-    bus = "".join(f"[e{k}]" for k in range(len(cue_list)))
-    parts.append(f"{bus}amix=inputs={len(cue_list)}:normalize=0,apad=whole_dur={total:.3f},atrim=0:{total:.3f}[fx]")
+    if cue_list:
+        bus = "".join(f"[e{k}]" for k in range(len(cue_list)))
+        parts.append(f"{bus}amix=inputs={len(cue_list)}:normalize=0,apad=whole_dur={total:.3f},atrim=0:{total:.3f}[fx]")
+    else:  # 효과음 파일이 하나도 없을 때: 무음 버스
+        parts.append(f"anullsrc=r={FPS_AUDIO}:cl=stereo,atrim=0:{total:.3f}[fx]")
     if has_voice:
         parts.append(f"[0:a]aresample={FPS_AUDIO},aformat=channel_layouts=stereo,apad=whole_dur={total:.3f},atrim=0:{total:.3f},"
                      "asplit[voice][key]")
@@ -107,9 +111,12 @@ def _integrated(stderr: str) -> float | None:
 
 def finish(video: Path, out: Path, cue_list: list[tuple[str, float]], total: float, has_voice: bool,
            run=subprocess.run, folder: Path | None = None) -> Path:
-    """video의 소리(음성, 없으면 무시)에 효과음을 섞고 −14 LUFS로 맞춰 out에 쓴다. 효과음 파일이 없으면 멈춘다."""
+    """video의 소리(음성, 없으면 무시)에 효과음을 섞고 −14 LUFS로 맞춰 out에 쓴다. 효과음 파일이 없으면 그 효과음만
+    빼고 경고한다(효과음이 없다고 게시가 멈추는 것보다 낫다, 2026-12-17)."""
     if lost := missing(folder):
-        raise FileNotFoundError(f"효과음 파일이 없다({folder or SFX_DIR}: {lost}). worker/scripts/fetch_sfx.sh로 받는다")
+        print(f"경고: 효과음 파일이 없어 빼고 만든다({folder or SFX_DIR}: {lost}). worker/scripts/fetch_sfx.sh로 받는다",
+              file=sys.stderr)
+        cue_list = [(name, at) for name, at in cue_list if SFX[name].file not in lost]
     measured = run(measure_command(video, cue_list, total, has_voice, folder), check=True, capture_output=True,
                    text=True)
     run(mix_command(video, cue_list, total, has_voice, out, _integrated(getattr(measured, "stderr", "") or ""),
