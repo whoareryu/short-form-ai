@@ -152,3 +152,25 @@ def test_training_consent_is_committed(client):
     finally:
         with get_session_factory().begin() as session:
             session.execute(text("DELETE FROM editing_projects WHERE id = :id"), {"id": project_id})
+
+
+def test_edited_post_is_committed(client, storage):
+    project_id = create_uploaded_project(client, storage)
+    post = {"title": "제목", "caption": "캡션", "hashtags": ["말차"], "body": None, "sections": None}
+    try:
+        complete(client, storage, claim(client), {"media_kind": "silent", "persons": []})
+        client.post(f"{PROJECTS}/{project_id}/protagonist", json={"person_ids": [], "blur_enabled": False})
+        complete(client, storage, claim(client), {"transcript": []})
+        complete(client, storage, claim(client), {"shorts": [
+            {"short_id": "sh1", "title": "t", "style": "full_subtitle", "start": 0, "end": 2,
+             "edl": {"version": 1, "cuts": [{"start": 0, "end": 2}]}}]})
+        complete(client, storage, claim(client), {"outputs": [{"short_id": "sh1", "output_name": "shorts/sh1.mp4"}]})
+        assert client.put(f"{PROJECTS}/{project_id}/shorts/sh1/post", json=post).status_code == 200
+        with get_session_factory().begin() as session:
+            shorts = session.execute(text("SELECT shorts FROM editing_projects WHERE id = :id"),
+                                     {"id": project_id}).scalar_one()
+        assert shorts[0]["post"] == post
+    finally:
+        with get_session_factory().begin() as session:
+            session.execute(text("DELETE FROM editing_jobs WHERE project_id = :id"), {"id": project_id})
+            session.execute(text("DELETE FROM editing_projects WHERE id = :id"), {"id": project_id})

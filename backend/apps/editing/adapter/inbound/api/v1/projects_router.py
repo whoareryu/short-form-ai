@@ -20,8 +20,10 @@ from apps.editing.adapter.inbound.api.schemas.project_schemas import (
     CreatePhotoProjectRequest,
     CreateProjectRequest,
     EditHookTitleRequest,
+    EditPostRequest,
     EditSubtitleStyleRequest,
     MergePersonsRequest,
+    PostResponse,
     ProjectListResponse,
     ProjectResponse,
     SelectProtagonistRequest,
@@ -51,6 +53,7 @@ from apps.editing.app.ports.input.project_use_cases import (
     CreatePhotoProject,
     CreateProject,
     EditHookTitle,
+    EditPost,
     EditSubtitleStyle,
     GetProject,
     GetTranscript,
@@ -74,6 +77,7 @@ from apps.editing.dependencies.editing_dependencies import (
     get_create_project,
     get_delete_short_feedback,
     get_edit_hook_title,
+    get_edit_post,
     get_edit_subtitle_style,
     get_get_project,
     get_get_transcript,
@@ -270,6 +274,16 @@ def edit_hook_title(
     use_case: Annotated[EditHookTitle, Depends(get_edit_hook_title)],
 ) -> ProjectResponse:
     return m.to_project_response(use_case.execute(m.to_hook_title_command(project_id, short_id, user_id, req)))
+
+
+@router.put("/{project_id}/shorts/{short_id}/post", responses=_errors(404, 409, 422))
+def edit_post(
+    project_id: UUID, short_id: str, user_id: CurrentUserIdDep,
+    req: EditPostRequest,
+    use_case: Annotated[EditPost, Depends(get_edit_post)],
+) -> PostResponse:
+    """숏폼 하나의 글을 통째로 바꾼다(결과 영상이 있을 때: done, 재렌더 중). 영상은 다시 만들지 않는다."""
+    return use_case.execute(m.to_post_command(project_id, short_id, user_id, req))
 
 
 @router.post("/{project_id}/shorts/{short_id}/style", responses=_errors(404, 409, 422, 429, 503))

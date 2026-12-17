@@ -7,6 +7,7 @@ from uuid import UUID
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field
 
 from apps.editing.adapter.inbound.api.schemas.job_schemas import JobKindName
+from apps.editing.app.dtos.post import PostDto
 from apps.editing.app.dtos.text import Text
 
 # 도메인 열거형과 같은 값. tests/pure/editing/test_schema_literals.py가 어긋남을 잡는다
@@ -223,6 +224,7 @@ class ShortResponse(BaseModel):
     download_url: str | None
     cuts: list[CutResponse]  # 원본 기준 컷(시간순). 길이는 컷 길이의 합
     feedback: ShortFeedbackResponse | None  # 내 평가. 없으면 null
+    post: PostDto | None  # 함께 내는 글. 없으면 null
 
 
 class ShortsResponse(BaseModel):
@@ -242,6 +244,11 @@ class EditHookTitleRequest(BaseModel):
     model_config = _FORBID
 
     hook_title: Annotated[Text, Field(max_length=1000), AfterValidator(_hook_title)]
+
+
+# 글 고치기 요청과 응답. 해시태그는 # 없이 쓴다. 규칙은 도메인 Post가 정하고 어기면 422
+EditPostRequest = PostDto
+PostResponse = PostDto
 
 
 class EditSubtitleStyleRequest(BaseModel):
