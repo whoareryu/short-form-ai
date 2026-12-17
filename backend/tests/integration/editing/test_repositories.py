@@ -27,7 +27,7 @@ from apps.editing.domain.entities.job import Job
 from apps.editing.domain.entities.project import Project
 from apps.editing.domain.errors import StorageUnavailable, TooManyActiveProjects
 from apps.editing.domain.value_objects.end_card import EndCard
-from apps.editing.domain.value_objects.person import Person
+from apps.editing.domain.value_objects.person import Person, PersonTrack
 from apps.editing.domain.value_objects.photo import Photo
 from apps.editing.domain.value_objects.short import Short
 from apps.editing.domain.value_objects.statuses import (
@@ -107,6 +107,33 @@ def test_project_round_trip_through_every_state(db_session):
     assert loaded.end_card == EndCard("내 채널", "https://example.com/v")
     assert loaded.protagonist_person_ids == ("p2", "p1", "p3")
     assert loaded.persons[2] == Person("p3", "p3.jpg", merged_into="p1")
+
+
+def test_split_persons_and_tracks_round_trip(db_session):
+    """트랙 목록·나눈 인물(split_from)·합친 표시가 JSONB에서 그대로 돌아온다. 예전 행(트랙 없음)은 tracks가 None."""
+    repo = SqlAlchemyProjectRepository(db_session)
+    project = _project()
+    repo.add(project)
+    project.mark_uploaded(10, T0)
+    project.start_preprocessing(T0)
+    project.record_preprocessing(MediaKind.SPEECH, [
+        Person("p1", "persons/p1.jpg", tracks=(PersonTrack("t1", "tracks/t1.jpg"), PersonTrack("t2", "tracks/t2.jpg"),
+                                               PersonTrack("t3"))),
+        Person("p2", "persons/p2.jpg", tracks=(PersonTrack("t4", "tracks/t4.jpg"),)),
+    ], T0)
+    project.split_person(["t2"], T0)
+    project.merge_persons(["p2", "s1"], T0)
+    repo.save(project)
+    db_session.expunge_all()
+
+    loaded = repo.get(project.id)
+    assert loaded.persons == project.persons
+    assert loaded.persons[1] == Person("s1", "tracks/t2.jpg", tracks=(PersonTrack("t2", "tracks/t2.jpg"),),
+                                       split_from="p1")
+    assert loaded.tracks_of("p1") == (PersonTrack("t1", "tracks/t1.jpg"), PersonTrack("t3"))
+    raw = db_session.execute(select(ProjectOrm.persons).where(ProjectOrm.id == project.id)).scalar_one()
+    assert raw[2] == {"person_id": "p2", "thumbnail_name": "persons/p2.jpg", "merged_into": "s1",
+                      "tracks": [{"track_id": "t4", "thumbnail_name": "tracks/t4.jpg"}]}
 
 
 def test_photo_project_round_trip(db_session):

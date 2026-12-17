@@ -32,10 +32,28 @@ class JobResult(BaseModel):
     llm_cost_usd: LlmCostUsd | None = None
 
 
+# 인물 트랙 상한(계약 3장). 트랙 썸네일은 결과를 받을 때 저장소에 있는지 하나씩 확인하므로 장수를 더 작게 둔다
+MAX_TRACKS = 2000
+MAX_TRACK_THUMBNAILS = 200
+
+
+def _optional_artifact_name(name: str | None) -> str | None:
+    return None if name is None else _artifact_name(name)
+
+
+class TrackResult(BaseModel):
+    model_config = _STRICT
+    track_id: Id
+    thumbnail_name: str | None  # 또렷한 얼굴이 없는 트랙은 null(키는 적는다)
+
+    _check_name = field_validator("thumbnail_name")(_optional_artifact_name)
+
+
 class PersonResult(BaseModel):
     model_config = _STRICT
     person_id: Id
     thumbnail_name: str
+    tracks: Annotated[list[TrackResult], Field(min_length=1)] | None = None  # 선택 키. 예전 작업자는 보내지 않는다
 
     _check_name = field_validator("thumbnail_name")(_artifact_name)
 
@@ -43,6 +61,15 @@ class PersonResult(BaseModel):
 class PreprocessResult(JobResult):
     media_kind: Literal["speech", "silent"]
     persons: list[PersonResult]
+
+    @model_validator(mode="after")
+    def _track_limits(self):
+        tracks = [t for p in self.persons for t in p.tracks or ()]
+        if len(tracks) > MAX_TRACKS:
+            raise ValueError(f"트랙은 모두 {MAX_TRACKS}개 이하여야 한다")
+        if sum(t.thumbnail_name is not None for t in tracks) > MAX_TRACK_THUMBNAILS:
+            raise ValueError(f"트랙 썸네일은 모두 {MAX_TRACK_THUMBNAILS}장 이하여야 한다")
+        return self
 
 
 class SegmentResult(BaseModel):

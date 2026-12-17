@@ -115,6 +115,12 @@ def media_kind_of(project: Project) -> MediaKind:
     return project.media_kind
 
 
+def protagonist_payload(project: Project) -> dict:
+    """작업자에게 보낼 주인공(계약 3장). 트랙을 떼어 낸 인물·나눈 인물은 person_id가 아니라 트랙 id로 보낸다."""
+    person_ids, track_ids = project.protagonist_targets()
+    return {"protagonist_person_ids": list(person_ids), "protagonist_track_ids": list(track_ids)}
+
+
 def plan_payload(project: Project) -> dict:
     card = project.end_card
     return {
@@ -122,7 +128,7 @@ def plan_payload(project: Project) -> dict:
         "transcript": transcript_payload(project.transcript),
         "end_card": {"channel_name": card.channel_name if card else None, "video_url": card.video_url if card else None},
         # 리프레이밍(주인공 얼굴을 따라 자르기)은 plan이 EDL reframe으로 계산한다(docs/design/worker-reframe.md 4.1)
-        "protagonist_person_ids": list(project.protagonist_person_ids),
+        **protagonist_payload(project),
         "reframe_enabled": project.reframe_enabled,
     }
 
@@ -130,7 +136,7 @@ def plan_payload(project: Project) -> dict:
 def render_payload(project: Project, shorts: tuple[Short, ...]) -> dict:
     """처음 렌더는 모든 숏폼을, 훅 제목을 고친 재렌더는 그 숏폼 하나만 담는다."""
     return {
-        "protagonist_person_ids": list(project.protagonist_person_ids),
+        **protagonist_payload(project),
         "blur_enabled": project.blur_enabled,
         "shorts": [
             {"short_id": s.short_id, "index": s.index, "title": s.title, "style": s.style.value,

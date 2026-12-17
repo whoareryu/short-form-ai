@@ -14,6 +14,7 @@ from apps.editing.app.dtos.project_dtos import (
     MergePersonsCommand,
     SegmentEdit,
     SelectProtagonistCommand,
+    SplitPersonCommand,
 )
 from apps.editing.app.use_cases.project_use_cases import (
     CompleteUploadService,
@@ -29,6 +30,7 @@ from apps.editing.app.use_cases.project_use_cases import (
     ResetPersonsService,
     RetryProjectService,
     SelectProtagonistService,
+    SplitPersonService,
 )
 from apps.editing.app.use_cases._shared import plan_payload, render_payload
 from apps.editing.domain.errors import (
@@ -40,11 +42,12 @@ from apps.editing.domain.errors import (
     RetryLimitExceeded,
     ServiceBusy,
     TooManyActiveProjects,
+    TracksUnavailable,
     UnknownPerson,
     UnknownShort,
     UploadIncomplete,
 )
-from apps.editing.domain.value_objects.person import Person
+from apps.editing.domain.value_objects.person import Person, PersonTrack
 from apps.editing.domain.value_objects.short import Short
 from apps.editing.domain.value_objects.statuses import (
     FailureCode,
@@ -324,7 +327,7 @@ def test_select_protagonist_creates_analyze_job(env):
     assert dto.status == "analyzing" and dto.protagonist_person_ids == ["p1"] and dto.blur_enabled
     job = env.jobs.for_project(project.id)[-1]
     assert job.kind == JobKind.ANALYZE
-    assert job.payload == {"media_kind": "speech", "protagonist_person_ids": ["p1"], "blur_enabled": True}
+    assert job.payload == {"media_kind": "speech", "protagonist_person_ids": ["p1"], "protagonist_track_ids": [], "blur_enabled": True}
 
 
 def test_select_reframe_off_is_kept_and_differs_on_repeat(env):
@@ -422,12 +425,85 @@ def test_merged_protagonist_reaches_every_worker_payload(env):
     dto = select(env, project.id, person_ids=["p1"])
     assert dto.protagonist_person_ids == ["p1", "p3"]
     assert env.jobs.for_project(project.id)[-1].payload["protagonist_person_ids"] == ["p1", "p3"]
+    assert env.jobs.for_project(project.id)[-1].payload["protagonist_track_ids"] == []
     project.record_analysis([], T0)
     assert plan_payload(project)["protagonist_person_ids"] == ["p1", "p3"]
     project.confirm_transcript({}, T0)
     project.record_plan([Short("a", 0, "A", SubtitleStyle.HIGHLIGHT, 0, 5, {})], T0)
     payload = render_payload(project, project.shorts)
     assert payload["protagonist_person_ids"] == ["p1", "p3"] and payload["blur_enabled"] is True
+
+
+def tracked_persons(env):
+    """p1: t1, t2(썸네일), t3(얼굴 없음) / p2: t4."""
+    project = env.uploaded()
+    thumb = lambda t: PersonTrack(t, f"tracks/{t}.jpg")  # noqa: E731
+    project.record_preprocessing(MediaKind.SPEECH, [
+        Person("p1", "persons/p1.jpg", tracks=(thumb("t1"), thumb("t2"), PersonTrack("t3"))),
+        Person("p2", "persons/p2.jpg", tracks=(thumb("t4"),)),
+    ], T0)
+    return project
+
+
+def split(env, project_id, track_ids, owner=OWNER):
+    service = SplitPersonService(env.projects, env.storage, env.clock, SETTINGS)
+    return service.execute(SplitPersonCommand(project_id=project_id, owner_id=owner, track_ids=list(track_ids)))
+
+
+def test_split_person_shows_new_person_with_tracks_and_creates_no_job(env):
+    project = tracked_persons(env)
+    jobs = len(env.jobs.for_project(project.id))
+    env.clock.advance(5)
+    dto = split(env, project.id, ["t2"])
+    url = f"https://fake/get/projects/{project.id}/artifacts"
+    assert [p.person_id for p in dto.persons] == ["p1", "s1", "p2"]
+    p1, s1, _ = dto.persons
+    assert p1.thumbnail_url == f"{url}/tracks/t1.jpg"  # 원래 썸네일이 떼어 낸 얼굴일 수 있다
+    assert [(t.track_id, t.thumbnail_url) for t in p1.members[0].tracks] == [("t1", f"{url}/tracks/t1.jpg"),
+                                                                             ("t3", None)]
+    assert (s1.thumbnail_url, s1.members[0].split_from) == (f"{url}/tracks/t2.jpg", "p1")
+    assert [t.track_id for t in s1.members[0].tracks] == ["t2"] and p1.members[0].split_from is None
+    assert dto.status == "awaiting_protagonist" and dto.updated_at == env.clock.now()
+    assert env.projects.locked == {project.id} and len(env.jobs.for_project(project.id)) == jobs
+
+
+def test_split_errors(env):
+    project = tracked_persons(env)
+    with pytest.raises(ProjectNotFound):
+        split(env, project.id, ["t2"], owner=uuid4())
+    with pytest.raises(InvalidValue):
+        split(env, project.id, ["t4"])  # 인물의 트랙 전부
+    old = three_persons(env)  # 트랙 목록이 없는 예전 결과
+    with pytest.raises(TracksUnavailable):
+        split(env, old.id, ["t1"])
+    select(env, project.id)
+    with pytest.raises(InvalidStateTransition):
+        split(env, project.id, ["t2"])
+
+
+def test_reset_persons_removes_split_persons(env):
+    project = tracked_persons(env)
+    split(env, project.id, ["t2"])
+    dto = reset(env, project.id)
+    assert [p.person_id for p in dto.persons] == ["p1", "p2"]
+    assert [t.track_id for t in dto.persons[0].members[0].tracks] == ["t1", "t2", "t3"]
+
+
+def test_split_protagonist_reaches_every_worker_payload_as_track_ids(env):
+    """떼어 낸 낯선 얼굴(t2)은 주인공 어디에도 없다. p1을 person_id로 보내면 작업자가 t2를 흐리지 않는다."""
+    project = tracked_persons(env)
+    split(env, project.id, ["t2"])
+    dto = select(env, project.id, person_ids=["p1", "p2"])
+    assert dto.protagonist_person_ids == ["p1", "p2"]
+    payload = env.jobs.for_project(project.id)[-1].payload
+    assert (payload["protagonist_person_ids"], payload["protagonist_track_ids"]) == (["p2"], ["t1", "t3"])
+    project.record_analysis([], T0)
+    assert (plan_payload(project)["protagonist_person_ids"], plan_payload(project)["protagonist_track_ids"]) == (
+        ["p2"], ["t1", "t3"])
+    project.confirm_transcript({}, T0)
+    project.record_plan([Short("a", 0, "A", SubtitleStyle.HIGHLIGHT, 0, 5, {})], T0)
+    payload = render_payload(project, project.shorts)
+    assert (payload["protagonist_person_ids"], payload["protagonist_track_ids"]) == (["p2"], ["t1", "t3"])
 
 
 def reviewing(env):
@@ -457,7 +533,7 @@ def test_confirm_transcript_creates_plan_job(env):
             {"segment_id": "s2", "start": 1, "end": 2, "text": "YO"},
         ],
         "end_card": {"channel_name": None, "video_url": None},
-        "protagonist_person_ids": ["p1"],
+        "protagonist_person_ids": ["p1"], "protagonist_track_ids": [],
         "reframe_enabled": True,
     }
 
@@ -717,7 +793,7 @@ def test_edit_hook_title_enqueues_render_of_that_short(env):
     assert len(jobs) == before + 1
     job = jobs[-1]
     assert job.kind == JobKind.RENDER
-    assert set(job.payload) == {"protagonist_person_ids", "blur_enabled", "shorts"}
+    assert set(job.payload) == {"protagonist_person_ids", "protagonist_track_ids", "blur_enabled", "shorts"}
     assert job.payload["protagonist_person_ids"] == ["p1"] and job.payload["blur_enabled"] is True
     [short] = job.payload["shorts"]
     assert short == {"short_id": "b", "index": 1, "title": "B", "style": "full_subtitle", "start": 5, "end": 9,
@@ -763,7 +839,7 @@ def test_edit_subtitle_style_enqueues_render_of_that_short(env):
     assert len(jobs) == before + 1
     job = jobs[-1]
     assert job.kind == JobKind.RENDER
-    assert set(job.payload) == {"protagonist_person_ids", "blur_enabled", "shorts"}
+    assert set(job.payload) == {"protagonist_person_ids", "protagonist_track_ids", "blur_enabled", "shorts"}
     [short] = job.payload["shorts"]
     assert short == {"short_id": "b", "index": 1, "title": "B", "style": "highlight", "start": 5, "end": 9,
                      "edl": {"version": 1, "cuts": [{"start": 0, "end": 5}], "hook_title": "때렸으면"}}

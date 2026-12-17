@@ -32,6 +32,7 @@ from apps.editing.app.ports.input.project_use_cases import (
     ResetPersons,
     RetryProject,
     SelectProtagonist,
+    SplitPerson,
 )
 from apps.editing.app.ports.input.worker_use_cases import (
     ClaimJob,
@@ -59,6 +60,7 @@ from apps.editing.app.use_cases.project_use_cases import (
     ResetPersonsService,
     RetryProjectService,
     SelectProtagonistService,
+    SplitPersonService,
 )
 from apps.editing.app.use_cases.worker_use_cases import (
     ClaimJobService,
@@ -149,6 +151,11 @@ def get_merge_persons(session: SessionDep, storage: StorageDep, clock: ClockDep,
 def get_reset_persons(session: SessionDep, storage: StorageDep, clock: ClockDep,
                       settings: SettingsDep) -> ResetPersons:
     return ResetPersonsService(SqlAlchemyProjectRepository(session), storage, clock, settings)
+
+
+def get_split_person(session: SessionDep, storage: StorageDep, clock: ClockDep,
+                     settings: SettingsDep) -> SplitPerson:
+    return SplitPersonService(SqlAlchemyProjectRepository(session), storage, clock, settings)
 
 
 def get_select_protagonist(session: SessionDep, storage: StorageDep, clock: ClockDep,

@@ -88,9 +88,21 @@ def claim(client: TestClient, worker_id: str = "w1", **body) -> dict:
 def put_artifacts(storage: FakeObjectStorage, job: dict, result: dict) -> None:
     """작업자가 결과에 적은 썸네일·출력 영상을 저장소에 올린 것처럼 둔다."""
     names = [p["thumbnail_name"] for p in result.get("persons", [])]
+    names += [t["thumbnail_name"] for p in result.get("persons", []) for t in p.get("tracks") or [] if t["thumbnail_name"]]
     names += [o["output_name"] for o in result.get("outputs", [])]
     for name in names:
         storage.sizes[f"projects/{job['project_id']}/artifacts/{name}"] = 1
+
+
+def tracked_persons_result() -> dict:
+    """트랙 목록이 있는 preprocess 결과. p1: t1, t2(썸네일), t3(얼굴 없음) / p2: t4."""
+    def tr(tid: str, thumb: bool = True) -> dict:
+        return {"track_id": tid, "thumbnail_name": f"tracks/{tid}.jpg" if thumb else None}
+
+    return {"media_kind": "speech", "persons": [
+        {"person_id": "p1", "thumbnail_name": "persons/p1.jpg", "tracks": [tr("t1"), tr("t2"), tr("t3", False)]},
+        {"person_id": "p2", "thumbnail_name": "persons/p2.jpg", "tracks": [tr("t4")]},
+    ]}
 
 
 def complete(client: TestClient, storage: FakeObjectStorage, job: dict, result: dict, worker_id: str = "w1") -> None:

@@ -21,6 +21,7 @@
       "type": "number", "minimum": 0, "maximum": 1000
     },
     "preprocess": {
+      "description": "person_id는 결과 안에서 중복 금지. tracks는 모든 person에 있거나 모두 없다. track_id는 인물을 건너 결과 안에서 중복 금지. 트랙은 모두 2000개 이하, 그중 thumbnail_name이 있는 트랙은 200개 이하.",
       "type": "object",
       "additionalProperties": false,
       "required": ["media_kind", "persons"],
@@ -36,7 +37,25 @@
       "required": ["person_id", "thumbnail_name"],
       "properties": {
         "person_id": {"$ref": "#/$defs/id"},
-        "thumbnail_name": {"$ref": "#/$defs/artifact_name"}
+        "thumbnail_name": {"$ref": "#/$defs/artifact_name"},
+        "tracks": {
+          "description": "선택 키. 이 인물로 묶인 analysis/faces.json 트랙 전부(person_id가 이 인물인 트랙). 썸네일이 있는 트랙이 하나 이상이어야 한다. 예전 작업자는 보내지 않는다(그 결과는 인물을 나눌 수 없다).",
+          "type": "array",
+          "minItems": 1,
+          "items": {"$ref": "#/$defs/track"}
+        }
+      }
+    },
+    "track": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["track_id", "thumbnail_name"],
+      "properties": {
+        "track_id": {"$ref": "#/$defs/id"},
+        "thumbnail_name": {
+          "description": "그 트랙의 가장 큰 또렷한 얼굴. 또렷한 얼굴이 없는 트랙은 null.",
+          "anyOf": [{"$ref": "#/$defs/artifact_name"}, {"type": "null"}]
+        }
       }
     },
     "analyze": {

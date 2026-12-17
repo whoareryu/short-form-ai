@@ -13,13 +13,15 @@ from apps.editing.domain.errors import (
     InvalidValue,
     RetryLimitExceeded,
     TooManyMergedPersons,
+    TracksUnavailable,
     UnknownPerson,
     UnknownSegment,
     UnknownShort,
+    UnknownTrack,
     UploadIncomplete,
 )
 from apps.editing.domain.value_objects.end_card import EndCard
-from apps.editing.domain.value_objects.person import Person
+from apps.editing.domain.value_objects.person import Person, PersonTrack
 from apps.editing.domain.value_objects.short import Short
 from apps.editing.domain.value_objects.statuses import FailureCode, JobKind, MediaKind, ProjectStatus, SubtitleStyle
 from apps.editing.domain.value_objects.transcript import TranscriptSegment
@@ -290,6 +292,155 @@ def test_selecting_hidden_id_selects_its_group_and_repeat_is_idempotent():
     assert p.select_protagonist(["p2", "p1"], True, T1) is False  # 같은 묶음을 고른 재전송
     with pytest.raises(InvalidStateTransition):
         p.select_protagonist(["p1"], True, T1)
+
+
+# 인물 나누기(인물 선택 단계): 작업자가 한 인물로 잘못 묶은 트랙을 떼어 새 인물로 만든다
+
+
+def tr(track_id: str, thumb: bool = True) -> PersonTrack:
+    return PersonTrack(track_id, f"tracks/{track_id}.jpg" if thumb else None)
+
+
+def tracked() -> Project:
+    """p1: t1~t3(썸네일), t4(또렷한 얼굴 없음) / p2: t5, t6 / p3: t7."""
+    p = at(S.PREPROCESSING)
+    p.record_preprocessing(MediaKind.SPEECH, [
+        Person("p1", "persons/p1.jpg", tracks=(tr("t1"), tr("t2"), tr("t3"), tr("t4", thumb=False))),
+        Person("p2", "persons/p2.jpg", tracks=(tr("t5"), tr("t6"))),
+        Person("p3", "persons/p3.jpg", tracks=(tr("t7"),)),
+    ], T1)
+    return p
+
+
+def track_ids(p: Project, person_id: str) -> list[str]:
+    return [t.track_id for t in p.tracks_of(person_id)]
+
+
+def test_split_person_moves_tracks_to_new_person_after_source():
+    p = tracked()
+    assert p.split_person(["t2"], T1 + timedelta(minutes=1)) is True
+    assert visible(p) == ["p1", "s1", "p2", "p3"]  # 새 인물은 떼어 낸 인물 바로 뒤
+    assert track_ids(p, "p1") == ["t1", "t3", "t4"] and track_ids(p, "s1") == ["t2"]
+    new = next(x for x in p.persons if x.person_id == "s1")
+    assert new.split_from == "p1" and new.merged_into is None
+    assert p.thumbnail_of("s1") == "tracks/t2.jpg"
+    # 원래 썸네일이 떼어 낸 트랙의 얼굴일 수 있으므로 남은 첫 썸네일 트랙으로 바꿔 보인다
+    assert p.thumbnail_of("p1") == "tracks/t1.jpg" and p.thumbnail_of("p2") == "persons/p2.jpg"
+    assert p.status == S.AWAITING_PROTAGONIST and p.updated_at == T1 + timedelta(minutes=1)
+
+
+def test_split_resend_is_idempotent_and_new_ids_do_not_collide():
+    p = tracked()
+    p.split_person(["t2"], T1)
+    assert p.split_person(["t2"], T1) is False  # 같은 요청의 재전송
+    p.split_person(["t5"], T1)
+    assert visible(p) == ["p1", "s1", "p2", "s2", "p3"]
+
+
+def test_split_from_split_person_and_from_merged_member():
+    p = tracked()
+    p.split_person(["t2", "t3"], T1)
+    p.split_person(["t3"], T1)  # 나눈 인물에서 다시 나눈다
+    assert track_ids(p, "s1") == ["t2"] and track_ids(p, "s2") == ["t3"]
+    assert next(x for x in p.persons if x.person_id == "s2").split_from == "s1"
+    assert track_ids(p, "p1") == ["t1", "t4"]
+    p.merge_persons(["p3", "p2"], T1)
+    p.split_person(["t6"], T1)  # 합친 묶음의 구성원에서 떼면 새 인물은 묶음 밖에 따로 선다
+    assert [x.person_id for x in p.members_of("p2")] == ["p2", "p3"] and track_ids(p, "p2") == ["t5"]
+    assert visible(p) == ["p1", "s1", "s2", "p2", "s3"] and track_ids(p, "s3") == ["t6"]
+
+
+def test_split_rejects_bad_requests():
+    p = tracked()
+    with pytest.raises(UnknownTrack):
+        p.split_person(["t1", "nope"], T1)
+    with pytest.raises(InvalidValue):
+        p.split_person(["t1", "t1"], T1)
+    with pytest.raises(InvalidValue):
+        p.split_person([], T1)
+    with pytest.raises(InvalidValue):  # 두 인물에서 한 번에 뗄 수 없다
+        p.split_person(["t1", "t5"], T1)
+    with pytest.raises(InvalidValue):  # 떼는 쪽에 얼굴이 보이는 트랙이 없다
+        p.split_person(["t4"], T1)
+    with pytest.raises(InvalidValue):  # 남는 쪽에 얼굴이 보이는 트랙이 없다
+        p.split_person(["t1", "t2", "t3"], T1)
+    with pytest.raises(InvalidValue):  # 인물의 트랙 전부
+        p.split_person(["t7"], T1)
+    assert visible(p) == ["p1", "p2", "p3"] and track_ids(p, "p1") == ["t1", "t2", "t3", "t4"]
+
+
+def test_split_needs_tracks_from_worker():
+    """트랙 목록이 없는 예전 작업자 결과는 나눌 수 없다."""
+    p = choosing()
+    with pytest.raises(TracksUnavailable):
+        p.split_person(["t1"], T1)
+    assert p.tracks_of("p1") == ()
+
+
+@pytest.mark.parametrize("status", [S.PREPROCESSING, S.ANALYZING, S.DONE])
+def test_split_only_while_choosing_protagonist(status):
+    with pytest.raises(InvalidStateTransition):
+        at(status).split_person(["t1"], T1)
+
+
+def test_reset_undoes_splits_and_merges():
+    p = tracked()
+    p.split_person(["t2"], T1)
+    p.split_person(["t5"], T1)
+    p.merge_persons(["s1", "p3"], T1)
+    assert p.reset_persons(T1 + timedelta(minutes=3)) is True
+    assert visible(p) == ["p1", "p2", "p3"] and [x.person_id for x in p.persons] == ["p1", "p2", "p3"]
+    assert track_ids(p, "p1") == ["t1", "t2", "t3", "t4"] and p.thumbnail_of("p1") == "persons/p1.jpg"
+    assert p.updated_at == T1 + timedelta(minutes=3)
+    assert p.reset_persons(T1) is False
+
+
+def test_record_preprocessing_checks_tracks():
+    def record(persons):
+        at(S.PREPROCESSING).record_preprocessing(MediaKind.SPEECH, persons, T1)
+
+    with pytest.raises(InvalidValue):  # 트랙 id는 인물을 건너 겹치면 안 된다
+        record([Person("p1", "a.jpg", tracks=(tr("t1"),)), Person("p2", "b.jpg", tracks=(tr("t1"),))])
+    with pytest.raises(InvalidValue):  # 모든 인물에 있거나 모두 없어야 한다
+        record([Person("p1", "a.jpg", tracks=(tr("t1"),)), Person("p2", "b.jpg")])
+    with pytest.raises(InvalidValue):  # 얼굴이 보이는 트랙이 하나는 있어야 한다
+        record([Person("p1", "a.jpg", tracks=(tr("t1", thumb=False),))])
+    with pytest.raises(InvalidValue):
+        record([Person("p1", "a.jpg", tracks=())])
+
+
+# 주인공을 작업자에게 보내는 형태: 통째인 원래 인물은 person_id로, 나눈 인물은 트랙 id로
+
+
+def test_protagonist_targets_without_split_are_person_ids():
+    p = tracked()
+    p.select_protagonist(["p2", "p1"], True, T1)
+    assert p.protagonist_targets() == (("p2", "p1"), ())
+    q = choosing()  # 트랙 없는 예전 결과도 그대로
+    q.merge_persons(["p1", "p3"], T1)
+    q.select_protagonist(["p1"], True, T1)
+    assert q.protagonist_targets() == (("p1", "p3"), ())
+
+
+def test_split_protagonist_is_sent_as_track_ids_and_stranger_stays_blurred():
+    """p1에서 낯선 얼굴 t2를 떼고 p1을 고르면 p1의 남은 트랙만 주인공이다. person_id p1을 보내면 작업자가
+    t2와 near_person_id=p1 트랙까지 흐리지 않으므로 p1은 보내지 않는다."""
+    p = tracked()
+    p.split_person(["t2"], T1)
+    p.select_protagonist(["p1"], True, T1)
+    assert p.protagonist_person_ids == ("p1",)
+    assert p.protagonist_targets() == ((), ("t1", "t3", "t4"))
+
+
+def test_split_off_person_chosen_with_merged_group():
+    p = tracked()
+    p.split_person(["t2"], T1)
+    p.merge_persons(["p2", "s1"], T1)
+    p.select_protagonist(["p2"], True, T1)
+    assert visible(p) == ["p1", "s1", "p3"]  # 대표는 목록 앞쪽 인물(s1)
+    assert p.protagonist_person_ids == ("s1", "p2")
+    assert p.protagonist_targets() == (("p2",), ("t2",))
+    assert p.select_protagonist(["s1"], True, T1) is False  # 같은 묶음 재전송
 
 
 def test_record_analysis_speech():
