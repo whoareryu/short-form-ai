@@ -142,3 +142,11 @@ failed ─retry→ 실패한 단계의 상태
 - 영상 파일: `public/landing/<이름>.{webm,mp4,jpg}`, 540x960·무음. `LoopVideo`·`GalleryCard`가 화면에 보일 때(마우스 기기의 갤러리 카드는 올렸을 때)만 재생한다. 포스터와 width/height로 자리를 먼저 잡는다. 장식이라 화면 읽기 도구에는 숨기고 옆 글이 뜻을 전한다.
 - 움직임: CSS 키프레임과 transform·opacity만 쓴다(새 의존성 없음). 3D는 `Tilt`(카드 기울기, 편집기 창의 비스듬한 자세)와 카드가 일어서는 등장(`Reveal`)이다. 움직임 줄이기 설정이면 `globals.css`가 애니메이션을 끄고 영상은 포스터로 멈춘다.
 - 실존 브랜드·스톡 사진은 쓰지 않는다. 실존 인물은 위 결과물 숏폼(원본 작가 본인과 그 영상 속 사람)에만 나온다.
+
+### 7.7 영상 여행일지·브이로그 (③, 설계 2026-12-18)
+
+자세한 설계는 `docs/design/video-diary.md`. 구현이 머지되면 7.1~7.4의 표와 문구를 고친다.
+- 새 `DiaryScreen`(mode travel|vlog): 사진·클립(mp4·mov)을 섞어 3~20개(클립 1개 이상), 클립 미리보기·길이, 위치 토글(travel 켬, vlog 끔), 흐리기 토글(켬), 클립별 진행률과 실패 항목만 다시 올리기. 상한은 클립 3분·2 GiB, 합계 10분·4 GiB, HEIC는 거절하고 "높은 호환성" 설정을 안내한다.
+- `/travel`은 DiaryScreen mode travel이 된다. 사진만이면 지금처럼 `createTravelProject`, 클립이 섞이면 `createDiaryProject`. 새 `/vlog`(mode vlog). `PhotoPromoScreen`은 `/photo` 전용으로 남는다.
+- `categories.ts`: 브이로그를 "지금 만들 수 있음"(href `/vlog`, "브이로그 만들기")으로, 여행일지 올리는 것을 "여행 사진·짧은 영상 3~20개와 짧은 메모"로.
+- 처리방침에 영상 클립 정보, 촬영 시각, 도시 이름(좌표 없음), 말소리 장면에 다른 사람 목소리가 남을 수 있다는 안내를 더한다.
