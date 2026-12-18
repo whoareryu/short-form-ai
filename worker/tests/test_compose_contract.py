@@ -45,7 +45,8 @@ def bounds(node: dict, root: dict) -> dict | str:
 
 
 @pytest.mark.parametrize("name, model", [("storyboard", compose.Storyboard), ("scene", compose.Scene),
-                                         ("end_card_text", compose.EndCardText)])
+                                         ("end_card_text", compose.EndCardText),
+                                         ("travel_storyboard", compose.TravelStoryboard)])
 def test_storyboard_bounds_match_contract_schema(name, model):
     root = json.loads(SPEC.read_text(encoding="utf-8"))
     spec = root["$defs"][name]
@@ -65,6 +66,36 @@ def test_bound_comparison_sees_real_values():
     assert bounds(scene["properties"]["seconds"], scene) == {"minimum": 2, "maximum": 8}
     board = compose.Storyboard.model_json_schema()
     assert bounds(board["properties"]["scenes"], board) == {"minItems": 3, "maxItems": 8, "items": OBJECT}
+    travel = compose.TravelStoryboard.model_json_schema()
+    assert bounds(travel["properties"]["scenes"], travel) == {"minItems": 3, "maxItems": 20, "items": OBJECT}
+
+
+def test_travel_total_seconds_match_contract_text():
+    """합계 상한(15~60초)은 스키마 키워드가 아니라 설명에 있다. 작업자 상수와 같은지 본다."""
+    root = json.loads(SPEC.read_text(encoding="utf-8"))
+    assert f"{compose.MIN_TOTAL_SECONDS}~{compose.TRAVEL_MAX_TOTAL_SECONDS}초" in root["$defs"]["travel_storyboard"]["description"]
+
+
+def _nullable(node: dict) -> dict:
+    """스키마의 type 목록(["string", "null"])에서 null을 뺀다(작업자 TravelPost는 body를 늘 채운다)."""
+    types = node.get("type")
+    if isinstance(types, list):
+        node = {**node, "type": next(t for t in types if t != "null")}
+    return node
+
+
+def test_travel_post_model_matches_contract_schema():
+    """여행 글(llm/caption.py TravelPost)의 body·sections 경계가 계약 $defs/post·post_section과 같다."""
+    root = json.loads(SPEC.read_text(encoding="utf-8"))
+    spec = root["$defs"]["post"]
+    generated = caption.TravelPost.model_json_schema()
+    assert set(generated["properties"]) == set(spec["properties"])
+    assert bounds(_nullable(spec["properties"]["body"]), root) == bounds(generated["properties"]["body"], generated)
+    sections = generated["properties"]["sections"]["anyOf"][0]
+    assert bounds(_nullable(spec["properties"]["sections"]), root) == {**bounds(sections, generated), "items": OBJECT}
+    section = generated["$defs"]["PostSection"]
+    for prop, node in root["$defs"]["post_section"]["properties"].items():
+        assert bounds(node, root) == bounds(section["properties"][prop], generated), prop
 
 
 def test_post_model_matches_contract_schema():

@@ -318,4 +318,5 @@ def build_promo_command(storyboard: dict, frames: list[Path], overlays: list[tup
         else []
     return cmd + ["-filter_complex", ";".join(graph), "-filter_complex_threads", THREADS,
                   "-map", "[vout]", "-map", "[aout]", *video_encoder(), "-b:v", "8M", "-r", str(FPS),
-                  "-c:a", "aac", "-b:a", "192k", "-t", _num(total), "-movflags", "+faststart", str(out), *extra]
+                  "-c:a", "aac", "-b:a", "192k", "-t", _num(total), "-map_metadata", "-1", "-movflags", "+faststart",
+                  str(out), *extra]
