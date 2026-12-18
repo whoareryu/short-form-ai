@@ -5,6 +5,7 @@ import type {
   CreatedPhotoProject,
   CreatedProject,
   CreatePhotoProjectRequest,
+  CreateTravelProjectRequest,
   CreateVideoProjectRequest,
   EditHookTitleRequest,
   EditSubtitleStyleRequest,
@@ -38,6 +39,7 @@ export function projectLimitMessage(e: unknown): string | null {
 
 export const createProject = (req: CreateVideoProjectRequest) => api<CreatedProject>(P, post(req));
 export const createPhotoProject = (req: CreatePhotoProjectRequest) => api<CreatedPhotoProject>(`${P}/photo`, post(req));
+export const createTravelProject = (req: CreateTravelProjectRequest) => api<CreatedPhotoProject>(`${P}/travel`, post(req));
 export const reissueUploadUrl = (id: string) => api<CreatedProject>(`${P}/${id}/upload-url`, post());
 export const completeUpload = (id: string) => api<Project>(`${P}/${id}/upload-complete`, post());
 export const startMultipartUpload = (id: string) => api<MultipartUpload>(`${P}/${id}/multipart-upload`, post());

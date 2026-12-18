@@ -28,6 +28,13 @@ export function captionForCopy(post: Post): string {
   return tags ? `${post.caption}\n\n${tags}` : post.caption;
 }
 
+/** 긴 글(일기)을 블로그 등에 붙여 넣는 모양: 제목, 본문, 날짜별 글(소제목 줄 + 글)을 빈 줄로 나눈다. 긴 글이 없으면 null. */
+export function diaryForCopy(post: Post): string | null {
+  const sections = post.sections ?? [];
+  if (!post.body && sections.length === 0) return null;
+  return [post.title, post.body ?? "", ...sections.map((x) => `${x.heading}\n${x.text}`)].filter(Boolean).join("\n\n");
+}
+
 function check(title: string, caption: string, tags: string[]) {
   return {
     title:
@@ -76,7 +83,7 @@ function Counter({ value, max, id }: { value: number; max: number; id: string })
 }
 
 /**
- * 숏폼과 함께 내는 글(제목·캡션·해시태그). 보기, 캡션+해시태그 한 번에 복사, 그 자리에서 고치기(PUT, 영상은 다시 만들지 않는다).
+ * 숏폼과 함께 내는 글(제목·캡션·해시태그). 여행일지처럼 긴 글(body·sections)이 있으면 접힌 "일기"로 보이고 따로 복사한다(고치기는 제목·캡션·해시태그만). 보기, 캡션+해시태그 한 번에 복사, 그 자리에서 고치기(PUT, 영상은 다시 만들지 않는다).
  * 글이 없으면(옛 결과, 글 만들기 실패) 조용한 한 줄만 둔다. 가짜 글을 만들지 않는다.
  */
 export function PostCard({
@@ -138,14 +145,17 @@ export function PostCard({
     requestAnimationFrame(() => editBtn.current?.focus());
   };
 
-  const copy = async () => {
+  const diary = diaryForCopy(post);
+
+  const copyText = async (text: string, done: string) => {
     try {
-      await navigator.clipboard.writeText(captionForCopy(post));
-      announce("캡션과 해시태그를 복사했어요");
+      await navigator.clipboard.writeText(text);
+      announce(done);
     } catch {
       announce("복사하지 못했어요. 글을 길게 눌러 직접 복사해 주세요");
     }
   };
+  const copy = () => copyText(captionForCopy(post), "캡션과 해시태그를 복사했어요");
 
   const save = async () => {
     if (invalid) return;
@@ -181,6 +191,33 @@ export function PostCard({
               </p>
             )}
           </div>
+          {diary && (
+            <details className="group flex flex-col border-t border-line pt-3">
+              <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 text-[14px] font-semibold [&::-webkit-details-marker]:hidden">
+                일기 {post.sections?.length ? `· 날짜 ${post.sections.length}개` : ""}
+                <span aria-hidden="true" className="text-fg-subtle transition-transform group-open:rotate-45">
+                  +
+                </span>
+              </summary>
+              <div className="flex flex-col gap-3 pb-1 pt-1">
+                {post.body && <p className="m-0 whitespace-pre-line break-words text-[14px] leading-[1.7] text-fg">{post.body}</p>}
+                {post.sections?.map((x, i) => (
+                  <div key={i} className="flex flex-col gap-1">
+                    <h4 className="m-0 text-[13px] font-bold text-fg">{x.heading}</h4>
+                    <p className="m-0 whitespace-pre-line break-words text-[14px] leading-[1.7] text-fg-muted">{x.text}</p>
+                  </div>
+                ))}
+                <button
+                  type="button"
+                  onClick={() => copyText(diary, "일기를 복사했어요")}
+                  aria-label={`${shortTitle} 일기 복사`}
+                  className="flex h-11 items-center justify-center rounded-[10px] border border-line-strong text-[14px] font-semibold hover:bg-raised"
+                >
+                  일기 복사
+                </button>
+              </div>
+            </details>
+          )}
           {notice && (
             <span aria-hidden="true" className="text-[13px] font-semibold text-accent-text">
               {notice}

@@ -6,7 +6,7 @@ import { STAGE_INFO, StageList } from "@/components/StageList";
 import { TimelineTrack } from "@/components/Timeline";
 import { WorkScene } from "@/components/WorkScene";
 import type { JobKind } from "@/contracts/editing";
-import { activeStage, stagesOf } from "@/lib/flow";
+import { activeStage, fromPhotos, stagesOf } from "@/lib/flow";
 import { clock2 } from "@/lib/format";
 
 /** 단계별 제목(줄 단위). 숏폼 구성·렌더링 문구는 확정 전이다(README "문구는 확정 필요"). */
@@ -20,15 +20,20 @@ const PHOTO_TITLES: [string, string][] = [
   ["사진으로 장면을", "구성하고 있어요"], // 구성
   ["홍보 영상을", "만들고 있어요"], // 만들기
 ];
+const TRAVEL_TITLES: [string, string][] = [
+  ["사진을 날짜순으로", "정리하고 있어요"], // 구성
+  ["여행 영상을", "만들고 있어요"], // 만들기
+];
 
 const SLOW_SECONDS = 20 * 60;
 
 /** 2a/2b: uploaded·preprocessing·analyzing·planning·rendering. 상태 갱신(5초 폴링)은 ProjectView가 한다. */
 export function ProcessingScreen({ project }: ScreenProps) {
-  const photo = project.kind === "photo";
+  const photo = fromPhotos(project);
+  const travel = project.kind === "travel";
   const stages = stagesOf(project);
   const stage = Math.max(0, activeStage(project));
-  const [line1, line2] = (photo ? PHOTO_TITLES : TITLES)[stage];
+  const [line1, line2] = (travel ? TRAVEL_TITLES : photo ? PHOTO_TITLES : TITLES)[stage];
 
   // 경과 시간: 프로젝트 생성부터 지금까지, 1초마다 갱신
   const [now, setNow] = useState(() => Date.now());
@@ -52,7 +57,7 @@ export function ProcessingScreen({ project }: ScreenProps) {
       className="grid grid-cols-1 items-start gap-7 px-5 pb-8 pt-7 md:gap-12 md:px-16 md:pb-20 md:pt-[72px] lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:gap-16"
     >
       {photo ? (
-        <PromptPanel prompt={project.prompt ?? ""} />
+        <PromptPanel prompt={project.prompt ?? ""} label={travel ? "남긴 메모" : "홍보할 내용"} />
       ) : (
         <div className="panel flex flex-col gap-4 rounded-2xl p-3 md:p-4">
           <div
@@ -123,10 +128,10 @@ export function ProcessingScreen({ project }: ScreenProps) {
 }
 
 /** 사진 프로젝트의 왼쪽 칸: 올린 설명(prompt). 올린 사진의 주소는 응답에 없어 보여 주지 않는다. */
-function PromptPanel({ prompt }: { prompt: string }) {
+function PromptPanel({ prompt, label }: { prompt: string; label: string }) {
   return (
     <div className="panel flex flex-col gap-2 rounded-2xl p-5 md:p-6">
-      <span className="text-[13px] font-semibold text-fg-subtle">홍보할 내용</span>
+      <span className="text-[13px] font-semibold text-fg-subtle">{label}</span>
       <p className="m-0 whitespace-pre-wrap break-words text-base leading-[1.7]">{prompt}</p>
     </div>
   );

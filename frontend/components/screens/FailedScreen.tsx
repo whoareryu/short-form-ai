@@ -7,7 +7,7 @@ import { WorkScene } from "@/components/WorkScene";
 import { ApiError } from "@/lib/api";
 import { MAX_MINUTES } from "@/components/upload/check";
 import { getProject, retryProject } from "@/lib/editing";
-import { stagesOf } from "@/lib/flow";
+import { fromPhotos, stagesOf } from "@/lib/flow";
 
 const pad = (n: number) => String(n).padStart(2, "0");
 /** ISO → "2026-12-03 14:22"(로컬 시간). */
@@ -27,15 +27,15 @@ const PHOTO_RETRY_LIMIT_FALLBACK = "다시 시도 횟수를 모두 썼어요. �
 export function FailedScreen({ project, onChange }: ScreenProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
-  const fallback = project.kind === "photo" ? PHOTO_RETRY_LIMIT_FALLBACK : RETRY_LIMIT_FALLBACK;
+  const fallback = fromPhotos(project) ? PHOTO_RETRY_LIMIT_FALLBACK : RETRY_LIMIT_FALLBACK;
   // 원본이 너무 긴 실패는 다시 해도 같다. 횟수 안내 대신 새 영상을 올리라고 한다
   const tooLong = project.failure_code === "source_too_long";
   const [limitMessage, setLimitMessage] = useState<string | null>(project.retries_left === 0 && !tooLong ? fallback : null);
   const stage = project.failed_stage;
   const name = stage ? STAGE_INFO[stage].name : null;
   const retryable = stage !== null && limitMessage === null && !tooLong;
-  const photo = project.kind === "photo";
-  const restart = photo ? { href: "/photo", label: "새로 만들기" } : { href: "/video", label: "새 영상 올리기" };
+  const photo = fromPhotos(project);
+  const restart = photo ? { href: project.kind === "travel" ? "/travel" : "/photo", label: "새로 만들기" } : { href: "/video", label: "새 영상 올리기" };
 
   const retry = async () => {
     if (busy) return;
@@ -127,11 +127,11 @@ export function FailedScreen({ project, onChange }: ScreenProps) {
         {!limitMessage && (
           <span className="text-sm leading-[1.6] text-fg-muted">
             {retryable
-              ? `다시 시도하면 ${name}부터 이어서 진행해요. ${photo ? "올린 사진과 설명은" : "고른 주인공과 고친 자막은"} 그대로 남아 있어요.`
+              ? `다시 시도하면 ${name}부터 이어서 진행해요. ${photo ? project.kind === "travel" ? "올린 사진과 메모는" : "올린 사진과 설명은" : "고른 주인공과 고친 자막은"} 그대로 남아 있어요.`
               : tooLong
                 ? `${MAX_MINUTES}분 이하로 줄인 영상을 처음부터 다시 올려 주세요.`
                 : photo
-                ? "지금은 이어서 다시 시도할 수 없어요. 사진과 설명을 처음부터 다시 올려 주세요."
+                ? `지금은 이어서 다시 시도할 수 없어요. 사진과 ${project.kind === "travel" ? "메모" : "설명"}을 처음부터 다시 올려 주세요.`
                 : "지금은 이어서 다시 시도할 수 없어요. 영상을 MP4(AAC 음성)로 내보내 처음부터 올려 주세요."}
           </span>
         )}

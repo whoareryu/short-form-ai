@@ -15,7 +15,8 @@ export type ProjectStatus =
   | "done"
   | "failed";
 
-export type ProjectKind = "video" | "photo";
+/** travel: 여행일지(사진 3~20장). 진행·결과는 사진 홍보(photo)와 같은 단계(compose → promo_render)를 거친다. */
+export type ProjectKind = "video" | "photo" | "travel";
 export type MediaKind = "speech" | "silent";
 export type SubtitleStyle = "full_subtitle" | "highlight";
 /** source_too_long은 다시 시도할 수 없다(retries_left 0). 영상을 60분 이하로 다시 올려야 한다. */
@@ -82,6 +83,11 @@ export type CreatedPhotoProject = {
   project: Project;
   uploads: { name: string; upload_url: string; upload_headers: Record<string, string> }[];
 };
+/**
+ * 여행일지(POST /travel): 사진 3~20장(jpeg·png·webp, 장당 15MB)과 메모(prompt). 응답은 CreatedPhotoProject와 같다.
+ * show_place: 사진 위치를 도시 이름으로 보여 주기(좌표는 저장하지 않는다). blur: 주인공 말고 얼굴·번호판 흐리기(blur_enabled로 남는다).
+ */
+export type CreateTravelProjectRequest = CreatePhotoProjectRequest & { show_place: boolean; blur: boolean };
 
 /** person_ids 여러 개 = 같은 인물로 합친다. 빈 목록 = 주인공 없음. */
 export type SelectProtagonistRequest = { person_ids: string[]; blur_enabled: boolean; reframe_enabled: boolean };
@@ -150,6 +156,6 @@ export type Shorts = { shorts: Short[] };
 
 /**
  * 모든 오류 응답 본문. 검증 오류(422 ValidationError)는 detail이 배열이다. 재시도 초과(429 RetryLimitExceeded)는 detail이 사용자에게 보여 줄 문구다.
- * 프로젝트 만들기(POST ""·"/photo")의 429는 error가 TooManyActiveProjects(작업자가 처리 중인 프로젝트 3개. 업로드·사용자 선택 대기는 세지 않음) 또는 DailyProjectLimitReached(24시간 10개)이고 화면이 문구를 만든다.
+ * 프로젝트 만들기(POST ""·"/photo"·"/travel")의 429는 error가 TooManyActiveProjects(작업자가 처리 중인 프로젝트 3개. 업로드·사용자 선택 대기는 세지 않음) 또는 DailyProjectLimitReached(24시간 10개)이고 화면이 문구를 만든다.
  */
 export type ErrorBody = { error: string; detail: unknown };
