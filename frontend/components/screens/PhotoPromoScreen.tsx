@@ -1,17 +1,17 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type DragEvent } from "react";
+import { useEffect, useRef, useState, type DragEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AppHeader } from "@/components/AppHeader";
 import { EntryCards } from "@/components/screens/UploadScreen";
 import { Marker } from "@/components/landing/Marker";
 import { LoginRequiredDialog } from "@/components/upload/LoginRequiredDialog";
-import { PHOTO_ACCEPT, PROMO_LIMITS, TRAVEL_LIMITS, photoIssues, photoTypeOf, type PhotoLimits } from "@/components/upload/photoCheck";
+import { PHOTO_ACCEPT, PROMO_LIMITS, photoIssues, photoTypeOf } from "@/components/upload/photoCheck";
 import type { CreatedPhotoProject } from "@/contracts/editing";
 import { ApiError } from "@/lib/api";
 import { loadMe, useMe } from "@/lib/auth";
-import { completeUpload, createPhotoProject, createTravelProject, projectLimitMessage, uploadToStorage } from "@/lib/editing";
+import { completeUpload, createPhotoProject, projectLimitMessage, uploadToStorage } from "@/lib/editing";
 import { PHOTO_STEPS } from "@/lib/flow";
 import { bytes } from "@/lib/format";
 
@@ -21,77 +21,36 @@ type View = { k: "idle" } | { k: "uploading"; pct: number } | { k: "error"; mess
 const PROMPT_MAX = 500;
 const PRIMARY =
   "flex h-12 items-center justify-center rounded-[10px] bg-accent px-6 text-base font-bold text-accent-ink transition-transform active:scale-[0.98] disabled:bg-raised disabled:text-fg-muted disabled:active:scale-100";
-type Mode = "promo" | "travel";
-
-/** 화면마다 다른 글과 값. draftKey: 로그인하러 갔다 와도 쓴 글이 남도록 이 탭에 잠시 둔다(사진 File은 담을 수 없다). */
-const COPY: Record<
-  Mode,
-  {
-    path: "/photo" | "/travel";
-    limits: PhotoLimits;
-    draftKey: string;
-    title: [string, string];
-    desc: string;
-    noPhotos: string;
-    photoHint: string;
-    promptLabel: string;
-    placeholder: string;
-    promptHelp: string;
-    noPrompt: string;
-    submit: string;
-    sound: string;
-  }
-> = {
-  promo: {
-    path: "/photo",
-    limits: PROMO_LIMITS,
-    draftKey: "cutpick.photo.prompt",
-    title: ["영상 제작,", "사진 몇 장이면 돼요"],
-    desc: "홍보할 상품이나 가게 사진과 한두 줄 설명을 주면, AI가 장면을 짜서 문구와 배경음악을 넣은 15~30초 세로 영상을 만들어 드려요. 사진과 설명에 없는 내용은 지어내지 않아요.",
-    noPhotos: "홍보할 상품·가게 사진을 1장 이상 올려 주세요",
-    photoHint: "상품이 잘 보이는 사진을 골라 주세요. 여기에 끌어다 놓아도 돼요.",
-    promptLabel: "무엇을 홍보할까요?",
-    placeholder: "성수동 카페 소소의 새 메뉴 말차 라떼를 홍보해 줘. 20대 직장인 대상",
-    promptHelp: "가게·브랜드 이름, 대상, 방문·주문 방법을 적으면 문구에 넣어요",
-    noPrompt: "무엇을 홍보할지 적어 주세요",
-    submit: "홍보 영상 만들기",
-    sound: "영상에는 AI 음성이 들어갑니다.",
-  },
-  travel: {
-    path: "/travel",
-    limits: TRAVEL_LIMITS,
-    draftKey: "cutpick.travel.prompt",
-    title: ["여행 사진으로", "영상과 일기를 함께"],
-    desc: "여행에서 찍은 사진과 짧은 메모를 주면, 찍은 순서대로 이은 15~60초 세로 영상과 날짜별로 정리한 여행 일기를 만들어 드려요. 사진과 메모에 없는 일은 지어내지 않아요.",
-    noPhotos: "여행 사진을 3장 이상 올려 주세요",
-    photoHint: "찍은 시각 순서로 이어 붙여요. 여기에 끌어다 놓아도 돼요.",
-    promptLabel: "어떤 여행이었나요?",
-    placeholder: "12월 초 2박 3일 부산 여행. 첫날 해운대에서 일출을 보고, 둘째 날 감천문화마을을 걸었어요",
-    promptHelp: "언제, 어디서 무엇을 했는지 적으면 일기에 넣어요. 함께 간 사람 이름은 글에 쓰지 않도록 해요",
-    noPrompt: "어떤 여행이었는지 적어 주세요",
-    submit: "여행일지 만들기",
-    sound: "영상에는 AI 음성 없이 배경음악만 들어가요.",
-  },
-};
+/** 화면 글. draftKey: 로그인하러 갔다 와도 쓴 설명이 남도록 이 탭에 잠시 둔다(사진 File은 담을 수 없다). */
+const t = {
+  path: "/photo",
+  limits: PROMO_LIMITS,
+  draftKey: "cutpick.photo.prompt",
+  title: ["영상 제작,", "사진 몇 장이면 돼요"],
+  desc: "홍보할 상품이나 가게 사진과 한두 줄 설명을 주면, AI가 장면을 짜서 문구와 배경음악을 넣은 15~30초 세로 영상을 만들어 드려요. 사진과 설명에 없는 내용은 지어내지 않아요.",
+  noPhotos: "홍보할 상품·가게 사진을 1장 이상 올려 주세요",
+  photoHint: "상품이 잘 보이는 사진을 골라 주세요. 여기에 끌어다 놓아도 돼요.",
+  promptLabel: "무엇을 홍보할까요?",
+  placeholder: "성수동 카페 소소의 새 메뉴 말차 라떼를 홍보해 줘. 20대 직장인 대상",
+  promptHelp: "가게·브랜드 이름, 대상, 방문·주문 방법을 적으면 문구에 넣어요",
+  noPrompt: "무엇을 홍보할지 적어 주세요",
+  submit: "홍보 영상 만들기",
+  sound: "영상에는 AI 음성이 들어갑니다.",
+} as const;
 
 /**
- * /photo: 사진 1~5장과 설명(prompt)으로 홍보 영상 프로젝트를 만든다.
- * /travel(mode="travel"): 사진 3~20장과 메모, 위치 보여 주기·흐리기 켜기/끄기로 여행일지 프로젝트를 만든다.
+ * /photo: 사진 1~5장과 설명(prompt)으로 홍보 영상 프로젝트를 만든다. 여행일지·브이로그는 DiaryScreen이 맡는다.
  * 사진을 모두 올리면 프로젝트 화면으로 넘어간다.
  */
-export function PhotoPromoScreen({ mode = "promo" }: { mode?: Mode }) {
-  const t = COPY[mode];
-  const travel = mode === "travel";
+export function PhotoPromoScreen() {
   const router = useRouter();
   const input = useRef<HTMLInputElement>(null);
   const ctrl = useRef<AbortController | null>(null);
   /** 이 사진·설명으로 이미 만든 프로젝트. 업로드만 실패했으면 다시 시도할 때 새로 만들지 않는다. */
-  const createdRef = useRef<{ photos: Photo[]; prompt: string; opts: string; created: CreatedPhotoProject } | null>(null);
+  const createdRef = useRef<{ photos: Photo[]; prompt: string; created: CreatedPhotoProject } | null>(null);
   const urls = useRef<string[]>([]);
   const [photos, setPhotos] = useState<Photo[]>([]);
   const [prompt, setPrompt] = useState("");
-  const [showPlace, setShowPlace] = useState(true);
-  const [blur, setBlur] = useState(true);
   const [view, setView] = useState<View>({ k: "idle" });
   const [drag, setDrag] = useState(false);
   const [needLogin, setNeedLogin] = useState(false);
@@ -159,19 +118,14 @@ export function PhotoPromoScreen({ mode = "promo" }: { mode?: Mode }) {
     const loaded = photos.map(() => 0);
     setView({ k: "uploading", pct: 0 });
     const prev = createdRef.current;
-    const opts = travel ? `${showPlace}/${blur}` : "";
     try {
       const req = {
         prompt: text,
         photos: photos.map((p) => ({ filename: p.file.name, content_type: photoTypeOf(p.file)!, size_bytes: p.file.size })),
       };
       const created =
-        prev && prev.photos === photos && prev.prompt === text && prev.opts === opts
-          ? prev.created
-          : travel
-            ? await createTravelProject({ ...req, show_place: showPlace, blur })
-            : await createPhotoProject(req);
-      createdRef.current = { photos, prompt: text, opts, created };
+        prev && prev.photos === photos && prev.prompt === text ? prev.created : await createPhotoProject(req);
+      createdRef.current = { photos, prompt: text, created };
       for (let i = 0; i < photos.length; i++) {
         if (c.signal.aborted) return;
         const u = created.uploads[i];
@@ -206,7 +160,7 @@ export function PhotoPromoScreen({ mode = "promo" }: { mode?: Mode }) {
       const message =
         projectLimitMessage(e) ??
         (e instanceof ApiError && e.status === 422
-          ? `사진이나 ${travel ? "메모" : "설명"}가 올릴 수 있는 범위를 넘었어요. 사진 장수·형식·크기와 글 길이를 확인해 주세요.`
+          ? `사진이나 설명이 올릴 수 있는 범위를 넘었어요. 사진 장수·형식·크기와 글 길이를 확인해 주세요.`
           : "업로드하지 못했어요. 잠시 뒤 다시 시도해 주세요.");
       setView({ k: "error", message });
     }
@@ -234,7 +188,7 @@ export function PhotoPromoScreen({ mode = "promo" }: { mode?: Mode }) {
       <AppHeader light stepper={{ step: 0, skipped: false, failedAt: -1, labels: PHOTO_STEPS }} />
       {/* 종이색 바탕. 입구 카드와 폼은 흰 판, 사진 칸은 어두운 미디어 빈 */}
       <main id="main" className="scene flex flex-col bg-paper">
-        <EntryCards active={travel ? "travel" : "photo"} />
+        <EntryCards active="photo" />
         <section className="mx-auto flex w-full max-w-[1320px] flex-col gap-8 px-5 py-10 md:px-10 md:py-16 lg:grid lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:items-start lg:gap-14">
           <div className="flex flex-col gap-5">
             <Marker n="01" tc="00:00:00:00">사진 올리기</Marker>
@@ -356,34 +310,6 @@ export function PhotoPromoScreen({ mode = "promo" }: { mode?: Mode }) {
               </span>
             </label>
 
-            {travel && (
-              <div className="flex flex-col border-t border-line">
-                <Switch
-                  label="사진 위치를 도시 이름으로 보여 주기"
-                  checked={showPlace}
-                  onChange={setShowPlace}
-                  disabled={busy}
-                  note={
-                    showPlace
-                      ? "사진에 담긴 위치로 도시 이름(예: 부산)만 찾아 일기에 써요. 좌표는 저장하지 않아요. 아이폰에서 웹으로 올리면 위치가 빠질 수 있어요."
-                      : "위치를 쓰지 않아요. 장소는 메모에 적은 만큼만 일기에 들어가요."
-                  }
-                />
-                <Switch
-                  label="주인공 말고 얼굴·번호판 흐리기"
-                  checked={blur}
-                  onChange={setBlur}
-                  disabled={busy}
-                  danger={!blur}
-                  note={
-                    blur
-                      ? "여러 사진에 가장 많이 나온 사람을 빼고 다른 얼굴과 번호판을 흐려요. 놓칠 수 있으니 결과를 확인해 주세요."
-                      : "흐리지 않으면 모든 얼굴과 번호판이 그대로 보여요. 공유 전에 꼭 확인하세요."
-                  }
-                />
-              </div>
-            )}
-
             {view.k === "error" && (
               <p role="alert" className="m-0 rounded-xl border border-danger bg-danger-soft px-4 py-3 text-sm font-medium text-danger">
                 {view.message}
@@ -440,55 +366,11 @@ export function PhotoPromoScreen({ mode = "promo" }: { mode?: Mode }) {
       </main>
       {needLogin && (
         <LoginRequiredDialog
-          message={`로그인 후 사진을 올릴 수 있어요. 쓴 ${travel ? "메모" : "설명"}는 남지만 사진은 로그인한 뒤 다시 골라 주세요.`}
+          message="로그인 후 사진을 올릴 수 있어요. 쓴 설명은 남지만 사진은 로그인한 뒤 다시 골라 주세요."
           onLogin={() => router.push(`/login?next=${t.path}`)}
           onClose={() => setNeedLogin(false)}
         />
       )}
     </>
-  );
-}
-
-/** 켜기/끄기 한 줄: 이름과 상태, 스위치, 아래 안내. 주인공 화면의 블러 스위치와 같은 모양이다. */
-function Switch({
-  label,
-  checked,
-  onChange,
-  disabled,
-  note,
-  danger = false,
-}: {
-  label: string;
-  checked: boolean;
-  onChange: (v: boolean) => void;
-  disabled: boolean;
-  note: string;
-  danger?: boolean;
-}) {
-  const noteId = useId();
-  return (
-    <div className="flex flex-col gap-2 border-b border-line py-4">
-      <div className="flex items-center justify-between gap-4">
-        <div className="flex flex-col gap-0.5">
-          <span className="text-[15px] font-semibold">{label}</span>
-          <span className="text-[13px] text-fg-subtle">{checked ? "켜짐" : "꺼짐"}</span>
-        </div>
-        <button
-          type="button"
-          role="switch"
-          aria-checked={checked}
-          aria-label={label}
-          aria-describedby={noteId}
-          disabled={disabled}
-          onClick={() => onChange(!checked)}
-          className={`relative box-border h-7 w-12 flex-none rounded-full transition-[background] duration-200 disabled:opacity-40 ${checked ? "bg-accent" : "bg-off"}`}
-        >
-          <span className={`absolute top-1 size-5 rounded-full bg-white transition-[left] duration-200 ${checked ? "left-[24px]" : "left-1"}`} />
-        </button>
-      </div>
-      <span id={noteId} className={`text-[13px] leading-[1.55] ${danger ? "text-danger" : "text-fg-muted"}`}>
-        {note}
-      </span>
-    </div>
   );
 }

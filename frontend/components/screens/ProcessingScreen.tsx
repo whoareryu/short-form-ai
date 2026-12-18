@@ -6,7 +6,7 @@ import { STAGE_INFO, StageList } from "@/components/StageList";
 import { TimelineTrack } from "@/components/Timeline";
 import { WorkScene } from "@/components/WorkScene";
 import type { JobKind } from "@/contracts/editing";
-import { activeStage, fromPhotos, stagesOf } from "@/lib/flow";
+import { activeStage, fromInputs, stagesOf } from "@/lib/flow";
 import { clock2 } from "@/lib/format";
 
 /** 단계별 제목(줄 단위). 숏폼 구성·렌더링 문구는 확정 전이다(README "문구는 확정 필요"). */
@@ -24,16 +24,25 @@ const TRAVEL_TITLES: [string, string][] = [
   ["사진을 정리하고", "일기를 쓰고 있어요"], // 구성: 날짜순 정리·흐리기·장면 구성·글쓰기
   ["여행 영상을", "만들고 있어요"], // 만들기
 ];
+const TRAVEL_VIDEO_TITLES: [string, string][] = [
+  ["사진·영상을 정리하고", "일기를 쓰고 있어요"], // 구성: 찍은 순서 정리·흐리기·장면 고르기·글쓰기
+  ["여행 영상을", "만들고 있어요"], // 만들기
+];
+const VLOG_TITLES: [string, string][] = [
+  ["하루를 정리하고", "일기를 쓰고 있어요"], // 구성
+  ["브이로그를", "만들고 있어요"], // 만들기
+];
 
 const SLOW_SECONDS = 20 * 60;
 
 /** 2a/2b: uploaded·preprocessing·analyzing·planning·rendering. 상태 갱신(5초 폴링)은 ProjectView가 한다. */
 export function ProcessingScreen({ project }: ScreenProps) {
-  const photo = fromPhotos(project);
-  const travel = project.kind === "travel";
+  const photo = fromInputs(project);
+  const titles =
+    { travel: TRAVEL_TITLES, travel_video: TRAVEL_VIDEO_TITLES, vlog: VLOG_TITLES, photo: PHOTO_TITLES, video: TITLES }[project.kind];
   const stages = stagesOf(project);
   const stage = Math.max(0, activeStage(project));
-  const [line1, line2] = (travel ? TRAVEL_TITLES : photo ? PHOTO_TITLES : TITLES)[stage];
+  const [line1, line2] = titles[stage];
 
   // 경과 시간: 프로젝트 생성부터 지금까지, 1초마다 갱신
   const [now, setNow] = useState(() => Date.now());
@@ -57,7 +66,7 @@ export function ProcessingScreen({ project }: ScreenProps) {
       className="grid grid-cols-1 items-start gap-7 px-5 pb-8 pt-7 md:gap-12 md:px-16 md:pb-20 md:pt-[72px] lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:gap-16"
     >
       {photo ? (
-        <PromptPanel prompt={project.prompt ?? ""} label={travel ? "남긴 메모" : "홍보할 내용"} />
+        <PromptPanel prompt={project.prompt ?? ""} label={project.kind === "photo" ? "홍보할 내용" : "남긴 메모"} />
       ) : (
         <div className="panel flex flex-col gap-4 rounded-2xl p-3 md:p-4">
           <div
@@ -127,12 +136,16 @@ export function ProcessingScreen({ project }: ScreenProps) {
   );
 }
 
-/** 사진 프로젝트의 왼쪽 칸: 올린 설명(prompt). 올린 사진의 주소는 응답에 없어 보여 주지 않는다. */
+/** 입력 프로젝트의 왼쪽 칸: 올린 설명·메모(prompt, 브이로그는 비어 있을 수 있다). 올린 사진·클립의 주소는 응답에 없어 보여 주지 않는다. */
 function PromptPanel({ prompt, label }: { prompt: string; label: string }) {
   return (
     <div className="panel flex flex-col gap-2 rounded-2xl p-5 md:p-6">
       <span className="text-[13px] font-semibold text-fg-subtle">{label}</span>
-      <p className="m-0 whitespace-pre-wrap break-words text-base leading-[1.7]">{prompt}</p>
+      {prompt.trim() ? (
+        <p className="m-0 whitespace-pre-wrap break-words text-base leading-[1.7]">{prompt}</p>
+      ) : (
+        <p className="m-0 text-base leading-[1.7] text-fg-muted">메모 없이 만들고 있어요</p>
+      )}
     </div>
   );
 }

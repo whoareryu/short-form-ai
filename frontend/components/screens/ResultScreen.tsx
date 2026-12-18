@@ -11,7 +11,7 @@ import { WorkScene } from "@/components/WorkScene";
 import type { Project, Short, SubtitleStyle } from "@/contracts/editing";
 import { ApiError } from "@/lib/api";
 import { editHookTitle, editSubtitleStyle, getShorts, projectLimitMessage, recordShortDownload } from "@/lib/editing";
-import { fromPhotos } from "@/lib/flow";
+import { fromInputs } from "@/lib/flow";
 import { minutesKo } from "@/lib/format";
 import { useMediaDuration } from "@/lib/useMediaDuration";
 
@@ -54,9 +54,9 @@ export function ResultScreen({ project, onChange }: ScreenProps) {
     load();
   }, [load]);
 
-  // 사진으로 만든 프로젝트(홍보, 여행일지)는 영상 한 편이고 원본 영상·자막 스타일·AI 개선 동의가 없다
-  const photo = fromPhotos(project);
-  const travel = project.kind === "travel";
+  // 입력으로 만든 프로젝트(홍보, 여행일지, 브이로그)는 영상 한 편이고 원본 영상·자막 스타일·AI 개선 동의가 없다
+  const photo = fromInputs(project);
+  const what = { video: null, photo: "홍보 영상이", travel: "여행 영상이", travel_video: "여행 영상이", vlog: "브이로그가" }[project.kind];
   // 사진 프로젝트의 title은 처음 만든 훅 문구로 남고, 고친 문구는 hook_title(EDL)에만 바뀐다. 카드에는 지금 문구를 보인다.
   const list = (shorts ?? []).map((s) => (photo && s.hook_title ? { ...s, title: s.hook_title } : s));
   const elapsed = (Date.parse(project.updated_at) - Date.parse(project.created_at)) / 1000;
@@ -82,7 +82,7 @@ export function ResultScreen({ project, onChange }: ScreenProps) {
     }
   };
 
-  // 사진 홍보는 얼굴 흐림 단계가 없어 블러 확인 창 없이 바로 내려받는다. 여행일지는 얼굴·번호판을 흐리므로 영상처럼 확인 창을 거친다.
+  // 사진 홍보는 얼굴 흐림 단계가 없어 블러 확인 창 없이 바로 내려받는다. 여행일지·브이로그는 얼굴·번호판을 흐리므로 영상처럼 확인 창을 거친다.
   const ask = (p: Pending) => (project.kind === "photo" ? void run(p) : setPending(p));
 
   const ready = shorts !== null && list.length > 0;
@@ -99,7 +99,7 @@ export function ResultScreen({ project, onChange }: ScreenProps) {
             {minutesKo(elapsed)}
           </span>
           <h1 className="m-0 text-title-work text-ink">
-            {travel ? "여행 영상이" : photo ? "홍보 영상이" : shorts === null ? "숏폼이" : `숏폼 ${list.length}개가`}
+            {what ?? (shorts === null ? "숏폼이" : `숏폼 ${list.length}개가`)}
             <br className="md:hidden" /> 준비됐어요
           </h1>
           {!photo && <span className="hidden text-[15px] text-fg-muted md:inline">원본 {project.filename}</span>}

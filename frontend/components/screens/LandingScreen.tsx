@@ -105,7 +105,7 @@ export function LandingScreen() {
                 무엇을 만들까요?
               </h2>
               <p className="m-0 max-w-[34em] text-[15px] leading-[1.7] text-fg-muted md:text-[16px]">
-                고른 것에 맞춰 영상과 함께 올릴 글까지 드려요. 브이로그는 준비하고 있어요.
+                고른 것에 맞춰 영상과 함께 올릴 글까지 드려요. 숏폼, 마케팅 영상, 브이로그, 여행일지 모두 지금 바로 만들 수 있어요.
               </p>
             </div>
             <Reveal as="ul" replay={false} threshold={0.1} className="m-0 grid list-none gap-x-5 gap-y-12 p-0 md:grid-cols-2 lg:grid-cols-4">

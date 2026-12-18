@@ -9,7 +9,7 @@ import { PlannedStage } from "@/components/landing/PlannedStage";
 import { ARROW, Icon } from "@/components/landing/ui";
 import { SERVICE_NAME } from "@/lib/brand";
 
-/** 첫 화면 슬라이드: 지금 만들 수 있는 카테고리(숏폼·마케팅·여행일지). 글과 링크는 categories.ts를 그대로 쓴다. */
+/** 첫 화면 슬라이드: 지금 만들 수 있는 카테고리(숏폼·마케팅·브이로그·여행일지). 글과 링크는 categories.ts를 그대로 쓴다. */
 const SLIDES = CATEGORIES.filter((c) => c.ready);
 const pad = (n: number) => String(n).padStart(2, "0");
 
@@ -66,7 +66,7 @@ export function HeroFrame() {
               ))
             ) : (
               <div className="grid h-[260px] w-full place-items-center rounded-xl bg-white/[0.03] lg:h-[420px] lg:w-[90%]">
-                <PlannedStage kind="travel" size="md" />
+                <PlannedStage kind={s.slug === "vlog" ? "vlog" : "travel"} size="md" />
               </div>
             )}
           </div>
@@ -96,7 +96,7 @@ export function HeroFrame() {
                 {PICKS.map(([a, b], i) => (
                   <span
                     key={a}
-                    className={`absolute inset-y-0 rounded-full transition-colors duration-300 ${i % SLIDES.length === cur || i === 3 ? "bg-accent" : "bg-white/25"}`}
+                    className={`absolute inset-y-0 rounded-full transition-colors duration-300 ${i === cur ? "bg-accent" : "bg-white/25"}`}
                     style={{ left: `${a}%`, width: `${b - a}%` }}
                   />
                 ))}
