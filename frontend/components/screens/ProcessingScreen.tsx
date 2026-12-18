@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import type { ScreenProps } from "@/components/screens/types";
 import { STAGE_INFO, StageList } from "@/components/StageList";
 import { TimelineTrack } from "@/components/Timeline";
+import { VideoPromptNote } from "@/components/VideoPromptNote";
 import { WorkScene } from "@/components/WorkScene";
 import type { JobKind } from "@/contracts/editing";
 import { activeStage, fromInputs, stagesOf } from "@/lib/flow";
@@ -121,6 +122,8 @@ export function ProcessingScreen({ project }: ScreenProps) {
             {line2}
           </h1>
         </div>
+        {/* 숏폼 지시 문장. 숏폼 구성(plan)이 끝나 rendering에 오면 따랐는지 노트가 붙는다 */}
+        <VideoPromptNote project={project} pending={project.status !== "rendering"} />
         {slow && (
           <p role="status" className="panel m-0 rounded-[10px] px-4 py-3 text-sm leading-[1.6]">
             평소보다 오래 걸리고 있어요. 처리 서버가 바쁘거나 멈췄을 수 있어요. 이 창을 닫았다가 나중에 다시 들어와도 이어서 볼 수 있어요.

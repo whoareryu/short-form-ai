@@ -33,6 +33,11 @@ type View =
   | { k: "invalid"; name: string; issues: Issue[]; hint: string };
 type Progress = { loaded: number; total: number; start: number };
 
+const PROMPT_MAX = 500;
+const PROMPT_DRAFT_KEY = "cutpick.video.prompt";
+/** 예시 칩. 누르면 칸이 비었으면 그 문장을 넣고, 아니면 ", "로 이어 붙인다(500자를 넘으면 붙이지 않는다). */
+const PROMPT_CHIPS = ["웃긴 장면 위주로", "30초 안팎으로", "주인공 나오는 장면 위주로", "정보만 짧게"];
+
 const PRIMARY = "flex h-12 items-center justify-center rounded-[10px] bg-accent px-6 text-base font-bold text-accent-ink transition-transform active:scale-[0.98] disabled:bg-raised disabled:text-fg-muted disabled:active:scale-100";
 
 function eta(p: Progress): string {
@@ -58,6 +63,17 @@ export function UploadScreen() {
   const [progress, setProgress] = useState<Progress>({ loaded: 0, total: 0, start: 0 });
   /** AI 개선 동의(선택, 기본 끔). 프로젝트를 만들 때 함께 보낸다 */
   const [consent, setConsent] = useState(false);
+  /** 숏폼 지시 문장(선택). 프로젝트를 만들 때만 보내고 그 뒤로는 바꿀 수 없다 */
+  const [prompt, setPrompt] = useState("");
+
+  useEffect(() => {
+    const saved = sessionStorage.getItem(PROMPT_DRAFT_KEY);
+    if (saved) setPrompt(saved);
+  }, []);
+  useEffect(() => {
+    if (prompt) sessionStorage.setItem(PROMPT_DRAFT_KEY, prompt);
+    else sessionStorage.removeItem(PROMPT_DRAFT_KEY);
+  }, [prompt]);
 
   const dropUrl = () => {
     if (urlRef.current) URL.revokeObjectURL(urlRef.current);
@@ -84,6 +100,7 @@ export function UploadScreen() {
       const prev = createdRef.current?.file === p.file ? createdRef.current : null;
       // 다시 시도할 때 동의를 바꿨으면 이미 만든 프로젝트에 반영한다
       if (prev && prev.consent !== consent) await setTrainingConsent(prev.id, { consent });
+      const text = prompt.trim();
       const created = prev
         ? await reissueUploadUrl(prev.id)
         : await createProject({
@@ -92,7 +109,10 @@ export function UploadScreen() {
             size_bytes: p.file.size,
             // 동의했을 때만 보낸다(필드를 모르는 예전 백엔드가 모르는 키를 422로 거부해도 기본 업로드는 된다)
             ...(consent ? { training_consent: true } : {}),
+            // 지시도 적었을 때만 보낸다(같은 이유)
+            ...(text ? { prompt: text } : {}),
           });
+      if (!prev) sessionStorage.removeItem(PROMPT_DRAFT_KEY);
       createdRef.current = { file: p.file, id: created.project.id, consent };
       sending = true;
       if (c.signal.aborted) return;
@@ -196,6 +216,8 @@ export function UploadScreen() {
   }
 
   const busy = view.k === "uploading" || view.k === "checking";
+  // 다시 시도는 이미 만든 프로젝트를 쓰므로 실패 화면에서도 지시를 바꿀 수 없다
+  const promptLocked = busy || view.k === "failed";
   const onDragEnter = (e: DragEvent) => {
     if (busy || !e.dataTransfer.types.includes("Files")) return;
     e.preventDefault();
@@ -254,6 +276,7 @@ export function UploadScreen() {
                 </li>
               ))}
             </ul>
+            <PromptField value={prompt} onChange={setPrompt} disabled={promptLocked} />
             <ConsentCheck checked={consent} onChange={setConsent} disabled={busy} />
           </div>
 
@@ -335,6 +358,52 @@ export function UploadScreen() {
       </footer>
       {needLogin && <LoginRequiredDialog onLogin={() => router.push("/login?next=/video")} onClose={() => setNeedLogin(false)} />}
     </>
+  );
+}
+
+/** 숏폼 지시 문장(선택). 파일을 고르면 바로 프로젝트를 만들므로 고르기 전에 보이는 자리에 둔다. */
+function PromptField({ value, onChange, disabled }: { value: string; onChange: (v: string) => void; disabled: boolean }) {
+  const add = (chip: string) => {
+    const next = value.trim() ? `${value.trimEnd()}, ${chip}` : chip;
+    if (next.length <= PROMPT_MAX) onChange(next);
+  };
+  return (
+    <div className="flex flex-col gap-2.5">
+      <label className="flex flex-col gap-2 text-[15px] font-semibold text-fg">
+        이렇게 만들어 줘(선택)
+        <textarea
+          name="prompt"
+          rows={2}
+          maxLength={PROMPT_MAX}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          disabled={disabled}
+          placeholder="예: 웃긴 장면만 30초 안팎으로"
+          aria-describedby="prompt-help"
+          className="resize-y rounded-[10px] border border-line-strong bg-surface px-3.5 py-3 text-[15px] font-normal leading-[1.6] text-fg placeholder:text-fg-subtle disabled:opacity-60"
+        />
+      </label>
+      <span id="prompt-help" className="flex justify-between gap-3 text-[13px] text-fg-subtle">
+        <span>원하는 장면·분위기·길이를 적어 주세요. 이름·연락처는 적지 마세요</span>
+        <span className="flex-none font-mono tabular-nums">
+          {value.length}/{PROMPT_MAX}
+        </span>
+      </span>
+      <ul aria-label="예시 요청" className="m-0 flex list-none flex-wrap gap-2 p-0">
+        {PROMPT_CHIPS.map((c) => (
+          <li key={c}>
+            <button
+              type="button"
+              onClick={() => add(c)}
+              disabled={disabled}
+              className="inline-flex min-h-9 items-center rounded-full border border-line-strong px-3.5 text-[14px] text-fg-muted transition-colors disabled:opacity-60 [@media(hover:hover)]:enabled:hover:border-accent-text [@media(hover:hover)]:enabled:hover:text-fg"
+            >
+              {c}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 

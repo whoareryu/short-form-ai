@@ -7,6 +7,7 @@ import { ShortCard } from "@/components/result/ShortCard";
 import { ShortFeedbackRow } from "@/components/result/ShortFeedbackRow";
 import { TrainingConsentToggle } from "@/components/result/TrainingConsentToggle";
 import type { ScreenProps } from "@/components/screens/types";
+import { VideoPromptNote } from "@/components/VideoPromptNote";
 import { WorkScene } from "@/components/WorkScene";
 import type { Project, Short, SubtitleStyle } from "@/contracts/editing";
 import { ApiError } from "@/lib/api";
@@ -110,6 +111,13 @@ export function ResultScreen({ project, onChange }: ScreenProps) {
           </button>
         </div>
       </div>
+
+      {/* 숏폼 지시 문장과 따랐는지(숏폼 목록 위 한 줄). 지시가 없으면 그리지 않는다 */}
+      {project.prompt && project.kind === "video" && (
+        <div className="px-5 md:px-0">
+          <VideoPromptNote project={project} pending={false} className="max-w-[720px]" />
+        </div>
+      )}
 
       {project.rerender_failed_at && (
         <div className="px-5 md:px-0">
