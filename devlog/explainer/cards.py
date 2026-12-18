@@ -1,11 +1,13 @@
 """카드뉴스 한 묶음 만들기(고정 게시물용, 모든 장 같은 비율).
 
     worker/.venv/bin/python -m devlog.explainer.cards devlog/explainer/topics/cards-01-what.yaml --out DIR [--no-motion] [--reels DIR]
+        [--no-judge] [--no-codex]
 
 틀(docs/design/reels-reference.md 3장 08·09의 구조만, 색·문구는 우리 것): 위는 슬레이트 바탕의 시연(화면 캡처 카드나
 릴스의 클레이 도식), 아래는 미색 바탕에 번호 원 + 제목 1~2줄 + 강조색 부제 1줄 + 본문 2~3줄, 맨 아래 계정과 진행 막대.
 색은 릴스와 같은 두 가지(슬레이트, 테라코타). 장마다 정보 하나.
-결과: slide-01.png…, 도식 장은 slide-NN.mp4(무음, 도식이 자라나는 짧은 반복 영상)도, caption.txt, dm.txt(댓글 키워드·DM 문안), cards.json.
+결과: slide-01.png…, 도식 장은 slide-NN.mp4(무음, 도식이 자라나는 짧은 반복 영상)도, caption.txt, dm.txt(댓글 키워드·DM 문안), cards.json,
+judge.json(화면 캡처·도식 자른 끝 처리·OCR 글 대조·codex, judge.run_cards).
 
 도식 그림은 그 릴스 주제의 시간표·블렌더 렌더(캐시)를 다시 쓴다(`diagram: {reel: <주제 id>, scene: <번호>}`).
 """
@@ -16,6 +18,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+import numpy as np
 from PIL import Image, ImageDraw
 
 from devlog.explainer import blender, compose, timeline
@@ -31,6 +34,8 @@ ACCENT = compose.ACCENT[:3]
 ACCOUNT = "@cutpick.ai"
 MOTION_SECONDS = 5.0  # 도식 장 영상 길이(마지막 1.5초는 다 자란 모습)
 FPS = 30
+DARK = 60  # 도식 이름표(먹색 칩·글자)로 보는 밝기. 바탕·그림자·블록은 이보다 밝다
+EDGE_MARGIN = 12  # 도식을 자른 끝에서 이만큼 안쪽까지 이름표가 없어야 한다(잘린 이름표 방지)
 
 
 def wrap_lines(text: str, f, max_w: int) -> list[str]:
@@ -127,6 +132,23 @@ def planner(reels: Path | None = None):
     return plan_for
 
 
+def diagram_edges(frames: list[Image.Image], crop) -> dict:
+    """도식 자른 끝 처리: end(그림 끝), clear(자른 끝), cut(어느 프레임에서든 끝에서 EDGE_MARGIN 안에 이름표가 있음:
+    자른 끝이면 잘리고 그림 끝이면 붙어 있다). 카메라가 움직이므로 정지 화면만이 아니라 카드 영상이 지나는 프레임 몇 장을 함께 본다."""
+    out = {}
+    for im in frames:
+        a = np.asarray(im.convert("L"))
+        h, w = a.shape
+        x0, y0, x1, y1 = crop or (0, 0, w, h)
+        bands = {"top": (y0 <= 0, a[y0:y0 + EDGE_MARGIN, x0:x1]), "bottom": (y1 >= h, a[y1 - EDGE_MARGIN:y1, x0:x1]),
+                 "left": (x0 <= 0, a[y0:y1, x0:x0 + EDGE_MARGIN]), "right": (x1 >= w, a[y0:y1, x1 - EDGE_MARGIN:x1])}
+        for k, (at_end, band) in bands.items():
+            kind = "cut" if (band < DARK).mean() > 0.001 else ("end" if at_end else "clear")
+            if out.get(k) != "cut":
+                out[k] = kind
+    return out
+
+
 def visual_for(slide: dict, plan_for, sources: dict):
     if "image" in slide:
         width = slide.get("width", 520)
@@ -161,7 +183,8 @@ def motion(slide: dict, k: int, n: int, src: DiagramSource, dest: Path) -> Path:
     return dest
 
 
-def make(topic_path: Path, out: Path, with_motion: bool = True, reels: Path | None = None) -> dict:
+def make(topic_path: Path, out: Path, with_motion: bool = True, reels: Path | None = None, judge: bool = True,
+         codex: bool = True) -> dict:
     topic = load(topic_path)
     issues = problems(topic)
     if issues:
@@ -174,6 +197,13 @@ def make(topic_path: Path, out: Path, with_motion: bool = True, reels: Path | No
         png = out / f"slide-{k + 1:02d}.png"
         layout(slide, k, n, visual).save(png)
         row = {"slide": k + 1, "png": png.name, "title": slide["title"]}
+        if "image" in slide:  # 화면 캡처 끝 처리(gap·end·fade). 잘린 글줄이 끝에 보이지 않는지 판정이 본다
+            row["edges"] = compose.crop_box(str(resolve(slide["image"])), slide.get("width", 520), slide.get("top", 0),
+                                            slide.get("view_h", 640))[2]
+        if src is not None:  # 도식 자른 끝(end·clear, cut이면 판정 실패)
+            span = src.timing["to"] - src.timing["from"] - 0.5 / FPS
+            row["edges"] = diagram_edges([src.at(span * q, None) for q in (0.25, 0.5, 0.75, 1.0)],
+                                         slide["diagram"].get("crop"))
         if with_motion and src is not None and src.full:
             row["mp4"] = motion(slide, k, n, src, out / f"slide-{k + 1:02d}.mp4").name
         slides.append(row)
@@ -181,6 +211,11 @@ def make(topic_path: Path, out: Path, with_motion: bool = True, reels: Path | No
     (out / "dm.txt").write_text(dm_text(topic), encoding="utf-8")
     info = {"topic": topic["id"], "size": [CW, CH], "slides": slides}
     (out / "cards.json").write_text(json.dumps(info, ensure_ascii=False, indent=1), encoding="utf-8")
+    if judge:
+        from devlog.explainer import judge as judging
+
+        edges = {str(r["slide"]): r["edges"] for r in slides if "edges" in r}
+        info["judge"] = judging.run_cards(out, topic, edges, codex)
     return info
 
 
@@ -190,14 +225,16 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--out", type=Path, required=True)
     p.add_argument("--no-motion", action="store_true")
     p.add_argument("--reels", type=Path, help="만든 릴스 결과 폴더들의 부모(meta.json 시간표를 다시 쓴다)")
+    p.add_argument("--no-judge", action="store_true")
+    p.add_argument("--no-codex", action="store_true")
     args = p.parse_args(argv)
     try:
-        info = make(args.topic, args.out, not args.no_motion, args.reels)
+        info = make(args.topic, args.out, not args.no_motion, args.reels, not args.no_judge, not args.no_codex)
     except ValueError as e:
         print(e, file=sys.stderr)
         return 2
     print(json.dumps(info, ensure_ascii=False))
-    return 0
+    return 0 if info.get("judge", {}).get("pass", True) else 1
 
 
 if __name__ == "__main__":

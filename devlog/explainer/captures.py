@@ -15,7 +15,8 @@ from devlog import ROOT
 
 SITE = "https://cutpick.co.kr"
 PAGES = {"home": "/", "c-shorts": "/c/shorts", "c-marketing": "/c/marketing", "c-travel": "/c/travel",
-         "c-vlog": "/c/vlog", "video": "/video", "photo": "/photo", "travel": "/travel"}
+         "c-vlog": "/c/vlog", "video": "/video", "photo": "/photo", "travel": "/travel",
+         "vlog": "/vlog"}
 OUT = ROOT / "devlog" / "out" / "explainer" / "captures"
 CAPTURE_PY = ROOT / "devlog" / "capture" / ".venv" / "bin" / "python"
 SHOOT = """

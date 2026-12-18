@@ -5,7 +5,7 @@
 kind: reel
 hook: 숏폼 만들기, 딱 세 단계예요
 big_hook: true
-source: 화면 · 예시 데이터로 찍은 CutPick 화면
+source: 화면 · cutpick.co.kr 공개 화면과 예시 데이터로 찍은 화면
 voice_seed: 1  # 음성 테이크(make.SeededVoice). 0~3 가운데 explainer_check를 모두 통과한 첫 테이크
 progress:
   - {label: 올리기, at: 1}
@@ -31,28 +31,28 @@ scenes:
     y: 1010
   - kind: screen
     lines: [1]
-    image: worker/out/screens/auto/upload.png
+    image: capture:video
     width: 600
-    view_h: 900
+    view_h: 780
     scroll: 0.35
-    y: 850
+    y: 820
   - kind: screen
     lines: [2]
     image: worker/out/screens/auto/protagonist.png
     width: 600
-    view_h: 900
+    view_h: 780
     scroll: 0
-    y: 850
+    y: 820
   - kind: screen
     lines: [3]
     image: worker/out/screens/auto/processing.png
     width: 600
-    view_h: 900
+    view_h: 780
     scroll: 0.3
-    y: 850
+    y: 820
   - kind: screen
     lines: [4]
-    images: [worker/out/screens/auto/upload.png, worker/out/screens/auto/result.png]
+    images: [capture:video, worker/out/screens/auto/result.png]
     second_at: [4, 0.5]
     width: 420
     view_h: 760
@@ -64,9 +64,9 @@ scenes:
     lines: [5]
     image: worker/out/screens/auto/result.png
     width: 600
-    view_h: 900
+    view_h: 780
     scroll: 0
-    y: 850
+    y: 820
   - kind: screen
     lines: [6, 7]
     image: capture:c-shorts
@@ -82,13 +82,13 @@ caption: |
   1. 만들 것을 고르고 영상을 올려요. 주인공을 고르면 다른 얼굴은 흐리게 가려 줘요.
   2. 만드는 동안 전처리, 분석, 숏폼 구성, 렌더링 중 어디쯤인지 보여요.
   3. 다 되면 숏폼 여러 편을 받아요. 첫 화면 제목은 결과 화면에서 고칠 수 있어요.
-  댓글에 '사용법'라고 남기면 정리한 자료를 DM으로 보내 드려요.
+  댓글에 '사용법'이라고 남기면 정리한 자료를 DM으로 보내 드려요.
   바로 써 보려면 프로필 링크에서 CutPick을 열어 보세요.
 keyword: 사용법
 dm: |
   CutPick 사용법을 정리해 보내 드려요.
   1. https://cutpick.co.kr 에서 카카오나 구글 계정으로 로그인해요. 처음 로그인하면 계정이 만들어져요.
-  2. 만들 것(영상 편집·영상 제작·여행일지)을 고르고 파일을 올려요. 긴 영상은 30분·1080p 이하예요.
+  2. 만들 것(영상 편집·영상 제작·여행일지·브이로그)을 고르고 파일을 올려요. 긴 영상은 30분·1080p 이하예요.
   3. 영상 편집은 주인공을 고르면 다른 얼굴은 흐리게 가려 줘요.
   4. 만드는 동안 전처리·분석·숏폼 구성·렌더링 중 어디쯤인지 보여요. 처리는 보통 5~15분 걸려요.
   5. 다 되면 숏폼 여러 편을 받고, 첫 화면 제목은 결과 화면에서 고칠 수 있어요.

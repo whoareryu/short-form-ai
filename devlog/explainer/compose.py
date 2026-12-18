@@ -12,6 +12,7 @@ import subprocess
 from functools import lru_cache
 from pathlib import Path
 
+import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 from devlog import ROOT
@@ -190,16 +191,108 @@ def card_mask(size: tuple[int, int]) -> Image.Image:
     return mask
 
 
-def card(path: str, width: int, top: int = 0, view_h: int | None = None) -> Image.Image:
-    """화면 캡처(폭 width)의 top부터 view_h 높이를 둥근 모서리·그림자 카드로. 바깥 여백 CARD_PAD."""
+QUIET_SHARE = 0.006  # 한 화소줄에서 바탕과 다른 화소 비율이 이 아래면 빈 줄(세로 테두리 몇 개는 허용, 글자는 넘는다)
+QUIET_DIFF = 28  # 바탕(줄의 중앙값)과 이만큼 넘게 다르면 다른 화소
+GAP = 0.058  # 자를 수 있는 빈 줄 묶음의 최소 높이(카드 폭에 대한 비). 문단 안 줄 사이(폭 520에서 9~18화소)는 못 자르고
+#               요소 사이(36화소 넘음)만 자른다. 글줄은 물론 두 줄 문단·표 칸도 가르지 않는다
+FADE = 90  # 훑는(스크롤) 카드는 자르는 곳이 매 프레임 움직여 맞출 수 없으니 위아래 끝을 바탕색으로 흐리게
+
+
+@lru_cache(maxsize=16)
+def quiet_rows(path: str, width: int) -> np.ndarray:
+    """화소줄마다 글자·요소가 없는 빈 줄인가."""
+    a = np.asarray(screenshot(path, width).convert("RGB")).astype(np.int16)
+    med = np.median(a, axis=1, keepdims=True)
+    busy = (np.abs(a - med).max(axis=2) > QUIET_DIFF).mean(axis=1)
+    return busy <= QUIET_SHARE
+
+
+def gaps(quiet: np.ndarray, width: int) -> list[tuple[int, int]]:
+    """요소 사이 빈 줄 묶음 [시작, 끝) 목록(높이가 GAP 이상)."""
+    out, y, need = [], 0, round(GAP * width)
+    while y < len(quiet):
+        if quiet[y]:
+            start = y
+            while y < len(quiet) and quiet[y]:
+                y += 1
+            if y - start >= need:
+                out.append((start, y))
+        y += 1
+    return out
+
+
+def cut_ok(quiet: np.ndarray, width: int, y: int) -> bool:
+    """y에서 잘라도 되는가: 캡처 끝이거나 요소 사이 빈 줄 묶음 안."""
+    return y <= 0 or y >= len(quiet) or any(a <= y < b for a, b in gaps(quiet, width))
+
+
+def snap_cut(quiet: np.ndarray, width: int, y: int, step: int, limit: int) -> int:
+    """y에서 step 방향(-1 위, +1 아래)으로 limit 안의 가장 가까운 자를 곳. 빈 줄 묶음 가운데 쪽(요소에서 조금 띄움).
+    없으면 그대로."""
+    if y <= 0 or y >= len(quiet):
+        return y
+    best = None
+    for a, b in gaps(quiet, width):
+        margin = min((b - a) // 2, 24)
+        cut = min(y, a + margin) if step < 0 else max(y, b - margin)
+        if a <= cut < b and 0 <= (y - cut) * -step <= limit:
+            if best is None or abs(cut - y) < abs(best - y):
+                best = cut
+    return y if best is None else best
+
+
+def edge_kind(quiet: np.ndarray, width: int, y: int) -> str:
+    """카드 끝 처리: end(캡처 끝), gap(요소 사이 빈 줄에서 자름), fade(빈 줄이 없어 바탕색으로 흐림)."""
+    if y <= 0 or y >= len(quiet):
+        return "end"
+    return "gap" if cut_ok(quiet, width, y) else "fade"
+
+
+def crop_box(path: str, width: int, top: int = 0, view_h: int | None = None,
+             snap: bool = True) -> tuple[int, int, dict]:
+    """카드로 보일 세로 구간(top, bottom)과 끝 처리 {"top", "bottom"}. snap이면 위·아래 끝을 요소 사이 빈 줄로 옮긴다
+    (아래는 위로, 위는 아래로 줄여 보이는 높이는 view_h 이하). 빈 줄을 못 찾은 끝과 훑는 중(snap 거짓)인 끝은
+    흐린다. 잘린 글줄이 카드 끝에 그대로 보이지 않게 한다."""
     shot = screenshot(path, width)
     h = min(view_h or shot.height, shot.height)
     top = max(0, min(top, shot.height - h))
-    im = shot.crop((0, top, width, top + h))
+    bottom = top + h
+    quiet = quiet_rows(path, width)
+    if snap and h < shot.height:
+        limit = h // 3
+        top = snap_cut(quiet, width, top, +1, limit)
+        bottom = snap_cut(quiet, width, bottom, -1, limit)
+    edges = {k: edge_kind(quiet, width, y) for k, y in (("top", top), ("bottom", bottom))}
+    if not snap:
+        edges = {k: "end" if v == "end" else "fade" for k, v in edges.items()}
+    return top, bottom, edges
+
+
+def card(path: str, width: int, top: int = 0, view_h: int | None = None, snap: bool = True) -> Image.Image:
+    """화면 캡처(폭 width)의 top부터 view_h 높이를 둥근 모서리·그림자 카드로. 바깥 여백 CARD_PAD.
+    끝은 crop_box대로 빈 줄에 맞추거나 흐린다."""
+    shot = screenshot(path, width)
+    top, bottom, edges = crop_box(path, width, top, view_h, snap)
+    im = shot.crop((0, top, width, bottom))
+    fade_edges(im, edges["top"] == "fade", edges["bottom"] == "fade")
     im.putalpha(card_mask(im.size))
     out = card_shadow(im.size).copy()
     out.alpha_composite(im, (CARD_PAD, CARD_PAD))
     return out
+
+
+def fade_edges(im: Image.Image, top: bool, bottom: bool) -> None:
+    """잘린 위·아래 끝 FADE 화소를 그 띠의 바탕색(중앙값)으로 덮어 간다(끝 줄은 바탕색만)."""
+    a = np.asarray(im.convert("RGB")).astype(np.float32)
+    n = min(FADE, a.shape[0] // 3)
+    ramp = np.linspace(0.0, 1.0, n, dtype=np.float32)[:, None, None]  # 0 = 안쪽 그대로, 1 = 끝 바탕색
+    if bottom:
+        bg = np.median(a[-n:].reshape(-1, 3), axis=0)
+        a[-n:] = a[-n:] * (1 - ramp) + bg * ramp
+    if top:
+        bg = np.median(a[:n].reshape(-1, 3), axis=0)
+        a[:n] = a[:n] * ramp[::-1] + bg * (1 - ramp[::-1])
+    im.paste(Image.fromarray(a.astype(np.uint8)).convert("RGBA"))
 
 
 def big_hook(topic: dict) -> bool:
@@ -269,9 +362,10 @@ class Reel:
         view_h = scene.get("view_h")  # 긴 캡처는 위에서 아래로 훑는다(카드 안 보이는 높이)
         full_h = screenshot(self.image(scene["image"]), width).height
         top = 0
-        if view_h and full_h > view_h:
+        scrolling = bool(view_h and full_h > view_h and scene.get("scroll", 1.0))
+        if scrolling:
             top = int((full_h - view_h) * ease(local / max(dur, 0.1)) * scene.get("scroll", 1.0))
-        card_im = card(self.image(scene["image"]), width, top, view_h)
+        card_im = card(self.image(scene["image"]), width, top, view_h, snap=not scrolling)
         if zoom != 1.0:
             card_im = card_im.resize((round(card_im.width * zoom), round(card_im.height * zoom)), Image.BILINEAR)
         cy = scene.get("y", 800)

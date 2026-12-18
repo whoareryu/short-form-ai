@@ -118,3 +118,88 @@ def run(folder: Path, codex: bool = True) -> dict:
     result["pass"] = not result["failed"]
     (folder / "judge.json").write_text(json.dumps(result, ensure_ascii=False, indent=1), encoding="utf-8")
     return result
+
+
+CARDS_KIND = ("CutPick 서비스 카드뉴스(정지 이미지 캐러셀, 장마다 1080×1440). 접촉 시트의 칸은 시각이 아니라 장 순서이고 "
+              "칸의 '#n'은 n번째 장이다. timeline의 from·to는 장 번호다. '첫 2초'는 첫 장(표지)이 넘기지 않게 붙잡는지로 본다. "
+              "소리가 없는 것이 정상이다. 위쪽 그림의 화면 캡처는 실제 서비스 화면이라 그 안의 작은 글자는 대본과 비교하지 않는다")
+
+
+def card_sheet(pngs: list[Path], dest: Path, cols: int = 4, cell: int = 360) -> Path:
+    """카드 장들을 한 장의 접촉 시트로(칸 왼쪽 위에 #n)."""
+    from PIL import Image, ImageDraw
+
+    from devlog.explainer.compose import font
+
+    h = round(cell * 1440 / 1080)
+    rows = -(-len(pngs) // cols)
+    sheet = Image.new("RGB", (cols * cell, rows * h), (0, 0, 0))
+    draw = ImageDraw.Draw(sheet)
+    for k, png in enumerate(pngs):
+        x, y = (k % cols) * cell, (k // cols) * h
+        sheet.paste(Image.open(png).convert("RGB").resize((cell, h)), (x, y))
+        draw.rectangle((x, y, x + 70, y + 40), fill=(0, 0, 0))
+        draw.text((x + 8, y + 4), f"#{k + 1}", font=font("Bold", 28), fill=(255, 230, 0))
+    sheet.save(dest, quality=88)
+    return dest
+
+
+def cards_ocr(folder: Path, slides: list[dict], read=ocrcheck.rapidocr_read) -> dict:
+    """장마다 OCR로 읽어 제목·부제·본문이 각각 ocrcheck.THRESHOLD 이상 맞는지, 웹 오류 문구가 없는지."""
+    rows, issues = [], []
+    for k, slide in enumerate(slides, 1):
+        lines = read(folder / f"slide-{k:02d}.png")
+        parts = [slide[key] for key in ("title", "sub", "body") if slide.get(key)]
+        for part in parts:
+            s = ocrcheck.score(part, lines)
+            rows.append({"slide": k, "text": part, "score": round(s, 3)})
+            if s < ocrcheck.THRESHOLD:
+                issues.append(f"{k}장 글 일치 {s:.2f} < {ocrcheck.THRESHOLD}: {part}")
+        for line in ocrcheck.error_lines(lines, parts):
+            issues.append(f"{k}장에 오류 문구: {line}")
+    return {"passed": not issues, "issues": issues, "parts": rows}
+
+
+def cards_codex(folder: Path, topic: dict, ocr: dict, judge=codexgate.judge_with_codex) -> dict:
+    pngs = sorted(folder.glob("slide-*.png"))
+    sheet = card_sheet(pngs, folder / "sheet.jpg")
+    slides = topic["slides"]
+    texts = {"hook": slides[0]["title"],
+             "timeline": [{"from": k, "to": k, "text": " / ".join(s[key] for key in ("title", "sub", "body") if s.get(key))}
+                          for k, s in enumerate(slides, 1)],
+             "caption": (folder / "caption.txt").read_text(encoding="utf-8"),
+             "ocr_check": [{"scene": r["slide"], "text": r["text"], "match": r["score"] >= ocrcheck.THRESHOLD}
+                           for r in ocr["parts"]]}
+    audio = {"sound": "없음(카드뉴스)"}
+    verdict = judge(sheet, texts, audio, CARDS_KIND)
+    rejudged, dropped = 0, []
+    if not verdict.passed and verdict.groundless:
+        rejudged = 1
+        verdict = judge(sheet, texts, audio, CARDS_KIND, note=verdict.groundless)
+    if not verdict.passed and verdict.groundless:
+        rest = [i for i in verdict.issues if i not in verdict.groundless]
+        dropped = verdict.groundless
+        verdict = codexgate.Verdict(not rest, rest)
+    return {"passed": verdict.passed, "issues": verdict.issues, "rejudged": rejudged, "dropped": dropped}
+
+
+def run_cards(folder: Path, topic: dict, edges: dict, codex: bool = True) -> dict:
+    """카드뉴스 판정: 자른 끝 처리(잘린 글줄·이름표가 끝에 보이지 않게: 화면 캡처는 gap·end·fade, 도식은 end·clear만)
+    → OCR → codex. judge.json."""
+    bad = {k: v for k, v in edges.items() if set(v.values()) - {"gap", "end", "fade", "clear"}}
+    result = {"edges": {"passed": not bad, "slides": edges}}
+    try:
+        result["ocr"] = cards_ocr(folder, topic["slides"])
+    except ocrcheck.OcrError as e:
+        result["ocr"] = {"passed": False, "issues": [str(e)], "parts": []}
+    if not codex:
+        result["codex"] = {"passed": False, "issues": [], "error": "codex를 건너뛰었다(--no-codex)"}
+    else:
+        try:
+            result["codex"] = cards_codex(folder, topic, result["ocr"])
+        except codexgate.CodexError as e:
+            result["codex"] = {"passed": False, "issues": [], "error": str(e)}
+    result["failed"] = [k for k in ("edges", "ocr", "codex") if not result[k]["passed"]]
+    result["pass"] = not result["failed"]
+    (folder / "judge.json").write_text(json.dumps(result, ensure_ascii=False, indent=1), encoding="utf-8")
+    return result

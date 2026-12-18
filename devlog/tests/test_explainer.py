@@ -8,7 +8,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from PIL import Image
+from PIL import Image, ImageDraw
 
 from devlog.explainer import blender, cards, compose, judge, timeline
 from devlog.explainer.topic import SITE, TOPICS, caption_text, dm_text, keyword_problems, load, problems
@@ -215,3 +215,58 @@ def test_seeded_voice_repeats_same_take():
     np.random.rand(5)  # 사이에 다른 무작위 호출이 있어도
     assert SeededVoice(raw, 0).seconds("프로필 링크에서 CutPick 써 보세요") == first
     assert SeededVoice(raw, 1).seconds("프로필 링크에서 CutPick 써 보세요") != first
+
+
+def _page(path: Path) -> Path:
+    """어두운 바탕에 글줄 묶음(두 줄 문단: 줄 사이 12화소, 문단 사이 60화소)이 있는 가짜 화면 캡처(폭 520)."""
+    im = Image.new("RGB", (520, 900), (24, 26, 30))
+    d = ImageDraw.Draw(im)
+    y = 40
+    while y < 860:
+        for _ in range(2):
+            for x in range(30, 480, 14):
+                d.rectangle((x, y, x + 8, y + 22), fill=(230, 230, 230))
+            y += 22 + 12
+        y += 60
+    im.save(path)
+    return path
+
+
+def test_card_crop_snaps_to_gap_between_paragraphs(tmp_path):
+    """요청한 아래 끝이 글줄·문단 안이면 문단 사이 빈 줄로 올린다. 글줄이 끝에 반쯤 걸리지 않는다."""
+    path = str(_page(tmp_path / "page.png"))
+    quiet = compose.quiet_rows(path, 520)
+    top, bottom, edges = compose.crop_box(path, 520, 0, 180)  # 180은 둘째 문단 첫 줄(168~190) 한가운데
+    assert edges == {"top": "end", "bottom": "gap"} and 96 <= bottom < 168  # 문단 사이(96~168)
+    assert quiet[bottom - 3:bottom + 3].all()
+    assert not compose.cut_ok(quiet, 520, 180) and not compose.cut_ok(quiet, 520, 68)  # 글줄, 문단 안 줄 사이(62~74)
+    _, _, scrolling = compose.crop_box(path, 520, 50, 300, snap=False)
+    assert scrolling == {"top": "fade", "bottom": "fade"}  # 훑는 카드는 끝을 흐린다
+
+
+def test_fade_edges_hides_cut_row():
+    im = Image.new("RGBA", (100, 300), (20, 20, 20, 255))
+    ImageDraw.Draw(im).rectangle((10, 280, 90, 299), fill=(255, 255, 255, 255))  # 끝에 걸린 글줄
+    compose.fade_edges(im, top=False, bottom=True)
+    assert im.getpixel((50, 299))[:3] == (20, 20, 20)  # 끝 줄은 바탕색만
+
+
+def test_diagram_edges_flags_cut_label():
+    still = Image.new("RGB", (200, 400), (150, 150, 150))
+    ImageDraw.Draw(still).rectangle((40, 290, 120, 320), fill=(30, 30, 30))  # 이름표 칩
+    assert cards.diagram_edges([still], (0, 100, 200, 300))["bottom"] == "cut"  # 칩 가운데를 자름
+    ok = cards.diagram_edges([still], (0, 100, 200, 340))
+    assert ok == {"top": "clear", "bottom": "clear", "left": "end", "right": "end"}
+    moved = Image.new("RGB", (200, 400), (150, 150, 150))
+    ImageDraw.Draw(moved).rectangle((40, 330, 120, 345), fill=(30, 30, 30))  # 카메라가 움직인 프레임
+    assert cards.diagram_edges([still, moved], (0, 100, 200, 340))["bottom"] == "cut"
+    assert cards.diagram_edges([still], (40, 100, 200, 340))["left"] == "cut"  # 그림 끝이 아니어도 칩이 걸치면
+    assert cards.diagram_edges([moved], None)["bottom"] == "end"
+
+
+def test_cards_ocr_scores_each_part(tmp_path):
+    slides = [{"title": "영상을 올려요", "sub": "30분 이하", "body": "갤러리에서 골라 올리면 돼요."}]
+    good = judge.cards_ocr(tmp_path, slides, read=lambda p: ["영상을 올려요", "30분 이하", "갤러리에서 골라", "올리면 돼요."])
+    assert good["passed"] and len(good["parts"]) == 3
+    bad = judge.cards_ocr(tmp_path, slides, read=lambda p: ["영상을 올려요", "This page couldn't load"])
+    assert not bad["passed"] and any("오류" in i for i in bad["issues"]) and any("일치" in i for i in bad["issues"])
