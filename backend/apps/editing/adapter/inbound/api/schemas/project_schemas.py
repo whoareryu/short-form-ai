@@ -15,7 +15,7 @@ ProjectStatusName = Literal[
     "awaiting_upload", "uploaded", "preprocessing", "awaiting_protagonist", "analyzing",
     "awaiting_transcript_review", "planning", "rendering", "done", "failed",
 ]
-ProjectKindName = Literal["video", "photo"]
+ProjectKindName = Literal["video", "photo", "travel"]
 MediaKindName = Literal["speech", "silent"]
 SubtitleStyleName = Literal["full_subtitle", "highlight"]
 FailureCodeName = Literal["job_failed", "lease_expired", "worker_unavailable", "source_too_long"]
@@ -61,6 +61,17 @@ class CreatePhotoProjectRequest(BaseModel):
     photos: list[PhotoRequest] = Field(min_length=1, max_length=5)
 
 
+class CreateTravelProjectRequest(BaseModel):
+    """여행일지: 사진 3~20장과 메모 1~500자. 위치는 사진에서 도시 이름만 뽑고 좌표는 받지도 두지도 않는다."""
+
+    model_config = _FORBID
+
+    prompt: Text = Field(min_length=1, max_length=500)
+    photos: list[PhotoRequest] = Field(min_length=3, max_length=20)
+    show_place: bool = True  # 글·영상에 도시 이름을 쓸지
+    blur: bool = True  # 주인공 말고 얼굴·번호판 흐림
+
+
 class TrackResponse(BaseModel):
     track_id: str
     thumbnail_url: str | None  # 또렷한 얼굴이 없는 트랙은 null(골라 나눌 수는 있지만 얼굴을 보여 줄 수 없다)
@@ -82,7 +93,8 @@ class PersonResponse(BaseModel):
 class ProjectResponse(BaseModel):
     id: UUID
     kind: ProjectKindName
-    prompt: str | None  # 사진 프로젝트의 프롬프트. 영상 프로젝트는 null
+    prompt: str | None  # 사진 프로젝트의 프롬프트, 여행일지의 메모. 영상 프로젝트는 null
+    show_place: bool  # 여행일지에서 도시 이름을 쓸지. 다른 종류는 false
     filename: str
     content_type: str
     size_bytes: int

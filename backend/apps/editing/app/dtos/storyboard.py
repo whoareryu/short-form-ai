@@ -12,6 +12,7 @@ HOOK_SECONDS = 1.5
 END_CARD_SECONDS = 2.5  # end_card.seconds를 생략했을 때의 기본값
 MIN_TOTAL_SECONDS = 15
 MAX_TOTAL_SECONDS = 30
+TRAVEL_MAX_TOTAL_SECONDS = 60  # 여행일지 영상 상한(장면은 3~20개)
 
 
 class Scene(BaseModel):
@@ -42,7 +43,13 @@ class Storyboard(BaseModel):
         return sum(s.seconds for s in self.scenes) + HOOK_SECONDS + self.end_card.seconds
 
 
-def validate_storyboard(sb: Storyboard, photo_count: int) -> None:
+class TravelStoryboard(Storyboard):
+    """여행일지 구성표. 키와 장면 규칙은 같고 장면 수만 3~20개다(길이 15~60초는 validate_storyboard가 본다)."""
+
+    scenes: Annotated[list[Scene], Field(min_length=3, max_length=20)]
+
+
+def validate_storyboard(sb: Storyboard, photo_count: int, max_total_seconds: float = MAX_TOTAL_SECONDS) -> None:
     """사진 번호와 전체 길이 규칙. 어기면 InvalidValue."""
     used = {s.photo for s in sb.scenes}
     if max(used) > photo_count:
@@ -50,5 +57,5 @@ def validate_storyboard(sb: Storyboard, photo_count: int) -> None:
     if len(used) < photo_count:
         raise InvalidValue("모든 사진이 한 번 이상 나와야 한다")
     total = sb.duration()
-    if not MIN_TOTAL_SECONDS <= total <= MAX_TOTAL_SECONDS:
-        raise InvalidValue(f"영상 길이는 {MIN_TOTAL_SECONDS}~{MAX_TOTAL_SECONDS}초여야 한다(지금 {total}초)")
+    if not MIN_TOTAL_SECONDS <= total <= max_total_seconds:
+        raise InvalidValue(f"영상 길이는 {MIN_TOTAL_SECONDS}~{max_total_seconds}초여야 한다(지금 {total}초)")

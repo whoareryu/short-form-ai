@@ -25,6 +25,7 @@ _P = "/api/v1/projects"
 _ERRORS = {
     ("post", _P): {401, 422, 429, 503},
     ("post", _P + "/photo"): {401, 422, 429, 503},
+    ("post", _P + "/travel"): {401, 422, 429, 503},
     ("get", _P): {401, 422},
     ("post", _P + "/{project_id}/upload-url"): {401, 404, 409, 422, 503},
     ("post", _P + "/{project_id}/upload-complete"): {401, 404, 409, 422, 429, 503},
