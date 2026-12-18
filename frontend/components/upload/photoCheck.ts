@@ -59,7 +59,10 @@ export function clipTypeOf(file: File): string | null {
 /** 클립(영상)인지. 형식을 모르는 영상 파일도 클립으로 보고 형식 안내를 띄운다. */
 export const isClip = (file: File) => clipTypeOf(file) !== null || file.type.startsWith("video/");
 
-/** 사진·클립 하나. duration: 클립 길이(초). 읽는 중이면 undefined, 못 읽었으면 null(작업자가 다시 본다). */
+/**
+ * 사진·클립 하나. duration: 클립 길이(초). 읽는 중이면 undefined, 못 읽었으면 null(작업자가 다시 본다).
+ * 길이 검사는 읽은 값만 본다. 읽는 중인 클립이 있으면 화면이 제출을 막고 기다린다.
+ */
 export type DiaryInput = { file: File; duration?: number | null };
 
 /**

@@ -74,7 +74,7 @@ const COPY: Record<
     draftKey: "cutpick.vlog.prompt",
     title: ["하루 찍은 조각을", "브이로그와 일기로"],
     desc: "그날 찍은 짧은 영상 여러 개를 올리면 찍은 순서대로 이은 15~60초 세로 브이로그와, 아침·낮·저녁으로 정리한 그날의 일기를 함께 만들어 드려요. 영상과 메모에 없는 일은 지어내지 않아요.",
-    empty: "그날 찍은 영상을 1개 이상 넣어 3개 이상 올려 주세요",
+    empty: "영상 1개 이상을 포함해 3개 이상 올려 주세요",
     hint: "찍은 시각 순서로 이어 붙여요. 영상이 1개 이상 있어야 하고, 사진을 섞어도 돼요. 여기에 끌어다 놓아도 돼요.",
     promptLabel: "어떤 하루였나요? (선택)",
     placeholder: "토요일 성수동 나들이. 아침엔 카페에 갔다가 오후엔 전시를 보고, 저녁엔 한강을 걸었어요",
@@ -106,6 +106,10 @@ export function DiaryScreen({ mode }: { mode: Mode }) {
   const [view, setView] = useState<View>({ k: "idle" });
   const [drag, setDrag] = useState(false);
   const [needLogin, setNeedLogin] = useState(false);
+  /** 서버에 프로젝트를 만들었으면 그 id. 그 뒤로는 입력·메모·설정을 바꾸지 못하게 잠근다(바꾸면 새 프로젝트가 생겨 업로드 대기 프로젝트가 남고 한도를 쓴다). */
+  const [createdId, setCreatedId] = useState<string | null>(null);
+  /** 제출 연타로 프로젝트가 둘 생기지 않게 상태 갱신을 기다리지 않고 막는다. */
+  const running = useRef(false);
   const me = useMe();
 
   useEffect(() => {
@@ -126,18 +130,21 @@ export function DiaryScreen({ mode }: { mode: Mode }) {
   }, []);
 
   const busy = view.k === "uploading";
+  const locked = busy || createdId !== null;
   const issues = diaryIssues(items, mode, t.empty);
   const text = prompt.trim();
   const needsPrompt = t.noPrompt !== null;
-  const ready = issues.length === 0 && (!needsPrompt || text.length > 0) && !busy;
   const clips = items.filter((x) => x.clip);
+  // 클립 길이를 읽는 중이면 3분·10분 검사를 할 수 없어 기다린다. 못 읽은 클립(null)은 작업자가 다시 본다
+  const measuring = clips.some((x) => x.duration === undefined);
+  const ready = issues.length === 0 && !measuring && (!needsPrompt || text.length > 0) && !busy;
   const clipSeconds = clips.reduce((sum, x) => sum + (x.duration ?? 0), 0);
   const totalBytes = items.reduce((sum, x) => sum + x.file.size, 0);
   const loadedBytes = items.reduce((sum, x) => sum + (prog[x.id]?.loaded ?? 0), 0);
   const pct = totalBytes ? Math.floor((loadedBytes / totalBytes) * 100) : 0;
 
   const add = (files: FileList | null) => {
-    if (!files?.length || busy) return;
+    if (!files?.length || locked) return;
     const next = Array.from(files).map((file) => {
       const url = URL.createObjectURL(file);
       urls.current.push(url);
@@ -148,6 +155,7 @@ export function DiaryScreen({ mode }: { mode: Mode }) {
     if (view.k === "error") setView({ k: "idle" });
   };
   const remove = (x: Item) => {
+    if (locked) return;
     URL.revokeObjectURL(x.url);
     setItems((prev) => prev.filter((y) => y !== x));
     setProg({});
@@ -156,8 +164,26 @@ export function DiaryScreen({ mode }: { mode: Mode }) {
     setItems((prev) => prev.map((x) => (x.id === id ? { ...x, duration } : x)));
   const mark = (id: number, s: ItemState) => setProg((prev) => ({ ...prev, [id]: s }));
 
+  /** 만든 프로젝트를 버리고 다시 고를 수 있게 푼다. 버린 프로젝트는 업로드 대기로 남았다가 저장소 규칙이 지운다. */
+  function restart() {
+    createdRef.current = null;
+    setCreatedId(null);
+    setProg({});
+    setView({ k: "idle" });
+  }
+
   async function submit() {
-    if (!ready) return;
+    if (!ready || running.current) return;
+    running.current = true;
+    try {
+      await upload();
+    } finally {
+      running.current = false;
+    }
+  }
+
+  async function upload() {
+    setView({ k: "uploading" });
     let me;
     try {
       me = await loadMe();
@@ -166,16 +192,19 @@ export function DiaryScreen({ mode }: { mode: Mode }) {
       return;
     }
     if (!me) {
+      setView({ k: "idle" });
       setNeedLogin(true);
       return;
     }
-    if (!me.nickname) return; // 닉네임 창(헤더의 NicknameGate)이 열려 있다. 정한 뒤 다시 누른다
+    if (!me.nickname) {
+      setView({ k: "idle" });
+      return; // 닉네임 창(헤더의 NicknameGate)이 열려 있다. 정한 뒤 다시 누른다
+    }
 
     const c = new AbortController();
     ctrl.current = c;
     const list = items;
     const key = JSON.stringify([list.map((x) => x.id), text, showPlace, blur]);
-    setView({ k: "uploading" });
     try {
       const prev = createdRef.current?.key === key ? createdRef.current : null;
       let cur: Created;
@@ -191,6 +220,7 @@ export function DiaryScreen({ mode }: { mode: Mode }) {
           : await createTravelProject({ prompt: text, photos: reqItems, show_place: showPlace, blur });
         cur = { key, created, uploads: [...created.uploads], issuedAt: Date.now(), done: new Set() };
         createdRef.current = cur;
+        setCreatedId(created.project.id);
       }
       const id = cur.created.project.id;
       const done = cur.done;
@@ -265,7 +295,7 @@ export function DiaryScreen({ mode }: { mode: Mode }) {
   }
 
   const onDragOver = (e: DragEvent) => {
-    if (busy || !e.dataTransfer.types.includes("Files")) return;
+    if (locked || !e.dataTransfer.types.includes("Files")) return;
     e.preventDefault();
     e.dataTransfer.dropEffect = "copy";
     setDrag(true);
@@ -277,7 +307,16 @@ export function DiaryScreen({ mode }: { mode: Mode }) {
   };
 
   const hasClip = clips.length > 0;
-  const missing = items.length === 0 ? t.empty : issues.length === 0 && needsPrompt && !text ? t.noPrompt : null;
+  const missing =
+    items.length === 0
+      ? t.empty
+      : issues.length > 0
+        ? null
+        : measuring
+          ? "영상 길이를 확인하고 있어요"
+          : needsPrompt && !text
+            ? t.noPrompt
+            : null;
 
   return (
     <>
@@ -358,13 +397,13 @@ export function DiaryScreen({ mode }: { mode: Mode }) {
                 className={`deck grid grid-cols-3 gap-2.5 rounded-xl border border-dashed p-2.5 sm:grid-cols-5 ${drag ? "border-accent-text" : "border-transparent"}`}
               >
                 {items.map((x, i) => (
-                  <Tile key={x.id} item={x} n={i + 1} state={prog[x.id]} busy={busy} onRemove={() => remove(x)} onDuration={(d) => setDuration(x.id, d)} />
+                  <Tile key={x.id} item={x} n={i + 1} state={prog[x.id]} busy={locked} onRemove={() => remove(x)} onDuration={(d) => setDuration(x.id, d)} />
                 ))}
                 {items.length < 20 && (
                   <button
                     type="button"
                     onClick={() => input.current?.click()}
-                    disabled={busy}
+                    disabled={locked}
                     className="flex aspect-square flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-line-strong text-[13px] font-semibold text-fg-muted transition-colors duration-150 disabled:opacity-40 [@media(hover:hover)]:hover:bg-raised [@media(hover:hover)]:hover:text-fg"
                   >
                     <span aria-hidden="true" className="text-[22px] leading-none">
@@ -395,7 +434,7 @@ export function DiaryScreen({ mode }: { mode: Mode }) {
                 maxLength={PROMPT_MAX}
                 value={prompt}
                 onChange={(e) => setPrompt(e.target.value)}
-                disabled={busy}
+                disabled={locked}
                 required={needsPrompt}
                 placeholder={t.placeholder}
                 className="resize-y rounded-[10px] border border-line-strong bg-bg px-3.5 py-3 text-[15px] font-normal leading-[1.6] text-fg placeholder:text-fg-subtle"
@@ -413,14 +452,14 @@ export function DiaryScreen({ mode }: { mode: Mode }) {
                 label="찍은 위치를 도시 이름으로 보여 주기"
                 checked={showPlace}
                 onChange={setShowPlace}
-                disabled={busy}
+                disabled={locked}
                 note={showPlace ? t.placeNote : "위치를 쓰지 않아요. 장소는 메모에 적은 만큼만 일기에 들어가요."}
               />
               <Switch
                 label="주인공 말고 얼굴·번호판 흐리기"
                 checked={blur}
                 onChange={setBlur}
-                disabled={busy}
+                disabled={locked}
                 danger={!blur}
                 note={
                   blur
@@ -439,10 +478,11 @@ export function DiaryScreen({ mode }: { mode: Mode }) {
             {view.k === "uploading" ? (
               <div className="flex flex-col gap-2.5">
                 <div className="flex items-baseline justify-between gap-3">
-                  <span className="text-[15px] font-semibold">
+                  {/* 화면 읽기 도구에는 하나씩 끝날 때만 읽힌다. 퍼센트는 진행 막대(progressbar)로 알 수 있다 */}
+                  <span className="text-[15px] font-semibold" aria-live="polite">
                     올리는 중 · {Object.values(prog).filter((s) => s.status === "done").length}/{items.length}
                   </span>
-                  <span className="font-mono text-[13px] tabular-nums text-fg-muted" aria-live="polite">
+                  <span className="font-mono text-[13px] tabular-nums text-fg-muted">
                     {pct}%
                   </span>
                 </div>
@@ -466,8 +506,26 @@ export function DiaryScreen({ mode }: { mode: Mode }) {
               </div>
             ) : (
               <div className="flex flex-col gap-2">
+                {createdId && (
+                  <p className="m-0 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-xl border border-line bg-raised px-4 py-3 text-[14px] text-fg-muted">
+                    이미 만든 프로젝트에 이어서 올려요. 사진·영상이나 메모, 설정을 바꾸려면 처음부터 다시 만들어 주세요.
+                    <button
+                      type="button"
+                      onClick={restart}
+                      className="inline-flex min-h-11 items-center font-semibold text-fg underline underline-offset-[3px]"
+                    >
+                      처음부터 다시 만들기
+                    </button>
+                  </p>
+                )}
                 <button type="submit" disabled={!ready} className={PRIMARY}>
-                  {view.k === "error" ? (view.retryFailed ? "못 올린 것만 다시 올리기" : "다시 시도") : t.submit}
+                  {view.k === "error"
+                    ? view.retryFailed
+                      ? "못 올린 것만 다시 올리기"
+                      : "다시 시도"
+                    : createdId
+                      ? "이어서 올리기"
+                      : t.submit}
                 </button>
                 {missing && <span className="text-center text-[13px] text-fg-muted">{missing}</span>}
                 <span className="text-center text-[13px] text-fg-subtle">
