@@ -1,0 +1,64 @@
+# 카드뉴스 2: 이렇게 써요(고정 게시물). 화면은 예시 데이터로 찍은 우리 화면(worker/out/screens/auto)과 공개 화면.
+kind: cards
+slides:
+  - badge: 사용법
+    title: 숏폼 만들기, 딱 3단계예요
+    sub: 올리기 → 기다리기 → 받기
+    body: 화면 순서대로 따라 해 보세요. 화면 속 영상과 이름은 예시 데이터예요.
+    image: worker/out/screens/auto/result.png
+    top: 120
+    view_h: 640
+  - badge: "1"
+    title: 만들 것을 먼저 골라요
+    sub: 영상 편집 · 영상 제작 · 여행일지
+    body: 긴 영상을 숏폼으로 자를지, 사진으로 홍보 영상을 만들지, 여행일지를 만들지 고르면 돼요.
+    image: worker/out/screens/auto/upload.png
+    view_h: 640
+  - badge: "1"
+    title: 영상을 올려요
+    sub: 30분, 1080p 이하
+    body: 갤러리나 파일에서 골라 올리면 돼요. 처리는 보통 5~15분 걸려요.
+    image: worker/out/screens/auto/upload.png
+    top: 400
+    view_h: 640
+  - badge: "1"
+    title: 주인공을 골라요
+    sub: 같은 사람은 합칠 수 있어요
+    body: AI가 찾은 사람 가운데 주인공을 고르면 다른 얼굴은 흐리게 가려요.
+    image: worker/out/screens/auto/protagonist.png
+  - badge: "2"
+    title: 진행 단계를 보며 기다려요
+    sub: 전처리 → 분석 → 숏폼 구성 → 렌더링
+    body: 지금 어느 단계인지 화면에 계속 보여요. 말이 있는 영상은 중간에 자막을 한 번 검토해요.
+    image: worker/out/screens/auto/processing.png
+  - badge: "2"
+    title: 잘못 들린 말만 고쳐요
+    sub: 자막 검토
+    body: 문장을 누르면 그 장면으로 이동해요. 고친 자막이 그대로 숏폼에 들어가요.
+    image: worker/out/screens/auto/transcript.png
+  - badge: "3"
+    title: 숏폼 여러 편을 받아요
+    sub: 제목은 결과 화면에서 고쳐요
+    body: 숏폼마다 첫 화면 제목과 자막이 들어가 있어요. 제목을 고치면 그 숏폼만 다시 만들어요.
+    image: worker/out/screens/auto/result.png
+  - badge: 댓글
+    title: 댓글에 '사용법' 남겨 주세요
+    sub: 정리한 자료를 DM으로 보내 드려요
+    body: 바로 써 보려면 프로필 링크에서 CutPick을 열어 보세요.
+    image: worker/out/screens/auto/login.png
+caption: |
+  숏폼 만들기, 딱 3단계예요.
+  1. 올리기: 만들 것을 고르고 영상을 올려요. 주인공을 고르면 다른 얼굴은 흐려 줘요.
+  2. 기다리기: 진행 단계가 보이고, 말이 있는 영상은 자막을 한 번 검토해요.
+  3. 받기: 숏폼 여러 편이 나오고, 제목은 결과 화면에서 고칠 수 있어요.
+  댓글에 '사용법'라고 남기면 정리한 자료를 DM으로 보내 드려요.
+  바로 써 보려면 프로필 링크에서 CutPick을 열어 보세요.
+keyword: 사용법
+dm: |
+  CutPick 사용법을 정리해 보내 드려요.
+  1. https://cutpick.co.kr 에서 카카오나 구글 계정으로 로그인해요. 처음 로그인하면 계정이 만들어져요.
+  2. 만들 것(영상 편집·영상 제작·여행일지)을 고르고 파일을 올려요. 긴 영상은 30분·1080p 이하예요.
+  3. 영상 편집은 주인공을 고르면 다른 얼굴은 흐리게 가려 줘요.
+  4. 만드는 동안 전처리·분석·숏폼 구성·렌더링 중 어디쯤인지 보여요. 처리는 보통 5~15분 걸려요.
+  5. 다 되면 숏폼 여러 편을 받고, 첫 화면 제목은 결과 화면에서 고칠 수 있어요.
+hashtags: ["#CutPick", "#숏폼편집", "#AI영상편집", "#사용법", "#사이드프로젝트"]

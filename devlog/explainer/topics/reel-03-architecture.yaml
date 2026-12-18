@@ -1,0 +1,89 @@
+# 설명 릴스 3: 아키텍처 설계 방식.
+# 사실 근거: docs/ARCHITECTURE.md 1장(Vercel Next.js → Cloudflare Tunnel → 온프레미스 WSL PC FastAPI, Postgres
+# editing_jobs 큐, 작업자 HTTPS 폴링, R2 presigned URL로 읽기·쓰기, 브라우저도 presigned 업로드), 4장(BC: editing·identity·admin,
+# BC끼리는 import하지 않고 ID로만 참조). 형식: docs/design/reels-reference.md 5장(도식 카드가 한 칸씩 채워진다).
+kind: reel
+hook: 백엔드는 PC 한 대에서 돌아요
+source: 근거 · CutPick 저장소 docs/ARCHITECTURE.md 1·4장
+voice_seed: 1  # 음성 테이크(make.SeededVoice). 0~3 가운데 explainer_check를 모두 통과한 첫 테이크
+progress:
+  - {label: 요청 길, at: 1}
+  - {label: 작업 큐, at: 3}
+  - {label: 저장소, at: 5}
+lines:
+  - text: 백엔드는 PC 한 대에서 돌아요
+  - text: 하나, 화면만 클라우드에 올렸어요
+  - text: 요청은 터널을 지나 서버로 와요
+  - text: 둘, 할 일은 DB 표에 줄을 서요
+  - text: 작업자가 물어보고 일을 가져가요
+  - text: 셋, 영상은 저장소와 바로 주고받아요
+  - text: 기능마다 칸을 나눠 코드가 안 섞여요
+  - text: 댓글에 '구조' 남기면 자료 드려요
+    say: 댓글에 구조 남기면 자료 드려요
+  - text: 프로필 링크에서 CutPick 써 보세요
+scenes:
+  - kind: title
+    lines: [0]
+    image: capture:home
+    width: 600
+    view_h: 700
+    scroll: 0
+    y: 1080
+  - kind: diagram
+    lines: [1, 2, 3, 4, 5]
+    camera:
+      - {at: start, loc: [0.7, -23, 4.2], look: [0, 0, 2.1], lens: 60}
+      - {at: end, loc: [-0.5, -22.5, 3.9], look: [0, 0, 2.0], lens: 60}
+    nodes:
+      - {id: web, shape: block, pos: [0, 0, 5.4], dims: [1.7, 0.5, 0.45], color: "#F4F1EA", at: [1, 0.3], label: 화면, sub: Next.js · Vercel, side: right, dx: 150}
+      - {id: tun, shape: disc, pos: [0, 0, 4.4], size: 0.22, color: "#F4F1EA", at: [2, 0.0], label: 터널, sub: Cloudflare Tunnel, side: right, dx: 66}
+      - {id: api, shape: block, pos: [0, 0, 3.4], dims: [1.7, 0.55, 0.45], color: "#D9825B", at: [2, 0.7], label: 백엔드, sub: FastAPI · WSL PC, side: right, dx: 150}
+      - {id: db, shape: disc, pos: [-1.8, 0, 2.1], size: 0.36, color: "#F4F1EA", at: [3, 0.3], label: 작업 큐, sub: editing_jobs 표, dy: 98}
+      - {id: wk, shape: block, pos: [2.0, 0, 0.9], dims: [1.3, 0.5, 0.45], color: "#EBC1A8", at: [4, 0.0], label: GPU 작업자, sub: HTTP 폴링, dy: 90}
+      - {id: r2, shape: block, pos: [-0.2, 0, 0.9], dims: [1.5, 0.5, 0.45], color: "#F4F1EA", at: [5, 0.2], label: R2 저장소, sub: presigned URL, dy: 90}
+      - {id: wa, shape: ball, pos: [-3.2, 0, 5.4], size: 0.07, color: "#F4F1EA", at: [5, 0.35]}
+      - {id: wb, shape: ball, pos: [-3.2, 0, 0.9], size: 0.07, color: "#F4F1EA", at: [5, 0.6]}
+    links:
+      - {a: web, b: tun, at: [2, 0.0]}
+      - {a: tun, b: api, at: [2, 0.4]}
+      - {a: api, b: db, at: [3, 0.0], joints: [0.5]}
+      - {a: wk, b: api, at: [4, 0.0], joints: [0.5]}
+      - {a: wk, b: r2, at: [5, 0.0]}
+      - {a: web, b: wa, at: [5, 0.25], dur: 0.25}
+      - {a: wa, b: wb, at: [5, 0.45], dur: 0.35}
+      - {a: wb, b: r2, at: [5, 0.75], dur: 0.25}
+    packets:
+      - {path: [wk, api, wk], at: [4, 0.6], dur: 1.1, color: "#D9825B", size: 0.13}
+      - {path: [web, wa, wb, r2], at: [5, 1.0], dur: 0.9, color: "#D9825B", size: 0.13}
+  - kind: diagram
+    lines: [6, 7, 8]
+    camera:
+      - {at: start, loc: [0.0, -21, 3.4], look: [0, 0, 1.6], lens: 60}
+      - {at: end, loc: [0.5, -22.5, 3.6], look: [0, 0, 1.6], lens: 60}
+    nodes:
+      - {id: ed, shape: block, pos: [-1.9, 0, 1.6], dims: [1.5, 0.9, 0.6], color: "#D9825B", at: 0.1, label: editing, sub: 영상 작업, dy: 125}
+      - {id: idn, shape: block, pos: [0, 0, 1.6], dims: [1.5, 0.9, 0.6], color: "#F4F1EA", at: 0.35, label: identity, sub: 로그인, dy: 125}
+      - {id: adm, shape: block, pos: [1.9, 0, 1.6], dims: [1.5, 0.9, 0.6], color: "#F4F1EA", at: 0.6, label: admin, sub: 관리 화면, dy: 125}
+    chips:
+      - {text: 서로 import하지 않고 ID로만 불러요, x: 540, y: 520, at: 0.9}
+      - {text: 댓글 키워드 · 구조, x: 330, y: 1258, at: [7, 0.0]}
+      - {text: 프로필 링크 · cutpick.co.kr, x: 720, y: 1258, at: [8, 0.0], accent: true}
+caption: |
+  CutPick 백엔드는 PC 1대에서 돌아요. 구조를 3가지로 나눠 볼게요.
+  1. 화면은 Vercel에 올린 Next.js이고, 요청은 Cloudflare Tunnel을 지나 이 PC의 FastAPI로 와요.
+  2. 할 일은 Postgres 표 하나(editing_jobs)에 줄을 서고, GPU 작업자가 HTTP로 물어보고 가져가요.
+  3. 영상은 백엔드를 거치지 않고 R2 서명 주소로 바로 올리고 받아요.
+  백엔드 코드는 기능마다 칸(BC)을 나눠 서로 import하지 않아요.
+  댓글에 '구조'라고 남기면 정리한 자료를 DM으로 보내 드려요.
+  바로 써 보려면 프로필 링크에서 CutPick을 열어 보세요.
+keyword: 구조
+dm: |
+  CutPick 구조를 정리해 보내 드려요.
+  화면: Next.js를 Vercel에 올렸어요.
+  백엔드: FastAPI가 온프레미스 WSL PC 한 대에서 돌고, 요청은 Cloudflare Tunnel을 지나 들어와요.
+  작업 큐: 할 일은 Postgres editing_jobs 표에 줄을 서고, GPU 작업자가 HTTP로 물어보고 가져가요.
+  파일: 영상은 R2 presigned URL로 백엔드를 거치지 않고 주고받아요.
+  처리: preprocess → analyze → plan → render, 실패하면 그 단계부터 다시 해요.
+  코드: 기능마다 BC(editing·identity·admin)로 나눠 서로 import하지 않아요.
+  써 보기: https://cutpick.co.kr
+hashtags: ["#CutPick", "#개발일지", "#시스템설계", "#아키텍처", "#사이드프로젝트"]
