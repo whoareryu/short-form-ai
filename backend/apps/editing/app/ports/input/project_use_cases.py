@@ -9,6 +9,7 @@ from apps.editing.app.dtos.project_dtos import (
     CreatedPhotoProjectDto,
     CreatedProjectDto,
     CreatePhotoProjectCommand,
+    CreateTravelProjectCommand,
     CreateProjectCommand,
     EditHookTitleCommand,
     EditPostCommand,
@@ -32,6 +33,11 @@ class CreateProject(ABC):
 class CreatePhotoProject(ABC):
     @abstractmethod
     def execute(self, cmd: CreatePhotoProjectCommand) -> CreatedPhotoProjectDto: ...
+
+
+class CreateTravelProject(ABC):
+    @abstractmethod
+    def execute(self, cmd: CreateTravelProjectCommand) -> CreatedPhotoProjectDto: ...
 
 
 class CompleteUpload(ABC):

@@ -28,6 +28,10 @@ WORKING_STATUSES = frozenset({
 class ProjectKind(StrEnum):
     VIDEO = "video"
     PHOTO = "photo"
+    TRAVEL = "travel"  # 여행일지(사진만). 사진 홍보 영상과 같은 compose → promo_render를 탄다
+
+
+PHOTO_KINDS = (ProjectKind.PHOTO, ProjectKind.TRAVEL)  # 원본 영상 대신 사진을 올리는 종류
 
 
 class MediaKind(StrEnum):
