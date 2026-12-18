@@ -56,10 +56,15 @@
 <!-- progress:start -->
 ## 진행 현황
 
-2026-12-01에 시작해 2026-12-18 기준 18일째, 머지된 PR 139개.
+2026-12-01에 시작해 2026-12-18 기준 18일째, 머지된 PR 144개.
 
-최근 7일(2026-12-12 ~ 2026-12-18) 머지된 PR 139개:
+최근 7일(2026-12-12 ~ 2026-12-18) 머지된 PR 144개:
 
+- [#146](https://github.com/whoareryu/short-form-ai/pull/146) docs: 인스타 릴스·카드뉴스 레퍼런스 분석
+- [#145](https://github.com/whoareryu/short-form-ai/pull/145) chore: README 주간 갱신을 운영 PC 사용자 타이머로 옮김
+- [#143](https://github.com/whoareryu/short-form-ai/pull/143) fix\(worker\): /video 숏폼 결과에 원본 위치·촬영 시각·챕터를 옮기지 않기
+- [#142](https://github.com/whoareryu/short-form-ai/pull/142) docs: 영상 여행일지·브이로그\(③\) 설계 문서
+- [#141](https://github.com/whoareryu/short-form-ai/pull/141) docs: README를 지금 기능에 맞게 고치고 진행 현황 매주 자동 갱신
 - [#140](https://github.com/whoareryu/short-form-ai/pull/140) feat\(frontend\): 여행일지\(사진만\) 열기 — /travel 업로드, 일기 카드, 처리방침
 - [#139](https://github.com/whoareryu/short-form-ai/pull/139) feat\(worker\): 여행일지 compose\(EXIF·도시 이름·흐림·EXIF 지움·일기\)와 음성 없는 promo\_render
 - [#138](https://github.com/whoareryu/short-form-ai/pull/138) feat\(editing\): 여행일지\(사진만\) 프로젝트 만들기·compose·렌더 payload \(백엔드\)
@@ -70,12 +75,7 @@
 - [#133](https://github.com/whoareryu/short-form-ai/pull/133) feat\(editing\): 숏폼·사진 홍보 결과에 글\(제목·캡션·해시태그\) 저장·조회·고치기
 - [#132](https://github.com/whoareryu/short-form-ai/pull/132) feat\(frontend\): 카테고리 메뉴와 첫 화면 개편\(숏폼·릴스, 마케팅 영상, 브이로그, 여행일지\)
 - [#131](https://github.com/whoareryu/short-form-ai/pull/131) feat\(devlog\): 전후 비교 릴스 다시 짜기\(첫 2초 화면 가득·숫자 대조·워터마크 확인 필수·출처는 영상 끝\)
-- [#130](https://github.com/whoareryu/short-form-ai/pull/130) feat\(worker,devlog,studio\): 릴스 첫 2초 구도 바꾸기·개발 일지 첫 장면·자막 크기·오류 화면 거르기
-- [#129](https://github.com/whoareryu/short-form-ai/pull/129) feat\(studio\): 상품 변형에 맞는 기획만 붙이기·접지 그림자·배경 제거 모델 배포
-- [#128](https://github.com/whoareryu/short-form-ai/pull/128) feat\(devlog\): 게시 전 판정에 화면 글자 OCR 대조와 근거 없는 지적 거르기
-- [#127](https://github.com/whoareryu/short-form-ai/pull/127) feat\(devlog,studio\): 릴스 새 디자인·효과음과 힘 있는 음성·입말 제목·게시 전 codex 판정
-- [#126](https://github.com/whoareryu/short-form-ai/pull/126) feat\(worker\): 번호판 자동 흐림\(기본 켬\)과 화면·처리방침 안내
-- 그 밖에 124개
+- 그 밖에 129개
 
 이 영역은 `harness/tools/update_readme_progress.py`가 매주 채운다(`.github/workflows/readme-weekly.yml`).
 <!-- progress:end -->
