@@ -1,0 +1,11 @@
+# README 진행 현황 주간 갱신. 사용자 단위(sudo 없음): cp harness/deploy/cutpick-readme-weekly.* ~/.config/systemd/user/
+# → systemctl --user daemon-reload → systemctl --user enable --now cutpick-readme-weekly.timer
+# 로그: journalctl --user -u cutpick-readme-weekly. 손으로 한 번: systemctl --user start cutpick-readme-weekly
+[Unit]
+Description=CutPick README 진행 현황 주간 갱신
+After=network-online.target
+
+[Service]
+Type=oneshot
+Environment=PATH=/home/whoareryu/.local/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=/home/whoareryu/srv/short-form/harness/tools/readme_weekly.sh
