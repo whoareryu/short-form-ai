@@ -5,7 +5,7 @@ from datetime import datetime, timedelta
 from sqlalchemy import Date, case, cast, exists, extract, func, or_, select
 from sqlalchemy.orm import Session
 
-from apps.admin.adapter.outbound.readers._tables import jobs, projects, users
+from apps.admin.adapter.outbound.readers._tables import PHOTO_KINDS, jobs, projects, users
 from apps.admin.app.dtos.insight_dtos import (
     DailyCount,
     FailureCount,
@@ -51,7 +51,7 @@ class SqlServiceMetricsReader(ServiceMetricsReader):
             select(
                 func.count().label("projects"),
                 func.count().filter(projects.c.kind == "video").label("video_projects"),
-                func.count().filter(projects.c.kind == "photo").label("photo_projects"),
+                func.count().filter(projects.c.kind.in_(PHOTO_KINDS)).label("photo_projects"),
                 func.count().filter(projects.c.status == "done").label("done"),
                 func.count().filter(projects.c.status == "failed").label("failed"),
                 func.coalesce(func.sum(projects.c.size_bytes), 0).label("uploaded_bytes"),
@@ -71,8 +71,8 @@ class SqlServiceMetricsReader(ServiceMetricsReader):
             entry = days.setdefault(day, DailyCount(day=day))
             if kind == "video":
                 entry.video_projects = n
-            elif kind == "photo":
-                entry.photo_projects = n
+            elif kind in PHOTO_KINDS:
+                entry.photo_projects += n
         return [days[d] for d in sorted(days)]
 
     def _failures(self, since: datetime) -> list[FailureCount]:

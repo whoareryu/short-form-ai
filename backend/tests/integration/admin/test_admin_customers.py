@@ -185,6 +185,24 @@ def test_insights_counts(client, db_session):
     assert client.get(f"{ADMIN}/insights", params={"range": "1y"}).status_code == 422
 
 
+def test_travel_projects_count_as_photo(client, db_session):
+    """여행일지(travel)는 사진 계열이라 photo_projects에 센다. 화면 합계(영상 + 사진)가 전체 수와 맞는다."""
+    before = client.get(f"{ADMIN}/insights", params={"range": "7d"}).json()
+    user = add_user(db_session, email=None, created=NOW - timedelta(hours=1))
+    add_project(db_session, user, kind="travel", status="done", size=10)
+    add_project(db_session, user, kind="photo", status="done", size=10)
+    db_session.flush()
+
+    row = next(item for item in client.get(f"{ADMIN}/users").json()["items"] if item["id"] == str(user))
+    assert (row["stats"]["projects"], row["stats"]["video_projects"], row["stats"]["photo_projects"]) == (2, 0, 2)
+    after = client.get(f"{ADMIN}/insights", params={"range": "7d"}).json()
+    assert after["totals"]["photo_projects"] - before["totals"]["photo_projects"] == 2
+
+    def daily_photo(body):
+        return sum(d["photo_projects"] for d in body["daily"])
+    assert daily_photo(after) - daily_photo(before) == 2
+
+
 def test_weekly_reports_not_connected_by_default(client):
     assert client.get(f"{ADMIN}/insights/weekly-reports").json() == {"connected": False, "reports": []}
 

@@ -19,6 +19,9 @@ projects = table(
     column("failure_code", String), column("retry_count", Integer),
     column("created_at", DateTime(timezone=True)), column("updated_at", DateTime(timezone=True)),
 )
+# 사진 계열 프로젝트 종류(사진 홍보, 여행일지). 관리 화면은 photo_projects 하나로 센다(영상 + 사진 = 전체)
+PHOTO_KINDS = ("photo", "travel")
+
 jobs = table(
     "editing_jobs",
     column("kind", String), column("status", String), column("attempts", Integer),
