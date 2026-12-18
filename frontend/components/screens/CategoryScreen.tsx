@@ -13,7 +13,7 @@ import { Steps } from "@/components/landing/Steps";
 import { Reveal, Tilt } from "@/components/landing/Tilt";
 import { ARROW, Icon, PRIMARY, SECONDARY, WRAP } from "@/components/landing/ui";
 
-/** 오른쪽 그림: 숏폼은 편집기 창(HeroDeck), 마케팅 영상은 사진 → 홍보 영상(PhotoReel), 준비 중은 받게 될 구성 그림. */
+/** 오른쪽 그림: 숏폼은 편집기 창(HeroDeck), 마케팅 영상은 사진 → 홍보 영상(PhotoReel), 나머지(여행일지, 준비 중)는 받게 될 구성 그림. */
 function Stage({ c }: { c: Category }) {
   if (c.slug === "shorts") return <HeroDeck />;
   return (
@@ -94,6 +94,8 @@ export function CategoryScreen({ c }: { c: Category }) {
 
         {c.slug === "shorts" && <Steps />}
 
+        {/* 만들 수 있는데 아직 실제 결과물 예시가 없으면(여행일지) 예시 칸을 두지 않는다. 가짜 예시를 채우지 않는다 */}
+        {!(c.ready && c.clips.length === 0) && (
         <section aria-labelledby="cat-examples" className="scene overflow-x-clip border-t border-line bg-paper">
           <div className={`${WRAP} flex flex-col gap-10 py-20 md:gap-12 md:py-28`}>
             <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between md:gap-10">
@@ -120,6 +122,7 @@ export function CategoryScreen({ c }: { c: Category }) {
             </Reveal>
           </div>
         </section>
+        )}
       </main>
       <SiteFooter />
     </>

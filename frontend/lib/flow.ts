@@ -12,9 +12,12 @@ export type Screen = "upload_incomplete" | "processing" | "protagonist" | "trans
 export const STAGES: JobKind[] = ["preprocess", "analyze", "plan", "render"];
 const PHOTO_STAGES: JobKind[] = ["compose", "promo_render"];
 
+/** 사진으로 만드는 프로젝트(사진 홍보, 여행일지). 둘 다 compose → promo_render를 거친다. */
+export const fromPhotos = (p: Project) => p.kind !== "video";
+
 /** 프로젝트 종류에 맞는 처리 단계 목록. */
 export function stagesOf(p: Project): JobKind[] {
-  return p.kind === "photo" ? PHOTO_STAGES : STAGES;
+  return fromPhotos(p) ? PHOTO_STAGES : STAGES;
 }
 
 export function screenOf(status: ProjectStatus): Screen {
@@ -48,7 +51,7 @@ export function screenOf(status: ProjectStatus): Screen {
 /** 처리 대기 화면에서 진행 중인 단계(stagesOf의 위치). 처리 상태가 아니면 -1. */
 export function activeStage(p: Project): number {
   const at: Partial<Record<ProjectStatus, number>> =
-    p.kind === "photo"
+    fromPhotos(p)
       ? { uploaded: 0, planning: 0, rendering: 1 }
       : { uploaded: 0, preprocessing: 0, analyzing: 1, planning: 2, rendering: 3 };
   return at[p.status] ?? -1;
@@ -56,7 +59,7 @@ export function activeStage(p: Project): number {
 
 /** 실패했는데 실패 단계를 모르면 undefined: 틀린 단계에 실패를 찍지 않도록 단계 표시를 숨긴다. */
 export function stepperOf(p: Project): StepperState | undefined {
-  if (p.kind === "photo") return photoStepper(p);
+  if (fromPhotos(p)) return photoStepper(p);
   const skipped = p.media_kind === "silent";
   const analyzeStep = skipped ? 3 : 2; // 무음 영상은 자막 검토를 건너뛴다
   const step: Record<ProjectStatus, number> = {
@@ -80,7 +83,7 @@ export function stepperOf(p: Project): StepperState | undefined {
   return { step: step[p.status], skipped, failedAt: -1 };
 }
 
-/** 사진 프로젝트: 0 올리기 · 1 구성(compose) · 2 만들기(promo_render) · 3 완료. */
+/** 사진 프로젝트(홍보, 여행일지): 0 올리기 · 1 구성(compose) · 2 만들기(promo_render) · 3 완료. */
 function photoStepper(p: Project): StepperState | undefined {
   const labels = PHOTO_STEPS;
   if (p.status === "failed") {

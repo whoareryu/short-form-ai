@@ -112,8 +112,8 @@ export function LandingScreen() {
               </div>
               <div className="flex flex-col items-start gap-4 lg:pb-2">
                 <p className="m-0 max-w-[28em] text-[16px] leading-[1.7] text-fg-muted [text-wrap:pretty] md:text-[17px]">
-                  만들 것을 고르면 거기에 맞게 영상을 다듬고 글도 함께 붙여 드려요. 숏폼과 마케팅 영상은 지금 바로 만들 수 있고, 브이로그와
-                  여행일지는 준비하고 있어요.
+                  만들 것을 고르면 거기에 맞게 영상을 다듬고 글도 함께 붙여 드려요. 숏폼, 마케팅 영상, 여행일지는 지금 바로 만들 수 있고,
+                  브이로그는 준비하고 있어요.
                 </p>
                 <IntroReplay className="inline-flex h-11 items-center gap-2 text-[14px] font-semibold text-fg-muted transition-colors duration-150 [@media(hover:hover)]:hover:text-fg" />
               </div>
@@ -154,7 +154,7 @@ export function LandingScreen() {
                   className="grid gap-6 border-t border-line py-10 first:border-t-0 first:pt-0 last:pb-0 md:py-12 lg:grid-cols-[19rem_minmax(0,1fr)] lg:gap-12"
                 >
                   <RowHead c={c} n={i} />
-                  {c.ready ? (
+                  {c.ready && c.clips.length > 0 ? (
                     <ul className="-mx-5 m-0 flex list-none snap-x snap-mandatory gap-3 overflow-x-auto px-5 pb-2 md:mx-0 md:grid md:grid-cols-5 md:gap-4 md:overflow-visible md:px-0 md:pb-0">
                       {c.clips.map((clip) => (
                         <li key={clip.name} className="w-[44%] flex-none snap-start min-[480px]:w-[34%] md:w-auto">
@@ -168,16 +168,17 @@ export function LandingScreen() {
                         <PlannedStage kind={c.slug === "vlog" ? "vlog" : "travel"} size="md" />
                       </div>
                       <div className="flex flex-col gap-3">
-                        <p className="m-0 font-semibold text-fg">아직 만들 수 없어요</p>
+                        <p className="m-0 font-semibold text-fg">{c.ready ? "예시를 준비하고 있어요" : "아직 만들 수 없어요"}</p>
                         <p className="m-0 text-[15px] leading-[1.7] text-fg-muted [text-wrap:pretty]">
-                          그림은 받게 될 구성을 그린 거예요. 실제 예시는 준비가 끝나면 이 자리에 올려 둘게요. 그동안 찍어 둔 영상은
-                          숏폼으로 먼저 만들어 볼 수 있어요.
+                          {c.ready
+                            ? "그림은 받게 될 구성을 그린 거예요. 실제로 만든 예시는 곧 이 자리에 올려 둘게요. 지금 바로 만들어 볼 수 있어요."
+                            : "그림은 받게 될 구성을 그린 거예요. 실제 예시는 준비가 끝나면 이 자리에 올려 둘게요. 그동안 찍어 둔 영상은 숏폼으로 먼저 만들어 볼 수 있어요."}
                         </p>
                         <Link
-                          href="/c/shorts"
+                          href={c.ready && c.href ? c.href : "/c/shorts"}
                           className="inline-flex h-11 items-center gap-1.5 self-start text-[15px] font-semibold text-accent-text no-underline underline-offset-[3px] [@media(hover:hover)]:hover:underline"
                         >
-                          숏폼·릴스로 먼저 만들기
+                          {c.ready && c.cta ? c.cta : "숏폼·릴스로 먼저 만들기"}
                           <Icon d={ARROW} className="hot-nudge" />
                         </Link>
                       </div>

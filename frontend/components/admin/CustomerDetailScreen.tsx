@@ -20,7 +20,7 @@ import type { CustomerDetail, RevealedEmail, RevealEmailRequest } from "@/contra
 import { api } from "@/lib/api";
 import { shortId } from "@/lib/format";
 
-const KIND: Record<string, string> = { video: "영상", photo: "사진" };
+const KIND: Record<string, string> = { video: "영상", photo: "사진", travel: "여행일지" };
 
 /** /admin/users/[id]: 한 사용자의 집계와 프로젝트 상태. 파일 이름·자막·요청문·미리보기는 없다. */
 export function CustomerDetailScreen({ id }: { id: string }) {

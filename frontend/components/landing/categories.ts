@@ -3,7 +3,7 @@ import { CLIPS, type Clip } from "@/components/landing/media";
 /**
  * 위쪽 메뉴와 첫 화면의 카테고리 넷. 메뉴 순서, 카테고리 화면(/c/<slug>) 글, 예시 영상을 바꿀 때는 이 파일만 고친다.
  * ready: 지금 엔진으로 만들 수 있으면 true이고 href(기존 흐름)로 보낸다. false면 화면은 설명과 "준비 중"만 보이고 올리기 단추를 두지 않는다.
- * clips: ready면 이 카테고리로 만든 결과물, 준비 중이면 "지금은 숏폼으로 먼저" 예시(숏폼으로 만든 것이라고 적어 보인다).
+ * clips: ready면 이 카테고리로 만든 결과물(아직 없으면 빈 목록, 받게 될 구성 그림을 대신 보인다), 준비 중이면 "지금은 숏폼으로 먼저" 예시(숏폼으로 만든 것이라고 적어 보인다).
  */
 export type CategorySlug = "shorts" | "marketing" | "vlog" | "travel";
 
@@ -22,7 +22,7 @@ export type Category = {
   /** 받는 글 */
   text: string;
   ready: boolean;
-  href?: "/video" | "/photo";
+  href?: "/video" | "/photo" | "/travel";
   cta?: string;
   /** 타일에 틀 영상(없으면 준비 중 그림) */
   cover?: Clip;
@@ -75,14 +75,16 @@ export const CATEGORIES: Category[] = [
   {
     slug: "travel",
     name: "여행일지",
-    line: "여행 영상과 사진을 여행기로",
-    title: "여행에서 찍은 것들을\n영상 한 편과 여행 일기로",
-    desc: "여행 중에 찍은 영상과 사진을 올리면 날짜와 장소 순으로 묶은 여행 영상과, 그 길을 따라 쓴 여행 일기를 함께 드리려고 해요.",
-    input: "여행 중에 찍은 영상과 사진",
-    video: "날짜·장소 순으로 묶은 여행 영상",
-    text: "날짜별로 정리한 여행 일기",
-    ready: false,
-    clips: [CLIPS.skiMountain, CLIPS.xianBurger, CLIPS.xianDumpling],
+    line: "여행 사진을 영상과 여행 일기로",
+    title: "여행에서 찍은 사진을\n영상 한 편과 여행 일기로",
+    desc: "여행 사진과 짧은 메모를 올리면 찍은 순서대로 이은 여행 영상과, 날짜별로 정리한 여행 일기를 함께 드려요. 위치는 도시 이름만 쓰고, 주인공이 아닌 얼굴은 기본으로 흐리게 가려요.",
+    input: "여행 사진 3~20장과 짧은 메모",
+    video: "찍은 순서대로 이은 15~60초 세로 영상, 배경음악 포함",
+    text: "날짜별 여행 일기와 함께 올릴 글. 결과 화면에서 복사할 수 있어요.",
+    ready: true,
+    href: "/travel",
+    cta: "여행일지 만들기",
+    clips: [],
   },
 ];
 
