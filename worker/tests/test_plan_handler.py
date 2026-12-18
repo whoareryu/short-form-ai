@@ -562,3 +562,36 @@ def test_silent_reason_not_logged_with_prompt(store, caplog):
     with caplog.at_level("INFO"):
         run_plan(PAYLOAD, FakeRun({"speech": False}, picks), store)
     assert reason in caplog.text
+
+
+def test_broken_faces_keeps_plan_without_on_screen(store, caplog):
+    """지시·주인공이 있어도 faces.json이 깨져 있으면 경고만 남기고 on_screen 없이 plan을 마친다."""
+    write_stt(store)
+    (store / "analysis" / "faces.json").write_text("{깨진", encoding="utf-8")
+    fake = FakeRun(SPEECH, SPLIT_NOTED, {"mood": "fun"}, *NO_STICKERS)
+    with caplog.at_level("WARNING"):
+        result = run_plan({**PAYLOAD, "prompt": PROMPT, "protagonist_person_ids": ["p1"]}, fake, store)
+    assert len(result["shorts"]) == 2 and result["prompt_note"] == NOTE
+    assert all("on_screen" not in p for p in fake.prompts)
+    assert "faces.json을 읽지 못해" in caplog.text
+
+
+def test_faces_loaded_once_for_on_screen_and_reframe(store, monkeypatch):
+    import runner.handlers.plan as plan_module
+
+    write_stt(store)
+    write_faces(store)
+    names = []
+    real = plan_module.get_artifact
+
+    def counting(ctx, name, dest, **kw):
+        names.append(name)
+        return real(ctx, name, dest, **kw)
+
+    monkeypatch.setattr(plan_module, "get_artifact", counting)
+    fake = FakeRun(SPEECH, SPLIT_NOTED, {"mood": "fun"}, *NO_STICKERS)
+    payload = {**PAYLOAD, "prompt": PROMPT, "protagonist_person_ids": ["p1"], "reframe_enabled": True}
+    shorts = run_plan(payload, fake, store)["shorts"]
+    assert names.count("analysis/faces.json") == 1
+    assert all(s["edl"]["reframe"] == [{"t": 0.0, "cx": 0.3, "cy": 0.5}] for s in shorts)
+    assert "on_screen" in fake.prompts[1]

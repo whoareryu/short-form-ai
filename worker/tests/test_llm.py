@@ -887,3 +887,22 @@ def test_scenes_without_prompt_is_unchanged(candidates):
     # 지시가 없으면 request 키는 정의되지 않은 키로 거부된다
     with pytest.raises(LlmOutputError):
         pick_scenes(candidates, run=StreamRun({**VALID_SCENES, "request": NOTE}, {**VALID_SCENES, "request": NOTE}))
+
+
+SECRET = "김철수 010-1234-5678"
+
+
+@pytest.mark.parametrize("answer", [
+    f"요청대로 {SECRET} 장면을 골랐어요",  # JSON이 아님
+    {"shorts": [short(["s0"], title=SECRET * 20)], "extra": SECRET},  # 형식 오류(값이 길고 모르는 키)
+    {"shorts": [short(["s0"], hook=["목록", SECRET])]},  # 문자열이 아닌 값
+], ids=["not_json", "too_long_and_extra", "wrong_type"])
+def test_output_error_message_has_no_model_text(answer):
+    """모델 응답 원문은 오류 메시지에 싣지 않는다(작업 실패 로그·fail 본문으로 나간다). 위치·종류는 남긴다."""
+    with pytest.raises(LlmOutputError) as info:
+        split_shorts(SEGMENTS, prompt=SECRET, run=FakeRun(answer, answer))
+    message = str(info.value)
+    assert "김철수" not in message and "010-1234" not in message
+    assert "JSON이 아니다" in message or "형식 오류" in message
+    if isinstance(answer, dict):
+        assert "'loc'" in message and "'type'" in message

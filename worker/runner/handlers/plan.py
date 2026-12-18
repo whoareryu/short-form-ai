@@ -167,13 +167,16 @@ def on_screen_share(doc: dict, segments: list[Segment], person_ids: list[str],
     return out
 
 
-def add_reframe(ctx: Context, payload: dict, shorts: list[dict[str, Any]], info: MediaInfo) -> list[dict[str, Any]]:
-    """숏폼마다 EDL reframe를 채운다. 꺼졌거나 주인공이 없거나 세로 원본이면 faces.json을 받지도 않는다."""
+def add_reframe(ctx: Context, payload: dict, shorts: list[dict[str, Any]], info: MediaInfo,
+                faces: dict | None = None) -> list[dict[str, Any]]:
+    """숏폼마다 EDL reframe를 채운다. 꺼졌거나 주인공이 없거나 세로 원본이면 faces.json을 받지도 않는다.
+
+    faces는 이미 받은 faces.json이다(지시의 주인공 화면 비율에 쓴 것). 없으면 여기서 받는다."""
     ids = payload.get("protagonist_person_ids") or []
     track_ids = payload.get("protagonist_track_ids") or []  # 예전 payload는 키가 없다(계약 3장)
     if not (payload.get("reframe_enabled") and (ids or track_ids)) or info.width * 16 <= info.height * 9:
         return shorts
-    doc = load_faces(ctx)
+    doc = faces if faces is not None else load_faces(ctx)
     if doc is None:
         return shorts  # 얼굴 모델 설치 전
     for short in shorts:
@@ -233,10 +236,16 @@ def handle_plan(job: Job, ctx: Context, *, run: Runner = subprocess.run) -> dict
         if not segments or _speech_share(segments, info.duration) < MIN_SPEECH_SHARE:
             return silent()
         stt = load_stt(ctx) or {}  # LLM 비용을 쓰기 전에 받는다
-        on_screen = None
+        faces, on_screen = None, None
         ids, track_ids = payload.get("protagonist_person_ids") or [], payload.get("protagonist_track_ids") or []
-        if prompt and (ids or track_ids) and (faces := load_faces(ctx)) is not None:
-            on_screen = on_screen_share(faces, segments, ids, track_ids)
+        if prompt and (ids or track_ids):
+            try:
+                faces = load_faces(ctx)
+                if faces is not None:
+                    on_screen = on_screen_share(faces, segments, ids, track_ids)
+            except (ValueError, KeyError, TypeError, IndexError) as e:  # 깨진 faces.json(JSON 오류 포함)
+                log.warning("faces.json을 읽지 못해 주인공 화면 비율 없이 고른다: %s", type(e).__name__)
+                faces = None
         picked = _ask_llm(segments, run, prompt, on_screen)
         if picked is None:  # 노래 가사나 의미 없는 조각
             return silent()
@@ -287,4 +296,4 @@ def handle_plan(job: Job, ctx: Context, *, run: Runner = subprocess.run) -> dict
         if post is not None:
             short["post"] = post
         shorts.append(short)
-    return _with_note({"shorts": place_stickers(add_reframe(ctx, payload, shorts, info), info)}, prompt, note)
+    return _with_note({"shorts": place_stickers(add_reframe(ctx, payload, shorts, info, faces), info)}, prompt, note)

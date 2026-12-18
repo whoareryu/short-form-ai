@@ -490,7 +490,8 @@ def _validate(model: type[M], raw: Any) -> M:
     try:
         return model.model_validate(raw)
     except ValidationError as e:
-        raise LlmOutputError(f"모델 응답 형식 오류: {e.errors(include_url=False)}") from None
+        # 입력값(모델 출력)은 빼고 위치·종류·설명만 싣는다(지시 문장이 섞일 수 있다)
+        raise LlmOutputError(f"모델 응답 형식 오류: {e.errors(include_url=False, include_input=False)}") from None
 
 
 def _check_split(raw: Any, segments: list[Segment], one: bool,
