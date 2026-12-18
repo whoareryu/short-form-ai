@@ -297,6 +297,14 @@ Job.enqueue(*, job_id: UUID, project_id: UUID, kind: JobKind, payload: Mapping[s
 - `scripts/export_openapi.py [출력 경로]`: 공개 API의 OpenAPI 문서를 파일로 쓴다(기본 `backend/openapi.json`, git 무시). `EXPOSE_DOCS=false`여도 만든다. 앱이 이 파일로 Dart 클라이언트를 만든다(생성기는 앱 쪽에서 돌린다). Claude 결정(사용자가 병렬 진행 지시, 2026-12-11).
 - `requirements.txt`: `boto3`.
 
+### 영상 여행일지·브이로그 (③, 설계 2026-12-18)
+자세한 설계는 `docs/design/video-diary.md` 7장. 구현이 머지되면 위 절들에 녹인다. 마이그레이션은 없다.
+- `ProjectKind`에 `travel_video`·`vlog`(`DIARY_KINDS`), `INPUT_KINDS = PHOTO_KINDS + DIARY_KINDS`. `JobKind`에 `diary_compose`(planning)·`diary_render`(rendering). `FailureCode` `clips_too_long`(재시도 불가).
+- `POST "/diary"` `{style: "travel"|"vlog", prompt 0~500, items 3~20(클립 1개 이상), show_place, blur=true}` → `CreatedPhotoProjectResponse`. 크기 상한은 사진 15MB, 클립 2 GiB(`max_clip_bytes`), 합계 4 GiB(`max_diary_total_bytes`). travel은 메모 1자 이상.
+- `POST "/{project_id}/input-upload-urls"` `{names 1~20}` → `{uploads:[{name, upload_url, upload_headers}]}`. awaiting_upload인 INPUT_KINDS 프로젝트 소유자만.
+- diary_compose 완료: 구성표 검사(item ≤ 입력 수, item 비감소, 장면 1.5~8초, 합계 15~60초)와 `diary/meta.json`·`clean/scenes/1..S.mp4` head 확인, 어기거나 없으면 422. 숏폼 `diary-1`을 만들고 diary_render를 큐에 넣는다. diary_render는 `duration`을 받는다.
+- 훅 제목 고치기는 diary면 diary_render, 자막 스타일 고치기는 diary면 409.
+
 ## 5. 테스트
 
 - `tests/pure/editing/`: 엔티티 상태 머신 전체, 값 객체 검증, EDL 형식, 유스케이스(가짜 저장소·저장소·시계는 `fakes.py`), `docs/spec/*.schema.json`과 pydantic 모델의 키·경계값 일치(`test_contracts.py`).
