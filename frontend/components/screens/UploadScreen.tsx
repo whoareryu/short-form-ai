@@ -283,7 +283,7 @@ export function UploadScreen() {
             </div>
             <div className="flex flex-1 flex-col p-3 md:p-4">
             {offline && (
-              <p role="alert" className="scene m-0 mb-3 rounded-xl border border-danger bg-white px-4 py-3 text-sm font-medium text-danger">
+              <p role="alert" className="scene m-0 mb-3 rounded-xl border border-danger bg-surface px-4 py-3 text-sm font-medium text-danger">
                 서버에 연결할 수 없어요. 잠시 뒤 다시 영상을 골라 주세요.
               </p>
             )}
@@ -366,7 +366,7 @@ const ENTRIES = [
   { key: "vlog", href: "/vlog", title: "브이로그", desc: "하루 찍은 영상 → 브이로그와 일기" },
 ] as const;
 
-/** 첫 화면 입구 넷(흰 판). 지금 화면의 입구는 선택된 모양(코발트 테두리)으로, 다른 입구는 그 화면으로 가는 링크다. 종이색 바탕 위에 둔다. */
+/** 첫 화면 입구 넷(둥근 카드). 지금 화면의 입구는 선택된 모양(강조 노랑 테두리)으로, 다른 입구는 그 화면으로 가는 링크다. 종이색 바탕 위에 둔다. */
 export function EntryCards({ active }: { active: (typeof ENTRIES)[number]["key"] }) {
   return (
     <nav aria-labelledby="new-project" className="mx-auto flex w-full max-w-[1320px] flex-col gap-3 px-5 pt-8 md:px-10 md:pt-10">
@@ -528,7 +528,7 @@ function Invalid({ name, issues, hint, onPick }: { name: string; issues: Issue[]
   return (
     <div
       role="alert"
-      className="scene flex flex-1 flex-col gap-[22px] rounded-xl border border-danger bg-white p-5 md:p-7"
+      className="scene flex flex-1 flex-col gap-[22px] rounded-xl border border-danger bg-surface p-5 md:p-7"
     >
       <div className="flex flex-col gap-1.5">
         <strong className="text-[20px] font-bold tracking-[-0.02em]">이 영상은 올릴 수 없어요</strong>

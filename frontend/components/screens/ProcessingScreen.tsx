@@ -100,7 +100,7 @@ export function ProcessingScreen({ project }: ScreenProps) {
           {/* 시안은 탐지 개수를 보여 주지만 백엔드가 탐지 개수를 주지 않아 개수 없이 표시한다. 전처리·분석 단계에만 보인다. */}
           {stage <= 1 && (
             <span className="absolute right-5 top-5 hidden items-center gap-2 rounded-md bg-black/55 px-3 py-[7px] text-[13px] font-semibold text-white md:flex">
-              <span aria-hidden="true" className="inline-block size-1.5 rounded-full bg-cobalt-hi" />
+              <span aria-hidden="true" className="inline-block size-1.5 rounded-full bg-accent" />
               분석 중
             </span>
           )}
@@ -195,7 +195,7 @@ function CopyLinkBox({ text = "약 5~15분 걸려요. 창을 닫아도 이 링�
     <div className="panel flex flex-col gap-3 rounded-2xl p-4 md:gap-3.5 md:p-5">
       <span className="text-sm leading-[1.55] md:text-[15px]">{text}</span>
       <div className="flex gap-2">
-        <span className="hidden h-11 min-w-0 flex-1 items-center overflow-hidden whitespace-nowrap rounded-[10px] border border-line bg-white px-3.5 font-mono text-[13px] text-fg-muted md:flex">
+        <span className="hidden h-11 min-w-0 flex-1 items-center overflow-hidden whitespace-nowrap rounded-[10px] border border-line bg-surface px-3.5 font-mono text-[13px] text-fg-muted md:flex">
           {href.replace(/^https?:\/\//, "")}
         </span>
         <button

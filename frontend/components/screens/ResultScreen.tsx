@@ -113,7 +113,7 @@ export function ResultScreen({ project, onChange }: ScreenProps) {
 
       {project.rerender_failed_at && (
         <div className="px-5 md:px-0">
-          <p role="status" className="m-0 max-w-[560px] scene rounded-xl border border-danger bg-white px-4 py-3.5 text-sm font-semibold">
+          <p role="status" className="m-0 max-w-[560px] scene rounded-xl border border-danger bg-surface px-4 py-3.5 text-sm font-semibold">
             숏폼을 다시 만들지 못했어요. 예전 결과는 그대로예요. 다시 시도해 주세요.
           </p>
         </div>
@@ -121,7 +121,7 @@ export function ResultScreen({ project, onChange }: ScreenProps) {
 
       {loadError ? (
         <div className="px-5 md:px-0">
-          <div role="alert" className="flex max-w-[560px] items-start gap-3 scene rounded-xl border border-danger bg-white px-4 py-3.5">
+          <div role="alert" className="flex max-w-[560px] items-start gap-3 scene rounded-xl border border-danger bg-surface px-4 py-3.5">
             <span aria-hidden="true" className="font-bold text-danger">!</span>
             <div className="flex flex-1 flex-col gap-1">
               <span className="text-sm font-semibold">숏폼 목록을 불러오지 못했어요</span>
@@ -233,7 +233,7 @@ function HookTitle({
 
   if (!editing) {
     return (
-      <div className="flex items-center justify-between gap-2.5 rounded-xl border border-line bg-white px-3.5 py-2.5">
+      <div className="flex items-center justify-between gap-2.5 rounded-xl border border-line bg-surface px-3.5 py-2.5">
         <div className="flex min-w-0 flex-col gap-0.5">
           <span className="text-[13px] text-fg-muted">훅 제목</span>
           <span className="truncate text-[14px] font-semibold">{hookTitle}</span>
@@ -256,7 +256,7 @@ function HookTitle({
         e.preventDefault();
         void submit();
       }}
-      className="flex flex-col gap-2.5 rounded-xl border border-line bg-white px-3.5 py-3"
+      className="flex flex-col gap-2.5 rounded-xl border border-line bg-surface px-3.5 py-3"
     >
       <label className="flex flex-col gap-1 text-[13px] text-fg-muted">
         훅 제목
@@ -348,7 +348,7 @@ function SubtitleStyleControl({
         e.preventDefault();
         void submit();
       }}
-      className="flex flex-col gap-2.5 rounded-xl border border-line bg-white px-3.5 py-3"
+      className="flex flex-col gap-2.5 rounded-xl border border-line bg-surface px-3.5 py-3"
     >
       <fieldset
         aria-describedby={error ? errorId : undefined}
@@ -356,11 +356,11 @@ function SubtitleStyleControl({
         className="m-0 flex min-w-0 flex-col gap-1.5 border-0 p-0"
       >
         <legend className="mb-1.5 p-0 text-[13px] text-fg-muted">자막 스타일</legend>
-        <div className="grid grid-cols-2 gap-1 rounded-[10px] bg-raised p-1">
+        <div className="grid grid-cols-2 gap-1 rounded-[10px] bg-sunken p-1">
           {STYLES.map((o) => (
             <label
               key={o.value}
-              className="flex h-10 cursor-pointer items-center justify-center rounded-lg text-[14px] font-semibold text-fg-muted has-[:checked]:bg-white has-[:checked]:text-fg has-[:checked]:shadow-[0_1px_2px_rgb(15_23_42/0.12)] has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-accent"
+              className="flex h-10 cursor-pointer items-center justify-center rounded-lg text-[14px] font-semibold text-fg-muted has-[:checked]:bg-accent has-[:checked]:text-accent-ink has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent"
             >
               <input
                 type="radio"
