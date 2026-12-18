@@ -192,7 +192,7 @@ def outro_card(last_frame: Path, credit: str, path: Path,
         y += round(f.size * 1.25)
     y += 16
     d.text((MARGIN, y - font(48).getbbox("한")[1]), lines[1], font=font(48), fill=SOFT)
-    d.text((MARGIN, y + 110), "@cutpick.devlog", font=style_font("mono", LABEL), fill=BRAND)
+    d.text((MARGIN, y + 110), "@cutpick.ai", font=style_font("mono", LABEL), fill=BRAND)
     d.line((MARGIN, 1172, W - 180, 1172), fill=(51, 65, 85), width=2)
     d.multiline_text((MARGIN, 1200), wrap(credit, CREDIT, W - MARGIN - 180), font=font(CREDIT), fill=SOFT, spacing=12)
     im.save(path)

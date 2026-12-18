@@ -21,7 +21,7 @@ from render.reelstyle import (BRAND, COBALT, COBALT_HI, DECK, INK, LINE, MARGIN,
 STAGE_BOTTOM = 1380  # 무대 아랫변(무대 460~1380, 자막 1406~1531, 아래 380px 인스타 UI 위)
 FG_W, FG_H = W, STAGE_BOTTOM - FG_TOP  # 1080×920
 YELLOW = BRAND  # 배지 글자 색(studio.variants와 같다)
-ACCOUNT = "@cutpick.devlog"  # 개발 일지 인스타그램 계정(사용자 결정, 2026-12-11)
+ACCOUNT = "@cutpick.ai"  # 개발 일지 인스타그램 계정(사용자 결정 2026-12-11, 2026-12-18 @cutpick.devlog에서 이름 바꿈)
 DARK_LINE = (51, 65, 85)  # 어두운 무대 위 가는 선
 HOOK_TOP = 248  # 첫 장면 훅 첫 테이프 윗변(인스타 위 UI 아래, 두 줄이면 무대 바로 위에서 끝난다)
 SHOT_W = 760  # 세로 화면 캡처는 이 폭으로 키워 위쪽부터 보여 준다(작은 UI 글자가 읽히게)
