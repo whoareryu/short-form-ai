@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# 여행일지 역지오코딩 표(worker/assets/geo/cities.tsv)를 GeoNames에서 받아 만든다.
+# cities15000(인구 15000 이상 도시와 수도)과 alternateNamesV2의 ko 이름만 쓴다. 출처·라이선스(CC BY 4.0)는
+# worker/assets/geo/LICENSES.txt. 표는 git이 무시한다. GeoNames는 날마다 갱신되어 sha256을 고정하지 않는다.
+# alternateNamesV2.zip은 약 200MB다(풀지 않고 흘려 읽는다).
+set -euo pipefail
+cd "$(dirname "$0")/.."
+BASE=https://download.geonames.org/export/dump
+out=assets/geo/cities.tsv
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+
+for f in cities15000.zip alternateNamesV2.zip; do
+  curl -sSfL --connect-timeout 10 --max-time 1800 --retry 3 -o "$tmp/$f" "$BASE/$f"
+done
+unzip -q -o "$tmp/cities15000.zip" cities15000.txt -d "$tmp"
+unzip -p "$tmp/alternateNamesV2.zip" alternateNamesV2.txt |
+  .venv/bin/python -I -c 'import sys; sys.path.insert(0, "."); from media.geo import main; sys.exit(main(sys.argv[1:]))' \
+    build "$tmp/cities15000.txt" - "$out.part"
+mv "$out.part" "$out"
+echo "확인: $out"

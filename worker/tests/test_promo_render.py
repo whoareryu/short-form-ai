@@ -417,3 +417,71 @@ def test_recut_waits_for_hook_end_when_new_framing_puts_hook_on_a_face(tmp_path,
     monkeypatch.setattr(promo, "face_spans", lambda f: [])
     cmd = " ".join(build_promo_command(board, [frame] * 3, [], None, tmp_path / "o.mp4"))
     assert "d=45:" in cmd.split("[a0]")[0]  # 얼굴이 없으면 1.5초에 바꾼다
+
+
+def _tagged_music(path):
+    """위치·제목 태그를 단 곡(출력에 옮겨지면 안 된다)."""
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "sine=frequency=440:duration=40",
+                    "-metadata", "location=+35.1587+129.1604/", "-metadata", "title=곡", str(path)],
+                   check=True, capture_output=True)
+    return path
+
+
+def _tags(path):
+    out = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format_tags:stream_tags", "-of", "json",
+                          str(path)], check=True, capture_output=True, text=True).stdout
+    return out
+
+
+def test_voice_false_uses_music_only_and_never_loads_voice(tmp_path, monkeypatch):
+    import runner.handlers.promo_render as handler
+
+    music = _tagged_music(tmp_path / "music.m4a")
+    monkeypatch.setattr(handler, "track_for", lambda mood: (music, 0.0))
+    overlays = []
+    monkeypatch.setattr(handler, "promo_overlays", lambda *a: overlays.extend(promo_overlays(*a)) or overlays)
+
+    def no_voice():
+        raise AssertionError("voice:false면 음성 모델을 부르지 않는다")
+    board = storyboard(["zoom_in", "pan_left", "static"])
+    inputs, out = tmp_path / "in", tmp_path / "out"
+    inputs.mkdir()
+    for n, color in enumerate(COLORS, 1):
+        photo(inputs / f"{n}.jpg", color=color)
+    names = [f"clean/{n}.jpg" for n in (1, 2, 3)]
+    job = Job(job_id="j1", project_id="p1", kind="promo_render", attempt=1,
+              payload={"storyboard": board, "photos": names, "voice": False})
+    urls = lambda put, get: {"put": {n: (out / n).as_uri() for n in put},  # noqa: E731
+                             "get": {n: (inputs / n.removeprefix("clean/")).as_uri() for n in get}}
+    result = handle_promo_render(job, Context(job=job, artifact_urls=urls), voice_loader=no_voice)
+    assert result["outputs"][0]["duration"] == 16.0
+    info = probe(out / "shorts/promo-1.mp4")
+    assert info.has_audio and info.duration == pytest.approx(16.0, abs=0.2)
+    assert not any(png.name == "ai-voice.png" for png, _, _ in overlays)
+    tags = _tags(out / "shorts/promo-1.mp4")
+    assert "location" not in tags and "35.15" not in tags and "곡" not in tags
+
+
+def test_voice_false_without_music_fails_closed(tmp_path, monkeypatch):
+    import runner.handlers.promo_render as handler
+
+    monkeypatch.setattr(handler, "track_for", lambda mood: None)
+    job = Job(job_id="j1", project_id="p1", kind="promo_render", attempt=1,
+              payload={"storyboard": storyboard(["static"] * 3), "photos": ["clean/1.jpg"] * 3, "voice": False})
+    with pytest.raises(RuntimeError, match="배경음악"):
+        handle_promo_render(job, Context(job=job, artifact_urls=lambda put, get: {}), voice_loader=lambda: None)
+
+
+def test_promo_without_voice_key_still_renders_silent_track_without_music(tmp_path, monkeypatch):
+    """voice 키가 없는 사진 홍보 영상은 지금처럼 곡이 없어도 무음 트랙으로 만든다."""
+    import runner.handlers.promo_render as handler
+
+    monkeypatch.setattr(handler, "track_for", lambda mood: None)
+    result, info = render(tmp_path, storyboard(["static"] * 3), lambda: None)
+    assert result["outputs"][0]["duration"] == 16.0 and info.has_audio
+
+
+def test_output_drops_input_metadata(tmp_path):
+    cmd = build_promo_command(storyboard(["static"] * 3), [tmp_path / "f.png"] * 3, [], None, tmp_path / "o.mp4")
+    assert cmd[cmd.index("-map_metadata") + 1] == "-1"
+    assert cmd.index("-map_metadata") < cmd.index(str(tmp_path / "o.mp4"))

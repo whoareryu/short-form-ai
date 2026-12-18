@@ -44,8 +44,8 @@ payload는 작업을 만들 때의 스냅숏이다. 같은 작업을 다시 받�
 | `analyze` | `{media_kind: "speech" \| "silent", protagonist_person_ids: [person_id], protagonist_track_ids: [track_id], blur_enabled: bool}` |
 | `plan` | `{media_kind, transcript: [{segment_id, start, end, text}], end_card: {channel_name: string \| null, video_url: string \| null}, protagonist_person_ids: [person_id], protagonist_track_ids: [track_id], reframe_enabled: bool}` |
 | `render` | `{protagonist_person_ids: [person_id], protagonist_track_ids: [track_id], blur_enabled, shorts: [{short_id, index, title, style, start, end, edl}]}` |
-| `compose` | `{prompt: string, photos: ["inputs/1.jpg", …]}` |
-| `promo_render` | `{storyboard: Storyboard, photos: ["inputs/1.jpg", …]}` |
+| `compose` | `{prompt: string, photos: ["inputs/1.jpg", …], mode?: "promo" \| "travel", travel?: {show_place: bool, blur: bool}}` |
+| `promo_render` | `{storyboard: Storyboard, photos: ["inputs/1.jpg", …], voice?: bool}` |
 
 - `plan`의 `end_card`는 사용자가 자막 확정 때 적은 마지막 안내 화면 입력이다. 채널 이름(30자 이하, 이모지 없음)과 영상 링크(200자 이하, `http://`·`https://`만)이고, 입력이 없으면 둘 다 `null`이다.
 - `plan`의 `protagonist_person_ids`·`reframe_enabled`는 리프레이밍(주인공 얼굴을 따라 9:16으로 자르기)에 쓴다. `reframe_enabled`가 참이고 주인공이 있으며 숏폼이 조건에 맞을 때만 작업자가 EDL `reframe`을 채운다(`docs/design/worker-reframe.md` 2.1).
@@ -53,6 +53,10 @@ payload는 작업을 만들 때의 스냅숏이다. 같은 작업을 다시 받�
 - `protagonist_track_ids`는 `analysis/faces.json`의 `track_id` 목록이다(2026-12-17 추가, 인물 나누기). 사용자가 인물 선택 화면에서 한 인물의 트랙 일부를 떼어 낸 경우, 그 인물(남은 쪽)과 떼어 만든 인물을 주인공으로 고르면 person_id가 아니라 지금 트랙 id로 보낸다. 트랙을 떼어 낸 인물의 person_id는 `protagonist_person_ids`에 넣지 않는다. 나누지 않았으면 빈 목록이다.
 - 주인공 판정(블러를 하지 않고 리프레이밍이 따라갈 트랙): `track.person_id ∈ protagonist_person_ids` 또는 `track.track_id ∈ protagonist_track_ids` 또는 `track.near_person_id ∈ protagonist_person_ids`. 그 밖의 트랙은 모두 블러 대상이다. `near_person_id`는 `protagonist_person_ids`와만 비교한다(트랙을 떼어 낸 인물의 `near_person_id` 트랙은 어느 쪽 얼굴인지 모르므로 흐린다).
 - 하위 호환: 키가 없는 예전 payload(재시도는 마지막 작업의 payload를 그대로 쓴다)는 `protagonist_track_ids`를 빈 목록으로 읽는다. 이 키를 모르는 예전 작업자는 나눈 인물의 트랙을 주인공으로 보지 않아 흐린다(낯선 얼굴이 드러나는 쪽으로는 틀리지 않는다).
+- `compose`의 `mode`(2026-12-18 추가, 여행일지): 없으면 `"promo"`(사진 홍보 영상, 지금과 같다). `"travel"`이면 여행일지다. 사진은 3~20장(jpg·png·webp)이고 `prompt`는 사용자 여행 메모다. `travel.show_place`가 참이면 사진 GPS를 작업자 안에서 오프라인으로 도시 이름(GeoNames cities15000, ko 이름)으로만 바꿔 쓰고, 거짓이면 장소를 쓰지 않는다. `travel.blur`가 참(없으면 참)이면 주인공(사진 2장 이상에 나온 얼굴 묶음 중 가장 많이 나온 1명, 없으면 없음)을 뺀 얼굴과 번호판을 흐린다. 흐림이 켜져 있는데 얼굴·번호판 모델이 없으면 흐림을 건너뛰지 않고 실패한다(재시도 없음). 처리 순서와 산출물은 5장, 결과는 4장.
+- 여행일지 좌표 규칙: EXIF GPS 좌표는 작업자 안에서만 읽는다. 결과 JSON, 산출물(`travel/meta.json`, `clean/*`, 덮어쓴 원본, 영상 메타데이터), 로그, LLM 입력 어디에도 남기지 않는다. 작업자는 LLM을 부르기 전 입력과 complete 전 결과에서 좌표를 소수점 2~6자리로 쓴 문자열을 찾고(`worker/media/privacy.py`), 있으면 재시도 없는 실패로 보고한다.
+- `promo_render`의 `voice`(2026-12-18 추가): 없으면 참. 거짓이면(여행일지) AI 음성을 넣지 않고 배경음악만 넣는다. 이때 배경음악 파일이 없으면 무음 영상을 내지 않고 실패한다. 여행일지의 `photos`는 `clean/{n}.jpg` 이름이다. 모든 `promo_render` 출력 mp4는 입력 메타데이터를 옮기지 않는다(`-map_metadata -1`).
+- 하위 호환: `mode`·`travel`·`voice`를 모르는 옛 작업자는 여행일지를 홍보 영상처럼 처리한다(흐림·EXIF 지우기 없음). 그래서 백엔드는 travel compose 완료 때 `clean/1.jpg`~`clean/{N}.jpg`가 저장소에 모두 있어야 받는다(없으면 422). 작업자를 먼저 배포한다.
 - `transcript[].text`가 빈 문자열이면 사용자가 그 세그먼트의 자막을 지운 것이다. 세그먼트(시간 구간)는 남는다.
 - `transcript`에는 사용자가 고친 텍스트가 그대로 들어간다. LLM에 넣을 때 프롬프트 인젝션 방어는 작업자 책임이다.
 - `render`의 `edl`은 plan 결과를 EDL 스키마로 검증하고 기본값을 채운 것이다.
@@ -68,7 +72,7 @@ payload는 작업을 만들 때의 스냅숏이다. 같은 작업을 다시 받�
 | `analyze` | `{transcript: [{segment_id, start, end, text}]}`(기본 빈 목록) | silent면 빈 목록. segment_id 중복 금지. `0 <= start < end` |
 | `plan` | `{shorts: [{short_id, title, style, start, end, edl, post?}]}` | 1~5개(`max_shorts`), 숏폼마다 출력 길이(`edl.cuts` 길이 합) `<= 180`초(`max_short_seconds`). `start`~`end`는 원본에서 컷이 걸친 범위라 이보다 길 수 있다(무음 영상은 원본 곳곳의 장면을 이어 붙인다). short_id 중복 금지. 배열 순서가 index다 |
 | `render` | `{outputs: [{short_id, output_name, duration?}]}` | 출력의 short_id 집합이 payload `shorts`의 short_id 집합과 정확히 같아야 한다(빠지거나, 남거나, 중복이면 422). 모든 `output_name`이 저장소에 있어야 한다. `duration`은 `render`에서 보내면 422이고 `promo_render`만 보낸다(0 초과 60 이하, 초). 있으면 그 숏폼의 `end`를 `start + duration`으로 바꾼다 |
-| `compose` | `{storyboard: {hook_title, scenes: [{photo, motion, caption, caption_at, seconds}], end_card: {title, cta, seconds?}, music}, post?}` | 사진 번호는 1~payload `photos` 수, 모든 사진이 한 번 이상. 장면 `caption` 60자 이하, 장면 `seconds` 2~8, `end_card.seconds` 2.5~5(없으면 2.5). 훅 1.5초 + 장면 합 + `end_card.seconds`가 15~30초 |
+| `compose` | `{storyboard: {hook_title, scenes: [{photo, motion, caption, caption_at, seconds}], end_card: {title, cta, seconds?}, music}, post?}` | 사진 번호는 1~payload `photos` 수, 모든 사진이 한 번 이상. 장면 `caption` 60자 이하, 장면 `seconds` 2~8, `end_card.seconds` 2.5~5(없으면 2.5). 훅 1.5초 + 장면 합 + `end_card.seconds`가 15~30초. 여행일지(`mode: "travel"`)는 키가 같고 `$defs/travel_storyboard` 규칙(장면 3~20개, 15~60초)을 따르며, 사진 번호는 `clean/{n}.jpg`의 n(촬영 시각순)이라 장면 순서대로 줄지 않는다. 여행일지 `post`는 `body`(일기 본문)와 `sections`(날짜별 단락, 촬영 날짜가 없으면 null)를 채운다. 새 키는 없다 |
 | `promo_render` | `render`와 같은 형식, `{outputs: [{short_id: "promo-1", output_name: "shorts/promo-1.mp4", duration: 18.4}]}` | `output_name`이 저장소에 있어야 한다. 음성을 넣어 영상 길이가 구성표 계산과 달라지면 `duration`(실제 길이, 초)을 보낸다 |
 
 `preprocess`의 `tracks`(선택 키, 2026-12-17 추가, 인물 나누기):
@@ -104,6 +108,13 @@ payload는 작업을 만들 때의 스냅숏이다. 같은 작업을 다시 받�
 | 분석 결과(트랙, 샷 경계, STT 원본 등) | `analysis/*.json` |
 | 숏폼 결과 영상 | `shorts/{short_id}.mp4` |
 | 사진 홍보 영상의 입력 사진(사용자가 올린 것) | `inputs/{번호}.{확장자}` (번호는 1부터) |
+| 여행일지 정리한 사진(EXIF 없음, 흐림 켜면 흐린 것, 촬영 시각순) | `clean/{n}.jpg` (n은 1부터) |
+| 여행일지 사진 정보(좌표 없음) | `travel/meta.json` |
+
+여행일지 compose(2026-12-18 추가):
+- `travel/meta.json`: `{"version": 1, "photos": [{"index": 올린 번호(1부터), "taken_at": "YYYY-MM-DDTHH:MM:SS" | null, "place": 도시 이름 | null}]}`. `show_place`가 거짓이면 `place`는 모두 null이다. 좌표는 넣지 않는다.
+- 올리는 순서: `travel/meta.json` → `clean/*` → 원본 `inputs/*`를 EXIF 지운 사본(흐림 없음, 같은 이름·형식, 회전은 화소에 반영)으로 덮어쓰기. 중간에 실패해 다시 돌아도 위치·시각을 잃지 않게, 작업자는 `travel/meta.json`이 있으면 EXIF 대신 그것을 읽는다.
+- 정렬: 촬영 시각 오름차순, 시각이 없는 사진은 올린 순서대로 뒤에 둔다.
 
 규약은 문서로만 정한다. 서버는 이름 형식과, complete 때 결과에 적힌 썸네일·출력 영상이 실제로 있는지만 확인한다.
 
