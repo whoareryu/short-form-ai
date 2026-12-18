@@ -1,7 +1,7 @@
 """editing_projects.prompt_note: plan이 숏폼 지시 문장을 얼마나 따랐는지(기존 행은 NULL)
 
 Revision ID: 5544fafc4333
-Revises: 5f07b3e5b023
+Revises: dfed412e75b5
 Create Date: 2026-12-18 17:15:39.793603
 
 """
@@ -12,7 +12,7 @@ import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
 
 revision: str = '5544fafc4333'
-down_revision: Union[str, None] = '5f07b3e5b023'
+down_revision: Union[str, None] = 'dfed412e75b5'
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
