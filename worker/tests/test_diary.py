@@ -696,3 +696,119 @@ def test_music_scenes_turn_original_sound_off(tmp_path, monkeypatch):
     assert _mean_volume(video, 5.5, 9.5) < -70  # 음악 장면: 클립 소리를 끈다(음악은 무음 곡)
     data = json.loads(ffprobe_json(video))
     assert set(data["format"].get("tags", {})) <= {"major_brand", "minor_version", "compatible_brands", "encoder"}
+
+
+# --- 흐림 연결선 e2e: 1층 트랙, 2층 프레임별 재검출, 대표 프레임, 주인공 ---
+
+# 화면 비율 상자: 주인공 P(두 클립), 다른 사람 O(클립 1, 1층 표본에서만 보인다), 1층이 놓친 사람 M(렌더 프레임에서만 보인다)
+BOXES = {"P": (0.08, 0.08, 0.34, 0.2), "O": (0.55, 0.4, 0.34, 0.2), "M": (0.08, 0.7, 0.34, 0.2)}
+VEC = {"P": [1, 0, 0, 0], "O": [0, 1, 0, 0], "M": [0, 0, 1, 0]}
+
+
+def det_at(label, w, h):
+    x, y, bw, bh = BOXES[label]
+    x, y, bw, bh = x * w, y * h, bw * w, bh * h
+    pts = (x + .3 * bw, y + .35 * bh, x + .7 * bw, y + .35 * bh, x + .5 * bw, y + .55 * bh, x + .35 * bw,
+           y + .75 * bh, x + .65 * bw, y + .75 * bh)
+    return Det(x, y, bw, bh, 0.95, label, pts)
+
+
+class PlacedFaces:
+    """프레임 폭으로 어디서 불렸는지 가린다: 360(클립 1 표본·대표 프레임) P·O, 368(클립 2) P, 1080(렌더 앞 화면) P·M."""
+
+    def faces(self):
+        def detect(img):
+            h, w = img.shape[:2]
+            labels = {360: "PO", 368: "P", 1080: "PM"}.get(w, "")
+            return [det_at(lab, w, h) for lab in labels]
+        return detect, lambda img, det: np.asarray(VEC[det.extra], np.float32)
+
+    def plates(self):
+        return lambda img: []
+
+
+def checker_clip(path: Path, seconds: float, size: str) -> Path:
+    """6px 칸 체크무늬(멈춘 화면, 소리 있음). 흐리면 칸이 섞여 표준편차가 크게 준다."""
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", f"color=gray:s={size}:r=10:d={seconds}",
+                    "-f", "lavfi", "-i", f"sine=frequency=440:duration={seconds}", "-vf",
+                    "geq=lum='if(mod(floor(X/6)+floor(Y/6),2),230,20)':cb=128:cr=128", "-c:v", "libx264", "-crf", "12",
+                    "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", str(path)],
+                   check=True, capture_output=True)
+    return path
+
+
+def gray(path: Path, t: float, size: tuple[int, int], decode=None) -> np.ndarray:
+    w, h = size
+    if decode is not None:
+        img = Image.open(io.BytesIO(decode)).convert("L")
+        return np.asarray(img, np.float32)
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-ss", str(t), "-i", str(path), "-frames:v", "1", "-vf",
+                          f"scale={w}:{h}", "-f", "rawvideo", "-pix_fmt", "gray", "-"], check=True,
+                         capture_output=True).stdout
+    return np.frombuffer(raw, np.uint8).reshape(h, w).astype(np.float32)
+
+
+def region_std(img: np.ndarray, label: str) -> float:
+    h, w = img.shape
+    x, y, bw, bh = BOXES[label]
+    x0, y0 = int((x + bw / 4) * w), int((y + bh / 4) * h)  # 상자 가운데 절반
+    return float(img[y0:y0 + int(bh / 2 * h), x0:x0 + int(bw / 2 * w)].std())
+
+
+def test_blur_layers_reach_clean_scenes_and_claude_frames(tmp_path):
+    src = tmp_path / "src"
+    src.mkdir()
+    files = [checker_clip(src / "a.mp4", 8, "360x640"), checker_clip(src / "b.mp4", 4, "368x656"),
+             gps_photo(src / "c.jpg", taken=None)]
+    store, items = store_with(tmp_path, files)
+    job, ctx = diary_job(store, items, show_place=False)
+    run, faces = FakeRun(), PlacedFaces()
+    out = handle_diary_compose(job, ctx, run=run, face_loader=faces.faces, plate_loader=faces.plates,
+                               places_loader=places_loader)
+    scene = out["storyboard"]["scenes"][0]
+    assert scene["item"] == 1
+    clean = gray(store / "clean/scenes/1.mp4", 1.0, (1080, 1920))
+    ref = gray(files[0], scene["start"] + 1.0, (1080, 1920))
+    ratio = {k: region_std(clean, k) / region_std(ref, k) for k in "POM"}
+    assert ratio["O"] < 0.3, ratio  # (a) 1층 트랙이 흐린 다른 사람
+    assert ratio["M"] < 0.3, ratio  # (b) 1층이 놓쳐 2층 프레임별 재검출이 흐린 사람
+    assert ratio["P"] > 0.8, ratio  # (d) 주인공은 선명하다
+    clean2 = gray(store / "clean/scenes/2.mp4", 1.0, (1080, 1920))
+    assert region_std(clean2, "P") / region_std(ref, "P") > 0.8  # 다른 클립에서도 주인공은 선명하다
+    # (c) Claude에 보낸 클립 1 대표 프레임: 다른 사람은 흐리고 주인공은 선명하다
+    content = run.board_inputs[0]["message"]["content"]
+    first = gray(None, 0, (0, 0), base64.b64decode(next(b for b in content if b["type"] == "image")["source"]["data"]))
+    small_ref = gray(files[0], 4.0, first.shape[::-1])
+    assert region_std(first, "O") / region_std(small_ref, "O") < 0.3
+    assert region_std(first, "P") / region_std(small_ref, "P") > 0.8
+
+
+# --- guard_runner: 처리기 안의 좌표 검사를 꺼도 두 LLM 호출이 막힌다 ---
+
+@pytest.fixture
+def no_handler_checks(monkeypatch):
+    monkeypatch.setattr(handler, "assert_no_coords", lambda obj, coords: None)
+
+
+def test_guard_runner_stops_compose_call_with_coordinates_in_memo(tmp_path, small_inputs, no_handler_checks):
+    from media.privacy import PrivacyError
+
+    store, items = store_with(tmp_path, small_inputs)
+    job, ctx = diary_job(store, items, blur=False, prompt="숙소 35.1587, 129.1604")
+    run = FakeRun()
+    with pytest.raises(PrivacyError):
+        handle_diary_compose(job, ctx, run=run, places_loader=places_loader)
+    assert run.inputs == []
+
+
+def test_guard_runner_stops_post_call_with_coordinates_from_answer(tmp_path, small_inputs, no_handler_checks):
+    from media.privacy import PrivacyError
+
+    store, items = store_with(tmp_path, small_inputs)
+    job, ctx = diary_job(store, items, blur=False)
+    answer = board_answer()
+    answer["scenes"][0]["caption"] = "35.1587에서 본 바다"  # 구성표 답에 좌표가 섞였다: 글 호출 입력으로 간다
+    run = FakeRun(answer=answer)
+    with pytest.raises(PrivacyError):
+        handle_diary_compose(job, ctx, run=run, places_loader=places_loader)
+    assert len(run.board_inputs) == 1 and run.post_inputs == []

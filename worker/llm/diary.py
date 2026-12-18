@@ -39,7 +39,7 @@ class DiaryScene(BaseModel):
     model_config = _STRICT
     item: int = Field(ge=1)
     start: float = Field(ge=0)
-    end: float
+    end: float = Field(ge=0)
     caption: Annotated[Text, Field(max_length=60)]
     caption_at: Literal["top", "bottom"]
     sound: Literal["original", "music"]

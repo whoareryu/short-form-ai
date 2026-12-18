@@ -190,7 +190,7 @@
       "properties": {
         "item": {"type": "integer", "minimum": 1},
         "start": {"type": "number", "minimum": 0},
-        "end": {"type": "number"},
+        "end": {"type": "number", "minimum": 0},
         "caption": {"type": "string", "maxLength": 60},
         "caption_at": {"enum": ["top", "bottom"]},
         "sound": {"enum": ["original", "music"]},
