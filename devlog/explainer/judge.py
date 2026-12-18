@@ -206,6 +206,7 @@ def cards_mascot(mascots: dict | None, n: int) -> dict:
     issues = [f"{k}장 마스코트 기록이 없다" for k in range(1, n + 1) if str(k) not in mascots]
     issues += [f"{k}장 마스코트 상자 {m['box']}가 글·요소와 겹친다: {m['busy_frames']}/{m['frames']}프레임, 최대 {m['busy_max']}화소"
                for k, m in mascots.items() if m["busy_frames"]]
+    issues += [f"{k}장 마스코트 상자를 본 프레임이 없다" for k, m in mascots.items() if m["frames"] < 1]
     return {"passed": not issues, "issues": issues, "slides": mascots}
 
 

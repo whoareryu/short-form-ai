@@ -350,3 +350,5 @@ def test_cards_mascot_judge():
     assert not judge.cards_mascot(good, 2)["passed"]  # 2장 기록이 없다
     bad = {"1": {**good["1"], "frames": 151, "busy_frames": 3, "busy_max": 40}}
     assert not judge.cards_mascot(bad, 1)["passed"]
+    unseen = {"1": {**good["1"], "frames": 0}}
+    assert not judge.cards_mascot(unseen, 1)["passed"]  # 본 프레임이 없으면 통과로 새지 않는다
