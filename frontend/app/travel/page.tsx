@@ -1,5 +1,5 @@
-import { PhotoPromoScreen } from "@/components/screens/PhotoPromoScreen";
+import { DiaryScreen } from "@/components/screens/DiaryScreen";
 
 export default function Page() {
-  return <PhotoPromoScreen mode="travel" />;
+  return <DiaryScreen mode="travel" />;
 }
