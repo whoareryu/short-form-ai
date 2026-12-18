@@ -489,3 +489,26 @@ def test_travel_post_skips_when_budget_would_be_exceeded(monkeypatch):
     run = FakeRun()
     assert write_travel_post("메모", storyboard(), info(3), run=run) is None
     assert run.post_inputs == []
+
+
+def test_twenty_photos_keep_each_artifact_url_request_within_backend_limit(tmp_path):
+    """백엔드 artifact-urls는 요청 하나에 50개까지다(MAX_ARTIFACT_URLS). 20장이면 받기 20 + meta 1 + clean 20 + 덮어쓰기
+    20 = 61개라 한 번에 묻지 않고 나눠야 한다."""
+    src = tmp_path / "src"
+    src.mkdir()
+    photos = [gps_photo(src / f"{k}.jpg", taken=f"2026:12:{k % 3 + 1:02d} 1{k % 10}:00:00") for k in range(20)]
+    store, names = store_with(tmp_path, photos)
+    job, ctx = travel_job(store, names)
+    sizes, asked = [], set()
+
+    def urls(put, get):
+        sizes.append(len(put) + len(get))
+        asked.update(put)
+        return ctx.artifact_urls(put, get)
+    board = storyboard(photos=range(1, 21), seconds=2.5)
+    d = FakeDetectors()
+    out = handle_compose(job, Context(job, urls), run=FakeRun(board=board, post=travel_post(sections=3)),
+                         face_loader=d.faces, plate_loader=d.plates, places_loader=places_loader)
+    assert len(out["storyboard"]["scenes"]) == 20
+    assert max(sizes) <= 50
+    assert asked == {"travel/meta.json", *(f"clean/{n}.jpg" for n in range(1, 21)), *names}
