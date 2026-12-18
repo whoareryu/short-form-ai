@@ -60,6 +60,12 @@ class Settings(BaseSettings):
     # 관리자 슬랙 알림(감지 높음 등급, systemd 타이머가 scripts/send_admin_alerts.py를 부른다). 슬랙 incoming webhook 주소.
     # 비우면 알림이 꺼진다. 실패 알림 CUTPICK_ALERT_URL(alerts.env)과 따로 둔다
     admin_alert_webhook: SecretStr = SecretStr("")
+    # 인스타 자동 응답(apps/instagram, /api/instagram/webhook). 켜기와 아래 네 값이 모두 있어야 동작하고, 아니면 404
+    ig_autoreply_enabled: bool = False
+    ig_webhook_verify_token: SecretStr = SecretStr("")  # 메타 웹훅 등록 때 적는 확인 토큰
+    ig_app_secret: SecretStr = SecretStr("")  # X-Hub-Signature-256 검증 키(메타 앱 시크릿)
+    ig_user_id: str = ""  # 인스타 계정 숫자 ID(17로 시작). 보내기 주소와 우리 계정 판별에 쓴다
+    ig_messaging_token: SecretStr = SecretStr("")  # 메시지 보내기 토큰(게시 토큰과 따로)
 
     @field_validator("frontend_base_url")
     @classmethod
