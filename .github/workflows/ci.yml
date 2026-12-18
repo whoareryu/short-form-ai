@@ -1,11 +1,13 @@
 # PR과 main push마다 저장소 전체 검사(scripts/check.sh)를 실행한다.
 # 브랜치 보호에서 이 워크플로의 "check" 작업을 필수 검사로 지정하면 통과해야만 머지된다.
+# GITHUB_TOKEN으로 만든 PR(readme-weekly.yml)에는 pull_request가 돌지 않아 그 워크플로가 workflow_dispatch로 부른다.
 name: CI
 
 on:
   pull_request:
   push:
     branches: [main]
+  workflow_dispatch:
 
 concurrency:
   group: ci-${{ github.ref }}
