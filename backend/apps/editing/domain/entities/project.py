@@ -27,6 +27,7 @@ from apps.editing.domain.value_objects.photo import CLIP_TYPES, PHOTO_TYPES, Pho
 from apps.editing.domain.value_objects.post import Post
 from apps.editing.domain.value_objects.short import Short
 from apps.editing.domain.value_objects.statuses import (
+    DIARY_KINDS,
     FailureCode,
     INPUT_KINDS,
     JobKind,
@@ -229,7 +230,9 @@ class Project:
         blur_enabled: bool,
     ) -> "Project":
         """여행일지. 사진 3~20개와 메모(prompt). show_place는 글·영상에 도시 이름을 쓸지, blur_enabled는
-        주인공 말고 얼굴·번호판을 흐릴지다."""
+        주인공 말고 얼굴·번호판을 흐릴지다. 공백만 있는 메모는 빈 메모다."""
+        if not prompt.strip():
+            raise InvalidUpload(f"메모는 1~{MAX_PROMPT_LENGTH}자여야 한다")
         return cls._create_from_photos(project_id=project_id, owner_id=owner_id, prompt=prompt, photos=photos,
                                        count=TRAVEL_PHOTOS, max_photo_bytes=max_photo_bytes, now=now,
                                        kind=ProjectKind.TRAVEL, blur_enabled=blur_enabled, show_place=show_place)
@@ -287,8 +290,8 @@ class Project:
         하나 이상이다. 메모는 여행일지 1~500자, 브이로그 0~500자. show_place를 주지 않으면 여행일지는 켜고 브이로그는 끈다."""
         if style not in DIARY_STYLES:
             raise InvalidUpload("style은 travel 또는 vlog여야 한다")
-        low_prompt = 1 if style == "travel" else 0
-        if not low_prompt <= len(prompt) <= MAX_PROMPT_LENGTH:
+        low_prompt = 1 if style == "travel" else 0  # 공백만 있는 메모는 빈 메모다
+        if not low_prompt <= len(prompt.strip()) or len(prompt) > MAX_PROMPT_LENGTH:
             raise InvalidUpload(f"메모는 {low_prompt}~{MAX_PROMPT_LENGTH}자여야 한다")
         low, high = DIARY_ITEMS
         if not low <= len(items) <= high:
@@ -676,7 +679,7 @@ class Project:
             raise InvalidStateTransition(f"다시 시도할 수 없는 실패다({self._failure_code})")
         free = self._failure_code in _FREE_RETRY_FAILURES
         if not free and self._retry_count >= max_retries:  # 사용자에게 그대로 보여 주는 문구
-            what = "사진" if self._kind in PHOTO_KINDS else "영상"
+            what = "사진" if self._kind in PHOTO_KINDS else "사진·영상" if self._kind in DIARY_KINDS else "영상"
             raise RetryLimitExceeded(f"다시 시도는 {max_retries}번까지 할 수 있어요. {what}을 다시 올려 주세요.")
         if not free:
             self._retry_count += 1

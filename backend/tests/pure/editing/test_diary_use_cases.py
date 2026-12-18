@@ -29,6 +29,7 @@ from apps.editing.domain.errors import (
     InvalidUpload,
     InvalidValue,
     ProjectNotFound,
+    RetryLimitExceeded,
     TooManyActiveProjects,
     UploadIncomplete,
 )
@@ -184,6 +185,7 @@ def test_create_diary_validation(env):
         dict(items=[clip(1, 2 * GIB), clip(2, 2 * GIB), photo(3)]),  # 합계 4GiB 초과
         dict(items=[clip(1, 0), photo(2), photo(3)]),  # 0바이트
         dict(prompt=""),  # 여행일지 메모 필수
+        dict(prompt="   "),  # 공백만 있는 메모도 빈 메모다
         dict(prompt="가" * 501),
         dict(style="vlog", prompt="가" * 501),
         dict(style="cooking"),
@@ -419,4 +421,21 @@ def test_clips_too_long_is_final(env):
     assert project.failure_reason == "영상이 너무 길어요. 클립은 3분, 합계 10분 이하로 올려 주세요"
     assert project.retries_left(SETTINGS.max_project_retries) == 0
     with pytest.raises(InvalidStateTransition):
+        RetryProjectService(env.projects, env.jobs, env.storage, env.clock, SETTINGS).execute(project.id, OWNER)
+
+
+def test_vlog_allows_blank_memo(env):
+    assert env.create(style="vlog", prompt="  ").project.kind == "vlog"
+
+
+def test_diary_retry_limit_message_names_inputs(env):
+    project = env.uploaded()
+    for _ in range(SETTINGS.max_project_retries + 1):
+        job = env.claim()
+        FailJobService(env.projects, env.jobs, env.clock, SETTINGS).execute(
+            FailJobCommand(job_id=job.job_id, worker_id="w1", error="boom", retryable=False))
+        if project.retry_count == SETTINGS.max_project_retries:
+            break
+        RetryProjectService(env.projects, env.jobs, env.storage, env.clock, SETTINGS).execute(project.id, OWNER)
+    with pytest.raises(RetryLimitExceeded, match="사진·영상을 다시 올려 주세요"):
         RetryProjectService(env.projects, env.jobs, env.storage, env.clock, SETTINGS).execute(project.id, OWNER)

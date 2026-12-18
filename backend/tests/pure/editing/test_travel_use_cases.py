@@ -124,7 +124,7 @@ def test_create_travel_validation(env):
 
     before = dict(env.projects.items)
     for bad in (dict(items=photos(2)), dict(items=photos(21)), dict(items=photos(3, "image/heic")),
-                dict(prompt=""), dict(prompt="가" * 501),
+                dict(prompt=""), dict(prompt=" \n "), dict(prompt="가" * 501),
                 dict(items=[("p.jpg", "image/jpeg", SETTINGS.max_photo_bytes + 1)] * 3)):
         with pytest.raises(InvalidUpload):
             env.create(**bad)
