@@ -6,6 +6,8 @@ from pydantic import BaseModel
 class EditingSettings(BaseModel):
     max_upload_bytes: int
     max_photo_bytes: int = 15 * 1024 * 1024  # 사진 한 장 상한
+    max_clip_bytes: int = 2 * 1024 ** 3  # 여행일지 영상·브이로그 클립 하나 상한
+    max_diary_total_bytes: int = 4 * 1024 ** 3  # 여행일지 영상·브이로그 입력(사진 + 클립) 합계 상한
     presign_expires_seconds: int
     upload_presign_expires_seconds: int = 1800  # 사용자 업로드 PUT URL만. 나머지 URL은 presign_expires_seconds
     # 나눠 올리기 파트 크기. S3·R2 최소 5MiB보다 크고, 실패한 파트를 다시 올리는 양이 작게 16MiB(5GiB면 320파트)

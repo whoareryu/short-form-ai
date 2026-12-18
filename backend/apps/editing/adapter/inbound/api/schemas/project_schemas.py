@@ -15,10 +15,10 @@ ProjectStatusName = Literal[
     "awaiting_upload", "uploaded", "preprocessing", "awaiting_protagonist", "analyzing",
     "awaiting_transcript_review", "planning", "rendering", "done", "failed",
 ]
-ProjectKindName = Literal["video", "photo", "travel"]
+ProjectKindName = Literal["video", "photo", "travel", "travel_video", "vlog"]
 MediaKindName = Literal["speech", "silent"]
 SubtitleStyleName = Literal["full_subtitle", "highlight"]
-FailureCodeName = Literal["job_failed", "lease_expired", "worker_unavailable", "source_too_long"]
+FailureCodeName = Literal["job_failed", "lease_expired", "worker_unavailable", "source_too_long", "clips_too_long"]
 FeedbackRatingName = Literal["good", "bad"]
 FeedbackReasonName = Literal["bad_cut", "bad_subtitle", "bad_blur", "bad_framing", "boring", "other"]
 MAX_SEGMENT_EDITS = 5000
@@ -70,6 +70,28 @@ class CreateTravelProjectRequest(BaseModel):
     photos: list[PhotoRequest] = Field(min_length=3, max_length=20)
     show_place: bool = True  # 글·영상에 도시 이름을 쓸지
     blur: bool = True  # 주인공 말고 얼굴·번호판 흐림
+
+
+class CreateDiaryProjectRequest(BaseModel):
+    """여행일지 영상(style travel)·브이로그(style vlog): 사진·클립 3~20개(클립 1개 이상)와 메모.
+    메모는 여행일지 1~500자, 브이로그 0~500자(도메인이 본다). 형식·크기(클립 2GiB, 합계 4GiB)도 도메인이 본다.
+    show_place를 생략하면 여행일지는 켜고 브이로그는 끈다. 좌표는 받지도 두지도 않는다."""
+
+    model_config = _FORBID
+
+    style: Literal["travel", "vlog"]
+    prompt: Text = Field(max_length=500)
+    items: list[PhotoRequest] = Field(min_length=3, max_length=20)
+    show_place: bool | None = None
+    blur: bool = True  # 주인공 말고 얼굴·번호판 흐림
+
+
+class InputUploadUrlsRequest(BaseModel):
+    """다시 받을 입력 이름(inputs/{n}.{ext})."""
+
+    model_config = _FORBID
+
+    names: list[Annotated[str, Field(min_length=1, max_length=200)]] = Field(min_length=1, max_length=20)
 
 
 class TrackResponse(BaseModel):
@@ -149,6 +171,10 @@ class PhotoUploadResponse(BaseModel):
 class CreatedPhotoProjectResponse(BaseModel):
     project: ProjectResponse
     uploads: list[PhotoUploadResponse]  # 요청한 사진 순서대로
+
+
+class InputUploadUrlsResponse(BaseModel):
+    uploads: list[PhotoUploadResponse]  # 요청한 이름 순서대로
 
 
 class SelectProtagonistRequest(BaseModel):
