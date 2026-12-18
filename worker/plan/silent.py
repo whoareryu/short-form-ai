@@ -12,7 +12,7 @@ from pathlib import Path
 import numpy as np
 
 from media.probe import SOURCE_INPUT, probe
-from render.compose import THREADS, TO_SDR, hdr_to_sdr_supported
+from render.compose import NO_METADATA, THREADS, TO_SDR, hdr_to_sdr_supported
 
 SAMPLE_FPS = 2
 WIDTH = 160
@@ -120,6 +120,6 @@ def extract_frames(src: Path, cuts: list[Cut], out_dir: Path) -> list[Path]:
         path = out_dir / f"scene-{i}.jpg"
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-threads", THREADS, "-ss", f"{(start + end) / 2:.3f}",
                         *SOURCE_INPUT, "-i", str(src), "-frames:v", "1", "-vf", f"{sdr}scale={FRAME_WIDTH}:-2", "-q:v", "4",
-                        str(path)], check=True, capture_output=True)
+                        *NO_METADATA, str(path)], check=True, capture_output=True)
         paths.append(path)
     return paths
