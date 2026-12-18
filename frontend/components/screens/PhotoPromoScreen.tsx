@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type DragEvent } from "react";
+import { useEffect, useId, useRef, useState, type DragEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AppHeader } from "@/components/AppHeader";
@@ -67,7 +67,7 @@ const COPY: Record<
     photoHint: "찍은 시각 순서로 이어 붙여요. 여기에 끌어다 놓아도 돼요.",
     promptLabel: "어떤 여행이었나요?",
     placeholder: "12월 초 2박 3일 부산 여행. 첫날 해운대에서 일출을 보고, 둘째 날 감천문화마을을 걸었어요",
-    promptHelp: "언제, 어디서 무엇을 했는지 적으면 일기에 넣어요. 함께 간 사람 이름은 글에 쓰지 않아요",
+    promptHelp: "언제, 어디서 무엇을 했는지 적으면 일기에 넣어요. 함께 간 사람 이름은 글에 쓰지 않도록 해요",
     noPrompt: "어떤 여행이었는지 적어 주세요",
     submit: "여행일지 만들기",
     sound: "영상에는 AI 음성 없이 배경음악만 들어가요.",
@@ -465,6 +465,7 @@ function Switch({
   note: string;
   danger?: boolean;
 }) {
+  const noteId = useId();
   return (
     <div className="flex flex-col gap-2 border-b border-line py-4">
       <div className="flex items-center justify-between gap-4">
@@ -477,6 +478,7 @@ function Switch({
           role="switch"
           aria-checked={checked}
           aria-label={label}
+          aria-describedby={noteId}
           disabled={disabled}
           onClick={() => onChange(!checked)}
           className={`relative box-border h-7 w-12 flex-none rounded-full transition-[background] duration-200 disabled:opacity-40 ${checked ? "bg-accent" : "bg-off"}`}
@@ -484,7 +486,9 @@ function Switch({
           <span className={`absolute top-1 size-5 rounded-full bg-white transition-[left] duration-200 ${checked ? "left-[24px]" : "left-1"}`} />
         </button>
       </div>
-      <span className={`text-[13px] leading-[1.55] ${danger ? "text-danger" : "text-fg-muted"}`}>{note}</span>
+      <span id={noteId} className={`text-[13px] leading-[1.55] ${danger ? "text-danger" : "text-fg-muted"}`}>
+        {note}
+      </span>
     </div>
   );
 }
