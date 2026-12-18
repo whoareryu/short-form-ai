@@ -73,7 +73,7 @@ def caption(label: str, blurb: str) -> str:
     middle = f"{blurb}\n\n" if blurb else ""
     return (f"{label} ✂️\n\n{middle}"
             "긴 영상 한 편 넣으면 숏폼이 나오는 CutPick을 혼자 만들고 있어요.\n"
-            "매일 개발 일지는 @cutpick.devlog\n\n"
+            "매일 개발 일지는 @cutpick.ai\n\n"
             f"{TAGS}\n")
 
 

@@ -27,7 +27,7 @@ def test_secret_is_removed(secret):
     "fix(worker): 받아쓰기가 무음·음악에서 지어내는 문구뿐인 문장을 뺀다",
     "worker/tests/fixtures/iphone-hlg 조각으로 검증한다",
     "커밋 be4a301에서 HDR→SDR 변환",
-    "계정은 @cutpick.devlog",
+    "계정은 @cutpick.ai",
 ])
 def test_plain_text_is_kept(plain):
     assert redact(plain) == (plain, [])

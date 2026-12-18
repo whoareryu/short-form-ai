@@ -1,0 +1,85 @@
+# 설명 릴스 1: 지금 쓸 수 있는 기능 네 가지.
+# 사실 근거: cutpick.co.kr 카테고리 화면(숏폼·릴스, 마케팅 영상, 브이로그, 여행일지 모두 열림, 2026-12-18 캡처),
+# docs/design/promo-video.md(사진 1~5장 → 홍보 영상), docs/design/travel-diary.md(사진 여행일지),
+# docs/design/video-diary.md(사진·짧은 영상 3~20개 → 15~60초 세로 영상과 일기, 브이로그는 시간대별 일기),
+# worker/llm/caption.py(결과에 붙일 글). 형식: docs/design/reels-reference.md 5장(숫자 훅 → 항목 → 결론·CTA, 진행 탭).
+kind: reel
+hook: 이 네 가지, 직접 편집하지 마세요
+source: 근거 · cutpick.co.kr 카테고리 화면, CutPick 설계 문서
+voice_seed: 1  # 음성 테이크(make.SeededVoice). 0~3 가운데 explainer_check를 모두 통과한 첫 테이크
+progress:
+  - {label: 숏폼, at: 1}
+  - {label: 홍보 영상, at: 2}
+  - {label: 여행일지, at: 3}
+  - {label: 브이로그, at: 4}
+lines:
+  - text: 이 네 가지, 직접 편집하지 마세요
+  - text: 하나, 긴 영상은 숏폼 여러 편이 돼요
+  - text: 둘, 사진 몇 장이면 홍보 영상이 나와요
+  - text: 셋, 여행 사진과 영상은 여행일지가 돼요
+  - text: 넷, 하루 찍은 영상은 브이로그가 돼요
+  - text: 올릴 글까지 같이 써 줘요
+  - text: 댓글에 '기능' 남기면 자료 드려요
+    say: 댓글에 기능 남기면 자료 드려요
+  - text: 프로필 링크에서 CutPick 써 보세요
+scenes:
+  - kind: title
+    lines: [0]
+    image: capture:c-shorts
+    width: 600
+    view_h: 700
+    scroll: 0
+    y: 1040
+  - kind: diagram
+    lines: [1, 2, 3, 4, 5]
+    camera:
+      - {at: start, loc: [0.5, -22.5, 3.9], look: [0, 0, 2.6], lens: 60}
+      - {at: end, loc: [-0.5, -22.3, 3.7], look: [0, 0, 2.6], lens: 60}
+    nodes:
+      - {id: in1, shape: ball, pos: [-2.7, 0, 4.9], size: 0.2, color: "#F4F1EA", at: [1, 0.3], label: 긴 영상, side: above, dy: -90}
+      - {id: out1, shape: ball, pos: [-2.7, 0, 3.5], size: 0.31, color: "#D9825B", at: [1, 0.9], label: 숏폼, dy: 96}
+      - {id: in2, shape: ball, pos: [-0.9, 0, 4.9], size: 0.2, color: "#F4F1EA", at: [2, 0.3], label: 사진, side: above, dy: -90}
+      - {id: out2, shape: ball, pos: [-0.9, 0, 3.5], size: 0.31, color: "#D9825B", at: [2, 0.9], label: 홍보 영상, dy: 96}
+      - {id: in3, shape: ball, pos: [0.9, 0, 4.9], size: 0.2, color: "#F4F1EA", at: [3, 0.3], label: 여행 사진, side: above, dy: -90}
+      - {id: out3, shape: ball, pos: [0.9, 0, 3.5], size: 0.31, color: "#D9825B", at: [3, 0.9], label: 여행일지, dy: 96}
+      - {id: in4, shape: ball, pos: [2.7, 0, 4.9], size: 0.2, color: "#F4F1EA", at: [4, 0.3], label: 하루 영상, side: above, dy: -90}
+      - {id: out4, shape: ball, pos: [2.7, 0, 3.5], size: 0.31, color: "#D9825B", at: [4, 0.9], label: 브이로그, dy: 96}
+      - {id: post, shape: block, pos: [0, 0, 1.7], dims: [1.6, 0.55, 0.45], color: "#F4F1EA", at: [5, 0.2], label: 올릴 글, accent: true, dy: 96}
+    links:
+      - {a: in1, b: out1, at: [1, 0.45], joints: [0.5]}
+      - {a: in2, b: out2, at: [2, 0.45], joints: [0.5]}
+      - {a: in3, b: out3, at: [3, 0.45], joints: [0.5]}
+      - {a: in4, b: out4, at: [4, 0.45], joints: [0.5]}
+      - {a: out1, b: post, at: [5, 0.0]}
+      - {a: out2, b: post, at: [5, 0.0]}
+      - {a: out3, b: post, at: [5, 0.0]}
+      - {a: out4, b: post, at: [5, 0.0]}
+  - kind: screen
+    lines: [6, 7]
+    image: capture:c-vlog
+    width: 600
+    view_h: 860
+    scroll: 0
+    y: 760
+    chips:
+      - {text: 댓글 키워드 · 기능, x: 330, y: 1258, at: [6, 0.0]}
+      - {text: 프로필 링크 · cutpick.co.kr, x: 720, y: 1258, at: [7, 0.0], accent: true}
+caption: |
+  이 4가지, 직접 편집하지 마세요.
+  1. 긴 영상은 볼 만한 구간을 골라 숏폼 여러 편으로 잘라 줘요.
+  2. 사진 몇 장과 한두 줄 설명이면 홍보 영상이 나와요.
+  3. 여행 사진과 짧은 영상은 찍은 순서대로 여행 영상과 일기가 돼요.
+  4. 하루 동안 찍은 짧은 영상은 브이로그와 시간대별 일기가 돼요.
+  결과마다 올릴 글도 같이 써 줘요.
+  댓글에 '기능'이라고 남기면 정리한 자료를 DM으로 보내 드려요.
+  바로 써 보려면 프로필 링크에서 CutPick을 열어 보세요.
+keyword: 기능
+dm: |
+  CutPick 기능을 정리해 보내 드려요.
+  1. 숏폼: 30분·1080p 이하 긴 영상에서 AI가 구간을 2~5개 골라 자막을 입힌 9:16 숏폼을 만들어요.
+  2. 홍보 영상: 사진 1~5장과 한두 줄 설명으로 15~30초 세로 홍보 영상을 만들어요.
+  3. 여행일지: 여행 사진·짧은 영상 3~20개와 메모로 찍은 순서대로 이은 15~60초 영상과 날짜별 일기를 드려요.
+  4. 브이로그: 하루 찍은 짧은 영상 3~20개로 15~60초 브이로그와 시간대별 일기를 드려요.
+  주인공이 아닌 얼굴은 기본으로 흐리게 가리고, 올린 파일은 14일 뒤 자동으로 지워져요.
+  써 보기: https://cutpick.co.kr
+hashtags: ["#CutPick", "#숏폼편집", "#AI영상편집", "#브이로그", "#여행일지"]

@@ -1,0 +1,83 @@
+# 설명 릴스 4: 올린 영상이 거치는 단계(작업 종류와 상태 흐름).
+# 사실 근거: docs/ARCHITECTURE.md 3장(상태 흐름, 실패한 단계부터 다시), docs/spec/editing-worker-contract.md 3장(작업 종류),
+# worker/runner/handlers/{preprocess,analyze,plan,render}.py 머리 설명(말소리 판정·얼굴 찾기, 받아쓰기, LLM 구간·EDL, EDL대로 렌더).
+kind: reel
+hook: 올린 영상은 네 번 처리돼요
+progress:
+  - {label: 전처리, at: 1}
+  - {label: 분석, at: 3}
+  - {label: 구성, at: 4}
+  - {label: 렌더, at: 5}
+source: 근거 · CutPick 저장소 docs/ARCHITECTURE.md 3장
+voice_seed: 1  # 음성 테이크(make.SeededVoice). 0~3 가운데 explainer_check를 모두 통과한 첫 테이크
+lines:
+  - text: 올린 영상은 네 번 처리돼요
+  - text: 먼저 말소리를 보고 얼굴을 찾아요
+  - text: 주인공은 직접 골라요
+  - text: 그다음 말을 받아 적어요
+  - text: AI가 구간을 골라 편집 결정서를 써요
+  - text: 렌더러는 그 결정서대로만 잘라요
+  - text: 실패하면 그 단계부터 다시 해요
+  - text: 댓글에 '흐름' 남기면 자료 드려요
+    say: 댓글에 흐름 남기면 자료 드려요
+  - text: 프로필 링크에서 CutPick 써 보세요
+scenes:
+  - kind: title
+    lines: [0]
+    image: worker/out/screens/auto/processing.png
+    width: 600
+    view_h: 760
+    y: 1020
+  - kind: diagram
+    lines: [1, 2, 3, 4, 5, 6]
+    camera:
+      - {at: start, loc: [0.7, -22.5, 3.5], look: [0, 0, 1.3], lens: 60}
+      - {at: end, loc: [-0.5, -22.3, 3.4], look: [0, 0, 1.3], lens: 60}
+    nodes:
+      - {id: up, shape: ball, pos: [-1.3, 0, 5.61], size: 0.2, color: "#F4F1EA", at: [1, 0.0], label: 업로드, side: right}
+      - {id: pre, shape: ball, pos: [-1.3, 0, 4.78], size: 0.2, color: "#F4F1EA", at: [1, 0.5], label: 전처리, sub: preprocess, side: right}
+      - {id: pick, shape: ball, pos: [-1.3, 0, 3.94], size: 0.17, color: "#EBC1A8", at: [2, 0.3], label: 주인공 선택, sub: 사용자, side: right}
+      - {id: ana, shape: ball, pos: [-1.3, 0, 3.11], size: 0.2, color: "#F4F1EA", at: [3, 0.2], label: 분석, sub: analyze, side: right}
+      - {id: rev, shape: ball, pos: [-1.3, 0, 2.28], size: 0.17, color: "#EBC1A8", at: [3, 0.8], label: 자막 검토, sub: 말 있는 영상만, side: right}
+      - {id: plan, shape: ball, pos: [-1.3, 0, 1.44], size: 0.2, color: "#F4F1EA", at: [4, 0.3], label: 숏폼 구성, sub: plan, side: right}
+      - {id: ren, shape: ball, pos: [-1.3, 0, 0.61], size: 0.2, color: "#F4F1EA", at: [5, 0.2], label: 렌더링, sub: render, side: right,
+         ring: {color: "#D9825B", at: [6, 0.1]}}
+      - {id: done, shape: ball, pos: [-1.3, 0, -0.22], size: 0.23, color: "#D9825B", at: [5, 0.9], label: 완료, side: right, accent: true}
+    links:
+      - {a: up, b: pre, at: [1, 0.2], joints: [0.5]}
+      - {a: pre, b: pick, at: [2, 0.0], joints: [0.5]}
+      - {a: pick, b: ana, at: [3, 0.0], joints: [0.5]}
+      - {a: ana, b: rev, at: [3, 0.55], joints: [0.5]}
+      - {a: rev, b: plan, at: [4, 0.0], joints: [0.5]}
+      - {a: plan, b: ren, at: [5, 0.0], joints: [0.5]}
+      - {a: ren, b: done, at: [5, 0.6], joints: [0.5]}
+    packets:
+      - {path: [plan, ren], at: [6, 0.4], dur: 0.9, color: "#D9825B", size: 0.15}
+  - kind: screen
+    lines: [7, 8]
+    image: worker/out/screens/auto/result.png
+    width: 600
+    view_h: 820
+    push: true
+    y: 765
+    chips:
+      - {text: 댓글 키워드 · 흐름, x: 330, y: 1258, at: [7, 0.0]}
+      - {text: 프로필 링크 · cutpick.co.kr, x: 720, y: 1258, at: [8, 0.0], accent: true}
+caption: |
+  올린 영상은 CutPick 안에서 4번 처리돼요.
+  먼저 말소리가 있는지 보고 얼굴을 찾아요. 주인공은 직접 골라요.
+  그다음 말을 받아 적고, 말이 있는 영상이면 자막을 한 번 검토해요.
+  AI가 볼 만한 구간을 골라 편집 결정서를 쓰면, 렌더러는 그 결정서대로만 잘라 붙여요.
+  중간에 실패하면 처음부터가 아니라 실패한 단계부터 다시 해요.
+  댓글에 '흐름'이라고 남기면 정리한 자료를 DM으로 보내 드려요.
+  바로 써 보려면 프로필 링크에서 CutPick을 열어 보세요.
+keyword: 흐름
+dm: |
+  CutPick 데이터 흐름을 정리해 보내 드려요.
+  1. 전처리: 말소리가 있는지 보고 얼굴을 찾아요. 주인공은 직접 골라요.
+  2. 분석: 말을 받아 적어요. 말이 있는 영상은 자막을 한 번 검토해요.
+  3. 구성: AI가 볼 만한 구간을 골라 편집 결정서(EDL)를 써요.
+  4. 렌더: 렌더러는 그 결정서대로만 잘라 9:16 숏폼을 만들어요.
+  중간에 실패하면 처음부터가 아니라 실패한 단계부터 다시 해요.
+  써 보기: https://cutpick.co.kr
+hashtags: ["#CutPick", "#개발일지", "#AI영상편집", "#데이터흐름", "#사이드프로젝트"]
