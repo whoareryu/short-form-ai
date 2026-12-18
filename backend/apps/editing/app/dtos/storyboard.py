@@ -53,11 +53,12 @@ class TravelStoryboard(Storyboard):
 
 
 class DiaryScene(BaseModel):
-    """여행일지 영상·브이로그 장면. item은 입력 번호(1부터)이고 start~end는 그 입력 안의 구간(초)이다.
+    """여행일지 영상·브이로그 장면. item은 입력의 촬영 시각순 번호(1..N, diary/meta.json의 정렬 순서)다.
+    올린 순서(inputs/{n}의 n)와 다르다. start~end는 그 입력 안의 구간(초)이다.
     sound는 원래 소리를 켤지(original), 음악만 둘지(music). motion은 사진 장면만 쓰고 클립은 null이다."""
 
     model_config = STRICT
-    item: Annotated[int, Field(ge=1, strict=True)]
+    item: Annotated[int, Field(ge=1, strict=True)]  # 촬영 시각순 번호(올린 순서가 아니다)
     start: Annotated[float, Field(ge=0, strict=True)]
     end: Annotated[float, Field(ge=0, strict=True)]
     caption: Annotated[Text, Field(max_length=60)]
@@ -81,7 +82,7 @@ class DiaryStoryboard(BaseModel):
 
 
 def validate_diary_storyboard(sb: DiaryStoryboard, item_count: int) -> None:
-    """입력 번호(입력 수 이하, 장면 순서대로 줄지 않음), 장면 길이, 전체 길이 규칙. 어기면 InvalidValue."""
+    """촬영 시각순 번호(입력 수 이하, 장면 순서대로 줄지 않음), 장면 길이, 전체 길이 규칙. 어기면 InvalidValue."""
     items = [s.item for s in sb.scenes]
     if max(items) > item_count:
         raise InvalidValue(f"없는 입력 번호가 있다(입력 {item_count}개)")
