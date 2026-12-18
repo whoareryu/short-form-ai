@@ -1,6 +1,7 @@
 """여행일지(사진만) 프로젝트 유스케이스 테스트. 사진 홍보 영상(compose → promo_render) 흐름을 다시 쓴다."""
 
 from datetime import UTC, datetime
+from uuid import uuid4
 
 import pytest
 
@@ -14,7 +15,15 @@ from apps.editing.app.use_cases.project_use_cases import (
     RetryProjectService,
 )
 from apps.editing.app.use_cases.worker_use_cases import ClaimJobService, CompleteJobService, FailJobService
-from apps.editing.domain.errors import InvalidJobResult, InvalidStateTransition, InvalidUpload
+from apps.editing.domain.errors import (
+    DailyProjectLimitReached,
+    InvalidJobResult,
+    InvalidStateTransition,
+    InvalidUpload,
+    ProjectNotFound,
+    TooManyActiveProjects,
+    UploadIncomplete,
+)
 from apps.editing.domain.value_objects.statuses import JobKind, ProjectKind, ProjectStatus
 from tests.pure.editing.fakes import (
     OWNER,
@@ -115,7 +124,7 @@ def test_create_travel_validation(env):
 
     before = dict(env.projects.items)
     for bad in (dict(items=photos(2)), dict(items=photos(21)), dict(items=photos(3, "image/heic")),
-                dict(prompt=""), dict(prompt="가" * 501),
+                dict(prompt=""), dict(prompt=" \n "), dict(prompt="가" * 501),
                 dict(items=[("p.jpg", "image/jpeg", SETTINGS.max_photo_bytes + 1)] * 3)):
         with pytest.raises(InvalidUpload):
             env.create(**bad)
@@ -203,3 +212,46 @@ def test_travel_project_does_not_issue_video_upload_url(env):
     pid = env.create().project.id
     with pytest.raises(InvalidStateTransition):
         IssueUploadUrlService(env.projects, env.storage, SETTINGS).execute(pid, OWNER)
+
+
+def test_travel_creation_counts_toward_user_limits(env):
+    """여행일지도 사용자 진행 중 한도와 24시간 생성 한도를 따른다."""
+    for _ in range(SETTINGS.max_active_projects_per_user):
+        env.uploaded()  # planning(compose 대기)은 진행 중이다
+    with pytest.raises(TooManyActiveProjects):
+        env.create()
+    assert env.projects.locked_owners[-1] == OWNER  # 한도를 세기 전에 사용자를 잠근다
+
+
+def test_travel_creation_daily_limit(env):
+    for _ in range(SETTINGS.max_daily_projects_per_user):
+        env.create()
+        env.clock.advance(60)
+    with pytest.raises(DailyProjectLimitReached):
+        env.create()
+
+
+def test_travel_project_of_other_user_is_not_found(env):
+    pid = env.create().project.id
+    other = uuid4()
+    with pytest.raises(ProjectNotFound):
+        CompleteUploadService(env.projects, env.jobs, env.storage, env.clock, SETTINGS).execute(pid, other)
+    project = env.done(3)
+    cmd = EditHookTitleCommand(project_id=project.id, owner_id=other, short_id="promo-1", hook_title="남의 제목")
+    with pytest.raises(ProjectNotFound):
+        EditHookTitleService(env.projects, env.jobs, env.storage, env.clock, SETTINGS).execute(cmd)
+    with pytest.raises(ProjectNotFound):
+        RetryProjectService(env.projects, env.jobs, env.storage, env.clock, SETTINGS).execute(project.id, other)
+    assert env.jobs.for_project(project.id)[-1].kind == JobKind.PROMO_RENDER  # 새 작업이 없다
+    assert len(env.jobs.for_project(project.id)) == 2
+
+
+def test_travel_upload_complete_needs_every_photo(env):
+    created = env.create()
+    pid = created.project.id
+    env.put(pid, "inputs/1.jpg", 11)
+    env.put(pid, "inputs/2.jpg", 12)
+    env.put(pid, "inputs/3.jpg", 99)  # 선언한 크기(13)와 다르다
+    with pytest.raises(UploadIncomplete):
+        CompleteUploadService(env.projects, env.jobs, env.storage, env.clock, SETTINGS).execute(pid, OWNER)
+    assert env.projects.get(pid).status == ProjectStatus.AWAITING_UPLOAD and env.jobs.for_project(pid) == []

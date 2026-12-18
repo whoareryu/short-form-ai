@@ -43,6 +43,24 @@ class CreateTravelProjectCommand(CreatePhotoProjectCommand):
     blur_enabled: bool = True
 
 
+class CreateDiaryProjectCommand(BaseModel):
+    """여행일지 영상(style "travel")·브이로그(style "vlog"). items는 사진과 클립을 올리는 순서대로.
+    show_place가 None이면 도메인이 style로 기본값을 정한다."""
+
+    owner_id: UUID
+    style: str
+    prompt: str
+    items: list[PhotoInput]
+    show_place: bool | None = None
+    blur_enabled: bool = True
+
+
+class IssueInputUploadUrlsCommand(BaseModel):
+    project_id: UUID
+    owner_id: UUID
+    names: list[str]  # inputs/{n}.{ext}
+
+
 class TrackDto(BaseModel):
     track_id: str
     thumbnail_url: str | None  # 또렷한 얼굴이 없는 트랙은 None
@@ -103,6 +121,10 @@ class PhotoUploadDto(BaseModel):
 class CreatedPhotoProjectDto(BaseModel):
     project: ProjectDto
     uploads: list[PhotoUploadDto]  # 사진 순서대로
+
+
+class InputUploadUrlsDto(BaseModel):
+    uploads: list[PhotoUploadDto]  # 요청한 이름 순서대로
 
 
 class SelectProtagonistCommand(BaseModel):

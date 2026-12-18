@@ -8,12 +8,15 @@ from apps.editing.app.dtos.project_dtos import (
     ConfirmTranscriptCommand,
     CreatedPhotoProjectDto,
     CreatedProjectDto,
+    CreateDiaryProjectCommand,
     CreatePhotoProjectCommand,
     CreateTravelProjectCommand,
     CreateProjectCommand,
     EditHookTitleCommand,
     EditPostCommand,
     EditSubtitleStyleCommand,
+    InputUploadUrlsDto,
+    IssueInputUploadUrlsCommand,
     MergePersonsCommand,
     ProjectDto,
     ProjectPageDto,
@@ -38,6 +41,16 @@ class CreatePhotoProject(ABC):
 class CreateTravelProject(ABC):
     @abstractmethod
     def execute(self, cmd: CreateTravelProjectCommand) -> CreatedPhotoProjectDto: ...
+
+
+class CreateDiaryProject(ABC):
+    @abstractmethod
+    def execute(self, cmd: CreateDiaryProjectCommand) -> CreatedPhotoProjectDto: ...
+
+
+class IssueInputUploadUrls(ABC):
+    @abstractmethod
+    def execute(self, cmd: IssueInputUploadUrlsCommand) -> InputUploadUrlsDto: ...
 
 
 class CompleteUpload(ABC):

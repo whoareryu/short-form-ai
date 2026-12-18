@@ -46,7 +46,7 @@ class FailJobCommand(BaseModel):
     worker_id: str
     error: str = Field(min_length=1, max_length=2000)
     retryable: bool
-    reason: Literal["source_too_long"] | None = None  # 작업자가 알린 실패 사유. 있으면 재시도하지 않는다
+    reason: Literal["source_too_long", "clips_too_long"] | None = None  # 작업자가 알린 실패 사유. 있으면 재시도하지 않는다
 
 
 class ArtifactUrlsCommand(BaseModel):
