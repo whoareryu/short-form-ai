@@ -20,10 +20,11 @@ from apps.editing.app.dtos.job_results import (
     PlanResult,
     PreprocessResult,
     RenderResult,
+    TravelComposeResult,
     parse_job_result,
 )
 from apps.editing.app.dtos.settings import EditingSettings
-from apps.editing.app.dtos.storyboard import validate_storyboard
+from apps.editing.app.dtos.storyboard import TRAVEL_MAX_TOTAL_SECONDS, validate_storyboard
 from apps.editing.app.ports.input.worker_use_cases import (
     ClaimJob,
     CompleteJob,
@@ -37,6 +38,7 @@ from apps.editing.app.ports.output.job_repository import JobRepository
 from apps.editing.app.ports.output.object_storage import ObjectStorage
 from apps.editing.app.ports.output.project_repository import ProjectRepository
 from apps.editing.app.use_cases._shared import (
+    clean_photo_names,
     enqueue_job,
     fail_project,
     load_project,
@@ -63,6 +65,7 @@ from apps.editing.domain.value_objects.statuses import (
     FailureCode,
     JobKind,
     MediaKind,
+    ProjectKind,
     ProjectStatus,
     SubtitleStyle,
 )
@@ -226,10 +229,17 @@ class CompleteJobService(CompleteJob):
         self._enqueue(project, JobKind.RENDER, render_payload(project, project.shorts))
 
     def _record_compose(self, project: Project, job: Job, data: dict, now) -> None:
-        """장면 구성표를 숏폼 promo-1 하나의 edl로 둔다(훅 제목 고치기·결과 목록을 그대로 쓰게)."""
-        result = parse_job_result(ComposeResult, data)
+        """장면 구성표를 숏폼 promo-1 하나의 edl로 둔다(훅 제목 고치기·결과 목록을 그대로 쓰게).
+
+        여행일지는 흐림을 거친 clean/1..N.jpg가 모두 올라와 있어야 받는다(옛 작업자가 흐림 없이 처리한 결과를 막는다)."""
+        if project.kind == ProjectKind.TRAVEL:
+            result = parse_job_result(TravelComposeResult, data)
+            validate_storyboard(result.storyboard, len(project.photos), TRAVEL_MAX_TOTAL_SECONDS)
+            self._require_artifacts(project, clean_photo_names(project))
+        else:
+            result = parse_job_result(ComposeResult, data)
+            validate_storyboard(result.storyboard, len(project.photos))
         sb = result.storyboard
-        validate_storyboard(sb, len(project.photos))
         short = Short("promo-1", 0, sb.hook_title, SubtitleStyle.HIGHLIGHT, 0, sb.duration(), sb.model_dump(),
                       post=result.post.to_post() if result.post else None)
         project.record_plan([short], now)

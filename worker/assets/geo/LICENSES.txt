@@ -1,0 +1,14 @@
+여행일지 역지오코딩 표 출처 (표 파일 cities.tsv는 git이 무시한다. 받기: worker/scripts/fetch_geonames.sh)
+
+데이터: GeoNames (https://www.geonames.org/)
+파일: https://download.geonames.org/export/dump/cities15000.zip (인구 15000 이상 도시와 수도)
+      https://download.geonames.org/export/dump/alternateNamesV2.zip (isolanguage가 ko인 이름만)
+라이선스: Creative Commons Attribution 4.0 (CC BY 4.0), https://creativecommons.org/licenses/by/4.0/
+라이선스 확인(2026-12-18): https://download.geonames.org/export/dump/readme.txt 첫머리 문구
+  "This work is licensed under a Creative Commons Attribution 4.0 License,
+   see https://creativecommons.org/licenses/by/4.0/
+   The Data is provided "as is" without warranty or any representation of accuracy, timeliness or completeness."
+를 직접 확인했다.
+
+바꾼 것: 도시마다 위도·경도(소수 4자리)와 이름 하나만 남겼다. 이름은 ko 이름(역사·구어 이름 제외) 중 가장 짧은 것,
+없으면 GeoNames 기본 이름이다. 출처 표기: 서비스 처리방침에 "GeoNames(CC BY 4.0)"를 적는다.

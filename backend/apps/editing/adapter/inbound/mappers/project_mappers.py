@@ -8,6 +8,7 @@ from apps.editing.adapter.inbound.api.schemas.project_schemas import (
     CreatedProjectResponse,
     CreatePhotoProjectRequest,
     CreateProjectRequest,
+    CreateTravelProjectRequest,
     EditHookTitleRequest,
     EditPostRequest,
     EditSubtitleStyleRequest,
@@ -31,6 +32,7 @@ from apps.editing.app.dtos.project_dtos import (
     CreatedProjectDto,
     CreatePhotoProjectCommand,
     CreateProjectCommand,
+    CreateTravelProjectCommand,
     EditHookTitleCommand,
     EditPostCommand,
     EditSubtitleStyleCommand,
@@ -60,6 +62,12 @@ def to_consent_command(project_id: UUID, owner_id: UUID, req: SetTrainingConsent
 def to_create_photo_command(req: CreatePhotoProjectRequest, owner_id: UUID) -> CreatePhotoProjectCommand:
     photos = [PhotoInput(**p.model_dump()) for p in req.photos]
     return CreatePhotoProjectCommand(owner_id=owner_id, prompt=req.prompt, photos=photos)
+
+
+def to_create_travel_command(req: CreateTravelProjectRequest, owner_id: UUID) -> CreateTravelProjectCommand:
+    photos = [PhotoInput(**p.model_dump()) for p in req.photos]
+    return CreateTravelProjectCommand(owner_id=owner_id, prompt=req.prompt, photos=photos,
+                                      show_place=req.show_place, blur_enabled=req.blur)
 
 
 def to_merge_command(project_id: UUID, owner_id: UUID, req: MergePersonsRequest) -> MergePersonsCommand:

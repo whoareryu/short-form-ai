@@ -9,15 +9,18 @@
 
 import json
 import logging
+import os
 import re
 import subprocess
+from collections.abc import Callable
 from typing import Annotated, Any
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field
 
 from llm import local
-from llm.claude_cli import LlmOutputError, Runner, run_claude, spent_llm_cost
+from llm.claude_cli import DEFAULT_MAX_BUDGET_USD, LlmOutputError, Runner, run_claude, spent_llm_cost
 from llm.tasks import _validate, route
+from media.privacy import PrivacyError
 
 log = logging.getLogger(__name__)
 
@@ -25,6 +28,10 @@ MAX_TITLE = 40
 MAX_CAPTION = 300
 MAX_HASHTAGS = 10
 MAX_HASHTAG = 30
+MAX_BODY = 3000
+MAX_SECTIONS = 10
+MAX_HEADING = 40
+MAX_SECTION_TEXT = 1000
 # 한 작업(숏폼 한 편 묶음·사진 홍보 한 편)에서 이미 쓴 claude 비용이 이 값 이상이면 글을 더 묻지 않는다(사용자 결정 $0.5).
 # 호출(첫 질문·다시 묻기) 앞마다 본다. 호출 한 번의 상한이 CUTPICK_LLM_MAX_BUDGET_USD라 그만큼까지 넘을 수 있다.
 JOB_BUDGET_USD = 0.5
@@ -88,6 +95,19 @@ class Post(BaseModel):
     hashtags: list[Hashtag] = Field(max_length=MAX_HASHTAGS)
 
 
+class PostSection(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    heading: Annotated[Line, Field(min_length=1, max_length=MAX_HEADING)]
+    text: Annotated[Line, Field(min_length=1, max_length=MAX_SECTION_TEXT)]
+
+
+class TravelPost(Post):
+    """여행일지 글. Post에 일기 본문(body)과 날짜별 단락(sections, 날짜가 없으면 None)을 더한다(계약 $defs/post)."""
+
+    body: Annotated[Line, Field(min_length=1, max_length=MAX_BODY)]
+    sections: list[PostSection] | None = Field(default=None, min_length=1, max_length=MAX_SECTIONS)
+
+
 _RULES = (
     "- title은 게시글 제목으로 한국어 40자 이하다. 서술어로 끝나는 입말 문장으로 쓴다.\n"
     "- caption은 설명란 본문으로 300자 이하, 1~3문장이다. 실제 한국 크리에이터가 쓰듯 해요체 입말로 짧게 쓴다.\n"
@@ -117,6 +137,19 @@ PROMO_SYSTEM = _GUARD + (
     "storyboard는 사진을 보고 쓴 영상 문구(훅, 장면 문구, 끝 카드)다. 사진에 보인 것과 사용자가 적은 것만 사실로 "
     "쓴다. 효능·순위·할인·수상 경력을 지어내지 않는다.\n"
 ) + _RULES
+
+
+TRAVEL_SYSTEM = _GUARD + (
+    "작업: 여행 사진으로 만든 여행 영상(여행일지) 한 편과 함께 올릴 여행 일기를 쓴다. 블록의 memo는 사용자가 적은 "
+    "여행 메모, storyboard는 사진을 보고 쓴 영상 문구, days는 날짜별 단락 제목(heading)과 그날 사진 수다.\n"
+    "- body는 여행 일기 본문으로 3000자 이하, 1인칭 해요체 입말로 쓴다. 날짜 순서대로 무엇을 했는지 담는다.\n"
+    "- sections는 days의 heading마다 하나씩 같은 순서로 {heading, text}를 쓴다. heading은 블록 값을 그대로 옮기고, "
+    "text는 그날 이야기로 1000자 이하다. days가 비었으면 sections는 null이다.\n"
+    "- 장소는 heading과 memo, storyboard에 있는 이름만 쓴다. 동네·가게·주소처럼 더 자세한 위치를 지어내지 않는다. "
+    "함께 간 사람의 이름은 memo에 있어도 쓰지 않는다(친구, 가족처럼 관계로만 쓴다).\n"
+) + _RULES.replace('형식: {"title": "제목", "caption": "본문", "hashtags": ["태그"]}',
+                   '형식: {"title": "제목", "caption": "본문", "hashtags": ["태그"], "body": "일기 본문", '
+                   '"sections": [{"heading": "12월 3일 · 부산", "text": "그날 이야기"}]}')
 
 
 class ShortPosts:
@@ -160,6 +193,54 @@ def write_promo_post(prompt: str, storyboard: dict[str, Any], *,
         return None
 
 
+def travel_headings(photos: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """사진 정보 {date: "YYYY-MM-DD" | None, place: 도시 | None}로 날짜별 단락 제목("12월 3일 · 부산")과 사진 수.
+    날짜가 없는 사진은 빼고, 날짜가 MAX_SECTIONS개를 넘으면 이어진 날을 묶는다("12월 3일~5일 · 부산, 경주")."""
+    days: dict[str, list[str | None]] = {}
+    for p in photos:
+        if p.get("date"):
+            days.setdefault(p["date"], []).append(p.get("place"))
+    dates = sorted(days)
+    size = -(-len(dates) // MAX_SECTIONS) if dates else 1
+    out = []
+    for k in range(0, len(dates), size):
+        chunk = dates[k:k + size]
+        first, last = (d.split("-") for d in (chunk[0], chunk[-1]))
+        label = f"{int(first[1])}월 {int(first[2])}일"
+        if len(chunk) > 1:
+            label += f"~{int(last[2])}일" if last[1] == first[1] else f"~{int(last[1])}월 {int(last[2])}일"
+        places = list(dict.fromkeys(pl for d in chunk for pl in days[d] if pl))
+        heading = label
+        for n in range(len(places), 0, -1):  # 제목 상한 안에 들어가는 만큼만 도시를 붙인다
+            if len(cand := f"{label} · {', '.join(places[:n])}") <= MAX_HEADING:
+                heading = cand
+                break
+        out.append({"heading": heading, "photos": sum(len(days[d]) for d in chunk)})
+    return out
+
+
+def write_travel_post(prompt: str, storyboard: dict[str, Any], photos: list[dict[str, Any]], *,
+                      run: Runner = subprocess.run) -> dict[str, Any] | None:
+    """여행일지 글(제목·캡션·해시태그·일기 본문·날짜별 단락). 이미지 없이 메모·구성표 문구·날짜·도시 이름만 넣는다.
+    단락 제목은 코드가 정한다(travel_headings). 실패하면 None. 좌표 검사(media.privacy.PrivacyError)는 삼키지 않는다.
+    작업 누적 비용에 호출 한 번의 상한을 더해 작업 예산을 넘을 것 같으면 묻지 않는다."""
+    days = travel_headings(photos)
+    shown = {"hook_title": storyboard["hook_title"],
+             "captions": [s["caption"] for s in storyboard["scenes"] if s["caption"].strip()],
+             "end_card": {"title": storyboard["end_card"]["title"], "cta": storyboard["end_card"]["cta"]}}
+    headings = [d["heading"] for d in days]
+    sources = [prompt, shown["hook_title"], *shown["captions"], *shown["end_card"].values(), *headings]
+    reserve = float(os.environ.get("CUTPICK_LLM_MAX_BUDGET_USD") or DEFAULT_MAX_BUDGET_USD)
+    try:
+        return _write(TRAVEL_SYSTEM, {"memo": prompt, "storyboard": shown, "days": days}, sources=sources, run=run,
+                      check=lambda raw, src: check_travel_post(raw, src, headings), reserve=reserve)
+    except PrivacyError:
+        raise
+    except Exception as e:  # 글은 덤이다. 어떤 실패든 영상 결과는 글 없이 낸다
+        log.warning("여행 글 만들기 실패, 글 없이 계속한다: %s: %s", type(e).__name__, e)
+        return None
+
+
 class PostRuleError(LlmOutputError):
     """글 응답이 형식·글 규칙을 어겼다. hints는 다시 물을 때 덧붙일 어긴 종류다(걸린 글자는 넣지 않는다)."""
 
@@ -168,8 +249,11 @@ class PostRuleError(LlmOutputError):
         self.hints = hints
 
 
-def _write(system: str, data: dict[str, Any], *, sources: list[str], run: Runner) -> dict[str, Any] | None:
-    """규칙 위반이면 한 번 다시 묻고, 그래도 어기면 None(로그). 실행 실패(LlmError 등)는 그대로 올린다."""
+def _write(system: str, data: dict[str, Any], *, sources: list[str], run: Runner,
+           check: Callable[[Any, list[str]], dict[str, Any]] | None = None, reserve: float = 0.0) -> dict[str, Any] | None:
+    """규칙 위반이면 한 번 다시 묻고, 그래도 어기면 None(로그). 실행 실패(LlmError 등)는 그대로 올린다.
+    check는 응답 검사(기본 check_post), reserve는 호출 앞 예산 검사에서 이미 쓴 비용에 더할 값(이번 호출 몫)이다."""
+    check = check or check_post
     # "<"를 이스케이프해 데이터가 블록 닫는 태그를 흉내 낼 수 없게 한다(JSON 값은 그대로다).
     block = json.dumps(data, ensure_ascii=False).replace("<", "\\u003c")
     prompt = (
@@ -179,13 +263,14 @@ def _write(system: str, data: dict[str, Any], *, sources: list[str], run: Runner
     )
     hints: list[str] = []
     for attempt in range(2):
-        if spent_llm_cost() >= JOB_BUDGET_USD:
+        spent = spent_llm_cost()
+        if spent >= JOB_BUDGET_USD or (reserve and spent + reserve > JOB_BUDGET_USD):
             log.warning("이 작업에서 LLM 비용이 이미 %.2f달러 이상이라 글을 만들지 않는다", JOB_BUDGET_USD)
             return None
         asked = prompt if not hints else prompt + "\n지난 답에서 고칠 점(꼭 반영한다):\n" + "\n".join(
             f"- {h}" for h in hints)
         try:
-            return check_post(_call(system, asked, run), sources)
+            return check(_call(system, asked, run), sources)
         except PostRuleError as e:
             error, hints = e, e.hints
         except LlmOutputError as e:  # JSON이 아니다
@@ -218,11 +303,40 @@ def check_post(raw: Any, sources: list[str]) -> dict[str, Any]:
     return post.model_dump()
 
 
+def check_travel_post(raw: Any, sources: list[str], headings: list[str]) -> dict[str, Any]:
+    """여행 글 검사: 형식(TravelPost), 단락 수가 날짜 제목 수와 같은지(제목은 코드 값으로 바꾼다), 글 규칙(본문·단락 포함)."""
+    if isinstance(raw, dict) and isinstance(raw.get("hashtags"), list):
+        tags = [t.strip().lstrip("#") if isinstance(t, str) else t for t in raw["hashtags"]]
+        raw["hashtags"] = list(dict.fromkeys(t for t in tags if t != ""))
+    if isinstance(raw, dict) and not headings:
+        raw["sections"] = None  # 날짜가 없으면 단락을 쓰지 않는다
+    try:
+        post = _validate(TravelPost, raw)
+    except LlmOutputError as e:
+        raise PostRuleError(str(e), ["형식을 지킨다: title 1~40자, caption 1~300자, hashtags 10개 이하·각 30자 이하·#과 "
+                                     "띄어쓰기 없이, body 1~3000자, sections는 {heading, text(1~1000자)} 목록, "
+                                     "정의되지 않은 키 없이"]) from None
+    if headings:
+        if post.sections is None or len(post.sections) != len(headings):
+            raise PostRuleError("단락 수가 날짜 수와 다르다", [f"sections는 days의 heading마다 하나씩 {len(headings)}개다"])
+        for section, heading in zip(post.sections, headings):
+            section.heading = heading
+    problems = post_problems(post, sources)
+    if problems:
+        raise PostRuleError("글 규칙 위반: " + "; ".join(p for p, _ in problems), list(dict.fromkeys(h for _, h in problems)))
+    return post.model_dump()
+
+
 def post_problems(post: Post, sources: list[str]) -> list[tuple[str, str]]:
-    """(로그용 문제, 다시 물을 때 쓸 힌트) 목록. 힌트에는 필드와 종류만 넣고 걸린 글자는 넣지 않는다."""
+    """(로그용 문제, 다시 물을 때 쓸 힌트) 목록. 힌트에는 필드와 종류만 넣고 걸린 글자는 넣지 않는다.
+    여행 글(TravelPost)이면 본문과 단락 글도 본다."""
     known = "".join("".join(s.split()) for s in sources)
     out = []
-    for field, text in (("title", post.title), ("caption", post.caption), *(("hashtags", t) for t in post.hashtags)):
+    fields = [("title", post.title), ("caption", post.caption), *(("hashtags", t) for t in post.hashtags)]
+    if isinstance(post, TravelPost):
+        fields.append(("body", post.body))
+        fields += [("sections", s.text) for s in post.sections or []]
+    for field, text in fields:
         for name, pattern in FORBIDDEN.items():
             for m in pattern.finditer(text):
                 if name in PRIVATE:

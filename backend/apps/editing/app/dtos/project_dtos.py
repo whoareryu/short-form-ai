@@ -36,6 +36,13 @@ class CreatePhotoProjectCommand(BaseModel):
     photos: list[PhotoInput]
 
 
+class CreateTravelProjectCommand(CreatePhotoProjectCommand):
+    """여행일지. prompt는 사용자 메모다."""
+
+    show_place: bool = True
+    blur_enabled: bool = True
+
+
 class TrackDto(BaseModel):
     track_id: str
     thumbnail_url: str | None  # 또렷한 얼굴이 없는 트랙은 None
@@ -58,6 +65,7 @@ class ProjectDto(BaseModel):
     id: UUID
     kind: str
     prompt: str | None  # 사진 프로젝트의 프롬프트
+    show_place: bool  # 여행일지에서 도시 이름을 쓸지. 다른 종류는 False
     filename: str
     content_type: str
     size_bytes: int

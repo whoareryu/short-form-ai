@@ -125,7 +125,7 @@
       }
     },
     "compose": {
-      "description": "사진 홍보 영상의 장면 구성표. 사진 번호는 payload photos 수 이하이고 모든 사진이 한 번 이상 나온다. 훅 1.5초 + 장면 합 + 끝 카드(end_card.seconds, 기본 2.5초)가 15~30초.",
+      "description": "사진 홍보 영상의 장면 구성표. 사진 번호는 payload photos 수 이하이고 모든 사진이 한 번 이상 나온다. 훅 1.5초 + 장면 합 + 끝 카드(end_card.seconds, 기본 2.5초)가 15~30초. 여행일지(payload mode \"travel\")는 storyboard 대신 travel_storyboard 규칙(장면 3~20개, 15~60초)을 따른다.",
       "type": "object",
       "additionalProperties": false,
       "required": ["storyboard"],
@@ -142,6 +142,18 @@
       "properties": {
         "hook_title": {"type": "string", "minLength": 1, "maxLength": 40},
         "scenes": {"type": "array", "minItems": 3, "maxItems": 8, "items": {"$ref": "#/$defs/scene"}},
+        "end_card": {"$ref": "#/$defs/end_card_text"},
+        "music": {"enum": ["calm", "bright", "upbeat"]}
+      }
+    },
+    "travel_storyboard": {
+      "description": "여행일지(compose payload mode \"travel\")의 장면 구성표. compose 결과의 storyboard 자리에 온다. 키와 장면·끝 카드 규칙은 storyboard와 같고 상한만 다르다: scenes 3~20개, 훅 1.5초 + 장면 합 + 끝 카드가 15~60초. 사진 번호는 clean 사진(촬영 시각순) 번호라 장면 순서대로 줄지 않는다.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["hook_title", "scenes", "end_card", "music"],
+      "properties": {
+        "hook_title": {"type": "string", "minLength": 1, "maxLength": 40},
+        "scenes": {"type": "array", "minItems": 3, "maxItems": 20, "items": {"$ref": "#/$defs/scene"}},
         "end_card": {"$ref": "#/$defs/end_card_text"},
         "music": {"enum": ["calm", "bright", "upbeat"]}
       }

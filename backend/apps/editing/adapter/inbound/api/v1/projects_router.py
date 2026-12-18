@@ -18,6 +18,7 @@ from apps.editing.adapter.inbound.api.schemas.project_schemas import (
     CreatedPhotoProjectResponse,
     CreatedProjectResponse,
     CreatePhotoProjectRequest,
+    CreateTravelProjectRequest,
     CreateProjectRequest,
     EditHookTitleRequest,
     EditPostRequest,
@@ -51,6 +52,7 @@ from apps.editing.app.ports.input.project_use_cases import (
     CompleteUpload,
     ConfirmTranscript,
     CreatePhotoProject,
+    CreateTravelProject,
     CreateProject,
     EditHookTitle,
     EditPost,
@@ -74,6 +76,7 @@ from apps.editing.dependencies.editing_dependencies import (
     get_complete_upload,
     get_confirm_transcript,
     get_create_photo_project,
+    get_create_travel_project,
     get_create_project,
     get_delete_short_feedback,
     get_edit_hook_title,
@@ -134,6 +137,16 @@ def create_photo_project(
 ) -> CreatedPhotoProjectResponse:
     """사진 1~5장과 프롬프트로 홍보 영상 프로젝트를 만든다. 사진마다 업로드 URL을 준다."""
     return m.to_created_photo_response(use_case.execute(m.to_create_photo_command(req, user_id)))
+
+
+@router.post("/travel", status_code=status.HTTP_201_CREATED, responses=_errors(422, 429, 503))
+def create_travel_project(
+    req: CreateTravelProjectRequest,
+    user_id: CurrentUserIdDep,
+    use_case: Annotated[CreateTravelProject, Depends(get_create_travel_project)],
+) -> CreatedPhotoProjectResponse:
+    """사진 3~20장과 메모로 여행일지 영상 프로젝트를 만든다. 사진마다 업로드 URL을 준다."""
+    return m.to_created_photo_response(use_case.execute(m.to_create_travel_command(req, user_id)))
 
 
 @router.get("", responses=_errors(422))

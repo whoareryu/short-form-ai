@@ -22,7 +22,7 @@ from apps.editing.domain.errors import (
     ServiceBusy,
     TooManyActiveProjects,
 )
-from apps.editing.domain.value_objects.statuses import FailureCode, JobKind, MediaKind, ProjectStatus
+from apps.editing.domain.value_objects.statuses import FailureCode, JobKind, MediaKind, ProjectKind, ProjectStatus
 from apps.editing.domain.value_objects.transcript import TranscriptSegment
 
 
@@ -148,14 +148,26 @@ def render_payload(project: Project, shorts: tuple[Short, ...]) -> dict:
     }
 
 
+def clean_photo_names(project: Project) -> list[str]:
+    """여행일지 compose가 올리는 사진: EXIF를 지우고 흐린 사진을 촬영 시각순(1..N)으로 둔 것."""
+    return [f"clean/{n}.jpg" for n in range(1, len(project.photos) + 1)]
+
+
 def compose_payload(project: Project) -> dict:
-    return {"prompt": project.prompt, "photos": [p.name for p in project.photos]}
+    payload = {"prompt": project.prompt, "photos": [p.name for p in project.photos]}
+    if project.kind == ProjectKind.TRAVEL:
+        payload |= {"mode": "travel", "travel": {"show_place": project.show_place, "blur": project.blur_enabled}}
+    return payload
 
 
 def promo_render_payload(project: Project, short: Short | None = None) -> dict:
-    """사진 프로젝트의 숏폼은 promo-1 하나이고 그 edl이 장면 구성표다. 훅 제목을 고친 재렌더는 고친 숏폼을 넘긴다."""
+    """사진 프로젝트의 숏폼은 promo-1 하나이고 그 edl이 장면 구성표다. 훅 제목을 고친 재렌더는 고친 숏폼을 넘긴다.
+
+    여행일지는 원본 대신 흐린 clean 사진으로 만들고 AI 음성을 넣지 않는다(재렌더도 같다)."""
     if short is None:
         [short] = project.shorts
+    if project.kind == ProjectKind.TRAVEL:
+        return {"storyboard": dict(short.edl), "photos": clean_photo_names(project), "voice": False}
     return {"storyboard": dict(short.edl), "photos": [p.name for p in project.photos]}
 
 
