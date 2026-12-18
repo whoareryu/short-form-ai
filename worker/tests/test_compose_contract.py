@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from llm import caption, compose
+from llm import caption, compose, diary
 
 SPEC = Path(__file__).resolve().parents[2] / "docs" / "spec" / "job-results.schema.json"
 BOUND_KEYS = ("minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum", "minLength", "maxLength",
@@ -142,3 +142,50 @@ def test_worker_post_output_conforms_to_contract_schema(raw):
     root = json.loads(SPEC.read_text(encoding="utf-8"))
     post = caption.check_post(raw, [])
     assert conforms_to_post_schema(post, root) == []
+
+
+def _enum_of(node: dict) -> list:
+    """enum이나 anyOf[enum, null]의 값 목록(null 가지 제외)."""
+    for branch in node.get("anyOf", [node]):
+        if "enum" in branch:
+            return sorted(branch["enum"])
+    return []
+
+
+@pytest.mark.parametrize("name, model", [("diary_storyboard", diary.DiaryStoryboard), ("diary_scene", diary.DiaryScene)])
+def test_diary_storyboard_bounds_match_contract_schema(name, model):
+    """영상 여행일지·브이로그 구성표(llm/diary.py)의 키·필수 키·경계가 계약 $defs와 같다."""
+    root = json.loads(SPEC.read_text(encoding="utf-8"))
+    spec = root["$defs"][name]
+    generated = model.model_json_schema()
+    assert set(generated["properties"]) == set(spec["properties"]), name
+    assert set(generated.get("required", [])) == set(spec["required"]), name
+    diffs = {}
+    for prop, node in spec["properties"].items():
+        want, got = bounds(node, root), bounds(generated["properties"][prop], generated)
+        if want != got or _enum_of(node) != _enum_of(generated["properties"][prop]):
+            diffs[prop] = {"스키마": want, "작업자": got}
+    assert diffs == {}, name
+
+
+def test_diary_bound_comparison_sees_real_values():
+    root = json.loads(SPEC.read_text(encoding="utf-8"))
+    scene = root["$defs"]["diary_scene"]["properties"]
+    assert _enum_of(scene["motion"]) == sorted(diary.MOTIONS)
+    assert "motion" not in root["$defs"]["diary_scene"]["required"]  # 클립 장면은 키를 뺄 수 있다
+    board = diary.DiaryStoryboard.model_json_schema()
+    assert bounds(board["properties"]["scenes"], board) == {"minItems": 3, "maxItems": 20, "items": OBJECT}
+
+
+def test_diary_compose_result_shape_and_seconds_text():
+    """diary_compose 결과는 storyboard·post·llm_cost_usd이고 최상위 oneOf에 있다. 길이 규칙(설명)은 작업자 상수와 같다."""
+    root = json.loads(SPEC.read_text(encoding="utf-8"))
+    result = root["$defs"]["diary_compose"]
+    assert result["properties"] == {"storyboard": {"$ref": "#/$defs/diary_storyboard"}, "post": {"$ref": "#/$defs/post"},
+                                    "llm_cost_usd": {"$ref": "#/$defs/llm_cost_usd"}}
+    assert result["required"] == ["storyboard"] and result["additionalProperties"] is False
+    assert {"$ref": "#/$defs/diary_compose"} in root["oneOf"]
+    assert root["$defs"]["diary_storyboard"]["properties"]["scenes"]["items"] == {"$ref": "#/$defs/diary_scene"}
+    text = root["$defs"]["diary_storyboard"]["description"]
+    assert f"{diary.MIN_SCENE_SECONDS:g}~{diary.MAX_SCENE_SECONDS:g}초" in text
+    assert f"{diary.MIN_TOTAL_SECONDS:g}~{diary.MAX_TOTAL_SECONDS:g}초" in text

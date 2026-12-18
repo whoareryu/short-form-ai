@@ -8,6 +8,8 @@ from collections.abc import Callable
 
 from runner.handlers.analyze import handle_analyze
 from runner.handlers.compose import handle_compose
+from runner.handlers.diary_compose import handle_diary_compose
+from runner.handlers.diary_render import handle_diary_render
 from runner.handlers.plan import handle_plan
 from runner.handlers.preprocess import handle_preprocess
 from runner.handlers.promo_render import handle_promo_render
@@ -23,4 +25,6 @@ HANDLERS: dict[str, Handler] = {
     "render": handle_render,
     "compose": handle_compose,
     "promo_render": handle_promo_render,
+    "diary_compose": handle_diary_compose,
+    "diary_render": handle_diary_render,
 }

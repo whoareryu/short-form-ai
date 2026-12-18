@@ -23,6 +23,8 @@ OUT_W, OUT_H = 1080, 1920
 THREADS = "4"  # 맥북 부담 한도(설계 3장)
 # 컷마다 원본을 시작보다 이만큼 앞에서 연다. 그 앞은 디코딩하지 않는다(원본 뒤쪽 컷도 빠르다, 2026-12-14 측정)
 SEEK_MARGIN = 1.0
+# 원본(폰 영상)의 위치 좌표·촬영 시각·챕터를 결과 파일에 옮기지 않는다. FFmpeg는 기본으로 첫 입력의 전역 메타데이터를 옮긴다
+NO_METADATA = ["-map_metadata", "-1", "-map_chapters", "-1"]
 FG_TOP, FG_BOTTOM = HOOK_BAND[1], SUB_TOP  # 가로 원본은 훅 띠와 자막 영역 사이(y 460~1280)에만 놓는다
 
 
@@ -181,7 +183,7 @@ def _finish(graph: list[str], overlays: list[tuple[Path, float, float]], first_p
 def _encode(cmd: list[str], graph: list[str], audio: bool, out: Path) -> list[str]:
     cmd = cmd + ["-filter_complex", ";".join(graph), "-filter_complex_threads", THREADS, "-map", "[vout]"]
     cmd += ["-map", "[ac]", "-c:a", "aac"] if audio else ["-an"]
-    return cmd + [*video_encoder(), "-b:v", "8M", "-threads", THREADS, str(out)]
+    return cmd + [*NO_METADATA, *video_encoder(), "-b:v", "8M", "-threads", THREADS, str(out)]
 
 
 def build_command(src: Path, info: MediaInfo, edl: dict, overlays: list[tuple[Path, float, float]],

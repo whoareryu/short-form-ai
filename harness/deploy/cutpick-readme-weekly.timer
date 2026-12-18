@@ -1,0 +1,10 @@
+# 매주 월요일 09:00(한국 시간)에 cutpick-readme-weekly.service를 부른다. 꺼져 있던 동안 놓친 실행은 켜진 뒤 한 번 한다(Persistent).
+[Unit]
+Description=CutPick README 진행 현황 매주 월 09:00
+
+[Timer]
+OnCalendar=Mon *-*-* 09:00:00 Asia/Seoul
+Persistent=true
+
+[Install]
+WantedBy=timers.target

@@ -152,6 +152,66 @@ TRAVEL_SYSTEM = _GUARD + (
                    '"sections": [{"heading": "12월 3일 · 부산", "text": "그날 이야기"}]}')
 
 
+_DIARY_TASK = {
+    "travel": ("여행 중 찍은 짧은 영상과 사진으로 만든 여행 영상(여행일지) 한 편과 함께 올릴 여행 일기를 쓴다. ",
+               "날짜 순서대로 무엇을 했는지 담는다", "날짜별 단락 제목(heading)과 그날 장면 수"),
+    "vlog": ("하루 동안 찍은 짧은 영상과 사진으로 만든 브이로그 한 편과 함께 올릴 일기를 쓴다. ",
+             "시간 순서대로 무엇을 했는지 담는다", "시간대별 단락 제목(heading: 아침·낮·저녁·밤)과 그때 장면 수"),
+}
+
+
+def _diary_system(style: str) -> str:
+    task, order, days = _DIARY_TASK[style]
+    return _GUARD + (
+        f"작업: {task}블록의 memo는 사용자가 적은 메모(비어 있을 수 있다), storyboard는 영상 화면 문구, days는 {days}다.\n"
+        f"- body는 일기 본문으로 3000자 이하, 1인칭 해요체 입말로 쓴다. {order}.\n"
+        "- sections는 days의 heading마다 하나씩 같은 순서로 {heading, text}를 쓴다. heading은 블록 값을 그대로 옮기고, "
+        "text는 그때 이야기로 1000자 이하다. days가 비었으면 sections는 null이다.\n"
+        "- 장소는 heading과 memo, storyboard에 있는 이름만 쓴다. 동네·가게·주소처럼 더 자세한 위치를 지어내지 않는다. "
+        "함께 있던 사람의 이름은 memo에 있어도 쓰지 않는다(친구, 가족처럼 관계로만 쓴다). 영상 속 사람이 한 말은 모르니 "
+        "지어내지 않는다.\n"
+    ) + _RULES.replace('형식: {"title": "제목", "caption": "본문", "hashtags": ["태그"]}',
+                       '형식: {"title": "제목", "caption": "본문", "hashtags": ["태그"], "body": "일기 본문", '
+                       '"sections": [{"heading": "단락 제목", "text": "그때 이야기"}]}')
+
+
+DIARY_SYSTEMS = {style: _diary_system(style) for style in _DIARY_TASK}
+PARTS_OF_DAY = ("아침", "낮", "저녁", "밤")
+
+
+def part_headings(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """브이로그 단락 제목: 장면마다 {part_of_day}로 시간대(아침·낮·저녁·밤)가 처음 나온 순서대로, 그때 장면 수와 함께.
+    시간대가 없는 장면은 뺀다."""
+    counts: dict[str, int] = {}
+    for item in items:
+        if item.get("part_of_day") in PARTS_OF_DAY:
+            counts[item["part_of_day"]] = counts.get(item["part_of_day"], 0) + 1
+    return [{"heading": part, "photos": n} for part, n in counts.items()]
+
+
+def write_diary_post(style: str, memo: str, storyboard: dict[str, Any], info: list[dict[str, Any]], *,
+                     run: Runner = subprocess.run) -> dict[str, Any] | None:
+    """영상 여행일지·브이로그 글. info는 장면마다 {date, part_of_day, place}다. 단락 제목은 코드가 정한다: travel은 날짜별
+    ("12월 3일 · 부산", travel_headings), vlog는 시간대별(part_headings). 이미지·소리 없이 메모·화면 문구·날짜·시간대·도시
+    이름만 넣는다. 실패하거나 작업 예산($0.5)을 넘을 것 같으면 None. 좌표 검사(PrivacyError)는 삼키지 않는다."""
+    days = travel_headings(info) if style == "travel" else part_headings(info)
+    days = [{"heading": d["heading"], "scenes": d["photos"]} for d in days]
+    shown = {"hook_title": storyboard["hook_title"],
+             "captions": [s["caption"] for s in storyboard["scenes"] if s["caption"].strip()],
+             "end_card": {"title": storyboard["end_card"]["title"], "cta": storyboard["end_card"]["cta"]}}
+    headings = [d["heading"] for d in days]
+    sources = [memo, shown["hook_title"], *shown["captions"], *shown["end_card"].values(), *headings]
+    reserve = float(os.environ.get("CUTPICK_LLM_MAX_BUDGET_USD") or DEFAULT_MAX_BUDGET_USD)
+    try:
+        return _write(DIARY_SYSTEMS[style], {"memo": memo, "storyboard": shown, "days": days}, sources=sources, run=run,
+                      check=lambda raw, src: check_travel_post(raw, src, headings), reserve=reserve)
+    except PrivacyError:
+        raise
+    except Exception as e:  # 글은 덤이다. 어떤 실패든 영상 결과는 글 없이 낸다
+        log.warning("일기 글 만들기 실패, 글 없이 계속한다: %s: %s", type(e).__name__, e)
+        return None
+
+
 class ShortPosts:
     """한 plan 작업의 숏폼 글들. 실행 실패(키 없음, 시간 초과, 비정상 종료)가 한 번 나면 남은 숏폼은 묻지 않는다
     (같은 원인으로 또 실패하며 plan 기한만 쓴다). 응답 규칙 위반은 그 숏폼만 글 없이 간다."""

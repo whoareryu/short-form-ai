@@ -4,6 +4,8 @@
 얼굴 흐림이 켜져 있고 analysis/faces.json에 그 숏폼 구간의 흐릴 얼굴이 있으면 두 단계로 만든다
 (ffmpeg로 앞 화면 raw RGB → Python이 프레임마다 흐림 → ffmpeg로 배경·덧씌우기·인코딩, docs/design/worker-face-blur.md 4장).
 EDL reframe가 있으면 흐린 배경 대신 주인공을 따라 움직이는 9:16 크롭으로 화면을 채운다(docs/design/worker-reframe.md 4.2).
+영상 여행일지(diary_compose)는 detect_each_frame으로 모든 출력 프레임에서 얼굴을 다시 찾아, 주인공 상자와 겹치지 않는
+검출을 트랙 흐림에 더해 흐린다(표본 트랙이 놓친 얼굴까지, 2층).
 """
 
 import json
@@ -16,7 +18,9 @@ from pathlib import Path
 
 import numpy as np
 
-from faces.timeline import Boxes, Timeline, blur_frame, blur_tracks
+from faces.models import Detect
+from faces.timeline import EXPAND, HOLD, Boxes, Timeline, blur_frame, blur_tracks
+from faces.tracks import iou
 from media.probe import probe
 from render.compose import (base_size, build_command, build_decode_command, build_encode_command, crop_xs, rate,
                             to_base_pixels, write_reframe_cmds)
@@ -36,24 +40,65 @@ def _ffmpeg_error(code: int, stderr: bytes) -> RuntimeError:
     return RuntimeError(f"ffmpeg 실패(종료 코드 {code}): {tail}")
 
 
+KEEP_IOU = 0.3  # 프레임별 검출이 주인공 상자와 이 IoU 이상이면 주인공으로 보고 흐리지 않는다
+
+
+def _expanded(det) -> tuple[int, int, int, int]:
+    """검출 화소 상자를 흐림 상자처럼 사방 EXPAND만큼 키운 (x0, y0, x1, y1)."""
+    return (int(det.x - det.w * EXPAND), int(det.y - det.h * EXPAND),
+            int(np.ceil(det.x + det.w * (1 + EXPAND))), int(np.ceil(det.y + det.h * (1 + EXPAND))))
+
+
+class FrameFaces:
+    """출력 프레임마다 얼굴을 다시 찾아 주인공 상자와 겹치지 않는 검출을 흐릴 상자로 낸다. 한 번 찾은 상자는 HOLD초 동안
+    뒤 프레임에도 흐린다(검출이 한두 장 놓쳐도 얼굴이 드러나지 않게). 프레임 순서대로 불러야 한다."""
+
+    def __init__(self, detect: Detect, keep: Timeline | None, fps: float):
+        self.detect, self.keep = detect, keep
+        self.hold = max(1, round(HOLD * fps))
+        self.recent: list[tuple[int, tuple[int, int, int, int]]] = []  # (마지막 프레임, 상자)
+
+    def boxes(self, n: int, frame: np.ndarray, to_pixels) -> list[tuple[int, int, int, int]]:
+        mine = [to_pixels(b) for b in self.keep.boxes(n)] if self.keep else []
+        for det in self.detect(frame):
+            box = (det.x, det.y, det.w, det.h)
+            if any(iou(box, (x0, y0, x1 - x0, y1 - y0)) >= KEEP_IOU for x0, y0, x1, y1 in mine):
+                continue
+            self.recent.append((n + self.hold, _expanded(det)))
+        self.recent = [(last, b) for last, b in self.recent if last >= n]
+        return [b for _, b in self.recent]
+
+
 def render_blurred(src: Path, info, edl: dict, overlays: list, timeline: Timeline, out: Path, work: Path,
-                   cmds: Path | None = None, look: str | None = None) -> None:
-    """두 단계 렌더. 프레임은 하나씩 흘려보낸다(전체를 메모리에 두지 않는다). cmds는 리프레이밍 sendcmd 파일, look은 색감 필터."""
+                   cmds: Path | None = None, look: str | None = None, detect_each_frame: Detect | None = None,
+                   keep: Timeline | None = None) -> None:
+    """두 단계 렌더. 프레임은 하나씩 흘려보낸다(전체를 메모리에 두지 않는다). cmds는 리프레이밍 sendcmd 파일, look은 색감 필터.
+    detect_each_frame을 주면 모든 프레임에서 얼굴을 다시 찾아 keep(주인공 트랙 시간선) 상자와 IoU KEEP_IOU 이상이 아닌
+    얼굴을 트랙 흐림에 더해 흐린다."""
     w, h = base_size(info.width, info.height, bool(cmds))
     size = w * h * 3
     xs = crop_xs(edl, info) if cmds else None  # 출력 프레임별 크롭 x(FFmpeg와 1~2px 어긋나도 EXPAND가 덮는다)
+    per_frame = FrameFaces(detect_each_frame, keep, eval_rate(rate(info.fps))) if detect_each_frame else None
     with (work / "decode.log").open("w+b") as dlog, (work / "encode.log").open("w+b") as elog:
         dec = subprocess.Popen(build_decode_command(src, info, edl, cmds), stdout=subprocess.PIPE, stderr=dlog)
         enc = subprocess.Popen(build_encode_command(src, info, edl, overlays, out, bool(cmds), look),
                                stdin=subprocess.PIPE, stderr=elog)
-        def blurred(n: int, chunk: bytes) -> bytes:
+        def blurred(n: int, chunk: bytes, extra: list) -> bytes:
             boxes = timeline.boxes(n)
-            if not boxes:
+            if not boxes and not extra:
                 return chunk
             frame = np.frombuffer(chunk, np.uint8).reshape(h, w, 3).copy()
             crop_x = xs[min(n, len(xs) - 1)] if xs else None
-            blur_frame(frame, [to_base_pixels(b, info.width, info.height, crop_x) for b in boxes])
+            blur_frame(frame, [to_base_pixels(b, info.width, info.height, crop_x) for b in boxes] + extra)
             return frame.tobytes()
+
+        def found(n: int, chunk: bytes) -> list:
+            """흐리기 전 프레임에서 찾는다(순서대로, 이 스레드에서)."""
+            if per_frame is None:
+                return []
+            crop_x = xs[min(n, len(xs) - 1)] if xs else None
+            frame = np.frombuffer(chunk, np.uint8).reshape(h, w, 3)
+            return per_frame.boxes(n, frame, lambda b: to_base_pixels(b, info.width, info.height, crop_x))
 
         try:
             # 프레임 여러 장을 동시에 흐린다(Pillow·numpy가 계산 중 GIL을 놓는다). 인코더에는 받은 순서대로 쓴다
@@ -61,7 +106,7 @@ def render_blurred(src: Path, info, edl: dict, overlays: list, timeline: Timelin
                 pending: deque = deque()
                 n = 0
                 while len(chunk := dec.stdout.read(size)) == size:
-                    pending.append(pool.submit(blurred, n, chunk))
+                    pending.append(pool.submit(blurred, n, chunk, found(n, chunk)))
                     n += 1
                     if len(pending) >= 2 * BLUR_WORKERS:  # 메모리에는 몇 장만 둔다
                         enc.stdin.write(pending.popleft().result())
@@ -90,8 +135,10 @@ def eval_rate(text: str) -> float:
 
 
 def render_short(src: Path, info, edl: dict, work: Path, blur: list[Boxes] | None = None,
-                 style: str | None = None) -> Path:
+                 style: str | None = None, detect_each_frame: Detect | None = None,
+                 keep: list[Boxes] | None = None) -> Path:
     """숏폼 한 편을 work 안에 만든다. blur는 흐릴 트랙들(원본 시각·화면 비율 상자).
+    detect_each_frame을 주면 모든 출력 프레임에서 얼굴을 다시 찾아 keep(주인공 트랙들)과 겹치지 않는 얼굴도 흐린다(render_blurred).
 
     style이 highlight이고 자막에 word_times가 있으면 말하는 낱말을 칠한 장을 낱말마다 덧씌운다.
     그 밖(full_subtitle, style 없음, word_times 없음)은 조각마다 풀자막 한 장이다(docs/design/worker-style-assets.md 2장).
@@ -127,9 +174,11 @@ def render_short(src: Path, info, edl: dict, work: Path, blur: list[Boxes] | Non
     out = work / "out.mp4"
     cmds = write_reframe_cmds(edl, info, work / "reframe.cmd") if edl.get("reframe") else None
     look = color_filter(edl["filter"]) if edl.get("filter") else None
-    timeline = Timeline(blur or [], edl["cuts"], eval_rate(rate(info.fps)))
-    if timeline:
-        render_blurred(src, info, edl, overlays, timeline, out, work, cmds, look)
+    fps = eval_rate(rate(info.fps))
+    timeline = Timeline(blur or [], edl["cuts"], fps)
+    if timeline or detect_each_frame is not None:
+        render_blurred(src, info, edl, overlays, timeline, out, work, cmds, look, detect_each_frame,
+                       Timeline(keep or [], edl["cuts"], fps) if keep else None)
         return out
     try:
         subprocess.run(build_command(src, info, edl, overlays, out, cmds, look), check=True, capture_output=True)
