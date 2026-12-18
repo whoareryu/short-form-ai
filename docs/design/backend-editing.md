@@ -67,7 +67,7 @@ queued ─available_at + job_queue_timeout_seconds(기본 7200) <= now, 작업�
 | --- | --- | --- | --- | --- |
 | `preprocess` | 업로드 완료 | `{}` | `media_kind`, `persons[]` | awaiting_protagonist |
 | `analyze` | 주인공 선택 | `media_kind`, `protagonist_person_ids`, `blur_enabled` | `transcript[]`(silent는 빈 목록) | speech: 자막 검토 대기 / silent: plan 작업 생성 |
-| `plan` | 자막 확정 또는 silent 분석 완료 | `media_kind`, `transcript[]`, `end_card`, `protagonist_person_ids`, `reframe_enabled` | `shorts[]`(EDL 포함, 1~`max_shorts`개, 각 출력 길이 `max_short_seconds`초 이하) | render 작업 생성 |
+| `plan` | 자막 확정 또는 silent 분석 완료 | `media_kind`, `transcript[]`, `end_card`, `protagonist_person_ids`, `reframe_enabled`, `prompt`(지시 문장이 있을 때만) | `shorts[]`(EDL 포함, 1~`max_shorts`개, 각 출력 길이 `max_short_seconds`초 이하), `prompt_note?`(틀리면 버림) | `prompt_note` 저장(없으면 비움), render 작업 생성 |
 | `render` | plan 완료 | `protagonist_person_ids`, `blur_enabled`, `shorts[]` | `outputs[]` | done |
 | `compose` | 사진 프로젝트 업로드 완료(사진마다 `head`로 크기 확인) | `prompt`, `photos[]`(`inputs/{n}.{ext}`) | `storyboard`(사진 번호·길이 15~30초 검사, 어기면 `InvalidJobResult`) | 숏폼 `promo-1` 하나(edl = 구성표, 0~영상 길이)로 저장, promo_render 작업 생성 |
 | `promo_render` | compose 완료 또는 사진 프로젝트 훅 제목 고침 | `storyboard`, `photos[]` | `outputs[]`(`render`와 같은 형식, `promo-1`) | done |
@@ -96,8 +96,11 @@ queued ─available_at + job_queue_timeout_seconds(기본 7200) <= now, 작업�
 
 ```python
 Project.create(*, project_id: UUID, owner_id: UUID, filename: str, content_type: str, size_bytes: int,
-               max_size_bytes: int, now: datetime) -> Project
+               max_size_bytes: int, now: datetime, training_consent: bool = False, prompt: str | None = None) -> Project
     # filename 1~255자, content_type은 ^video/[a-z0-9][a-z0-9.+-]{0,100}$, 0 < size_bytes <= max_size_bytes, 아니면 InvalidUpload
+    # prompt는 숏폼 지시 문장(docs/design/prompt-shorts.md). 앞뒤 공백을 떼고 비면 None(지금과 같은 동작), 500자 초과면 InvalidUpload
+.record_plan(shorts, now, prompt_note: PromptNote | None = None)  # planning → rendering. prompt_note는 새 결과로 덮는다(없으면 None)
+.prompt_note -> PromptNote | None      # value_objects/prompt_note.py: status(followed|partial|unmet), note 1~200자(공백만·NUL 금지)
 .source_key -> str                     # f"projects/{id}/source"
 .artifact_key(name: str) -> str        # f"projects/{id}/artifacts/{validate_artifact_name(name)}"
 .mark_uploaded(actual_size: int | None, now)          # awaiting_upload → uploaded, None이거나 크기 불일치면 UploadIncomplete
@@ -222,6 +225,7 @@ Job.enqueue(*, job_id: UUID, project_id: UUID, kind: JobKind, payload: Mapping[s
   - 두 표 모두 `project_id`가 `editing_projects.id`를 FK `ON DELETE CASCADE`로 가리킨다(같은 BC라 FK를 둔다). 지금은 프로젝트 삭제 흐름이 없지만, 생기면 평가·다운로드 기록도 함께 지워진다.
   - 보관(결정 2026-12-17): `note`는 자유 글이라 개인정보가 들어갈 수 있어 마지막으로 남기거나 고친 시각(`updated_at`)부터 **90일** 뒤 NULL로 비운다. 행과 `rating`·`reasons`는 통계용으로 남는다. 매일 DB 백업 뒤 `backend/scripts/prune_expired_records.py`의 "평가 메모" 단계가 한다(새 타이머 없음). 수집 항목·목적·보관 기간은 개인정보처리방침(`frontend/components/screens/PrivacyScreen.tsx`) 2·3·5절에 적었다.
 - `editing_projects.training_consent`(Boolean, 기본 false)·`training_consent_at`·`training_consent_withdrawn_at`(마이그레이션 `34512423060c`, 결정 2026-12-17): 고객 영상과 평가를 AI 개선(평가 세트·학습)에 쓰는 동의. **동의한 프로젝트만** 쓴다. 기존 행은 false. 켜면 `training_consent_at`에 시각을 남기고 `training_consent_withdrawn_at`을 비운다. 끄면 `training_consent_withdrawn_at`에 시각을 남기고 마지막 동의 시각은 기록으로 둔다(`Project.set_training_consent`, 상태와 상관없이 언제든). 평가 세트를 만들 때는 이 값이 true인 프로젝트만 고른다.
+- `editing_projects.prompt_note`(JSONB, NULL 허용, 마이그레이션 `5544fafc4333`, 2026-12-18): plan이 숏폼 지시 문장(`prompt`)을 얼마나 따랐는지 `{status, note}`. 지시가 없거나 옛 작업자·기존 행은 NULL. 영상 프로젝트의 지시 문장은 기존 `prompt` 열에 둔다(마이그레이션 없음).
 - `orms/job_orm.py`: 테이블 `editing_jobs`. `project_id`는 UUID 컬럼(ForeignKey 없음, 같은 BC지만 다른 Aggregate). `available_at` 컬럼. 인덱스 `(status, available_at, created_at)`, `(project_id)`. JSONB `payload`.
 - `orm_mappers/`: entity ↔ ORM 양방향 함수.
 - `repositories/`: `SqlAlchemyProjectRepository(session)`, `SqlAlchemyJobRepository(session)`. `for_update`는 `with_for_update()`, 큐 조회는 `with_for_update(skip_locked=True)`. commit하지 않는다(flush만 허용).
@@ -230,7 +234,7 @@ Job.enqueue(*, job_id: UUID, project_id: UUID, kind: JobKind, payload: Mapping[s
 
 ### adapter/inbound
 - `api/v1/projects_router.py`: prefix `/api/v1/projects`
-  - `POST ""` → 201 `CreatedProjectResponse`. 사용자 한도를 넘으면 429: 진행 중 프로젝트가 `max_active_projects_per_user`(기본 3)개면 `TooManyActiveProjects`, 최근 24시간에 만든 프로젝트가 `max_daily_projects_per_user`(기본 10)개면 `DailyProjectLimitReached`(서비스 기준 시간대가 따로 없어 달력 날짜가 아닌 24시간 창이다), 서비스 전체 진행 중 프로젝트가 `max_active_projects_total`(기본 20)개면 `ServiceBusy`(작업자가 한 대라 줄이 감당할 만큼만 받는다). 사진 프로젝트(`POST "/photo"`)도 같다. 화면은 `error` 이름으로 안내 문구를 만든다
+  - `POST ""` → 201 `CreatedProjectResponse`. 요청 선택 키 `prompt`(숏폼 지시 문장, 0~500자, NUL이면 422, 앞뒤 공백을 떼고 비면 null)는 만들 때만 받고 응답 `prompt`로 돌려준다. 응답 `prompt_note`(`{status, note}` | null)는 plan 결과의 노트다. 사용자 한도를 넘으면 429: 진행 중 프로젝트가 `max_active_projects_per_user`(기본 3)개면 `TooManyActiveProjects`, 최근 24시간에 만든 프로젝트가 `max_daily_projects_per_user`(기본 10)개면 `DailyProjectLimitReached`(서비스 기준 시간대가 따로 없어 달력 날짜가 아닌 24시간 창이다), 서비스 전체 진행 중 프로젝트가 `max_active_projects_total`(기본 20)개면 `ServiceBusy`(작업자가 한 대라 줄이 감당할 만큼만 받는다). 사진 프로젝트(`POST "/photo"`)도 같다. 화면은 `error` 이름으로 안내 문구를 만든다
     - "진행 중"은 작업자가 처리하고 있거나 처리할 차례인 상태(`WORKING_STATUSES`: uploaded, preprocessing, analyzing, planning, rendering. 사진 프로젝트는 uploaded → planning(compose) → rendering(promo_render)이라 같은 집합)만이다. 업로드 대기(awaiting_upload)와 사용자 선택 대기(awaiting_protagonist, awaiting_transcript_review)는 삭제 API가 없어 멈춘 프로젝트가 사용자를 영구히 막지 않도록 세지 않는다. 24시간 생성 수는 상태와 관계없이 모두 센다
   - `GET ""?limit=20&offset=0` → 200 `ProjectListResponse{projects: [ProjectSummaryResponse], next_offset: int | null}`. 로그인 사용자 것만, `created_at` 내림차순(같으면 `id` 내림차순). `limit` 1~50(기본 20), `offset` 0~100000, 어기면 422. 항목은 `{id, filename, status, failure_code, created_at, updated_at}`. 다음 쪽이 없으면 `next_offset`은 null. 상태: Claude 결정(사용자가 병렬 진행 지시, 2026-12-11), 앱 첫 화면용(`docs/plans/flutter-app.md` 0단계 3번)
     - 유스케이스 `ListProjects(owner_id, limit, offset) -> ProjectPageDto(items: list[ProjectSummaryDto], next_offset: int | None)`. 저장소 `ProjectRepository.list_by_owner(owner_id, *, limit, offset) -> list[Project]`로 `limit + 1`개를 읽어 다음 쪽이 있는지 안다.

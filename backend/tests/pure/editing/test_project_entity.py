@@ -22,6 +22,7 @@ from apps.editing.domain.errors import (
 )
 from apps.editing.domain.value_objects.end_card import EndCard
 from apps.editing.domain.value_objects.person import Person, PersonTrack
+from apps.editing.domain.value_objects.prompt_note import PromptNote, PromptNoteStatus
 from apps.editing.domain.value_objects.short import Short
 from apps.editing.domain.value_objects.statuses import FailureCode, JobKind, MediaKind, ProjectStatus, SubtitleStyle
 from apps.editing.domain.value_objects.transcript import TranscriptSegment
@@ -96,6 +97,45 @@ def test_create_rejects_bad_upload(kw):
 
 def test_create_accepts_limits():
     assert new_project(filename="a" * 255, size_bytes=1000).size_bytes == 1000
+
+
+def test_create_video_with_prompt_strips():
+    assert new_project(prompt="  웃긴 장면만 30초로\n").prompt == "웃긴 장면만 30초로"
+    assert new_project(prompt=" " + "가" * 500 + " ").prompt == "가" * 500  # 뗀 뒤 500자까지
+    assert new_project().prompt is None  # 지시가 없으면 지금과 같다
+
+
+@pytest.mark.parametrize("prompt", ["", "   ", "\n\t "])
+def test_create_video_blank_prompt_is_none(prompt):
+    assert new_project(prompt=prompt).prompt is None
+
+
+def test_create_video_prompt_too_long_rejected():
+    with pytest.raises(InvalidUpload):
+        new_project(prompt="가" * 501)
+
+
+def test_record_plan_keeps_prompt_note_and_overwrites_it():
+    note = PromptNote(PromptNoteStatus.PARTIAL, "숏폼은 2개 이상이라 2개로 만들었어요")
+    p = at(S.PLANNING)
+    assert p.prompt_note is None
+    p.record_plan([short(0)], T1, prompt_note=note)
+    assert p.prompt_note == note
+    p.fail(FailureCode.JOB_FAILED, JobKind.PLAN, T1)
+    p.retry(T1, max_retries=3)
+    p.record_plan([short(0)], T1)  # 다시 돌린 plan 결과에 노트가 없으면 비운다
+    assert p.prompt_note is None
+
+
+@pytest.mark.parametrize("note", ["", "   ", "가" * 201, "a\x00"])
+def test_invalid_prompt_note(note):
+    with pytest.raises(InvalidValue):
+        PromptNote(PromptNoteStatus.FOLLOWED, note)
+
+
+def test_prompt_note_limits_are_inclusive():
+    assert PromptNote(PromptNoteStatus.UNMET, "가" * 200).note == "가" * 200
+    assert PromptNote(PromptNoteStatus.FOLLOWED, "a").note == "a"
 
 
 @pytest.mark.parametrize("content_type", ["video/mp4", "video/quicktime", "video/x-matroska",

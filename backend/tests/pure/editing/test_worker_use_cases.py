@@ -1,5 +1,6 @@
 """작업자 유스케이스 테스트."""
 
+import logging
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
@@ -33,6 +34,7 @@ from apps.editing.domain.errors import (
     StorageUnavailable,
 )
 from apps.editing.domain.value_objects.person import PersonTrack
+from apps.editing.domain.value_objects.prompt_note import PromptNote, PromptNoteStatus
 from apps.editing.domain.value_objects.statuses import FailureCode, JobKind, JobStatus, ProjectStatus, SubtitleStyle
 from tests.pure.editing.fakes import (
     SETTINGS,
@@ -62,10 +64,10 @@ class Env:
         self.storage = FakeObjectStorage()
         self.clock = FixedClock(T0)
 
-    def project_preprocessing(self) -> Project:
+    def project_preprocessing(self, **kw) -> Project:
         """업로드가 끝나 preprocess 작업이 대기 중인 프로젝트."""
         project = Project.create(project_id=uuid4(), owner_id=uuid4(), filename="a.mp4", content_type="video/mp4",
-                                 size_bytes=10, max_size_bytes=100, now=self.clock.now())
+                                 size_bytes=10, max_size_bytes=100, now=self.clock.now(), **kw)
         project.mark_uploaded(10, self.clock.now())
         project.start_preprocessing(self.clock.now())
         self.projects.add(project)
@@ -240,6 +242,66 @@ def test_silent_analysis_creates_plan_job(env):
     assert plan.kind == "plan" and plan.payload == {"media_kind": "silent", "transcript": [],
                                                     "end_card": {"channel_name": None, "video_url": None},
                                                     "protagonist_person_ids": [], "protagonist_track_ids": [], "reframe_enabled": True}
+
+
+def test_silent_plan_payload_has_prompt(env):
+    project = env.project_preprocessing(prompt="사람 나오는 장면 위주로")
+    env.run({"media_kind": "silent", "persons": []})
+    project.select_protagonist([], False, env.clock.now())
+    env.jobs.add(Job.enqueue(job_id=uuid4(), project_id=project.id, kind=JobKind.ANALYZE, payload={},
+                             max_attempts=2, now=env.clock.now()))
+    env.run({})
+    plan = env.claim()
+    assert plan.kind == "plan" and plan.payload["prompt"] == "사람 나오는 장면 위주로"
+    assert plan.payload["media_kind"] == "silent"
+
+
+NOTE = {"status": "partial", "note": "숏폼은 2개 이상이라 2개로 만들었어요"}
+
+
+def _plan_with(env, result):
+    project, claimed = to_stage(env, JobKind.PLAN)
+    env.complete(claimed.job_id, result)
+    return project
+
+
+def test_plan_complete_stores_prompt_note(env):
+    project = _plan_with(env, {**SHORTS, "prompt_note": NOTE})
+    assert project.status == ProjectStatus.RENDERING
+    assert project.prompt_note == PromptNote(PromptNoteStatus.PARTIAL, NOTE["note"])
+
+
+@pytest.mark.parametrize("bad", [
+    {**NOTE, "status": "done"}, {**NOTE, "note": ""}, {**NOTE, "note": "   "}, {**NOTE, "note": "가" * 201},
+    {**NOTE, "note": "비밀\x00"}, {"status": "followed"}, {**NOTE, "secret_key_name": 1}, "노트", None,
+])
+def test_plan_complete_drops_invalid_prompt_note(env, bad, caplog):
+    with caplog.at_level(logging.WARNING):
+        project = _plan_with(env, {**SHORTS, "prompt_note": bad})
+    assert project.status == ProjectStatus.RENDERING  # 노트 때문에 작업이 실패하지 않는다
+    assert project.prompt_note is None
+    assert all(j.status == JobStatus.SUCCEEDED for j in env.jobs.for_project(project.id) if j.kind == JobKind.PLAN)
+    if bad is not None:
+        assert "prompt_note" in caplog.text
+    # 받은 원문과 모르는 키 이름은 로그에 남기지 않는다
+    for raw in ("숏폼은 2개", "가" * 201, "비밀", "secret_key_name", "노트", "done"):
+        assert raw not in caplog.text
+
+
+def test_plan_complete_without_prompt_note(env):
+    project = _plan_with(env, SHORTS)
+    assert project.status == ProjectStatus.RENDERING and project.prompt_note is None
+
+
+def test_plan_retry_overwrites_prompt_note(env):
+    project = _plan_with(env, {**SHORTS, "prompt_note": NOTE})
+    project.fail(FailureCode.JOB_FAILED, JobKind.PLAN, env.clock.now())
+    project.retry(env.clock.now(), SETTINGS.max_project_retries)
+    env.jobs.add(Job.enqueue(job_id=uuid4(), project_id=project.id, kind=JobKind.PLAN, payload={},
+                             max_attempts=2, now=env.clock.now()))
+    plan = env.claim(kinds=["plan"])
+    env.complete(plan.job_id, {**SHORTS, "prompt_note": {"status": "followed", "note": "웃음이 터지는 대목을 골랐어요"}})
+    assert project.prompt_note == PromptNote(PromptNoteStatus.FOLLOWED, "웃음이 터지는 대목을 골랐어요")
 
 
 def test_complete_requires_ownership(env):

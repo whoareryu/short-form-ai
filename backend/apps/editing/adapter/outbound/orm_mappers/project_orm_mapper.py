@@ -10,6 +10,7 @@ from apps.editing.domain.value_objects.end_card import EndCard
 from apps.editing.domain.value_objects.person import Person, PersonTrack
 from apps.editing.domain.value_objects.photo import Photo
 from apps.editing.domain.value_objects.post import Post, PostSection
+from apps.editing.domain.value_objects.prompt_note import PromptNote, PromptNoteStatus
 from apps.editing.domain.value_objects.short import Short
 from apps.editing.domain.value_objects.statuses import FailureCode, JobKind, MediaKind, ProjectKind, ProjectStatus, SubtitleStyle
 from apps.editing.domain.value_objects.transcript import TranscriptSegment
@@ -119,6 +120,10 @@ def to_orm(project: Project) -> ProjectOrm:
         ),
         kind=project.kind.value,
         prompt=project.prompt,
+        prompt_note=(
+            {"status": project.prompt_note.status.value, "note": project.prompt_note.note}
+            if project.prompt_note else None
+        ),
         show_place=project.show_place,
         photos=[{"name": p.name, "content_type": p.content_type, "size_bytes": p.size_bytes} for p in project.photos],
         failure_code=project.failure_code.value if project.failure_code else None,
@@ -152,6 +157,9 @@ def to_entity(row: ProjectOrm) -> Project:
         end_card=EndCard(row.end_card["channel_name"], row.end_card["video_url"]) if row.end_card else None,
         kind=ProjectKind(row.kind),
         prompt=row.prompt,
+        prompt_note=(
+            PromptNote(PromptNoteStatus(row.prompt_note["status"]), row.prompt_note["note"]) if row.prompt_note else None
+        ),
         show_place=row.show_place,
         photos=tuple(Photo(p["name"], p["content_type"], p["size_bytes"]) for p in row.photos),
         failure_code=_failure_code(row.failure_code) if row.failure_code else None,

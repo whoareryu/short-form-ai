@@ -104,6 +104,7 @@ BOUND_PAIRS = [
     ("job-results.schema.json", "storyboard", sb.Storyboard), ("job-results.schema.json", "scene", sb.Scene),
     ("job-results.schema.json", "end_card_text", sb.EndCardText),
     ("job-results.schema.json", "post", PostDto), ("job-results.schema.json", "post_section", PostSectionDto),
+    ("job-results.schema.json", "prompt_note", r.PromptNoteResult),
 ]
 
 
@@ -171,7 +172,7 @@ def test_job_results_schema_matches_models():
         ("render", r.RenderResult), ("output", r.OutputResult),
         ("compose", r.ComposeResult), ("storyboard", sb.Storyboard),
         ("scene", sb.Scene), ("end_card_text", sb.EndCardText),
-        ("post", PostDto), ("post_section", PostSectionDto),
+        ("post", PostDto), ("post_section", PostSectionDto), ("prompt_note", r.PromptNoteResult),
     ]
     for name, model in pairs:
         assert_same_keys(defs[name], model)
@@ -190,6 +191,19 @@ def test_post_is_optional_and_backward_compatible():
     assert r.ShortResult.model_validate({**short, "post": {"title": "x" * 41, "caption": "c", "hashtags": []}}).post is None
     post = {"title": "제목", "caption": "캡션", "hashtags": ["말차"]}
     assert r.ShortResult.model_validate({**short, "post": post}).post.hashtags == ["말차"]
+
+
+def test_prompt_note_is_optional_and_backward_compatible():
+    """plan의 prompt_note는 선택 키다. 옛 작업자 결과(키 없음)도, 형식이 틀린 노트도 결과 전체를 거부하지 않는다."""
+    defs = load("job-results.schema.json")["$defs"]
+    assert defs["plan"]["properties"]["prompt_note"] == {"$ref": "#/$defs/prompt_note"}
+    assert "prompt_note" not in defs["plan"]["required"]
+    assert defs["prompt_note"]["properties"]["status"]["enum"] == ["followed", "partial", "unmet"]
+    short = {"short_id": "s", "title": "t", "style": "highlight", "start": 0, "end": 5, "edl": SAMPLE}
+    assert r.PlanResult.model_validate({"shorts": [short]}).prompt_note is None
+    assert r.PlanResult.model_validate({"shorts": [short], "prompt_note": {"status": "x", "note": "n"}}).prompt_note is None
+    note = r.PlanResult.model_validate({"shorts": [short], "prompt_note": {"status": "unmet", "note": "없었어요"}})
+    assert note.prompt_note.status == "unmet"
 
 
 def test_render_result_duration_bounds():

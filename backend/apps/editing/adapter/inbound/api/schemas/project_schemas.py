@@ -20,6 +20,7 @@ MediaKindName = Literal["speech", "silent"]
 SubtitleStyleName = Literal["full_subtitle", "highlight"]
 FailureCodeName = Literal["job_failed", "lease_expired", "worker_unavailable", "source_too_long"]
 FeedbackRatingName = Literal["good", "bad"]
+PromptNoteStatusName = Literal["followed", "partial", "unmet"]
 FeedbackReasonName = Literal["bad_cut", "bad_subtitle", "bad_blur", "bad_framing", "boring", "other"]
 MAX_SEGMENT_EDITS = 5000
 _FORBID = ConfigDict(extra="forbid")  # 공개 요청은 모르는 키를 422로 거부한다
@@ -32,6 +33,8 @@ class CreateProjectRequest(BaseModel):
     content_type: str = Field(min_length=1, max_length=255)
     size_bytes: int = Field(gt=0)
     training_consent: bool = False  # 내 영상과 평가를 AI 개선에 쓰는 데 동의(선택). 기본 꺼짐
+    # 숏폼 지시 문장(선택). 앞뒤 공백을 떼고 비면 지시 없음이다
+    prompt: Text | None = Field(default=None, max_length=500)
 
 
 class SetTrainingConsentRequest(BaseModel):
@@ -90,10 +93,16 @@ class PersonResponse(BaseModel):
     members: list[PersonMemberResponse]  # 묶음의 원래 인물(대표 포함, 목록 순서). 합치지 않은 인물은 자기 자신만
 
 
+class PromptNoteResponse(BaseModel):
+    status: PromptNoteStatusName
+    note: str  # 1~200자, 결과 화면에 그대로 보인다
+
+
 class ProjectResponse(BaseModel):
     id: UUID
     kind: ProjectKindName
-    prompt: str | None  # 사진 프로젝트의 프롬프트, 여행일지의 메모. 영상 프로젝트는 null
+    prompt: str | None  # 사진 프로젝트의 프롬프트, 여행일지의 메모, 영상 프로젝트의 숏폼 지시 문장(없으면 null)
+    prompt_note: PromptNoteResponse | None  # plan이 지시 문장을 얼마나 따랐는지. 지시가 없거나 옛 작업자면 null
     show_place: bool  # 여행일지에서 도시 이름을 쓸지. 다른 종류는 false
     filename: str
     content_type: str

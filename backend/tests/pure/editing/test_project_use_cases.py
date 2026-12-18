@@ -79,9 +79,10 @@ class Env:
         self.storage = FakeObjectStorage()
         self.clock = FixedClock(T0)
 
-    def create(self, size: int = 100):
+    def create(self, size: int = 100, **kw):
         service = CreateProjectService(self.projects, self.storage, self.clock, SETTINGS)
-        return service.execute(CreateProjectCommand(owner_id=OWNER, filename="a.mp4", content_type="video/mp4", size_bytes=size))
+        return service.execute(CreateProjectCommand(owner_id=OWNER, filename="a.mp4", content_type="video/mp4",
+                                                    size_bytes=size, **kw))
 
     def complete_upload(self, project_id):
         return CompleteUploadService(self.projects, self.jobs, self.storage, self.clock, SETTINGS).execute(project_id, OWNER)
@@ -89,8 +90,8 @@ class Env:
     def get(self, project_id):
         return GetProjectService(self.projects, self.jobs, self.storage, self.clock, SETTINGS).execute(project_id, OWNER)
 
-    def uploaded(self):
-        pid = self.create().project.id
+    def uploaded(self, **kw):
+        pid = self.create(**kw).project.id
         self.storage.sizes[self.projects.get(pid).source_key] = 100
         self.complete_upload(pid)
         return self.projects.get(pid)
@@ -310,8 +311,8 @@ def test_get_project_includes_thumbnail_urls(env):
     assert env.storage.get_filenames[f"projects/{project.id}/artifacts/persons/p1.jpg"] is None  # 썸네일은 inline
 
 
-def awaiting_protagonist(env, media_kind=MediaKind.SPEECH):
-    project = env.uploaded()
+def awaiting_protagonist(env, media_kind=MediaKind.SPEECH, **kw):
+    project = env.uploaded(**kw)
     project.record_preprocessing(media_kind, [Person("p1", "persons/p1.jpg")], T0)
     return project
 
@@ -507,8 +508,8 @@ def test_split_protagonist_reaches_every_worker_payload_as_track_ids(env):
     assert (payload["protagonist_person_ids"], payload["protagonist_track_ids"]) == (["p2"], ["t1", "t3"])
 
 
-def reviewing(env):
-    project = awaiting_protagonist(env)
+def reviewing(env, **kw):
+    project = awaiting_protagonist(env, **kw)
     select(env, project.id)
     project.record_analysis([TranscriptSegment("s1", 0, 1, "hi"), TranscriptSegment("s2", 1, 2, "yo")], T0)
     return project
@@ -547,6 +548,28 @@ def test_plan_payload_includes_end_card(env):
         end_card=EndCardInput(channel_name="내 채널", video_url="https://youtu.be/x")))
     job = env.jobs.for_project(project.id)[-1]
     assert job.payload["end_card"] == {"channel_name": "내 채널", "video_url": "https://youtu.be/x"}
+
+
+def test_create_project_keeps_prompt(env):
+    created = env.create(prompt="  웃긴 장면만 30초로 ")
+    assert created.project.prompt == "웃긴 장면만 30초로" and created.project.prompt_note is None
+    assert env.create(prompt=" ").project.prompt is None
+
+
+def test_plan_payload_has_prompt(env):
+    project = reviewing(env, prompt="웃긴 장면만 30초로")
+    service = ConfirmTranscriptService(env.projects, env.jobs, env.storage, env.clock, SETTINGS)
+    service.execute(ConfirmTranscriptCommand(project_id=project.id, owner_id=OWNER, edits=[]))
+    job = env.jobs.for_project(project.id)[-1]
+    assert job.kind == JobKind.PLAN and job.payload["prompt"] == "웃긴 장면만 30초로"
+    assert plan_payload(project)["prompt"] == "웃긴 장면만 30초로"
+
+
+def test_plan_payload_prompt_null_without_prompt(env):
+    """지시가 없으면 payload에 키를 넣지 않아 지금과 같다. 작업자는 payload.get("prompt")로 읽어 null이다."""
+    project = reviewing(env)
+    assert "prompt" not in plan_payload(project)
+    assert plan_payload(project).get("prompt") is None
 
 
 def test_confirm_transcript_rejects_duplicate_segment_ids(env):
