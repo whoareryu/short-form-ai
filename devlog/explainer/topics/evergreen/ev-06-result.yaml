@@ -1,0 +1,88 @@
+# 매일 릴스 늘 쓸 수 있는 주제 6: 결과 받는 법.
+# 사실 근거: frontend/components/result/ShortCard.tsx(결과 카드: 원본에서 가져온 구간 막대, 다운로드),
+# frontend/components/landing/categories.ts("숏폼마다 첫 화면 제목과 자막. 결과 화면에서 고칠 수 있어요"),
+# frontend/components/screens/LandingScreen.tsx("마음에 드는 것만 내려받아요"), PrivacyScreen.tsx(14일 뒤 자동 삭제).
+kind: reel
+hook: 숏폼 받을 때, 세 가지 보세요
+big_hook: true
+source: 근거 · 예시 데이터로 찍은 CutPick 결과 화면
+voice_seed: 0
+progress:
+  - {label: 구간, at: 1}
+  - {label: 제목, at: 2}
+  - {label: 받기, at: 3}
+lines:
+  - text: 숏폼 받을 때, 세 가지 보세요
+  - text: 하나, 원본 어느 구간인지 보여 줘요
+  - text: 둘, 첫 화면 제목은 여기서 고쳐요
+  - text: 셋, 마음에 드는 것만 내려받아요
+  - text: 파일은 두 주 뒤 지워져요
+  - text: 댓글에 '결과' 남기면 자료 드려요
+    say: 댓글에 결과 남기면 자료 드려요
+  - text: 프로필 링크에서 CutPick 써 보세요
+scenes:
+  - kind: title
+    lines: [0]
+    image: worker/out/screens/auto/result.png
+    width: 560
+    view_h: 720
+    scroll: 0
+    y: 1010
+  - kind: screen
+    lines: [1]
+    image: worker/out/screens/auto/result.png
+    width: 600
+    view_h: 780
+    scroll: 0.3
+    y: 820
+  - kind: screen
+    lines: [2]
+    image: worker/out/screens/auto/result.png
+    width: 600
+    view_h: 780
+    scroll: 0.6
+    y: 820
+  - kind: screen
+    lines: [3]
+    image: worker/out/screens/auto/result.png
+    width: 600
+    view_h: 780
+    scroll: 1.0
+    y: 820
+  - kind: screen
+    lines: [4]
+    image: capture:c-shorts
+    width: 600
+    view_h: 780
+    scroll: 0.3
+    y: 820
+    chips:
+      - {text: 14일 뒤 자동 삭제, x: 540, y: 1258, at: [4, 0.2], accent: true}
+  - kind: screen
+    lines: [5, 6]
+    image: capture:c-shorts
+    width: 600
+    view_h: 860
+    scroll: 0
+    y: 760
+    chips:
+      - {text: 댓글 키워드 · 결과, x: 330, y: 1258, at: [5, 0.0]}
+      - {text: 프로필 링크 · cutpick.co.kr, x: 720, y: 1258, at: [6, 0.0], accent: true}
+caption: |
+  숏폼 받을 때, 세 가지 보세요.
+  1. 숏폼마다 원본 어느 구간에서 가져왔는지 막대로 보여 줘요.
+  2. 첫 화면 제목과 자막은 결과 화면에서 고칠 수 있어요.
+  3. 마음에 드는 것만 골라 내려받아요.
+  파일은 14일 뒤 자동으로 지워지니 그 전에 받아 두세요.
+  댓글에 '결과'라고 남기면 정리한 자료를 DM으로 보내 드려요.
+  바로 써 보려면 프로필 링크에서 CutPick을 열어 보세요.
+keyword: 결과
+dm: |
+  CutPick 결과 받는 법을 정리해 보내 드려요.
+  1. 다 되면 9:16 숏폼 2~5편이 카드로 나와요.
+  2. 카드마다 길이, 제목, 원본에서 가져온 구간이 보여요.
+  3. 첫 화면 제목과 자막은 결과 화면에서 고칠 수 있어요.
+  4. 마음에 드는 것만 다운로드를 눌러 받아요.
+  5. 올린 영상과 만든 영상은 14일 뒤 자동으로 지워지니 그 전에 받아 두세요.
+  써 보기: https://cutpick.co.kr
+hashtags: ["#CutPick", "#숏폼편집", "#AI영상편집", "#릴스", "#쇼츠"]

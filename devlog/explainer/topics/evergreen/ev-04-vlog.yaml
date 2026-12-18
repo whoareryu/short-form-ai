@@ -1,0 +1,87 @@
+# 매일 릴스 늘 쓸 수 있는 주제 4: /vlog 브이로그.
+# 사실 근거: frontend/components/landing/categories.ts(하루 동안 찍은 짧은 영상 3~20개, 사진을 섞어도 됨, 메모 선택,
+# 찍은 순서대로 이은 15~60초 세로 브이로그, 아침·낮·저녁으로 정리한 일기, 위치는 기본으로 쓰지 않음),
+# frontend/components/screens/DiaryScreen.tsx(영상 1개 이상), docs/design/video-diary.md.
+kind: reel
+hook: 하루 찍은 영상이 두 가지가 돼요
+big_hook: true
+source: 근거 · cutpick.co.kr 브이로그 화면
+voice_seed: 0
+progress:
+  - {label: 브이로그, at: 1}
+  - {label: 일기, at: 2}
+  - {label: 올리기, at: 3}
+lines:
+  - text: 하루 찍은 영상이 두 가지가 돼요
+  - text: 하나, 찍은 순서대로 브이로그를 이어요
+  - text: 둘, 아침과 낮과 저녁 일기를 써요
+  - text: 사진을 섞어 올려도 돼요
+  - text: 위치는 기본으로 쓰지 않아요
+  - text: 댓글에 '하루' 남기면 자료 드려요
+    say: 댓글에 하루 남기면 자료 드려요
+  - text: 프로필 링크에서 CutPick 써 보세요
+scenes:
+  - kind: title
+    lines: [0]
+    image: capture:c-vlog
+    width: 560
+    view_h: 720
+    scroll: 0
+    y: 1010
+  - kind: screen
+    lines: [1]
+    image: capture:vlog
+    width: 600
+    view_h: 780
+    scroll: 0
+    y: 820
+    chips:
+      - {text: 짧은 영상 3~20개, x: 540, y: 1258, at: [1, 0.2], accent: true}
+  - kind: screen
+    lines: [2]
+    image: capture:c-vlog
+    width: 600
+    view_h: 780
+    scroll: 0.4
+    y: 820
+  - kind: screen
+    lines: [3]
+    image: capture:vlog
+    width: 600
+    view_h: 780
+    scroll: 0.35
+    y: 820
+  - kind: screen
+    lines: [4]
+    image: capture:vlog
+    width: 600
+    view_h: 780
+    scroll: 0.7
+    y: 820
+  - kind: screen
+    lines: [5, 6]
+    image: capture:c-vlog
+    width: 600
+    view_h: 860
+    scroll: 0
+    y: 760
+    chips:
+      - {text: 댓글 키워드 · 하루, x: 330, y: 1258, at: [5, 0.0]}
+      - {text: 프로필 링크 · cutpick.co.kr, x: 720, y: 1258, at: [6, 0.0], accent: true}
+caption: |
+  하루 찍은 영상이 두 가지가 돼요.
+  1. 찍은 순서대로 이은 15~60초 세로 브이로그 한 편.
+  2. 아침·낮·저녁으로 정리한 그날의 일기와 함께 올릴 글.
+  짧은 영상 3~20개를 올리면 되고, 사진을 섞어도 돼요.
+  위치는 기본으로 쓰지 않고, 주인공이 아닌 얼굴은 기본으로 흐리게 가려요.
+  댓글에 '하루'라고 남기면 정리한 자료를 DM으로 보내 드려요.
+  바로 써 보려면 프로필 링크에서 CutPick을 열어 보세요.
+keyword: 하루
+dm: |
+  CutPick 브이로그 만들기를 정리해 보내 드려요.
+  1. 하루 동안 찍은 짧은 영상 3~20개를 올려요. 영상은 1개 이상이고 사진을 섞어도 돼요.
+  2. 영상 하나는 3분·2GB 이하, 영상 합계는 10분 이하예요. 메모는 적지 않아도 돼요.
+  3. 찍은 순서대로 이은 15~60초 세로 브이로그와 아침·낮·저녁 일기를 드려요.
+  4. 위치는 기본으로 쓰지 않고, 주인공이 아닌 얼굴은 기본으로 흐리게 가려요.
+  써 보기: https://cutpick.co.kr
+hashtags: ["#CutPick", "#브이로그", "#일상브이로그", "#AI영상편집", "#하루기록"]
