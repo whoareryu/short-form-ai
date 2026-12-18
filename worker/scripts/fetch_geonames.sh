@@ -7,8 +7,12 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 BASE=https://download.geonames.org/export/dump
 out=assets/geo/cities.tsv
-tmp=$(mktemp -d)
-trap 'rm -rf "$tmp"' EXIT
+# 받는 곳은 고정 폴더다. timeout 등으로 중간에 끊겨 남아도 다음 실행이 먼저 지운다(git 무시)
+tmp=assets/geo/.download
+rm -rf "$tmp"
+mkdir -p "$tmp"
+trap 'rm -rf "$tmp" "$out.part"' EXIT
+trap 'exit 143' TERM INT
 
 for f in cities15000.zip alternateNamesV2.zip; do
   curl -sSfL --connect-timeout 10 --max-time 1800 --retry 3 -o "$tmp/$f" "$BASE/$f"

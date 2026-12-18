@@ -5,7 +5,7 @@
 
 payload mode가 "travel"이면 여행일지(사진만)다(계약 3장·5장):
 1. 사진 EXIF에서 촬영 시각·GPS를 읽는다. 이미 travel/meta.json이 있으면(다시 돌림) 시각·장소는 그것을 쓴다.
-2. GPS는 도시 이름으로만 바꾼다(show_place가 거짓이면 버림). 좌표는 이 처리기 밖(결과, 산출물, 로그, LLM 입력)으로
+2. GPS는 도시 이름으로만 바꾼다(show_place가 거짓이면 버림). 도시 표가 없으면 올리기 전에 Retryable로 멈춘다. 좌표는 이 처리기 밖(결과, 산출물, 로그, LLM 입력)으로
    내보내지 않고, 내보내기 전 media.privacy가 기계로 본다(걸리면 재시도 없는 실패).
 3. 촬영 시각순으로 정렬한다(시각 없는 사진은 올린 순서대로 뒤로).
 4. blur가 참이면 주인공을 뺀 얼굴·번호판을 흐린다. 모델이 없으면 건너뛰지 않고 실패한다(fail closed).
@@ -108,6 +108,9 @@ def _travel(job: Job, ctx: Context, run: Runner, face_loader, plate_loader, plac
         meta = _read_meta(ctx, work / "meta.json", len(names))
         if meta is None:
             places = places_loader() if show_place and coords else None
+            if show_place and coords and places is None:
+                # 원본을 덮어쓰면 GPS가 사라져 다음에 도시 이름을 붙일 수 없다. 올리기 전에 멈추고 다시 시도한다
+                raise Retryable("도시 표가 없어 사진 위치를 쓸 수 없다(worker/scripts/fetch_geonames.sh)")
             meta = [{"index": n, "taken_at": taken,
                      "place": places.nearest(*gps) if places is not None and gps is not None else None}
                     for n, (taken, gps) in enumerate(read, 1)]

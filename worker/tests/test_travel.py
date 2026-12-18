@@ -512,3 +512,140 @@ def test_twenty_photos_keep_each_artifact_url_request_within_backend_limit(tmp_p
     assert len(out["storyboard"]["scenes"]) == 20
     assert max(sizes) <= 50
     assert asked == {"travel/meta.json", *(f"clean/{n}.jpg" for n in range(1, 21)), *names}
+
+
+# --- QA 보강: 올리는 순서, Claude에 가는 사진, 좌표 검사 층별, 다시 돌림, 오탐, 도시 표 없음 ---
+
+def test_upload_order_is_meta_then_clean_then_originals(tmp_path, three):
+    store, names = store_with(tmp_path, three)
+    job, ctx = travel_job(store, names)
+    puts = []
+
+    def urls(put, get):
+        puts.extend(put)
+        return ctx.artifact_urls(put, get)
+    d = FakeDetectors()
+    handle_compose(job, Context(job, urls), run=FakeRun(post=travel_post(2)), face_loader=d.faces,
+                   plate_loader=d.plates, places_loader=places_loader)
+    assert puts == ["travel/meta.json", "clean/1.jpg", "clean/2.jpg", "clean/3.jpg", *names]
+
+
+def checker_photo(path, color, taken):
+    """8px 칸 체크무늬(color와 검정). 흐리면 칸이 섞여 분산이 크게 준다."""
+    yy, xx = np.mgrid[0:240, 0:240]
+    mask = (((yy // 8) + (xx // 8)) % 2 == 0)[..., None]
+    pixels = np.where(mask, np.array(color, np.uint8), np.zeros(3, np.uint8)).astype(np.uint8)
+    data = Image.Exif()
+    data[0x0110] = "Phone"
+    data.get_ifd(exif.EXIF_IFD)[exif.DATETIME_ORIGINAL] = taken
+    Image.fromarray(pixels).save(path, "JPEG", quality=95, exif=data)
+    return path
+
+
+class CenterFace:
+    """사진마다 가운데에 얼굴 하나(서로 다른 사람)를 알린다. 주인공이 없어 모두 흐린다."""
+
+    def faces(self):
+        vecs = iter(np.eye(8, dtype=np.float32))
+        return (lambda img: [face(80, 80, "x")]), (lambda img, det: next(vecs))
+
+    def plates(self):
+        return lambda img: []
+
+
+def test_claude_gets_blurred_clean_photos_in_time_order(tmp_path):
+    src = tmp_path / "src"
+    src.mkdir()
+    # 올린 순서: 초록(12/5), 빨강(12/3), 파랑(12/4) → 시간순은 빨강, 파랑, 초록
+    photos = [checker_photo(src / "g.jpg", (0, 255, 0), "2026:12:05 10:00:00"),
+              checker_photo(src / "r.jpg", (255, 0, 0), "2026:12:03 10:00:00"),
+              checker_photo(src / "b.jpg", (0, 0, 255), "2026:12:04 10:00:00")]
+    run = FakeRun(post=travel_post(3))
+    run_travel(tmp_path, photos, run=run, detectors=CenterFace())
+    content = run.board_inputs[0]["message"]["content"]
+    sent = [np.asarray(Image.open(io.BytesIO(base64.b64decode(b["source"]["data"]))).convert("RGB"), np.float32)
+            for b in content if b["type"] == "image"]
+    assert [int(np.argmax(img.reshape(-1, 3).mean(0))) for img in sent] == [0, 2, 1]
+    for img in sent:  # 얼굴 자리(가운데)는 흐려 칸이 섞이고, 구석은 그대로 체크무늬다(색 채널 하나로 잰다)
+        c = int(np.argmax(img.reshape(-1, 3).mean(0)))
+        center, corner = img[110:130, 110:130, c].std(), img[0:40, 0:40, c].std()
+        assert corner > 80 and center < corner / 3
+
+
+@pytest.fixture
+def no_guard(monkeypatch):
+    import runner.handlers.compose as handler
+    monkeypatch.setattr(handler, "guard_runner", lambda run, coords: run)
+
+
+@pytest.fixture
+def no_handler_checks(monkeypatch):
+    import runner.handlers.compose as handler
+    monkeypatch.setattr(handler, "assert_no_coords", lambda obj, coords: None)
+
+
+def test_precheck_alone_stops_coordinates_in_memo(tmp_path, three, no_guard):
+    run = FakeRun()
+    with pytest.raises(PrivacyError):
+        run_travel(tmp_path, three, run=run, prompt="숙소 35.1587, 129.1604")
+    assert run.inputs == []
+
+
+def test_guard_runner_alone_stops_coordinates_in_memo(tmp_path, three, no_handler_checks):
+    run = FakeRun()
+    with pytest.raises(PrivacyError):
+        run_travel(tmp_path, three, run=run, prompt="숙소 35.1587, 129.1604")
+    assert run.inputs == []
+
+
+def test_result_check_alone_stops_coordinates_in_answer(tmp_path, three, no_guard):
+    board = storyboard()
+    board["hook_title"] = "35.1587에서"
+    run = FakeRun(board=board, post=travel_post(2))
+    with pytest.raises(PrivacyError):
+        run_travel(tmp_path, three, run=run)
+    assert len(run.post_inputs) == 1  # 입력 검사 없이 글까지 갔고, 결과 검사가 막았다
+
+
+def test_rerun_with_show_place_false_clears_places_from_meta(tmp_path, three):
+    store, names = store_with(tmp_path, three)
+    (store / "travel").mkdir()
+    (store / "travel/meta.json").write_text(json.dumps({"version": 1, "photos": [
+        {"index": n, "taken_at": f"2026-12-0{n}T10:00:00", "place": "서울"} for n in (1, 2, 3)]}), encoding="utf-8")
+    job, ctx = travel_job(store, names, show_place=False)
+    run = FakeRun(post=travel_post(3))
+    d = FakeDetectors()
+    handle_compose(job, ctx, run=run, face_loader=d.faces, plate_loader=d.plates, places_loader=places_loader)
+    meta = json.loads((store / "travel/meta.json").read_text(encoding="utf-8"))
+    assert [p["place"] for p in meta["photos"]] == [None, None, None]
+    assert "서울" not in "".join(run.inputs)
+
+
+@pytest.mark.parametrize("text", ['{"seconds": 2.75, "end": 3.5}', "35.1599", "135.16", "35.165", "1129.16"])
+def test_coordinate_pattern_has_no_false_positive(text):
+    assert_no_coords(text, [HAEUNDAE])
+    assert_no_coords(text, [(2.75, 3.5)])  # 적도 근처 좌표여도 짧은 수(구성표 seconds)는 잡지 않는다
+
+
+@pytest.mark.parametrize("text", ["35.16", "35.16초", "129.160", "35.15871234", "2.751"])
+def test_coordinate_pattern_still_catches(text):
+    with pytest.raises(PrivacyError):
+        assert_no_coords(text, [HAEUNDAE, (2.7512, 3.5)])
+
+
+def test_missing_city_table_with_show_place_retries_before_any_upload(tmp_path, three):
+    from runner.jobs import Retryable
+
+    store, names = store_with(tmp_path, three)
+    job, ctx = travel_job(store, names)
+    before = {n: (store / n).read_bytes() for n in names}
+    d = FakeDetectors()
+    with pytest.raises(Retryable, match="도시 표"):
+        handle_compose(job, ctx, run=FakeRun(), face_loader=d.faces, plate_loader=d.plates,
+                       places_loader=lambda: None)
+    assert not (store / "travel").exists() and not (store / "clean").exists()
+    assert {n: (store / n).read_bytes() for n in names} == before  # 원본 GPS를 지우지 않았다
+    job.payload["travel"]["show_place"] = False  # 장소를 끄면 표 없이 된다
+    out = handle_compose(job, ctx, run=FakeRun(post=travel_post(2)), face_loader=d.faces, plate_loader=d.plates,
+                         places_loader=lambda: None)
+    assert "storyboard" in out
