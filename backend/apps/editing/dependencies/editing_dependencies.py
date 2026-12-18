@@ -34,6 +34,7 @@ from apps.editing.app.ports.input.multipart_upload_use_cases import (
 from apps.editing.app.ports.input.project_use_cases import (
     CompleteUpload,
     ConfirmTranscript,
+    CreateDiaryProject,
     CreatePhotoProject,
     CreateTravelProject,
     CreateProject,
@@ -42,6 +43,7 @@ from apps.editing.app.ports.input.project_use_cases import (
     EditSubtitleStyle,
     GetProject,
     GetTranscript,
+    IssueInputUploadUrls,
     IssueUploadUrl,
     ListProjects,
     ListShorts,
@@ -77,6 +79,7 @@ from apps.editing.app.use_cases.multipart_upload_use_cases import (
 from apps.editing.app.use_cases.project_use_cases import (
     CompleteUploadService,
     ConfirmTranscriptService,
+    CreateDiaryProjectService,
     CreatePhotoProjectService,
     CreateTravelProjectService,
     CreateProjectService,
@@ -85,6 +88,7 @@ from apps.editing.app.use_cases.project_use_cases import (
     EditSubtitleStyleService,
     GetProjectService,
     GetTranscriptService,
+    IssueInputUploadUrlsService,
     IssueUploadUrlService,
     ListProjectsService,
     ListShortsService,
@@ -266,6 +270,16 @@ def get_edit_subtitle_style(session: SessionDep, storage: StorageDep, clock: Clo
                             settings: SettingsDep) -> EditSubtitleStyle:
     return EditSubtitleStyleService(SqlAlchemyProjectRepository(session), SqlAlchemyJobRepository(session),
                                     storage, clock, settings)
+
+
+def get_create_diary_project(session: SessionDep, storage: StorageDep, clock: ClockDep,
+                             settings: SettingsDep) -> CreateDiaryProject:
+    return CreateDiaryProjectService(SqlAlchemyProjectRepository(session), storage, clock, settings)
+
+
+def get_issue_input_upload_urls(session: SessionDep, storage: StorageDep,
+                                settings: SettingsDep) -> IssueInputUploadUrls:
+    return IssueInputUploadUrlsService(SqlAlchemyProjectRepository(session), storage, settings)
 
 
 def get_issue_upload_url(session: SessionDep, storage: StorageDep, settings: SettingsDep) -> IssueUploadUrl:
