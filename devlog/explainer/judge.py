@@ -4,7 +4,9 @@
 2. 음성·자막: `harness.checks.explainer_check`(promo_check와 같은 함수·기준값)를 하위 프로세스로(devlog는 harness를
    import하지 않는다).
 3. 화면 글: `devlog.ocrcheck`(자막 단위 일치 0.8, 웹 오류 문구).
-4. codex: `devlog.codexgate`의 접촉 시트·판정 함수. 근거 없는 '오탈자·대본 불일치' 지적은 한 번 다시 받고, 그래도
+4. 마스코트: 구석 싹둑이 상자(움직임·여백 포함) 안에 얹기 전 프레임의 글·요소 화소가 한 프레임이라도 있으면 실패
+   (`mascot_check`, 기록은 meta.json의 mascot, 모든 프레임을 본다).
+5. codex: `devlog.codexgate`의 접촉 시트·판정 함수. 근거 없는 '오탈자·대본 불일치' 지적은 한 번 다시 받고, 그래도
    남으면 그 지적만 뺀다(codexgate.review와 같은 규칙). 다시 만들기는 하지 않는다(사람·에이전트가 주제를 고친다).
 결과는 폴더의 judge.json.
 """
@@ -72,6 +74,19 @@ def voice_check(folder: Path) -> dict:
             "not_applicable": data["not_applicable"]}
 
 
+def mascot_check(log: dict | None, frames: int | None = None) -> dict:
+    """마스코트 겹침 기록 → 판정. 기록이 없거나, 본 프레임 수가 frames보다 적거나, 상자 안에 글·요소 화소가 있으면 실패."""
+    if not log:
+        return {"passed": False, "issues": ["마스코트 기록이 없다(구석 싹둑이를 얹지 않았다)"]}
+    issues = []
+    if frames is not None and log["frames"] < frames:
+        issues.append(f"마스코트 상자를 {log['frames']}/{frames} 프레임만 봤다")
+    if log["busy_frames"]:
+        issues.append(f"마스코트 상자 {log['box']}가 글·요소와 겹친다: {log['busy_frames']}프레임, 최대 {log['busy_max']}화소"
+                      f"(t={log['worst_t']})")
+    return {"passed": not issues, "issues": issues, **log}
+
+
 def codex_check(folder: Path, meta: dict, ocr_report, judge=codexgate.judge_with_codex) -> dict:
     video = folder / "reel.mp4"
     items = ocr_timeline(meta)
@@ -97,6 +112,7 @@ def run(folder: Path, codex: bool = True) -> dict:
     meta = json.loads((folder / "meta.json").read_text(encoding="utf-8"))
     video = folder / "reel.mp4"
     result = {"form": form_check(video), "voice": voice_check(folder)}
+    result["mascot"] = mascot_check(meta.get("mascot"), round(meta["timeline"]["total"] * 30))
     try:
         report = ocrcheck.check(video, ocr_timeline(meta), probe(video)["seconds"])
         issues = ocrcheck.issues(report)
@@ -114,7 +130,7 @@ def run(folder: Path, codex: bool = True) -> dict:
         result["codex"] = {"passed": False, "issues": [], "error": "OCR 실패로 codex를 부르지 않았다"}
     else:
         result["codex"] = {"passed": False, "issues": [], "error": "codex를 건너뛰었다(--no-codex)"}
-    result["failed"] = [k for k in ("form", "voice", "ocr", "codex") if not result[k]["passed"]]
+    result["failed"] = [k for k in ("form", "voice", "mascot", "ocr", "codex") if not result[k]["passed"]]
     result["pass"] = not result["failed"]
     (folder / "judge.json").write_text(json.dumps(result, ensure_ascii=False, indent=1), encoding="utf-8")
     return result
@@ -184,11 +200,20 @@ def cards_codex(folder: Path, topic: dict, ocr: dict, judge=codexgate.judge_with
     return {"passed": verdict.passed, "issues": verdict.issues, "rejudged": rejudged, "dropped": dropped}
 
 
-def run_cards(folder: Path, topic: dict, edges: dict, codex: bool = True) -> dict:
+def cards_mascot(mascots: dict | None, n: int) -> dict:
+    """장마다(PNG와 mp4 모든 프레임) 마스코트 상자 안에 얹기 전 글·요소 화소가 없어야 한다. 기록이 빠진 장도 실패."""
+    mascots = mascots or {}
+    issues = [f"{k}장 마스코트 기록이 없다" for k in range(1, n + 1) if str(k) not in mascots]
+    issues += [f"{k}장 마스코트 상자 {m['box']}가 글·요소와 겹친다: {m['busy_frames']}/{m['frames']}프레임, 최대 {m['busy_max']}화소"
+               for k, m in mascots.items() if m["busy_frames"]]
+    return {"passed": not issues, "issues": issues, "slides": mascots}
+
+
+def run_cards(folder: Path, topic: dict, edges: dict, codex: bool = True, mascots: dict | None = None) -> dict:
     """카드뉴스 판정: 자른 끝 처리(잘린 글줄·이름표가 끝에 보이지 않게: 화면 캡처는 gap·end·fade, 도식은 end·clear만)
-    → OCR → codex. judge.json."""
+    → 마스코트 겹침 → OCR → codex. judge.json."""
     bad = {k: v for k, v in edges.items() if set(v.values()) - {"gap", "end", "fade", "clear"}}
-    result = {"edges": {"passed": not bad, "slides": edges}}
+    result = {"edges": {"passed": not bad, "slides": edges}, "mascot": cards_mascot(mascots, len(topic["slides"]))}
     try:
         result["ocr"] = cards_ocr(folder, topic["slides"])
     except ocrcheck.OcrError as e:
@@ -200,7 +225,7 @@ def run_cards(folder: Path, topic: dict, edges: dict, codex: bool = True) -> dic
             result["codex"] = cards_codex(folder, topic, result["ocr"])
         except codexgate.CodexError as e:
             result["codex"] = {"passed": False, "issues": [], "error": str(e)}
-    result["failed"] = [k for k in ("edges", "ocr", "codex") if not result[k]["passed"]]
+    result["failed"] = [k for k in ("edges", "mascot", "ocr", "codex") if not result[k]["passed"]]
     result["pass"] = not result["failed"]
     (folder / "judge.json").write_text(json.dumps(result, ensure_ascii=False, indent=1), encoding="utf-8")
     return result
