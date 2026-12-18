@@ -25,8 +25,9 @@ from devlog.explainer import blender, compose, timeline
 from devlog.explainer.captures import resolve
 from devlog.explainer.topic import TOPICS, caption_text, dm_text, load, problems
 
-CW, CH = 1080, 1440  # 3:4
-TOP = 780  # 위 시연 영역 높이
+CW, CH = 1080, 1350  # 4:5(docs/design/reels-reference.md, 사용자 결정 2026-12-18)
+TOP = 700  # 위 시연 영역 높이. 아래 글(제목 2줄 + 부제 + 본문 4줄)이 계정 줄에 닿지 않는 높이
+TEXT_BOTTOM = CH - 110  # 본문 마지막 줄 아래 끝의 한계(계정·진행 막대 위)
 PAPER = (245, 242, 236)
 INK = compose.INK
 GRAY = (84, 90, 98)
@@ -74,16 +75,21 @@ def layout(slide: dict, k: int, n: int, visual: Image.Image | None) -> Image.Ima
     ft = compose.font("Bold", 58 if k else 66)
     tx = 80 + bw + 24
     lines = wrap_lines(slide["title"], ft, CW - tx - 70)
-    for i, line in enumerate(lines[:2]):
+    body = wrap_lines(slide.get("body", ""), compose.font("Medium", 34), CW - 160)
+    if len(lines) > 2 or len(body) > 4:  # 잘라 버리지 않고 멈춘다(글을 줄인다)
+        raise ValueError(f"{k + 1}장 글이 넘친다: 제목 {len(lines)}줄(최대 2), 본문 {len(body)}줄(최대 4)")
+    for i, line in enumerate(lines):
         d.text((tx, y + i * 74), line, font=ft, fill=INK, anchor="lm")
     y += 74 * min(len(lines), 2) + 26
     if slide.get("sub"):
         d.text((80, y), slide["sub"], font=compose.font("SemiBold", 36), fill=ACCENT, anchor="lm")
         y += 66
     fbody = compose.font("Medium", 34)
-    for line in wrap_lines(slide.get("body", ""), fbody, CW - 160)[:4]:
+    for line in body:
         d.text((80, y), line, font=fbody, fill=GRAY, anchor="lm")
         y += 52
+    if body and y - 52 + 22 > TEXT_BOTTOM:
+        raise ValueError(f"{k + 1}장 본문이 계정 줄에 닿는다")
     footer(d, k, n)
     return im
 

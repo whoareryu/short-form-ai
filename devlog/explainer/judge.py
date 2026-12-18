@@ -120,7 +120,7 @@ def run(folder: Path, codex: bool = True) -> dict:
     return result
 
 
-CARDS_KIND = ("CutPick 서비스 카드뉴스(정지 이미지 캐러셀, 장마다 1080×1440). 접촉 시트의 칸은 시각이 아니라 장 순서이고 "
+CARDS_KIND = ("CutPick 서비스 카드뉴스(정지 이미지 캐러셀, 장마다 1080×1350). 접촉 시트의 칸은 시각이 아니라 장 순서이고 "
               "칸의 '#n'은 n번째 장이다. timeline의 from·to는 장 번호다. '첫 2초'는 첫 장(표지)이 넘기지 않게 붙잡는지로 본다. "
               "소리가 없는 것이 정상이다. 위쪽 그림의 화면 캡처는 실제 서비스 화면이라 그 안의 작은 글자는 대본과 비교하지 않는다")
 
@@ -129,9 +129,10 @@ def card_sheet(pngs: list[Path], dest: Path, cols: int = 4, cell: int = 360) -> 
     """카드 장들을 한 장의 접촉 시트로(칸 왼쪽 위에 #n)."""
     from PIL import Image, ImageDraw
 
+    from devlog.explainer.cards import CH, CW
     from devlog.explainer.compose import font
 
-    h = round(cell * 1440 / 1080)
+    h = round(cell * CH / CW)
     rows = -(-len(pngs) // cols)
     sheet = Image.new("RGB", (cols * cell, rows * h), (0, 0, 0))
     draw = ImageDraw.Draw(sheet)

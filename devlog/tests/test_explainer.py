@@ -157,10 +157,15 @@ def test_ocr_timeline_skips_first_line_under_big_hook():
 def test_card_layout_size_and_progress(tmp_path):
     slide = {"title": "긴 영상이 숏폼이 돼요", "sub": "부제예요", "body": "본문이에요."}
     im = cards.layout(slide, 2, 8, Image.new("RGB", (400, 300), (255, 255, 255)))
-    assert im.size == (1080, 1440)
+    assert im.size == (1080, 1350)
     y = cards.CH - 70
     filled = [im.getpixel((x, y)) == cards.ACCENT for x in range(cards.CW - 80 - 8 * 46 - 7 * 8, cards.CW - 80)]
     assert any(filled) and not all(filled)  # 진행 막대: 3/8칸만 채운다
+
+
+def test_card_layout_refuses_overflow():
+    with pytest.raises(ValueError, match="넘친다"):
+        cards.layout({"title": "제목", "body": "아주 긴 본문이에요. " * 30}, 0, 8, None)
 
 
 def test_caption_text_has_tags():
