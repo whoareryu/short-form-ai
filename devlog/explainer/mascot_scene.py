@@ -3,7 +3,7 @@
     blender -b --factory-startup -P mascot_scene.py -- <시안 A|B|C> <front|34> <출력.png> [샘플 수]
 
 시안(서비스 정체성 '고르고 자르기'에서 출발한 독창 캐릭터, 유명 캐릭터·레퍼런스 계정 캐릭터를 닮지 않게):
-A 싹둑이: 테라코타 달걀 몸, 머리 위로 벌린 가위 날 두 개, 발은 가위 손잡이 고리
+A 싹둑이(고른 캐릭터): 노란 달걀 몸, 머리 위로 벌린 은색 가위 날 두 개, 발은 미색 가위 손잡이 고리
 B 컷이: 잘라 낸 필름 한 칸. 테라코타 틀, 양옆 구멍 줄, 미색 창 안에 얼굴
 C 픽이: 둥근 재생 삼각형 몸, 앞에 고른 구간 표시(미색 괄호) 두 개를 든 손
 결과는 투명 배경 RGBA PNG(바탕은 mascot.py가 깐다).
@@ -16,6 +16,8 @@ import bpy
 from mathutils import Vector
 
 TERRA, PEACH, CREAM, INK = "#D9825B", "#EBC1A8", "#F4F1EA", "#1C1F24"
+# 고른 싹둑이 색(사용자 결정 2026-12-18): 로고 노랑 몸, 은색 날, 미색 발, 분홍 볼. 주황·파랑·보라는 쓰지 않는다
+YELLOW, SILVER, BLUSH = "#F2C14E", "#E6E8EC", "#F2A29A"
 
 
 def hex_rgb(h: str) -> tuple[float, float, float, float]:
@@ -106,7 +108,7 @@ def face(cx, y, cz, gap=0.3, size=0.1, cheeks=True, cheek_color=PEACH, smile=Tru
 
 def concept_a():
     """싹둑이: 달걀 몸 + 머리 위 벌린 가위 날 + 손잡이 고리 발."""
-    blob((0, 0, 1.3), (0.95, 0.82, 1.08), TERRA)
+    blob((0, 0, 1.3), (0.95, 0.82, 1.08), YELLOW)
     for s in (-1, 1):  # 가위 날: 머리 위 나사에서 X자로 엇갈려 벌어진다(아래 반은 머리 속)
         a = math.radians(24 * s)
         bpy.ops.mesh.primitive_cube_add()
@@ -119,12 +121,12 @@ def concept_a():
         o.rotation_euler = (0, a, 0)
         bv = o.modifiers.new("b", "BEVEL")
         bv.width, bv.segments = 0.035, 4
-        finish(o, CREAM, 1, 0.5)
+        finish(o, SILVER, 1, 0.5)
     blob((0, -0.06, 2.5), (0.11, 0.07, 0.11), INK, rough=0.4)  # 가위 나사(날이 엇갈리는 곳)
     for s in (-1, 1):
-        ring((s * 0.42, -0.05, 0.3), 0.26, 0.085, PEACH)  # 발 = 손잡이 고리
-        blob((s * 0.98, -0.02, 1.2), (0.2, 0.18, 0.3), TERRA, rot=(0, math.radians(-20 * s), 0))  # 팔
-    face(0, -0.81, 1.45, gap=0.3, size=0.1)
+        ring((s * 0.42, -0.05, 0.3), 0.26, 0.085, CREAM)  # 발 = 손잡이 고리
+        blob((s * 0.98, -0.02, 1.2), (0.2, 0.18, 0.3), YELLOW, rot=(0, math.radians(-20 * s), 0))  # 팔
+    face(0, -0.81, 1.45, gap=0.3, size=0.1, cheek_color=BLUSH)
 
 
 def concept_b():
