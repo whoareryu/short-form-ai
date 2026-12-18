@@ -109,7 +109,7 @@ export function ShortFeedbackRow({
   const savedReasons = saved?.rating === "bad" ? REASONS.filter((r) => saved.reasons.includes(r.value)) : [];
 
   return (
-    <div className="flex flex-col gap-2.5 rounded-xl border border-line bg-white px-3.5 py-3">
+    <div className="flex flex-col gap-2.5 rounded-xl border border-line bg-surface px-3.5 py-3">
       <span id={`feedback-label-${shortId}`} className="text-[13px] text-fg-muted">
         이 숏폼 어때요?
       </span>

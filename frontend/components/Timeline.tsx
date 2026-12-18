@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-/** 구간 모양. pick·active = 고른 구간(코발트 채움 + 양 끝 선), edited = 고친 문장(코발트 테두리만), plain = 나머지. 재생 헤드는 노란 brand-text. */
+/** 구간 모양. pick·active = 고른 구간(옅은 노랑 채움 + 양 끝 선), edited = 고친 문장(노랑 테두리만), plain = 나머지. 재생 헤드는 노란 brand-text. */
 export type TimelineRange = { start: number; end: number; tone: "pick" | "edited" | "plain" | "active" };
 
 /** 길이 대비 위치를 0~100% 문자열로. 길이를 모르면 왼쪽 끝, 범위 밖은 양 끝으로 자른다. */

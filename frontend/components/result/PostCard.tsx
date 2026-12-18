@@ -177,7 +177,7 @@ export function PostCard({
   if (!editing) {
     return (
       <>
-        <section aria-label={`${shortTitle} 글`} className="flex flex-col gap-3 rounded-xl border border-line bg-white px-3.5 py-3">
+        <section aria-label={`${shortTitle} 글`} className="flex flex-col gap-3 rounded-xl border border-line bg-surface px-3.5 py-3">
           <div className="flex items-baseline justify-between gap-2">
             <span className="text-[13px] text-fg-muted">함께 올릴 글</span>
             <span className="font-mono text-xs tabular-nums text-fg-subtle">해시태그 {post.hashtags.length}</span>
@@ -262,7 +262,7 @@ export function PostCard({
             close();
           }
         }}
-        className="flex flex-col gap-3 rounded-xl border border-line bg-white px-3.5 py-3"
+        className="flex flex-col gap-3 rounded-xl border border-line bg-surface px-3.5 py-3"
       >
         <fieldset disabled={saving} className="m-0 flex min-w-0 flex-col gap-3 border-0 p-0">
           <legend className="mb-0.5 p-0 text-[13px] text-fg-muted">함께 올릴 글 고치기</legend>

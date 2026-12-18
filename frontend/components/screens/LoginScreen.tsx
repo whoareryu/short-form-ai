@@ -74,7 +74,7 @@ export function LoginScreen({ error, next }: { error?: string; next: string }) {
           </div>
 
           {message && (
-            <p role="alert" className="m-0 scene rounded-xl border border-danger bg-white px-4 py-3 text-sm font-medium text-danger">
+            <p role="alert" className="m-0 scene rounded-xl border border-danger bg-surface px-4 py-3 text-sm font-medium text-danger">
               {message}
             </p>
           )}

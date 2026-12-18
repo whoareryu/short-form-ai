@@ -35,7 +35,7 @@ export function CategoryScreen({ c }: { c: Category }) {
     <>
       <AppHeader light contained nav={c.slug} />
       <main id="main" className="flex flex-col">
-        <section aria-labelledby="cat-title" className="scene overflow-x-clip bg-white">
+        <section aria-labelledby="cat-title" className="scene overflow-x-clip bg-surface">
           <div className={`${WRAP} grid grid-cols-1 gap-12 pb-16 pt-10 md:pb-24 md:pt-14 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:items-center lg:gap-14`}>
             <div className="hero-enter flex flex-col items-start">
               <p className="m-0 flex items-center gap-3 text-[13px]">
