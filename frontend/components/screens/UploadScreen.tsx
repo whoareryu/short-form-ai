@@ -29,7 +29,7 @@ type View =
   | { k: "idle" }
   | { k: "checking" }
   | { k: "uploading"; p: Picked }
-  | { k: "failed"; p: Picked; reason?: string }
+  | { k: "failed"; p: Picked; reason?: string; created: boolean } // created: 이 파일로 프로젝트를 이미 만들었다(다시 시도는 같은 프로젝트)
   | { k: "invalid"; name: string; issues: Issue[]; hint: string };
 type Progress = { loaded: number; total: number; start: number };
 
@@ -149,7 +149,7 @@ export function UploadScreen() {
         dropUrl();
       } else if (e instanceof ApiError && e.status === 422 && sending) {
         // 나눠 올린 조각이 맞지 않았다(InvalidUpload). 다시 시도하면 처음부터 새로 올린다
-        setView({ k: "failed", p, reason: "올린 영상 조각이 맞지 않았어요. 다시 시도하면 처음부터 올려요." });
+        setView({ k: "failed", p, reason: "올린 영상 조각이 맞지 않았어요. 다시 시도하면 처음부터 올려요.", created: true });
       } else if (e instanceof ApiError && e.status === 422) {
         setView({
           k: "invalid",
@@ -159,7 +159,7 @@ export function UploadScreen() {
         });
         dropUrl();
       } else {
-        setView({ k: "failed", p });
+        setView({ k: "failed", p, created: createdRef.current?.file === p.file });
       }
     }
   }
@@ -216,8 +216,8 @@ export function UploadScreen() {
   }
 
   const busy = view.k === "uploading" || view.k === "checking";
-  // 다시 시도는 이미 만든 프로젝트를 쓰므로 실패 화면에서도 지시를 바꿀 수 없다
-  const promptLocked = busy || view.k === "failed";
+  // 프로젝트를 이미 만든 뒤의 실패는 다시 시도가 같은 프로젝트를 쓰므로 지시를 바꿀 수 없다. 만들기 전에 실패했으면 고칠 수 있다
+  const promptLocked = busy || (view.k === "failed" && view.created);
   const onDragEnter = (e: DragEvent) => {
     if (busy || !e.dataTransfer.types.includes("Files")) return;
     e.preventDefault();
@@ -396,7 +396,7 @@ function PromptField({ value, onChange, disabled }: { value: string; onChange: (
               type="button"
               onClick={() => add(c)}
               disabled={disabled}
-              className="inline-flex min-h-9 items-center rounded-full border border-line-strong px-3.5 text-[14px] text-fg-muted transition-colors disabled:opacity-60 [@media(hover:hover)]:enabled:hover:border-accent-text [@media(hover:hover)]:enabled:hover:text-fg"
+              className="inline-flex min-h-11 items-center rounded-full border border-line-strong px-3.5 text-[14px] text-fg-muted transition-colors disabled:opacity-60 [@media(hover:hover)]:enabled:hover:border-accent-text [@media(hover:hover)]:enabled:hover:text-fg"
             >
               {c}
             </button>
