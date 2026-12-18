@@ -112,8 +112,8 @@ export function LandingScreen() {
               </div>
               <div className="flex flex-col items-start gap-4 lg:pb-2">
                 <p className="m-0 max-w-[28em] text-[16px] leading-[1.7] text-fg-muted [text-wrap:pretty] md:text-[17px]">
-                  만들 것을 고르면 거기에 맞게 영상을 다듬고 글도 함께 붙여 드려요. 숏폼, 마케팅 영상, 여행일지는 지금 바로 만들 수 있고,
-                  브이로그는 준비하고 있어요.
+                  만들 것을 고르면 거기에 맞게 영상을 다듬고 글도 함께 붙여 드려요. 숏폼, 마케팅 영상, 브이로그, 여행일지
+                  모두 지금 바로 만들 수 있어요.
                 </p>
                 <IntroReplay className="inline-flex h-11 items-center gap-2 text-[14px] font-semibold text-fg-muted transition-colors duration-150 [@media(hover:hover)]:hover:text-fg" />
               </div>

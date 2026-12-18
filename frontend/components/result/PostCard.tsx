@@ -28,7 +28,7 @@ export function captionForCopy(post: Post): string {
   return tags ? `${post.caption}\n\n${tags}` : post.caption;
 }
 
-/** 긴 글(일기)을 블로그 등에 붙여 넣는 모양: 제목, 본문, 날짜별 글(소제목 줄 + 글)을 빈 줄로 나눈다. 긴 글이 없으면 null. */
+/** 긴 글(일기)을 블로그 등에 붙여 넣는 모양: 제목, 본문, 날짜·시간대별 글(소제목 줄 + 글)을 빈 줄로 나눈다. 긴 글이 없으면 null. */
 export function diaryForCopy(post: Post): string | null {
   const sections = post.sections ?? [];
   if (!post.body && sections.length === 0) return null;
@@ -194,7 +194,7 @@ export function PostCard({
           {diary && (
             <details className="group flex flex-col border-t border-line pt-3">
               <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 text-[14px] font-semibold [&::-webkit-details-marker]:hidden">
-                일기 {post.sections?.length ? `· 날짜 ${post.sections.length}개` : ""}
+                일기 {post.sections?.length ? `· 단락 ${post.sections.length}개` : ""}
                 <span aria-hidden="true" className="text-fg-subtle transition-transform group-open:rotate-45">
                   +
                 </span>
