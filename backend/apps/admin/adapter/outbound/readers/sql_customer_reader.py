@@ -6,7 +6,7 @@ from uuid import UUID
 from sqlalchemy import Select, func, select, tuple_
 from sqlalchemy.orm import Session
 
-from apps.admin.adapter.outbound.readers._tables import projects, sessions, users
+from apps.admin.adapter.outbound.readers._tables import PHOTO_KINDS, projects, sessions, users
 from apps.admin.app.dtos.customer_dtos import CustomerProject, CustomerRecord, CustomerStats
 from apps.admin.app.ports.output.customer_reader import CustomerReader
 from apps.admin.domain.value_objects.customer_cursor import CustomerCursor
@@ -17,7 +17,7 @@ _project_stats = (
         projects.c.owner_id,
         func.count().label("projects"),
         func.count().filter(projects.c.kind == "video").label("video_projects"),
-        func.count().filter(projects.c.kind == "photo").label("photo_projects"),
+        func.count().filter(projects.c.kind.in_(PHOTO_KINDS)).label("photo_projects"),
         func.count().filter(_done).label("done"),
         func.count().filter(projects.c.status == "failed").label("failed"),
         func.sum(func.jsonb_array_length(projects.c.shorts)).filter(_done).label("shorts"),

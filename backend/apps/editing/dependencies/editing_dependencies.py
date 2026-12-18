@@ -35,6 +35,7 @@ from apps.editing.app.ports.input.project_use_cases import (
     CompleteUpload,
     ConfirmTranscript,
     CreatePhotoProject,
+    CreateTravelProject,
     CreateProject,
     EditHookTitle,
     EditPost,
@@ -77,6 +78,7 @@ from apps.editing.app.use_cases.project_use_cases import (
     CompleteUploadService,
     ConfirmTranscriptService,
     CreatePhotoProjectService,
+    CreateTravelProjectService,
     CreateProjectService,
     EditHookTitleService,
     EditPostService,
@@ -167,6 +169,11 @@ def get_create_project(session: SessionDep, storage: StorageDep, clock: ClockDep
 def get_create_photo_project(session: SessionDep, storage: StorageDep, clock: ClockDep,
                              settings: SettingsDep) -> CreatePhotoProject:
     return CreatePhotoProjectService(SqlAlchemyProjectRepository(session), storage, clock, settings)
+
+
+def get_create_travel_project(session: SessionDep, storage: StorageDep, clock: ClockDep,
+                              settings: SettingsDep) -> CreateTravelProject:
+    return CreateTravelProjectService(SqlAlchemyProjectRepository(session), storage, clock, settings)
 
 
 def get_complete_upload(session: SessionDep, storage: StorageDep, clock: ClockDep,
