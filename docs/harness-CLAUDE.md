@@ -15,6 +15,7 @@
   - `post_check.py`: 3A 게시 판정(`posts_published` ≥ 7, `posts_ungated` = 0, `daily_extra` ≤ 1). `posts.json`과 `gate.jsonl`·게시 폴더 sha256을 대조한다. `[--base devlog/out] [--since] [--date] [--json OUT]`
 - `tests/`: 하네스 테스트(`worker/.venv`로 돈다, `scripts/check.sh`가 돌린다). 받아쓰기는 가짜로 넣고 길이·박자는 실제 FFmpeg로 본다. `test_import_direction.py`는 의존 방향(harness → studio·devlog만, studio는 devlog를 부르지 않고, worker는 셋 다 부르지 않는다)을 지킨다. `test_studio_devlog_sync.py`는 그래서 studio가 따로 둔 배지 그림(`_pill`)·끝 문구가 devlog 원본과 같은지, 두 쪽 캡션에 곡 출처 줄이 없는지(배경음악 없음) 본다.
 - `tools/`: 에이전트가 호출하는 도구. `evalkit/`는 planA 11장 합격 기준 평가(영상 폴더로 AI 초안 `draft`, 라벨 후보 `candidates`, 검수 화면 `review`(+`review.html`), 지표 표 `evaluate`(`reviewed: true`인 절만 정답), 기준값은 `metrics.py`의 `THRESHOLDS`). 설계 `docs/design/eval-harness.md`
+  - `update_readme_progress.py`: `README.md`의 `<!-- progress:start -->` ~ `<!-- progress:end -->` 영역만 다시 쓴다(시작일 2026-12-01부터 며칠째, 머지된 PR 수, 최근 7일 머지된 PR 최대 15개). PR은 `gh pr list --state merged`, 오프라인은 `--prs-json`. 내용이 같으면 쓰지 않는다. 매주 월요일 `.github/workflows/readme-weekly.yml`이 돌려 PR·자동 머지를 걸고 `ci.yml`을 `workflow_dispatch`로 부른다
 
 규칙
 

@@ -1,0 +1,53 @@
+# 매주 README 진행 현황(<!-- progress:start --> ~ <!-- progress:end -->)을 harness/tools/update_readme_progress.py로 채운다.
+# 바뀌었으면 브랜치를 올려 PR을 만들고 자동 머지(squash)를 건다.
+# GITHUB_TOKEN으로 만든 PR에는 CI의 pull_request가 돌지 않으므로 ci.yml을 workflow_dispatch로 그 브랜치에 돌려 필수 검사 "check"를 채운다.
+name: README 주간 갱신
+
+on:
+  schedule:
+    - cron: "0 0 * * 1" # 매주 월요일 00:00 UTC(한국 09:00)
+  workflow_dispatch:
+
+concurrency:
+  group: readme-weekly
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  pull-requests: write
+  actions: write
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 진행 현황 채우기
+        run: python3 harness/tools/update_readme_progress.py
+
+      - name: 바뀌었으면 PR 만들고 자동 머지·CI 실행
+        run: |
+          if git diff --quiet -- README.md; then
+            echo "README 진행 현황이 그대로라 PR을 만들지 않는다"
+            exit 0
+          fi
+          day="$(date -u +%Y%m%d)"
+          branch="chore/readme-progress-${day}"
+          if git ls-remote --exit-code --heads origin "$branch" >/dev/null; then
+            echo "브랜치 $branch 가 이미 있어 건너뛴다"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$branch"
+          git commit -m "docs: README 진행 현황 갱신 (${day})" -- README.md
+          git push -u origin "$branch"
+          gh pr create --base main --head "$branch" \
+            --title "docs: README 진행 현황 갱신 (${day})" \
+            --body "README 진행 현황 영역을 \`harness/tools/update_readme_progress.py\`로 다시 채웠다(\`.github/workflows/readme-weekly.yml\` 자동 실행)."
+          gh workflow run ci.yml --ref "$branch"
+          gh pr merge "$branch" --auto --squash
