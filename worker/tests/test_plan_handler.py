@@ -364,3 +364,201 @@ def test_stickers_move_down_when_video_fills_screen(width, height, reframe, y):
         edl["reframe"] = reframe
     place_stickers([{"edl": edl}], MediaInfo(10.0, width, height, 0, True))
     assert edl["stickers"][0]["y"] == y
+
+
+# --- 숏폼 지시 문장(prompt, docs/design/prompt-shorts.md 3·5장) ---
+
+import re  # noqa: E402
+from pathlib import Path  # noqa: E402
+
+from llm.tasks import ONE_SHORT_NOTE, SHORT_SILENT_NOTE, PromptNote, Segment  # noqa: E402
+from runner.handlers.plan import on_screen_share  # noqa: E402
+
+SPEC = Path(__file__).resolve().parents[2] / "docs" / "spec" / "job-results.schema.json"
+PROMPT = "웃긴 장면만 30초로 김철수 나오게"
+NOTE = {"status": "followed", "note": "웃음이 터지는 대목 2개를 30초 안팎으로 골랐어요."}
+SPLIT_NOTED = {**SPLIT, "request": NOTE}
+
+
+def _block(text, name):
+    found = re.findall(rf"<{name}>\n(.*?)\n</{name}>", text, re.S)
+    return json.loads(found[0]) if found else None
+
+
+def test_plan_passes_prompt_to_split(store):
+    write_stt(store)
+    fake = FakeRun(SPEECH, SPLIT_NOTED, {"mood": "fun"}, *NO_STICKERS)
+    run_plan({**PAYLOAD, "prompt": f"  {PROMPT}\n"}, fake, store)
+    speech, split, mood = fake.prompts[:3]
+    assert _block(split, "request_json") == {"request": PROMPT}  # 앞뒤 공백을 뗀 값
+    # 말 판정·분위기·글 만들기에는 넣지 않는다
+    assert all("request_json" not in p and PROMPT not in p for p in (speech, mood, *fake.post_prompts))
+
+
+def test_plan_result_has_prompt_note(store):
+    write_stt(store)
+    result = run_plan({**PAYLOAD, "prompt": PROMPT}, FakeRun(SPEECH, SPLIT_NOTED, {"mood": "fun"}, *NO_STICKERS),
+                      store)
+    assert result["prompt_note"] == NOTE and len(result["shorts"]) == 2
+
+
+def test_plan_prompt_without_llm_note_has_no_prompt_note(store):
+    write_stt(store)
+    result = run_plan({**PAYLOAD, "prompt": PROMPT}, FakeRun(SPEECH, SPLIT, {"mood": "fun"}, *NO_STICKERS), store)
+    assert "prompt_note" not in result and len(result["shorts"]) == 2
+
+
+@pytest.mark.parametrize("prompt", [None, "", "   "])
+def test_plan_without_prompt_has_no_prompt_note(store, prompt):
+    write_stt(store)
+    fake = FakeRun(SPEECH, SPLIT, {"mood": "fun"}, *NO_STICKERS)
+    result = run_plan({**PAYLOAD, "prompt": prompt}, fake, store)
+    assert "prompt_note" not in result
+    assert all("request_json" not in p for p in fake.prompts)
+
+
+def test_plan_old_payload_without_prompt_key(store):
+    write_stt(store)
+    assert "prompt" not in PAYLOAD
+    fake = FakeRun(SPEECH, SPLIT, {"mood": "fun"}, *NO_STICKERS)
+    result = run_plan(PAYLOAD, fake, store)
+    assert set(result) == {"shorts"} and len(result["shorts"]) == 2
+    assert all("request_json" not in p for p in fake.prompts)
+
+
+def test_plan_one_short_mode_note_partial(store):
+    transcript = [{"segment_id": "a", "start": 5.0, "end": 55.0, "text": "아주 " * 40 + "긴 말"}]
+    fake = FakeRun(SPEECH, {"shorts": [{"title": "t", "hook_title": "h", "segment_ids": ["a"]}], "request": NOTE},
+                   {"mood": "serious"})
+    result = run_plan({"media_kind": "speech", "transcript": transcript, "prompt": PROMPT}, fake, store)
+    assert result["prompt_note"] == {"status": "partial", "note": ONE_SHORT_NOTE}
+    assert len(result["shorts"]) == 1
+
+
+def test_plan_short_silent_note_unmet(make_video):
+    video = make_video(20, audio=None, size="160x90")
+
+    def no_llm(command, **kwargs):
+        raise AssertionError("짧은 무음 영상은 LLM을 부르지 않는다")
+
+    j = Job("j1", "p1", "plan", 1, {"media_kind": "silent", "transcript": [], "prompt": PROMPT},
+            source_url=video.as_uri())
+    result = handle_plan(j, Context(j, lambda put, get: {"put": {}, "get": {}}), run=no_llm)
+    assert result["prompt_note"] == {"status": "unmet", "note": SHORT_SILENT_NOTE}
+    assert len(result["shorts"]) == 1
+
+
+def test_plan_silent_fallback_passes_prompt_to_scenes(store):
+    write_stt(store)
+    fake = FakeRun({"speech": False}, {"shorts": [{"scenes": [1, 2, 3, 4, 5, 6], "reason": "r"}], "request": NOTE})
+    result = run_plan({**PAYLOAD, "prompt": PROMPT}, fake, store)
+    assert PROMPT in fake.prompts[1] and "<request_json>" in fake.prompts[1]
+    assert result["prompt_note"] == NOTE
+
+
+PARTIAL_FACES = {"version": 1, "sample_fps": 5, "tracks": [
+    # 주인공 p1은 10~13초에만, 다른 사람 p2는 내내 보인다
+    {"track_id": "t1", "person_id": "p1", "boxes": [[10 + k / 5, 0.25, 0.2, 0.1, 0.3] for k in range(16)]},
+    {"track_id": "t2", "person_id": "p2", "boxes": [[k / 5, 0.6, 0.2, 0.1, 0.3] for k in range(301)]},
+    # 이름 없는 잘린 얼굴(near_person_id)도 주인공으로 친다(계약 3장), 30~34초
+    {"track_id": "t3", "person_id": None, "near_person_id": "p1",
+     "boxes": [[30 + k / 5, 0.25, 0.2, 0.1, 0.3] for k in range(21)]},
+]}
+
+
+def test_on_screen_share_from_faces(store):
+    segments = [Segment(**s) for s in TRANSCRIPT if s["text"].strip()]
+    share = on_screen_share(PARTIAL_FACES, segments, ["p1"])
+    # s0 10~16초: 표본 30개 중 10.0~13.0초 16개, s2 30~38초: 40개 중 30.0~34.0초 21개
+    assert share == {"s0": 0.53, "s1": 0.0, "s2": 0.53, "s3": 0.0}
+    assert on_screen_share(PARTIAL_FACES, segments, [], ["t2"]) == {"s0": 1.0, "s1": 1.0, "s2": 1.0, "s3": 1.0}
+
+    write_stt(store)
+    path = store / "analysis" / "faces.json"
+    path.write_text(json.dumps(PARTIAL_FACES), encoding="utf-8")
+    fake = FakeRun(SPEECH, SPLIT_NOTED, {"mood": "fun"}, *NO_STICKERS)
+    run_plan({**PAYLOAD, "prompt": "이 사람 나오는 장면 위주로", "protagonist_person_ids": ["p1"]}, fake, store)
+    rows = _block(fake.prompts[1], "transcript_json")
+    assert [(r["segment_id"], r["on_screen"]) for r in rows] == [("s0", 0.53), ("s1", 0.0), ("s2", 0.53), ("s3", 0.0)]
+    # 얼굴 데이터는 비율 숫자만 간다(상자 좌표 없음)
+    assert "0.25" not in fake.prompts[1] and "boxes" not in fake.prompts[1]
+
+
+@pytest.mark.parametrize("extra, faces", [
+    ({"protagonist_person_ids": ["p1"]}, True),  # 지시 없음
+    ({"prompt": PROMPT, "protagonist_person_ids": [], "protagonist_track_ids": []}, True),  # 주인공 없음
+    ({"prompt": PROMPT}, True),  # 옛 payload(주인공 키 없음)
+    ({"prompt": PROMPT, "protagonist_person_ids": ["p1"]}, False),  # faces.json 없음
+])
+def test_on_screen_omitted_without_prompt_or_protagonist(store, extra, faces):
+    write_stt(store)
+    if faces:
+        path = store / "analysis" / "faces.json"
+        path.write_text(json.dumps(PARTIAL_FACES), encoding="utf-8")
+    fake = FakeRun(SPEECH, SPLIT_NOTED if "prompt" in extra else SPLIT, {"mood": "fun"}, *NO_STICKERS)
+    run_plan({**PAYLOAD, **extra}, fake, store)
+    assert all("on_screen" not in p for p in fake.prompts)
+
+
+def conforms_to_prompt_note_schema(note: dict, root: dict) -> list[str]:
+    """jsonschema 없이 $defs/prompt_note의 키·enum·길이를 직접 본다(작업자 venv에 jsonschema가 없다)."""
+    spec = root["$defs"]["prompt_note"]
+    out = [f"없는 키 {k}" for k in spec["required"] if k not in note]
+    out += [f"정의되지 않은 키 {k}" for k in note if k not in spec["properties"]]
+    if note.get("status") not in spec["properties"]["status"]["enum"]:
+        out.append("status")
+    node, value = spec["properties"]["note"], note.get("note", "")
+    if not (isinstance(value, str) and node["minLength"] <= len(value) <= node["maxLength"] and value.strip()):
+        out.append("note 길이·공백")
+    return out
+
+
+def test_prompt_note_matches_schema(store):
+    root = json.loads(SPEC.read_text(encoding="utf-8"))
+    assert root["$defs"]["plan"]["properties"]["prompt_note"] == {"$ref": "#/$defs/prompt_note"}
+    spec = root["$defs"]["prompt_note"]
+    generated = PromptNote.model_json_schema()
+    assert set(generated["properties"]) == set(spec["properties"]) and set(generated["required"]) == set(
+        spec["required"])
+    assert set(generated["properties"]["status"]["enum"]) == set(spec["properties"]["status"]["enum"])
+    for bound in ("minLength", "maxLength"):
+        assert generated["properties"]["note"][bound] == spec["properties"]["note"][bound]
+    # 코드가 쓰는 노트와 LLM 노트 모두 스키마를 지킨다
+    for note in (ONE_SHORT_NOTE, SHORT_SILENT_NOTE):
+        assert conforms_to_prompt_note_schema({"status": "partial", "note": note}, root) == []
+    write_stt(store)
+    result = run_plan({**PAYLOAD, "prompt": PROMPT},
+                      FakeRun(SPEECH, {**SPLIT, "request": {"status": "partial", "note": f"  {'가' * 200}  "}},
+                              {"mood": "serious"}), store)
+    assert result["prompt_note"]["note"] == "가" * 200  # 앞뒤 공백을 떼고 200자
+    assert conforms_to_prompt_note_schema(result["prompt_note"], root) == []
+
+
+def test_plan_does_not_log_prompt_text(store, caplog):
+    write_stt(store)
+    secret = "김철수 010-1234-5678 나오는 장면만"
+    fake = FakeRun(SPEECH, {**SPLIT, "request": {"status": "bogus", "note": secret}}, {"mood": "fun"}, *NO_STICKERS)
+    with caplog.at_level("DEBUG"):
+        result = run_plan({**PAYLOAD, "prompt": secret}, fake, store)
+    assert "prompt_note" not in result
+    assert "김철수" not in caplog.text and "010-1234" not in caplog.text
+    assert f"숏폼 지시 {len(secret)}자, 노트 없음" in caplog.text
+    caplog.clear()
+    with caplog.at_level("DEBUG"):
+        run_plan({**PAYLOAD, "prompt": secret}, FakeRun(SPEECH, SPLIT_NOTED, {"mood": "fun"}, *NO_STICKERS), store)
+    assert "김철수" not in caplog.text and NOTE["note"] not in caplog.text
+    assert f"숏폼 지시 {len(secret)}자, 노트 followed" in caplog.text
+
+
+def test_silent_reason_not_logged_with_prompt(store, caplog):
+    """지시가 있으면 장면 고르기 이유(지시를 옮겨 적을 수 있다)를 로그에 남기지 않는다. 지시가 없으면 남긴다."""
+    write_stt(store)
+    reason = "김철수가 웃는 장면으로 열었다"
+    picks = {"shorts": [{"scenes": [1, 2, 3, 4, 5, 6], "reason": reason}]}
+    with caplog.at_level("INFO"):
+        run_plan({**PAYLOAD, "prompt": PROMPT}, FakeRun({"speech": False}, {**picks, "request": NOTE}), store)
+    assert reason not in caplog.text and "무음 숏폼 1 장면" in caplog.text
+    caplog.clear()
+    with caplog.at_level("INFO"):
+        run_plan(PAYLOAD, FakeRun({"speech": False}, picks), store)
+    assert reason in caplog.text
