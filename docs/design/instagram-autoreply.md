@@ -6,16 +6,16 @@ CutPick 인스타 계정에 온 릴스 댓글과 DM에 안내 문구로 자동 �
 
 ## 1. 흐름
 1. 메타가 `POST /api/instagram/webhook`으로 이벤트를 보낸다. 원본 바디의 `X-Hub-Signature-256`(sha256 HMAC, 키는 앱 시크릿)을 `hmac.compare_digest`로 확인하고 틀리거나 없으면 403.
-2. 이벤트를 읽는다. 모르는 필드와 다른 종류의 이벤트(읽음, 반응, 멘션 등)는 넘긴다.
+2. 이벤트를 읽는다. 모르는 필드와 다른 종류의 이벤트(읽음, 반응, 멘션 등)는 넘긴다. 서명이 맞는데 모양이 틀린 항목(예: `text`가 null)은 경고 로그만 남기고 그 항목만 건너뛰며 200을 준다. 400·500을 주면 메타가 같은 본문을 계속 다시 보낸다.
    - 댓글: `entry[].changes[]`의 `field == "comments"`, `value.id`, `value.text`, `value.from.id`
    - DM: `entry[].messaging[]`의 `sender.id`, `message.mid`, `message.text`, `message.is_echo`
 3. 판단(`ReceiveWebhookService`)
    - `is_echo`이거나 보낸 사람이 우리 계정(`IG_USER_ID`)이면 기록하지 않고 넘긴다.
    - 키워드는 공백을 모두 빼고 대소문자를 무시해 포함 여부로 본다.
    - 댓글: 키워드가 있으면 키워드 문구로 비공개 답장, 없으면 `skipped`.
-   - DM: 같은 보낸 사람에게 24시간 안에 보냈거나 보낼 차례인 답장이 있으면 `skipped`. 아니면 키워드가 있을 때 키워드 문구, 없을 때 기본 문구. 실패한 답장은 24시간 계산에 넣지 않는다.
+   - DM: 같은 보낸 사람에게 24시간 안에 보냈거나 보낼 차례인 답장이 있으면 `skipped`. 아니면 키워드가 있을 때 키워드 문구, 없을 때 기본 문구. 실패한 답장은 24시간 계산에 넣지 않는다. 같은 사람의 DM 웹훅이 동시에 와도 한 번만 답하도록 판정 전에 보낸 사람 단위 트랜잭션 잠금(`pg_advisory_xact_lock`)을 건다.
    - 같은 댓글 id·메시지 mid는 기록 테이블의 유일 키로 한 번만 처리한다(메타가 다시 보내도 한 번).
-4. 기록을 저장(요청 트랜잭션 commit)하고 바로 200을 준다. 보내기는 응답 뒤 백그라운드에서 자기 트랜잭션으로 하고 결과를 `sent` 또는 `failed`로 바꾼다. 실패는 경고 로그만 남기고 재시도하지 않는다.
+4. 기록을 저장(요청 트랜잭션 commit)하고 바로 200을 준다. 보내기는 응답 뒤 백그라운드에서 DB 트랜잭션 밖에서 하고, 결과(`sent` 또는 `failed`)는 건마다 짧은 트랜잭션으로 기록한다. 실패나 예상 못 한 오류는 그 건만 `failed`로 남기고 로그를 쓴 뒤 다음 건을 계속한다. 재시도하지 않는다.
 
 `GET /api/instagram/webhook`은 구독 확인이다. `hub.mode=subscribe`이고 `hub.verify_token`이 설정과 같으면 `hub.challenge`를 text/plain으로 돌려주고, 아니면 403.
 
@@ -45,5 +45,5 @@ CutPick 인스타 계정에 온 릴스 댓글과 DM에 안내 문구로 자동 �
 1. 기존 앱의 비즈니스용 Facebook 로그인 구성(Instagram API 통합 로그인)에 권한 `instagram_basic`, `instagram_manage_comments`, `instagram_manage_messages`, `pages_manage_metadata`를 더하고 시스템 사용자 토큰을 새로 받아 `IG_MESSAGING_TOKEN`에 넣는다.
 2. 인스타 앱 설정에서 "연결된 도구 → 메시지 접근 허용"을 켠다(꺼져 있으면 DM 웹훅이 오지 않는다).
 3. 웹훅: 콜백 주소 `https://api.cutpick.co.kr/api/instagram/webhook`, 확인 토큰은 `IG_WEBHOOK_VERIFY_TOKEN`. 인스타 객체의 필드 `comments`, `messages`를 구독한다.
-4. 앱이 개발 모드이거나 표준 액세스이면 앱 역할(관리자·개발자·테스터)이 있는 사람의 댓글·DM에만 웹훅이 오고 답할 수 있다. 테스터 계정으로 먼저 시험한다.
+4. 앱이 개발 모드이거나 표준 액세스이면 앱 역할(관리자·개발자·테스터)이 있는 사람의 댓글·DM에만 웹훅이 오고 답할 수 있다. 테스터 계정으로 먼저 시험한다. 이때 우리 계정이 단 댓글의 웹훅에서 `from.id`가 `IG_USER_ID`와 같은지 확인한다(다르면 우리 댓글을 무시하지 못한다).
 5. 일반 사용자에게 보내려면 위 권한의 고급 액세스(앱 검수)가 필요하다. 검수가 끝나면 `IG_AUTOREPLY_ENABLED=true`로 연다.

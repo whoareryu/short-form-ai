@@ -1,4 +1,4 @@
-"""메타 웹훅 본문(object=instagram). 쓰는 필드만 적고 모르는 필드는 무시한다."""
+"""메타 웹훅 본문(object=instagram). 쓰는 필드만 적고 모르는 필드는 무시한다. 모양이 틀린 항목은 mappers가 건너뛴다."""
 
 from typing import Any
 
@@ -32,9 +32,10 @@ class Messaging(BaseModel):
 
 
 class Entry(BaseModel):
-    changes: list[Change] = Field(default_factory=list)
-    messaging: list[Messaging] = Field(default_factory=list)
+    # 항목마다 따로 읽어 잘못된 항목 하나가 나머지를 버리지 않게 한다(mappers)
+    changes: list[dict[str, Any]] = Field(default_factory=list)
+    messaging: list[dict[str, Any]] = Field(default_factory=list)
 
 
 class WebhookBody(BaseModel):
-    entry: list[Entry] = Field(default_factory=list)
+    entry: list[dict[str, Any]] = Field(default_factory=list)

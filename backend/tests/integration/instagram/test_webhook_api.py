@@ -4,6 +4,9 @@ import hashlib
 import hmac
 import json
 import secrets
+import threading
+import time
+from contextlib import nullcontext
 
 import pytest
 from fastapi.testclient import TestClient
@@ -12,7 +15,9 @@ from sqlalchemy import delete, select
 
 from apps.instagram.adapter.outbound.orms.auto_reply_orm import InstagramAutoReplyOrm
 from apps.instagram.adapter.outbound.repositories.sqlalchemy_reply_log import SqlAlchemyReplyLog
-from apps.instagram.app.use_cases.autoreply_use_cases import SendRepliesService
+from apps.instagram.app.dtos.webhook_dtos import IncomingEvent
+from apps.instagram.app.use_cases.autoreply_use_cases import ReceiveWebhookService, SendRepliesService
+from apps.instagram.domain.value_objects.reply_kind import ReplyKind
 from apps.instagram.dependencies.instagram_dependencies import (
     InstagramConfig,
     get_instagram_config,
@@ -20,6 +25,7 @@ from apps.instagram.dependencies.instagram_dependencies import (
     get_send_replies,
     load_reply_texts,
 )
+from apps.instagram.adapter.outbound.clock.system_clock import SystemClock
 from core.matrix.grid_keymaker_secret_manager import get_settings
 from core.matrix.grid_oracle_database_manager import get_session, get_session_factory
 from main import app
@@ -68,7 +74,7 @@ def client(db_session, sender):
     app.dependency_overrides.update({
         get_session: lambda: db_session,
         get_instagram_config: lambda: CONFIG,
-        get_send_replies: lambda: SendRepliesService(SqlAlchemyReplyLog(db_session), sender),
+        get_send_replies: lambda: SendRepliesService(lambda: nullcontext(SqlAlchemyReplyLog(db_session)), sender),
     })
     yield TestClient(app)
     app.dependency_overrides.clear()
@@ -189,3 +195,56 @@ def test_saved_with_real_session_then_sent_in_background():
 def test_reply_file_has_keywords_and_texts_within_meta_limit():
     texts = load_reply_texts()  # ReplyTexts가 UTF-8 1000바이트 이하를 검사한다
     assert texts.matches("컷픽") and texts.matches("자료") and not texts.matches("안녕")
+
+
+@pytest.mark.parametrize("payload", [
+    {"entry": [{"changes": [{"field": "comments", "value": {"id": "c", "text": None, "from": {"id": "u1"}}}]}]},
+    {"entry": [{"messaging": [{"sender": {"id": "u1"}, "message": {"mid": "m", "text": ["x"]}}]}]},
+    {"entry": "이상한 값"},
+    [1, 2],
+])
+def test_malformed_items_are_skipped_with_200(client, sender, payload, caplog):
+    """서명이 맞는 본문은 메타가 보낸 것이다. 400·500이면 메타가 계속 다시 보내므로 건너뛰고 200."""
+    assert post(client, payload).status_code == 200
+    assert sender.sent == []
+    assert caplog.records
+
+
+def test_malformed_item_does_not_drop_good_ones(client, sender):
+    good = uid("c")
+    payload = {"entry": [{"changes": [
+        {"field": "comments", "value": {"id": uid("c"), "text": None, "from": {"id": "u1"}}},
+        {"field": "comments", "value": {"id": good, "text": "컷픽", "from": {"id": "u1"}}}]}]}
+    assert post(client, payload).status_code == 200
+    assert [to for _, to, _ in sender.sent] == [good]
+
+
+def test_concurrent_dms_from_same_sender_reply_once():
+    """실제 DB 두 세션. 앞 트랜잭션이 끝날 때까지 뒤 트랜잭션이 같은 보낸 사람 판정을 기다린다."""
+    person, mids = uid("u"), [uid("m"), uid("m")]
+    texts = load_reply_texts()
+
+    def service(session):
+        return ReceiveWebhookService(SqlAlchemyReplyLog(session), SystemClock(), texts, OWN)
+
+    def event(mid):
+        return IncomingEvent(kind=ReplyKind.DM, source_id=mid, sender_id=person, text="안녕")
+
+    second: list = []
+    try:
+        with get_session_factory().begin() as first_session:
+            assert len(service(first_session).execute([event(mids[0])])) == 1
+
+            def run_second():
+                with get_session_factory().begin() as s:
+                    second.extend(service(s).execute([event(mids[1])]))
+
+            worker = threading.Thread(target=run_second)
+            worker.start()
+            time.sleep(0.5)
+            assert worker.is_alive()  # 잠금을 기다린다
+        worker.join(timeout=10)
+        assert not worker.is_alive() and second == []
+    finally:
+        with get_session_factory().begin() as session:
+            session.execute(delete(InstagramAutoReplyOrm).where(InstagramAutoReplyOrm.source_id.in_(mids)))

@@ -11,9 +11,7 @@ from typing import Annotated
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request, status
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import PlainTextResponse
-from pydantic import ValidationError
 
-from apps.instagram.adapter.inbound.api.schemas.webhook_schemas import WebhookBody
 from apps.instagram.adapter.inbound.mappers.webhook_mappers import to_events
 from apps.instagram.app.ports.input.autoreply_use_cases import ReceiveWebhook, SendReplies
 from apps.instagram.dependencies.instagram_dependencies import (
@@ -32,10 +30,11 @@ def require_enabled(config: ConfigDep) -> InstagramConfig:
     return config
 
 
+# 경로마다 다른 의존성보다 앞에 둔다. 의존성은 매개변수 순서로 풀리므로 꺼져 있으면 보내기 조립 전에 404가 난다
 EnabledConfig = Annotated[InstagramConfig, Depends(require_enabled)]
 
 
-@router.get("/webhook", response_class=PlainTextResponse, dependencies=[Depends(require_enabled)])
+@router.get("/webhook", response_class=PlainTextResponse)
 def verify_subscription(
     config: EnabledConfig,
     mode: Annotated[str, Query(alias="hub.mode")] = "",
@@ -47,7 +46,7 @@ def verify_subscription(
     return challenge
 
 
-@router.post("/webhook", dependencies=[Depends(require_enabled)])
+@router.post("/webhook")
 async def receive(
     request: Request,
     config: EnabledConfig,
@@ -59,11 +58,7 @@ async def receive(
     expected = "sha256=" + hmac.new(config.app_secret.encode(), raw, hashlib.sha256).hexdigest()
     if not hmac.compare_digest(request.headers.get("x-hub-signature-256", "").encode(), expected.encode()):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "서명이 맞지 않는다")
-    try:
-        body = WebhookBody.model_validate_json(raw)
-    except ValidationError:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "웹훅 본문을 읽을 수 없다") from None
-    replies = await run_in_threadpool(use_case.execute, to_events(body))  # DB 호출이 이벤트 루프를 막지 않게
+    replies = await run_in_threadpool(use_case.execute, to_events(raw))  # DB 호출이 이벤트 루프를 막지 않게
     if replies:
         background.add_task(send.execute, replies)
     return {"status": "ok"}

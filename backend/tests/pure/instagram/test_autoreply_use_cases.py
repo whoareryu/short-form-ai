@@ -1,5 +1,6 @@
 """인스타 자동 응답 판단(docs/design/instagram-autoreply.md). 보내기와 기록은 가짜다."""
 
+from contextlib import nullcontext
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -26,6 +27,10 @@ def dm(mid: str, text: str, sender: str = "u1", is_echo: bool = False) -> Incomi
 @pytest.fixture
 def log():
     return FakeReplyLog()
+
+
+def send(log, sender):
+    return SendRepliesService(lambda: nullcontext(log), sender)
 
 
 def receive(log, events, at=NOW):
@@ -87,21 +92,46 @@ def test_dm_replies_once_per_24_hours_per_sender(log):
 
 def test_failed_dm_does_not_block_next_dm(log):
     out = receive(log, [dm("m1", "안녕")])
-    SendRepliesService(log, FakeSender(fail=True)).execute(out)
+    send(log, FakeSender(fail=True)).execute(out)
     assert len(receive(log, [dm("m2", "안녕")], at=NOW + timedelta(minutes=1))) == 1
 
 
 def test_send_marks_sent_with_right_recipient(log):
     sender = FakeSender()
-    SendRepliesService(log, sender).execute(receive(log, [comment("c1", "컷픽"), dm("m1", "hi", sender="u9")]))
+    send(log, sender).execute(receive(log, [comment("c1", "컷픽"), dm("m1", "hi", sender="u9")]))
     assert sender.sent == [("comment", "c1", "자료 안내"), ("dm", "u9", "기본 안내")]
     assert log.rows["c1"].result == ReplyResult.SENT and log.rows["m1"].result == ReplyResult.SENT
 
 
 def test_send_failure_is_recorded_and_logged(log, caplog):
-    SendRepliesService(log, FakeSender(fail=True)).execute(receive(log, [comment("c1", "컷픽")]))
+    send(log, FakeSender(fail=True)).execute(receive(log, [comment("c1", "컷픽")]))
     assert log.rows["c1"].result == ReplyResult.FAILED
     assert "c1" in caplog.text
+
+
+def test_dm_locks_sender_before_24_hour_check(log):
+    receive(log, [dm("m1", "안녕", sender="u7"), comment("c1", "컷픽", sender="u8")])
+    assert log.locked == ["u7"]  # 같은 사람의 동시 DM이 순서대로 판정되게. 댓글은 id 유일 키로 충분하다
+
+
+def test_unexpected_error_fails_only_that_reply_and_continues(log, caplog):
+    sender = FakeSender(crash_on="c1")
+    send(log, sender).execute(receive(log, [comment("c1", "컷픽"), comment("c2", "컷픽")]))
+    assert log.rows["c1"].result == ReplyResult.FAILED and log.rows["c2"].result == ReplyResult.SENT
+    assert [to for _, to, _ in sender.sent] == ["c2"]
+    assert "c1" in caplog.text
+
+
+def test_record_error_does_not_stop_next_reply(log, caplog):
+    def scope():
+        if not scope.called:
+            scope.called = True
+            raise RuntimeError("DB 끊김")
+        return nullcontext(log)
+    scope.called = False
+    sender = FakeSender()
+    SendRepliesService(scope, sender).execute(receive(log, [comment("c1", "컷픽"), comment("c2", "컷픽")]))
+    assert log.rows["c2"].result == ReplyResult.SENT and len(sender.sent) == 2
 
 
 def test_entity_only_leaves_pending_once(log):

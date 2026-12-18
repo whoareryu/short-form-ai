@@ -11,7 +11,7 @@ from apps.instagram.app.dtos.webhook_dtos import IncomingEvent, OutgoingReply
 from apps.instagram.app.ports.input.autoreply_use_cases import ReceiveWebhook, SendReplies
 from apps.instagram.app.ports.output.clock import Clock
 from apps.instagram.app.ports.output.message_sender import MessageSender
-from apps.instagram.app.ports.output.reply_log import ReplyLog
+from apps.instagram.app.ports.output.reply_log import ReplyLog, ReplyLogScope
 from apps.instagram.domain.entities.auto_reply import AutoReply
 from apps.instagram.domain.errors import ReplySendFailed
 from apps.instagram.domain.value_objects.reply_kind import ReplyKind
@@ -32,6 +32,7 @@ class ReceiveWebhookService(ReceiveWebhook):
         matched = self._texts.matches(event.text)
         if event.kind == ReplyKind.COMMENT:
             return self._texts.keyword_reply if matched else None
+        self._log.lock_sender(event.sender_id)
         if self._log.dm_replied_since(event.sender_id, self._clock.now() - DM_EVERY):
             return None
         return self._texts.keyword_reply if matched else self._texts.default_dm_reply
@@ -50,23 +51,38 @@ class ReceiveWebhookService(ReceiveWebhook):
 
 
 class SendRepliesService(SendReplies):
-    def __init__(self, log: ReplyLog, sender: MessageSender) -> None:
-        self._log = log
+    """보내기는 트랜잭션 밖에서 하고, 결과는 건마다 짧은 트랜잭션으로 기록한다. 한 건이 실패해도 다음 건은 계속한다."""
+
+    def __init__(self, log_scope: ReplyLogScope, sender: MessageSender) -> None:
+        self._log_scope = log_scope
         self._sender = sender
+
+    def _send(self, out: OutgoingReply) -> bool:
+        try:
+            if out.kind == ReplyKind.COMMENT:
+                self._sender.send_private_reply(out.source_id, out.text)
+            else:
+                self._sender.send_message(out.sender_id, out.text)
+        except ReplySendFailed as e:
+            logger.warning("인스타 자동 응답 실패: %s %s (%s)", out.kind, out.source_id, e)
+            return False
+        except Exception:
+            logger.exception("인스타 자동 응답 중 예상 못 한 오류: %s %s", out.kind, out.source_id)
+            return False
+        return True
 
     def execute(self, replies: list[OutgoingReply]) -> None:
         for out in replies:
-            reply = self._log.get(out.source_id)
-            if reply is None:
-                continue
+            sent = self._send(out)
             try:
-                if out.kind == ReplyKind.COMMENT:
-                    self._sender.send_private_reply(out.source_id, out.text)
-                else:
-                    self._sender.send_message(out.sender_id, out.text)
-            except ReplySendFailed as e:
-                logger.warning("인스타 자동 응답 실패: %s %s (%s)", out.kind, out.source_id, e)
-                reply.mark_failed()
-            else:
-                reply.mark_sent()
-            self._log.update(reply)
+                with self._log_scope() as log:
+                    reply = log.get(out.source_id)
+                    if reply is None:
+                        continue
+                    if sent:
+                        reply.mark_sent()
+                    else:
+                        reply.mark_failed()
+                    log.update(reply)
+            except Exception:
+                logger.exception("인스타 자동 응답 결과를 기록하지 못했다: %s %s", out.kind, out.source_id)

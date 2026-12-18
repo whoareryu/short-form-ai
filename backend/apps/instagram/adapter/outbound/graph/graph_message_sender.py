@@ -11,14 +11,14 @@ from apps.instagram.domain.errors import ReplySendFailed
 
 GRAPH = "https://graph.facebook.com"
 VERSION = "v27.0"
-TIMEOUT_SECONDS = 10
+TIMEOUT_SECONDS = 10  # 조립 지점이 만드는 클라이언트의 시간 제한
 
 
 class GraphMessageSender(MessageSender):
-    def __init__(self, ig_user_id: str, token: str, client: httpx.Client | None = None) -> None:
+    def __init__(self, ig_user_id: str, token: str, client: httpx.Client) -> None:
         self._url = f"{GRAPH}/{VERSION}/{ig_user_id}/messages"
         self._token = token
-        self._client = client or httpx.Client(timeout=TIMEOUT_SECONDS)
+        self._client = client  # 연결 풀은 조립 지점이 하나 만들어 함께 쓴다
 
     def send_private_reply(self, comment_id: str, text: str) -> None:
         self._post({"comment_id": comment_id}, text)

@@ -1,19 +1,22 @@
 """instagram BC 조립."""
 
 import json
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 from typing import Annotated
 
+import httpx
 from fastapi import Depends
 
 from apps.instagram.adapter.outbound.clock.system_clock import SystemClock
-from apps.instagram.adapter.outbound.graph.graph_message_sender import GraphMessageSender
+from apps.instagram.adapter.outbound.graph.graph_message_sender import TIMEOUT_SECONDS, GraphMessageSender
 from apps.instagram.adapter.outbound.repositories.sqlalchemy_reply_log import SqlAlchemyReplyLog
-from apps.instagram.app.dtos.webhook_dtos import OutgoingReply
 from apps.instagram.app.ports.input.autoreply_use_cases import ReceiveWebhook, SendReplies
 from apps.instagram.app.ports.output.message_sender import MessageSender
+from apps.instagram.app.ports.output.reply_log import ReplyLog
 from apps.instagram.app.use_cases.autoreply_use_cases import ReceiveWebhookService, SendRepliesService
 from apps.instagram.domain.value_objects.reply_texts import ReplyTexts
 from core.matrix.grid_keymaker_secret_manager import get_settings
@@ -52,22 +55,24 @@ def get_receive_webhook(session: SessionDep, config: ConfigDep) -> ReceiveWebhoo
     return ReceiveWebhookService(SqlAlchemyReplyLog(session), SystemClock(), load_reply_texts(), own_id)
 
 
+@lru_cache(maxsize=1)
+def _http() -> httpx.Client:
+    """그래프 API 호출에 함께 쓰는 연결 풀. 요청마다 만들지 않는다."""
+    return httpx.Client(timeout=TIMEOUT_SECONDS)
+
+
 def get_message_sender(config: ConfigDep) -> MessageSender:
-    if config is None:  # 라우터가 먼저 404로 막는다
+    if config is None:  # 라우터의 require_enabled가 먼저 404로 막는다
         raise RuntimeError("인스타 자동 응답이 꺼져 있다")
-    return GraphMessageSender(config.ig_user_id, config.token)
+    return GraphMessageSender(config.ig_user_id, config.token, _http())
 
 
-class _OwnTransactionSendReplies(SendReplies):
-    """응답을 보낸 뒤 백그라운드에서 돈다. 요청 세션은 이미 닫혔으므로 자기 트랜잭션으로 결과를 기록한다."""
-
-    def __init__(self, sender: MessageSender) -> None:
-        self._sender = sender
-
-    def execute(self, replies: list[OutgoingReply]) -> None:
-        with get_session_factory().begin() as session:
-            SendRepliesService(SqlAlchemyReplyLog(session), self._sender).execute(replies)
+@contextmanager
+def _own_transaction_log() -> Iterator[ReplyLog]:
+    """응답을 보낸 뒤 백그라운드에서 쓴다. 요청 세션은 이미 닫혔으므로 짧은 트랜잭션을 따로 연다."""
+    with get_session_factory().begin() as session:
+        yield SqlAlchemyReplyLog(session)
 
 
 def get_send_replies(sender: Annotated[MessageSender, Depends(get_message_sender)]) -> SendReplies:
-    return _OwnTransactionSendReplies(sender)
+    return SendRepliesService(_own_transaction_log, sender)
