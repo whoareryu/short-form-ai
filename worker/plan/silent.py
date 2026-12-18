@@ -63,8 +63,10 @@ def read_samples(src: Path) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     return np.array(bright), np.array(motion), np.array(shift)
 
 
-def candidates(bright: np.ndarray, motion: np.ndarray, shift: np.ndarray | None = None) -> list[Cut]:
-    """후보 장면마다 쓸 컷(원본 기준 초, 시간순). 영상이 SHORT_VIDEO보다 짧으면 빈 목록이다.
+def candidates(bright: np.ndarray, motion: np.ndarray, shift: np.ndarray | None = None, *,
+               short_video: float = SHORT_VIDEO) -> list[Cut]:
+    """후보 장면마다 쓸 컷(원본 기준 초, 시간순). 영상이 short_video(기본 SHORT_VIDEO)보다 짧으면 빈 목록이다.
+    영상 여행일지(diary_compose)는 짧은 클립에서도 후보를 받으려 short_video를 낮춰 부른다.
 
     장면 바뀜과 쓸 수 있는 표본(밝은 곳이 있는 표본)이 끊기는 곳으로 장면을 나눈다. 어두운 화면 사이는 차이가 작아
     장면 바뀜으로 잡히지 않으므로 검은 화면·페이드에서 나눈다. MIN_CUT초를 못 채우는 장면과 멈춘 장면을 뺀다.
@@ -75,7 +77,7 @@ def candidates(bright: np.ndarray, motion: np.ndarray, shift: np.ndarray | None 
     """
     n = len(bright)
     duration = n / SAMPLE_FPS
-    if duration < SHORT_VIDEO:
+    if duration < short_video:
         return []
     usable = bright >= DARK
     scene = (motion >= SCENE_MIN_DIFF) & (motion >= SCENE_MEDIAN_TIMES * np.median(motion))

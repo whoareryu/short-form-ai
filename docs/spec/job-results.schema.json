@@ -8,7 +8,8 @@
     {"$ref": "#/$defs/analyze"},
     {"$ref": "#/$defs/plan"},
     {"$ref": "#/$defs/render"},
-    {"$ref": "#/$defs/compose"}
+    {"$ref": "#/$defs/compose"},
+    {"$ref": "#/$defs/diary_compose"}
   ],
   "$defs": {
     "id": {"type": "string", "minLength": 1, "maxLength": 100},
@@ -105,7 +106,7 @@
       }
     },
     "render": {
-      "description": "출력 short_id 집합이 payload shorts의 short_id 집합과 정확히 같아야 한다(재렌더는 고친 숏폼 하나). duration은 promo_render 결과만 보낸다.",
+      "description": "출력 short_id 집합이 payload shorts의 short_id 집합과 정확히 같아야 한다(재렌더는 고친 숏폼 하나). duration은 promo_render·diary_render 결과만 보낸다.",
       "type": "object",
       "additionalProperties": false,
       "required": ["outputs"],
@@ -156,6 +157,44 @@
         "scenes": {"type": "array", "minItems": 3, "maxItems": 20, "items": {"$ref": "#/$defs/scene"}},
         "end_card": {"$ref": "#/$defs/end_card_text"},
         "music": {"enum": ["calm", "bright", "upbeat"]}
+      }
+    },
+    "diary_compose": {
+      "description": "영상 여행일지·브이로그(diary_compose)의 결과. 결과를 보내기 전에 diary/meta.json과 clean/scenes/1.mp4~clean/scenes/{장면 수}.mp4가 저장소에 있어야 한다.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["storyboard"],
+      "properties": {
+        "storyboard": {"$ref": "#/$defs/diary_storyboard"},
+        "post": {"$ref": "#/$defs/post"},
+        "llm_cost_usd": {"$ref": "#/$defs/llm_cost_usd"}
+      }
+    },
+    "diary_storyboard": {
+      "description": "영상 여행일지·브이로그 구성표. 장면 item은 촬영 시각순 입력 번호(1~입력 수)이고 장면 순서대로 줄지 않는다. 장면 길이(end - start)는 1.5~8초, 장면 길이 합 + end_card.seconds(기본 2.5)가 15~60초. 훅 문구는 첫 장면 위에 min(2초, 첫 장면 길이) 동안 뜬다(따로 시간을 쓰지 않는다).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["hook_title", "scenes", "end_card", "music"],
+      "properties": {
+        "hook_title": {"type": "string", "minLength": 1, "maxLength": 40},
+        "scenes": {"type": "array", "minItems": 3, "maxItems": 20, "items": {"$ref": "#/$defs/diary_scene"}},
+        "end_card": {"$ref": "#/$defs/end_card_text"},
+        "music": {"enum": ["calm", "bright", "upbeat"]}
+      }
+    },
+    "diary_scene": {
+      "description": "클립 장면은 그 클립 안의 [start, end]초, 사진 장면은 start 0·end = 장면 길이. sound가 original이면 원래 소리를 켜고 배경음악을 줄이며, music이면 원래 소리를 끈다(사진은 늘 music). motion은 사진 장면의 움직임이고 클립 장면은 null이거나 키가 없다.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["item", "start", "end", "caption", "caption_at", "sound"],
+      "properties": {
+        "item": {"type": "integer", "minimum": 1},
+        "start": {"type": "number", "minimum": 0},
+        "end": {"type": "number"},
+        "caption": {"type": "string", "maxLength": 60},
+        "caption_at": {"enum": ["top", "bottom"]},
+        "sound": {"enum": ["original", "music"]},
+        "motion": {"anyOf": [{"enum": ["zoom_in", "zoom_out", "pan_left", "pan_right", "pan_up", "pan_down", "static"]}, {"type": "null"}]}
       }
     },
     "scene": {

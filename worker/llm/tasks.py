@@ -38,8 +38,9 @@ Mood = Literal["serious", "fun"]
 
 # 작업별 LLM 백엔드 기본값(docs/design/worker-local-llm.md 3장). local은 이 PC의 Ollama, claude는 claude -p(API 키).
 # split은 로컬 통과율이 낮고(2/15) scenes는 아직 재지 않아 claude로 둔다. caption(글, llm/caption.py)은 사용자 결정으로 claude다.
+# diary(영상 여행일지·브이로그 구성표, llm/diary.py)는 사용자 결정으로 claude다(흐린 프레임·메모·날짜·도시만 보낸다).
 ROUTE_DEFAULTS = {"speech": "local", "mood": "local", "compose": "local", "stickers": "local",
-                  "split": "claude", "scenes": "claude", "caption": "claude"}
+                  "split": "claude", "scenes": "claude", "caption": "claude", "diary": "claude"}
 BACKENDS = ("local", "claude")
 
 
