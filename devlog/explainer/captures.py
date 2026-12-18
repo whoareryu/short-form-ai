@@ -26,6 +26,8 @@ site, out, pairs = sys.argv[1], sys.argv[2], sys.argv[3:]
 with sync_playwright() as p:
     b = p.chromium.launch()
     pg = b.new_page(viewport={"width": 390, "height": 844}, device_scale_factor=2)
+    # 첫 화면은 새 탭마다 7초 브랜드 인트로(검은 스플래시)를 튼다. 이번 탭에서 이미 본 것으로 표시해 본 화면을 찍는다
+    pg.add_init_script("try{sessionStorage.setItem('cutpick.introSeen','1')}catch(e){}")
     for name, path in zip(pairs[::2], pairs[1::2]):
         pg.goto(site + path, wait_until="networkidle")
         pg.wait_for_timeout(2500)
