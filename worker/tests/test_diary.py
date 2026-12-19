@@ -190,7 +190,7 @@ def e2e(tmp_path_factory):
         names = [f"clean/scenes/{k}.mp4" for k in range(1, len(out["storyboard"]["scenes"]) + 1)]
         rjob = Job("j2", "p1", "diary_render", 1, {"storyboard": out["storyboard"], "scenes": names})
         with pytest.MonkeyPatch.context() as mp:
-            mp.setattr(render_handler, "track_for", lambda mood: (music, 0.0))
+            mp.setattr(render_handler, "track_for", lambda mood, key=None: (music, 0.0))
             rendered = handle_diary_render(rjob, Context(rjob, ctx.artifact_urls))
     finally:
         env.undo()
@@ -668,7 +668,7 @@ def sound_board():
 
 
 def test_render_without_music_fails_closed(tmp_path, monkeypatch):
-    monkeypatch.setattr(render_handler, "track_for", lambda mood: None)
+    monkeypatch.setattr(render_handler, "track_for", lambda mood, key=None: None)
     puts = []
     job, ctx, _ = render_job(tmp_path, sound_board(), 3, puts)
     with pytest.raises(RuntimeError, match="배경음악"):
@@ -687,7 +687,7 @@ def test_music_scenes_turn_original_sound_off(tmp_path, monkeypatch):
     silent = tmp_path / "silent.wav"
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo", "-t", "30",
                     str(silent)], check=True, capture_output=True)
-    monkeypatch.setattr(render_handler, "track_for", lambda mood: (silent, 0.0))
+    monkeypatch.setattr(render_handler, "track_for", lambda mood, key=None: (silent, 0.0))
     job, ctx, store = render_job(tmp_path, sound_board(), 3)
     out = handle_diary_render(job, ctx)
     assert out["outputs"][0]["duration"] == 17.5
@@ -812,3 +812,21 @@ def test_guard_runner_stops_post_call_with_coordinates_from_answer(tmp_path, sma
     with pytest.raises(PrivacyError):
         handle_diary_compose(job, ctx, run=run, places_loader=places_loader)
     assert len(run.board_inputs) == 1 and run.post_inputs == []
+
+
+def test_render_picks_music_by_project_and_puts_cc_by_credit_on_end_card(tmp_path, monkeypatch):
+    """곡은 프로젝트 id로 돌려 고르고, CC BY 곡이면 끝 카드에 출처 문구를 넘긴다."""
+    from render.music import credit_for
+
+    track = tmp_path / "enthusiast.mp3"  # 목록의 CC BY 곡 이름(내용은 무음)
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo", "-t", "30",
+                    "-f", "wav", str(track)], check=True, capture_output=True)
+    keys, credits = [], []
+    monkeypatch.setattr(render_handler, "track_for", lambda mood, key=None: keys.append(key) or (track, 0.0))
+    real = render_handler.diary_overlays
+    monkeypatch.setattr(render_handler, "diary_overlays",
+                        lambda sb, work, credit="": credits.append(credit) or real(sb, work, credit))
+    job, ctx, _ = render_job(tmp_path, sound_board(), 3)
+    handle_diary_render(job, ctx)
+    assert keys == [job.project_id]
+    assert credits == [credit_for(track)] and credits[0].startswith('음악 "Enthusiast" by Tours (CC BY 3.0')

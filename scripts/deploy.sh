@@ -68,6 +68,8 @@ fi
 if [ ! -f worker/assets/sfx/whoosh.wav ] || [ ! -f worker/assets/sfx/pop.wav ] || [ ! -f worker/assets/sfx/ding.wav ]; then
   worker/scripts/fetch_sfx.sh || echo "경고: 릴스 효과음을 받지 못했다. 효과음 없이 만든다(worker/scripts/fetch_sfx.sh를 다시 실행한다)"
 fi
+# 서비스 배경음악(git 밖): 없는 곡만 받고 있는 곡은 sha256만 본다. 받지 못해도 배포는 계속한다(있는 곡만 돌려 쓴다)
+worker/scripts/fetch_music.sh || echo "경고: 배경음악을 다 받지 못했다. 있는 곡만 쓴다(worker/scripts/fetch_music.sh를 다시 실행한다)"
 
 # 여행일지 도시 표(GeoNames, git 밖)도 없을 때만 받는다. 받지 못해도 배포는 계속한다(없으면 여행일지에 장소를 쓰지 않는다)
 if [ ! -f worker/assets/geo/cities.tsv ]; then

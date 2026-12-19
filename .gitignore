@@ -69,7 +69,7 @@ backend/openapi.json
 # 개발 일지 게시 토큰(갱신 값)
 devlog/state/
 
-# 사진 홍보 영상 배경음악(worker/scripts/fetch_music.sh로 받는다)
+# 서비스 영상 배경음악(worker/scripts/fetch_music.sh로 받는다)
 worker/assets/music/*.mp3
 worker/assets/music/*.part
 # 여행일지 역지오코딩 표(worker/scripts/fetch_geonames.sh로 받는다)

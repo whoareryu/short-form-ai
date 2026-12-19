@@ -26,6 +26,16 @@ def analysis_cache_dir(tmp_path, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def music_recent(tmp_path, monkeypatch):
+    """테스트가 실제 배경음악 기록(~/.cache/cutpick/music-recent.json)을 쓰지 않게 한다."""
+    import render.music
+
+    path = tmp_path / "music-recent.json"
+    monkeypatch.setattr(render.music, "RECENT_FILE", path)
+    return path
+
+
+@pytest.fixture(autouse=True)
 def llm_route(monkeypatch):
     """가짜 claude 실행기 테스트가 실제 로컬 Ollama를 부르지 않게 모든 작업을 claude로 보낸다.
 

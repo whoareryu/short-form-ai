@@ -437,7 +437,7 @@ def test_voice_false_uses_music_only_and_never_loads_voice(tmp_path, monkeypatch
     import runner.handlers.promo_render as handler
 
     music = _tagged_music(tmp_path / "music.m4a")
-    monkeypatch.setattr(handler, "track_for", lambda mood: (music, 0.0))
+    monkeypatch.setattr(handler, "track_for", lambda mood, key=None: (music, 0.0))
     overlays = []
     monkeypatch.setattr(handler, "promo_overlays", lambda *a: overlays.extend(promo_overlays(*a)) or overlays)
 
@@ -465,7 +465,7 @@ def test_voice_false_uses_music_only_and_never_loads_voice(tmp_path, monkeypatch
 def test_voice_false_without_music_fails_closed(tmp_path, monkeypatch):
     import runner.handlers.promo_render as handler
 
-    monkeypatch.setattr(handler, "track_for", lambda mood: None)
+    monkeypatch.setattr(handler, "track_for", lambda mood, key=None: None)
     job = Job(job_id="j1", project_id="p1", kind="promo_render", attempt=1,
               payload={"storyboard": storyboard(["static"] * 3), "photos": ["clean/1.jpg"] * 3, "voice": False})
     with pytest.raises(RuntimeError, match="배경음악"):
@@ -476,7 +476,7 @@ def test_promo_without_voice_key_still_renders_silent_track_without_music(tmp_pa
     """voice 키가 없는 사진 홍보 영상은 지금처럼 곡이 없어도 무음 트랙으로 만든다."""
     import runner.handlers.promo_render as handler
 
-    monkeypatch.setattr(handler, "track_for", lambda mood: None)
+    monkeypatch.setattr(handler, "track_for", lambda mood, key=None: None)
     result, info = render(tmp_path, storyboard(["static"] * 3), lambda: None)
     assert result["outputs"][0]["duration"] == 16.0 and info.has_audio
 
@@ -485,3 +485,22 @@ def test_output_drops_input_metadata(tmp_path):
     cmd = build_promo_command(storyboard(["static"] * 3), [tmp_path / "f.png"] * 3, [], None, tmp_path / "o.mp4")
     assert cmd[cmd.index("-map_metadata") + 1] == "-1"
     assert cmd.index("-map_metadata") < cmd.index(str(tmp_path / "o.mp4"))
+
+
+def test_promo_render_picks_music_by_project_and_credits_cc_by_on_end_card(tmp_path, monkeypatch):
+    """곡은 프로젝트 id로 돌려 고르고, CC BY 곡이면 끝 카드 PNG 아래 줄에 출처를 그린다."""
+    import runner.handlers.promo_render as handler
+
+    track = _tagged_music(tmp_path / "day-bird.mp3")
+    keys, credits = [], []
+    monkeypatch.setattr(handler, "track_for", lambda mood, key=None: keys.append(key) or (track, 0.0))
+    monkeypatch.setattr(handler, "promo_overlays",
+                        lambda *a: credits.append(a[4]) or promo_overlays(*a))
+    render(tmp_path, storyboard(["static"] * 3), lambda: None)
+    assert keys == ["p1"] and credits[0].startswith('음악 "Day Bird" by Broke For Free (CC BY 3.0')
+    board = storyboard(["static"] * 3)
+    (tmp_path / "a").mkdir()
+    (tmp_path / "b").mkdir()
+    plain = promo_overlays(board, tmp_path / "a")[-1][0]
+    credited = promo_overlays(board, tmp_path / "b", None, None, credits[0])[-1][0]
+    assert Image.open(plain).tobytes() != Image.open(credited).tobytes()

@@ -64,8 +64,9 @@ def total_seconds(storyboard: dict) -> float:
     return sum(_lengths(storyboard)) + end_card_seconds(storyboard)
 
 
-def diary_overlays(storyboard: dict, work: Path) -> list[tuple[Path, float, float]]:
-    """훅 띠(0~min(2초, 첫 장면)), 장면 문구(첫 장면은 훅 뒤부터, 빈 문구는 뺀다), 끝 카드 PNG와 시간 구간."""
+def diary_overlays(storyboard: dict, work: Path, credit: str = "") -> list[tuple[Path, float, float]]:
+    """훅 띠(0~min(2초, 첫 장면)), 장면 문구(첫 장면은 훅 뒤부터, 빈 문구는 뺀다), 끝 카드 PNG와 시간 구간.
+    credit(CC BY 배경음악 출처 표기)은 끝 카드 아래 줄에 적는다."""
     lengths = _lengths(storyboard)
     hook_end = min(HOOK_SECONDS, lengths[0])
     overlays = [(hook_png(storyboard["hook_title"], work / "hook.png", HOOK_BAND[0]), 0.0, hook_end)]
@@ -78,7 +79,8 @@ def diary_overlays(storyboard: dict, work: Path) -> list[tuple[Path, float, floa
         center = TOP_CENTER if scene["caption_at"] == "top" else BOTTOM_CENTER
         overlays.append((caption_png(scene["caption"], [], work / f"caption-{k}.png", center), start, end))
     card = storyboard["end_card"]
-    overlays.append((end_card_png(card["title"], card["cta"], work / "end.png"), at, at + end_card_seconds(storyboard)))
+    overlays.append((end_card_png(card["title"], card["cta"], work / "end.png", credit), at,
+                     at + end_card_seconds(storyboard)))
     return overlays
 
 
