@@ -27,7 +27,7 @@ from pathlib import Path
 from devlog import ROOT, reelqueue
 from devlog.sources import SOURCE_CREDITS, WATERMARK, watermark_free
 from llm.claude_cli import LlmError, LlmOutputError, run_claude
-from render.music import track_for
+from render.music import credit_for, track_for
 from runner.gpu_lock import gpu_lock_wait
 from studio.wording import COPY_RULES, MAX_HOOK, body_problems, line_problems, reel_audio
 from tts.voice import load_reel_voice
@@ -97,8 +97,9 @@ def end_credit(credit: str, music: Path | None = None) -> str:
     ("제작자, 제목 · 주소 · 라이선스"). 배경음악을 깔면 음악 줄을 하나 더한다."""
     who, url, license_ = (part.strip() for part in credit.rsplit(" · ", 2))
     text = f"원본: {who}\n{url} · {license_} · CutPick으로 편집됨"
-    if music is not None:
-        text += f"\n음악: {MUSIC_CREDITS.get(music.name, music.stem + ' · CC0')}"
+    if music is not None:  # 목록에 없는 곡은 worker 곡 목록의 CC BY 표기, 그것도 없으면 CC0로 본다
+        line = MUSIC_CREDITS.get(music.name) or credit_for(music).removeprefix("음악 ") or music.stem + " · CC0"
+        text += f"\n음악: {line}"
     return text
 
 
