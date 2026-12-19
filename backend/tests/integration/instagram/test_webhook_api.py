@@ -192,9 +192,18 @@ def test_saved_with_real_session_then_sent_in_background():
             session.execute(delete(InstagramAutoReplyOrm).where(InstagramAutoReplyOrm.source_id == cid))
 
 
-def test_reply_file_has_keywords_and_texts_within_meta_limit():
-    texts = load_reply_texts()  # ReplyTexts가 UTF-8 1000바이트 이하를 검사한다
-    assert texts.matches("컷픽") and texts.matches("자료") and not texts.matches("안녕")
+@pytest.mark.parametrize(("comment_text", "opening"), [
+    ("기능", "CutPick 기능을"), ("사용법", "CutPick 사용법을"), ("구조", "CutPick 구조를"),
+    ("컷픽", "CutPick 안내 자료"), ("자료", "CutPick 안내 자료"),
+    ("기능 자료 주세요", "CutPick 기능을"),  # 카드뉴스 캡션의 '정리한 자료'가 섞여도 그 세트의 문구
+])
+def test_reply_file_keyword_gets_promised_text(comment_text, opening):
+    texts = load_reply_texts()  # ReplyTexts가 문구마다 UTF-8 1000바이트 이하를 검사한다
+    assert texts.reply_for(comment_text).startswith(opening)
+
+
+def test_reply_file_no_keyword_gets_nothing():
+    assert load_reply_texts().reply_for("안녕") is None
 
 
 @pytest.mark.parametrize("payload", [
