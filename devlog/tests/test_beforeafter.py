@@ -146,24 +146,26 @@ def test_build_makes_one_and_skips_faces(tmp_path, capsys):
     assert [p.name for p in made] == ["silent-camping-short-2"]
     assert "short-1" in capsys.readouterr().out
     meta = reelqueue._meta(made[0])
-    assert meta["label"] == "원본 10분 → 숏폼 30초" and meta["hook_title"] == "훅 short-2"
+    # 끝 카드·캡션의 초는 CutPick 숏폼(30초)이 아니라 실제 릴스 길이(18초)
+    assert meta["label"] == "원본 10분 → 숏폼 18초" and meta["hook_title"] == "훅 short-2"
     # 음성 모델이 없으면 배경음악만: 원본 분위기(calm) CC0 배경음악, 장면 전환·끝 화면 효과음 없음(2026-12-18 사용자 결정)
     assert meta["audio"]["voice"] is None and meta["narration"] == [] and meta["audio"]["sfx"] == []
     assert meta["audio"]["music"] == {"mood": "calm", "file": "projector-screen.mp3", "license": "CC0", "ducked": False}
     from devlog import codexgate
     assert codexgate.new_audio(made[0], "beforeafter")
     caption = (made[0] / "caption.txt").read_text(encoding="utf-8")
-    assert caption.startswith("조용한 캠핑과 해돋이 산행이에요\n\n한 줄\n\n원본 10분 → 숏폼 30초 ✂️\n")
+    assert caption.startswith("조용한 캠핑과 해돋이 산행이에요\n\n한 줄\n\n원본 10분 → 숏폼 18초 ✂️\n")
     assert "원본 영상" not in caption and "youtu.be" not in caption
     # 편집 과정 설명 없이 첫 한 줄과 마무리 두 줄만
-    assert meta["copy"] == {"hook": "조용한 캠핑과 해돋이 산행이에요", "outro": ["10분 원본이 30초 숏폼이 됐어요", "CutPick 써 보세요"]}
+    assert meta["copy"] == {"hook": "조용한 캠핑과 해돋이 산행이에요", "outro": ["10분 원본이 18초 숏폼이 됐어요", "CutPick 써 보세요"]}
     # timeline text는 화면 글자만(OCR 대조), 가운데 영상 구간은 글 없이
     assert [t["text"] for t in meta["timeline"]] == ["조용한 캠핑과 해돋이 산행이에요", "",
-                                                     "10분 원본이 30초 숏폼이 됐어요 / CutPick 써 보세요"]
+                                                     "10분 원본이 18초 숏폼이 됐어요 / CutPick 써 보세요"]
     call = env.reels[0]
     assert call["credit"] == beforeafter.SOURCE_CREDITS["silent-camping"] and call["voices"] == []
     assert call["music"] == (env.track, 6.0) and meta["render"]["mood"] == "calm"
     assert call["title"] == meta["copy"]["hook"] and call["outro_seconds"] == beforeafter.OUTRO_SECONDS
+    assert call["outro"] == meta["copy"]["outro"]  # 그린 끝 카드와 meta 문구가 같다
     # 숏폼은 30초지만 릴스는 20초 이하(MAX_REEL): 0~83초에 고른 9장면 가운데 시간 순으로 고르게 4개를
     # 크로스페이드로 이으면 MAX_BODY(15초)가 되게 4.05초씩
     assert [round(c["end"] - c["start"], 2) for c in call["segments"]] == pytest.approx([4.05] * 4, abs=0.011)
@@ -193,6 +195,25 @@ def test_build_voices_only_title_and_outro_when_voiced(tmp_path):
     assert call["music"] == (env.track, 6.0)
     assert meta["audio"]["music"] == {"mood": "calm", "file": "projector-screen.mp3", "license": "CC0", "ducked": True}
     assert meta["reel_seconds"] == pytest.approx(18.3, abs=0.02) and meta["reel_seconds"] <= beforeafter.MAX_REEL
+
+
+def test_outro_and_label_numbers_come_from_reel_length(tmp_path):
+    """끝 카드 큰 줄과 캡션의 초는 손으로 쓴 값이 아니라 실제 릴스 길이(장면 + 끝 카드). 음성으로 끝 카드가 3.3초로
+    늘면 18.3초 → 18초. 받은 문구의 숫자가 틀려도 그린 카드·meta·캡션은 실제 길이로 맞춘다."""
+    env = Env(tmp_path, shorts=("short-1",))
+    folder = env.run(voice_loader=lambda: FakeVoice())[0]
+    meta = reelqueue._meta(folder)
+    seconds = round(meta["reel_seconds"])
+    assert seconds == 18 and meta["copy"]["outro"][0] == f"10분 원본이 {seconds}초 숏폼이 됐어요"
+    assert env.reels[0]["outro"] == meta["copy"]["outro"] and meta["label"] == f"원본 10분 → 숏폼 {seconds}초"
+    assert f"숏폼 {seconds}초" in (folder / "caption.txt").read_text(encoding="utf-8")
+    wrong = {"hook": "h", "outro": ["10분 원본이 30초 숏폼이 됐어요", "CutPick 써 보세요"]}
+    made = beforeafter.render(tmp_path / "src.mp4", [{"start": 0.0, "end": 5.0}, {"start": 6.0, "end": 11.0}],
+                              tmp_path / "x" / "reel.mp4", wrong, beforeafter.SOURCE_CREDITS["silent-camping"],
+                              source_seconds=125.0, voice_loader=lambda: None, lock=contextlib.nullcontext,
+                              reel=env.reel, music=env.music)
+    assert made["reel_seconds"] == 12.6 and made["copy"]["outro"][0] == "2분 원본이 13초 숏폼이 됐어요"
+    assert env.reels[-1]["outro"] == made["copy"]["outro"]
 
 
 def test_voice_uses_fixed_seed_per_line(tmp_path):
@@ -373,7 +394,7 @@ def test_rework_rewrites_copy_caption_and_reel(tmp_path):
     folder = env.run()[0]
     before = (folder / "reel.mp4").read_bytes()
     segments = json.loads((folder / "segments.json").read_text(encoding="utf-8"))
-    fixed = {**GOOD, "hook": "새벽 캠핑에서 해돋이를 봐요", "outro": ["10분 원본이 30초 숏폼이 됐어요", "CutPick이 골라 줬어요"]}
+    fixed = {**GOOD, "hook": "새벽 캠핑에서 해돋이를 봐요", "outro": ["10분 원본이 18초 숏폼이 됐어요", "CutPick 써 보세요"]}
     run = FakeRun(fixed)
 
     def reel(source, spans, out, title, credit, **kw):
@@ -391,7 +412,8 @@ def test_rework_rewrites_copy_caption_and_reel(tmp_path):
     assert meta["copy"] == {"hook": fixed["hook"], "outro": fixed["outro"]} and meta["reworks"] == 1
     assert meta["notes"] == ["첫 2초가 약하다"] and meta["blurb"] == fixed["blurb"]
     assert meta["timeline"][0]["text"] == fixed["hook"]
-    assert (folder / "caption.txt").read_text(encoding="utf-8").startswith(f"{fixed['hook']}\n\n{fixed['blurb']}\n\n원본 10분")
+    assert (folder / "caption.txt").read_text(encoding="utf-8").startswith(
+        f"{fixed['hook']}\n\n{fixed['blurb']}\n\n원본 10분 → 숏폼 18초")
     assert not (folder.parent.parent / "beforeafter-work" / f"rework-{folder.name}").exists()
 
 

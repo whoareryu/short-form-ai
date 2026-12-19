@@ -218,11 +218,15 @@ def scene_facts(segments: list[dict], scan_span: float) -> dict:
             "clean_source_seconds": round(scan_span)}
 
 
+def outro_line(source_seconds: float, reel_seconds: float) -> str:
+    """마무리 카드 큰 줄. 숫자는 손으로 쓰지 않고 원본 길이와 실제 릴스 길이에서 만든다."""
+    return f"{minutes_of(source_seconds)}분 원본이 {round(reel_seconds)}초 숏폼이 됐어요"
+
+
 def default_copy(source_seconds: float, short_seconds: float, title: str | None) -> dict:
-    """처음 만들 때의 문구(LLM 없이). hook은 첫 화면 한 줄(무엇을 보는지), outro는 마무리 카드 두 줄."""
-    return {"hook": title or FALLBACK_TITLE,
-            "outro": [f"{minutes_of(source_seconds)}분 원본이 {round(short_seconds)}초 숏폼이 됐어요",
-                      CTA]}
+    """처음 만들 때의 문구(LLM 없이). hook은 첫 화면 한 줄(무엇을 보는지), outro는 마무리 카드 두 줄. 큰 줄의 초는
+    render가 실제 릴스 길이로 다시 쓴다."""
+    return {"hook": title or FALLBACK_TITLE, "outro": [outro_line(source_seconds, short_seconds), CTA]}
 
 
 def _up(x: float) -> float:
@@ -243,12 +247,14 @@ def timing(copy: dict, body: float, seconds=None) -> tuple[float, list[tuple[str
     return outro, [(copy["hook"], HOOK_AT), (copy["outro"][1], round(body + OUTRO_AT, 3))]
 
 
-def render(source: Path, segments: list[dict], out: Path, copy: dict, credit: str, *, mood: str = "calm",
-           voice_loader=load_reel_voice, lock=gpu_lock_wait, reel=make_reel, music=track_for) -> dict:
+def render(source: Path, segments: list[dict], out: Path, copy: dict, credit: str, *, source_seconds: float,
+           mood: str = "calm", voice_loader=load_reel_voice, lock=gpu_lock_wait, reel=make_reel,
+           music=track_for) -> dict:
     """릴스 한 편을 out에 그린다. meta에 넣을 문구·음성·장면 목록·소리 표시를 돌려준다. mood 배경음악을 늘 깔고(곡 파일이
     없으면 RuntimeError, 무음으로 만들지 않는다), VOICED면 그 위에 음성(tts.voice 엔진, 기본 Qwen, 시드 VOICE_SEED로 고정,
     GPU를 쓸 수 있어 합성하는 동안 GPU 잠금)을 얹고 배경음악은 음성 밑에서 줄인다. 음성 모델이 없으면 배경음악만.
-    MAX_REEL초를 넘으면 RuntimeError."""
+    MAX_REEL초를 넘으면 RuntimeError. 마무리 카드 큰 줄은 원본 길이와 실제 릴스 길이(장면 + 마무리 카드)로 다시 쓴다
+    (outro_line, 예전에는 CutPick 숏폼 길이를 적어 18초 릴스에 "30초"가 나왔다)."""
     mod = demo()
     lengths = [round(s["end"] - s["start"], 3) for s in segments]
     body = mod.body_seconds(lengths)
@@ -270,6 +276,7 @@ def render(source: Path, segments: list[dict], out: Path, copy: dict, credit: st
         outro, plan = timing(copy, body, (lambda text: voice.seconds(say(text))) if voice else None)
         if body + outro > MAX_REEL + 1e-6:
             raise RuntimeError(f"릴스가 {MAX_REEL:g}초를 넘는다: {body + outro:.2f}초")
+        copy = {**copy, "outro": [outro_line(source_seconds, round(body + outro, 2)), copy["outro"][1]]}
         wavs = [(voice.synth(say(text), folder / f"voice-{k}.wav"), at) for k, (text, at) in enumerate(plan)]
     reel(source, spans, out, copy["hook"], credit, outro=copy["outro"], voices=wavs, outro_seconds=outro, music=bed)
     title = mod.TITLE
@@ -377,11 +384,11 @@ def rework(folder: Path, notes: list[str], run=subprocess.run, voice_loader=load
     spec = (meta or {}).get("render")
     if not spec or not spec.get("segments"):
         raise RuntimeError("예전 구성으로 만든 전후 비교 편이라 다시 만들 수 없다(devlog.beforeafter로 새로 만든다)")
-    short_seconds = meta["short_seconds"]
+    reel_seconds = meta.get("reel_seconds") or meta["short_seconds"]  # 문구 속 N초는 릴스 길이
     copy = dict(meta["copy"])
     blurb = meta.get("blurb", "")
     if notes:
-        facts = {"source_minutes": minutes_of(meta["source_seconds"]), "short_seconds": round(short_seconds),
+        facts = {"source_minutes": minutes_of(meta["source_seconds"]), "short_seconds": round(reel_seconds),
                  "title": spec.get("title"), "cuts": spec.get("cut_count"), "credit": spec["credit"],
                  "scene_facts": spec.get("facts"), "previous": {**copy, "blurb": blurb}}
         new = write_copy(facts, notes, run)
@@ -393,10 +400,12 @@ def rework(folder: Path, notes: list[str], run=subprocess.run, voice_loader=load
     try:
         segments = json.loads((folder / spec["segments"]).read_text(encoding="utf-8"))
         made = render(Path(spec["source"]), segments, work / "reel.mp4", copy, spec["credit"],
-                      mood=spec.get("mood", "calm"), voice_loader=voice_loader, lock=lock, reel=reel, music=music)
+                      source_seconds=meta["source_seconds"], mood=spec.get("mood", "calm"), voice_loader=voice_loader,
+                      lock=lock, reel=reel, music=music)
         os.replace(work / "reel.mp4", folder / "reel.mp4")
-        (folder / "caption.txt").write_text(caption(meta["label"], blurb, copy["hook"]), encoding="utf-8", newline="")
-        meta.update(made, blurb=blurb, reworks=meta.get("reworks", 0) + 1, notes=notes)
+        text = label(meta["source_seconds"], made["reel_seconds"])
+        (folder / "caption.txt").write_text(caption(text, blurb, made["copy"]["hook"]), encoding="utf-8", newline="")
+        meta.update(made, label=text, blurb=blurb, reworks=meta.get("reworks", 0) + 1, notes=notes)
         reelqueue._write_meta(folder, meta)
     finally:
         shutil.rmtree(work, ignore_errors=True)
@@ -459,11 +468,12 @@ def build(name: str, base: Path, *, root: Path = ROOT, local=_run_local, face=ha
         if not segments:
             print(f"{name} {short_id}: CutPick이 고른 장면(EDL)이 없어 건너뛴다")
             continue
-        text = label(source_seconds, short_seconds)
         copy = default_copy(source_seconds, short_seconds, title)
         out = work / "reels" / f"{short_id}.mp4"
-        made_parts = render(source, segments, out, copy, credit, mood=mood, voice_loader=voice_loader, lock=lock,
-                            reel=reel, music=music)
+        made_parts = render(source, segments, out, copy, credit, source_seconds=source_seconds, mood=mood,
+                            voice_loader=voice_loader, lock=lock, reel=reel, music=music)
+        copy = made_parts["copy"]
+        text = label(source_seconds, made_parts["reel_seconds"])  # 캡션 숫자도 실제 릴스 길이
         note = blurb(credit, copy["hook"])
         meta = {"source_seconds": source_seconds, "short_seconds": short_seconds, "label": text,
                 "hook_title": item.get("hook_title"), **made_parts, "blurb": note,
