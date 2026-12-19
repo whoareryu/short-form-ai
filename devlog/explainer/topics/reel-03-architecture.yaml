@@ -5,19 +5,19 @@
 kind: reel
 hook: 백엔드는 PC 한 대에서 돌아요
 source: 근거 · CutPick 저장소 docs/ARCHITECTURE.md 1·4장
-voice_seed: 1  # 음성 테이크(make.SeededVoice). 0~3 가운데 explainer_check를 모두 통과한 첫 테이크
+voice_seed: 2  # 음성 테이크(make.SeededVoice). Qwen Sohee로 바꾼 뒤(2026-12-19) 테이크 1은 20.5초라 20초 안에 드는 2
 progress:
   - {label: 요청 길, at: 1}
   - {label: 작업 큐, at: 3}
   - {label: 저장소, at: 5}
 lines:
   - text: 백엔드는 PC 한 대에서 돌아요
-  - text: 하나, 화면만 클라우드에 올렸어요
-  - text: 요청은 터널을 지나 서버로 와요
-  - text: 둘, 할 일은 DB 표에 줄을 서요
-  - text: 작업자가 물어보고 일을 가져가요
-  - text: 셋, 영상은 저장소와 바로 주고받아요
-  - text: 기능마다 칸을 나눠 코드가 안 섞여요
+  - text: 하나, 화면만 클라우드에 있어요
+  - text: 요청은 터널로 서버에 와요
+  - text: 둘, 할 일은 표에 줄을 서요
+  - text: 작업자가 일을 물어 가져가요
+  - text: 셋, 영상은 저장소와 바로 오가요
+  - text: 기능별로 코드를 나눴어요
   - text: 댓글에 '구조' 남기면 자료 드려요
     say: 댓글에 구조 남기면 자료 드려요
   - text: 프로필 링크에서 CutPick 써 보세요

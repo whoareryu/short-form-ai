@@ -1,0 +1,11 @@
+# 서비스·릴스 AI 음성 Qwen3-TTS 1.7B CustomVoice(Apache-2.0) 전용. 작업자 venv와 섞지 않는다(torch가 크고 CUDA 라이브러리가 겹친다).
+# 설치(worker/scripts/fetch_qwen_tts.sh가 한다): cd worker/tts/qwen3 && uv venv .venv --python 3.12
+#       uv pip install --python .venv/bin/python --index-url https://download.pytorch.org/whl/cu128 torch==2.11.0 torchaudio==2.11.0
+#       uv pip install --python .venv/bin/python -r requirements.txt
+# RTX 50(Blackwell, sm_120)은 CUDA 12.8 이상용 torch가 필요하다.
+torch==2.11.0
+torchaudio==2.11.0
+qwen-tts==0.1.1
+transformers==4.57.3
+accelerate==1.12.0
+soundfile==0.13.1

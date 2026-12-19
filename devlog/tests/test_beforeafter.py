@@ -1,11 +1,13 @@
 import contextlib
 import json
+from pathlib import Path
 
 import pytest
 
 from devlog import beforeafter, reelqueue
 from devlog.tests.test_promoreel import FakeRun
 from llm.claude_cli import LlmError, LlmOutputError
+from tts.voice import REEL_STYLE
 
 
 
@@ -183,7 +185,7 @@ def test_build_voices_only_title_and_outro_when_voiced(tmp_path, monkeypatch):
     assert [round(at, 3) for _, at in call["voices"]] == [0.15, 30.9]
     assert call["outro_seconds"] == 3.3  # 0.9 + 2 + 0.4
     meta = reelqueue._meta(made[0])
-    assert meta["audio"]["voice"]["style"] == "M1" and meta["narration"] == voice.said
+    assert meta["audio"]["voice"]["style"] == REEL_STYLE and meta["narration"] == voice.said
     assert call["music"] is None and meta["audio"]["music"] is False  # 음성이 있으면 배경음악 없이
 
 
@@ -209,7 +211,13 @@ def test_moods_cover_every_source_and_exist():
     from render.music import _TRACKS
     assert set(beforeafter.MOODS) == set(beforeafter.SOURCE_CREDITS) and beforeafter.MOODS["ba-namsan-timelapse"] == "calm"
     assert set(beforeafter.MOODS.values()) <= set(_TRACKS)
-    assert {name for name, _ in _TRACKS.values()} == set(beforeafter.MUSIC_CREDITS)
+    names = {t.name for tracks in _TRACKS.values() for t in tracks}
+    assert set(beforeafter.MUSIC_CREDITS) <= names  # 크레딧 목록의 곡이 모두 worker 곡 목록에 있다
+    # 열쇠 없이 부르면 분위기의 첫 곡: 쓰는 모든 분위기의 첫 곡에 크레딧이 있다
+    assert {_TRACKS[mood][0].name for mood in beforeafter.MOODS.values()} <= set(beforeafter.MUSIC_CREDITS)
+    # 목록에 없는 CC BY 곡(첫 곡 파일이 없을 때)은 worker 표기를 쓰고 CC0로 적지 않는다
+    line = beforeafter.end_credit("A, B · https://x · CC BY 4.0", Path("/m/day-bird.mp3")).splitlines()[-1]
+    assert line.startswith('음악: "Day Bird" by Broke For Free (CC BY 3.0') and "CC0" not in line
 
 
 def test_build_skips_shorts_without_edl(tmp_path, capsys):

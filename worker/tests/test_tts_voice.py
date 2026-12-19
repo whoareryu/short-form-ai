@@ -4,19 +4,35 @@ import wave
 
 import pytest
 
-from tts import voice
+from tts import qwen, voice
 
 
 def test_load_voice_returns_none_without_model(tmp_path):
     assert voice.load_voice(tmp_path) is None
 
 
-def test_reel_voice_needs_its_style_file(tmp_path):
-    for name in voice.MODEL_FILES:  # 서비스 기본(F1)만 있다
+def test_load_voice_returns_none_without_model_for_each_engine(tmp_path):
+    for engine in voice.VOICES:
+        assert voice.load_voice(tmp_path, engine=engine) is None
+        assert voice.load_reel_voice(tmp_path, engine=engine) is None
+
+
+def test_default_engine_is_qwen_sohee():
+    """사용자 결정 2026-12-19: 서비스·릴스 음성은 Qwen3-TTS Sohee(환경 변수로 바꾸지 않았을 때)."""
+    if voice.ENGINE == "qwen":
+        assert voice.STYLE == "Sohee" and voice.REEL_STYLE == "Sohee-fast"
+        assert {voice.STYLE, voice.REEL_STYLE} <= set(qwen.STYLES)
+        assert voice.MODEL_DIR.name == "qwen3-tts"
+
+
+def test_supertonic_reel_voice_needs_its_style_file(tmp_path):
+    reel_style = voice.VOICES["supertonic"]["reel"][0]
+    for name in voice.SUPERTONIC_FILES:  # 서비스 기본(F1)만 있다
         (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path / name).write_bytes(b"")
-    assert voice.model_files(voice.REEL_STYLE)[-1] == f"voice_styles/{voice.REEL_STYLE}.json"
-    assert voice.REEL_STYLE != voice.STYLE and voice.load_reel_voice(tmp_path) is None
+    assert voice.model_files(reel_style, "supertonic")[-1] == f"voice_styles/{reel_style}.json"
+    assert reel_style != voice.VOICES["supertonic"]["service"][0]
+    assert voice.load_reel_voice(tmp_path, engine="supertonic") is None
 
 
 def test_voice_passes_its_speed_to_engine():
@@ -27,16 +43,16 @@ def test_voice_passes_its_speed_to_engine():
             seen.append((style, speed))
             return super().__call__(text, lang, style, steps, speed)
 
-    voice.Voice(Engine(), "M", voice.REEL_SPEED).seconds("빠르게")
+    voice.Voice(Engine(), "M", 1.2).seconds("빠르게")
     voice.Voice(Engine(), "F", ).seconds("기본")
-    assert seen == [("M", voice.REEL_SPEED), ("F", voice.SPEED)]
+    assert seen == [("M", 1.2), ("F", voice.SPEED)]
 
 
 def test_real_voice_reads_mixed_text(tmp_path):
     pytest.importorskip("onnxruntime")
-    if not all((voice.MODEL_DIR / name).is_file() for name in voice.MODEL_FILES):
+    if not all((voice.SUPERTONIC_DIR / name).is_file() for name in voice.SUPERTONIC_FILES):
         pytest.skip("음성 모델 파일이 없다(worker/scripts/fetch_tts.sh)")
-    v = voice.load_voice()
+    v = voice.load_voice(engine="supertonic")
     assert v is not None
     text = "CutPick으로 9:16 숏폼을 3분 만에"
     secs = v.seconds(text)
@@ -46,7 +62,7 @@ def test_real_voice_reads_mixed_text(tmp_path):
     with wave.open(str(out)) as w:
         assert w.getnchannels() == 1 and w.getsampwidth() == 2
         assert w.getnframes() / w.getframerate() == pytest.approx(secs, abs=0.05)
-    assert voice.load_voice() is v
+    assert voice.load_voice(engine="supertonic") is v
 
 
 class _FakeEngine:
@@ -168,9 +184,9 @@ def test_cache_is_lru_with_64_sentences():
 
 def test_real_voice_reads_text_with_emoji(tmp_path):
     pytest.importorskip("onnxruntime")
-    if not all((voice.MODEL_DIR / name).is_file() for name in voice.MODEL_FILES):
+    if not all((voice.SUPERTONIC_DIR / name).is_file() for name in voice.SUPERTONIC_FILES):
         pytest.skip("음성 모델 파일이 없다(worker/scripts/fetch_tts.sh)")
-    v = voice.load_voice()
+    v = voice.load_voice(engine="supertonic")
     for text in ("🆕 신메뉴 출시", "🀄 마작 클럽 오픈"):
         assert v.seconds(text) >= 0.5  # 앞뒤 무음을 잘라 "신메뉴 출시"가 약 0.85초
         out = v.synth(text, tmp_path / "e.wav")
