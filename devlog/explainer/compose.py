@@ -295,6 +295,35 @@ def fade_edges(im: Image.Image, top: bool, bottom: bool) -> None:
     im.paste(Image.fromarray(a.astype(np.uint8)).convert("RGBA"))
 
 
+MASCOT_W = 140  # 싹둑이 폭(화면 폭의 13%)
+MASCOT_X = 44  # 왼쪽 아래 구석: 자막(SUB_Y)·근거 줄보다 아래, 근거 줄 왼쪽 끝보다 왼쪽
+MASCOT_TOP = 1436
+BOB, BOB_PERIOD = 6, 2.5  # 숨쉬듯 위아래로(화소, 초). 카드 영상 5초 안에 두 번 돌아 이음매 없이 반복한다
+MASCOT_MARGIN = 8  # 겹침 판정 때 마스코트 상자 둘레에 더 보는 여백
+MASCOT_DIFF = 24  # 바탕과 이만큼 넘게 다른 화소는 글·요소(QUIET_DIFF보다 엄격하게)
+
+
+def bob(t: float) -> int:
+    """t초의 위쪽 오프셋(0~BOB)."""
+    return round(BOB * (0.5 - 0.5 * np.cos(2 * np.pi * t / BOB_PERIOD)))
+
+
+def mascot_box(x: int, top: int, size: tuple[int, int]) -> tuple[int, int, int, int]:
+    """움직임 전체와 여백을 덮는 마스코트 상자(x0, y0, x1, y1)."""
+    return (x - MASCOT_MARGIN, top - BOB - MASCOT_MARGIN, x + size[0] + MASCOT_MARGIN, top + size[1] + MASCOT_MARGIN)
+
+
+def busy_pixels(frame: Image.Image, box: tuple[int, int, int, int], background: Image.Image | tuple) -> int:
+    """마스코트를 얹기 전 프레임에서 상자 안의 글·요소 화소 수(바탕과 MASCOT_DIFF 넘게 다른 화소). 0이어야 겹치지 않는다.
+    background는 바탕색 하나 또는 프레임과 같은 크기의 바탕 그림."""
+    a = np.asarray(frame.convert("RGB").crop(box)).astype(np.int16)
+    if isinstance(background, Image.Image):
+        b = np.asarray(background.convert("RGB").crop(box)).astype(np.int16)
+    else:
+        b = np.array(background[:3], dtype=np.int16)
+    return int((np.abs(a - b).max(axis=-1) > MASCOT_DIFF).sum())
+
+
 def big_hook(topic: dict) -> bool:
     """첫 화면에 훅을 큰 제목으로 띄우는가(기본: 첫 장면이 title). 그러면 첫 문장 자막은 따로 띄우지 않는다."""
     return bool(topic.get("big_hook", topic["scenes"][0]["kind"] == "title"))
@@ -303,8 +332,14 @@ def big_hook(topic: dict) -> bool:
 class Reel:
     """주제 + 시간표 + 장면 재료(도식 프레임 폴더)로 프레임을 그린다."""
 
-    def __init__(self, topic: dict, timeline: dict, diagram_dirs: dict[int, Path], base: Path):
+    def __init__(self, topic: dict, timeline: dict, diagram_dirs: dict[int, Path], base: Path,
+                 mascot: Image.Image | None = None):
         self.topic, self.tl, self.dirs, self.base = topic, timeline, diagram_dirs, base
+        self.mascot = mascot  # 왼쪽 아래 구석의 싹둑이(RGBA). 얹기 전 프레임마다 상자 안이 비었는지 mascot_log에 적는다
+        self.mascot_log = None
+        if mascot is not None:
+            self.mascot_log = {"box": list(mascot_box(MASCOT_X, MASCOT_TOP, mascot.size)), "size": list(mascot.size),
+                               "frames": 0, "busy_max": 0, "busy_frames": 0, "worst_t": None}
         self.anchors = {n: json.loads((d / "anchors.json").read_text(encoding="utf-8")) for n, d in diagram_dirs.items()}
 
     def scene_at(self, t: float) -> int:
@@ -335,7 +370,19 @@ class Reel:
         self.draw_subtitle(frame, t)
         if self.topic.get("source") and t >= TITLE_HOLD + MOVE:
             paste(frame, source_line(self.topic["source"]), (W / 2, SOURCE_Y))
+        if self.mascot is not None:
+            self.draw_mascot(frame, t)
         return frame.convert("RGB")
+
+    def draw_mascot(self, frame, t) -> None:
+        log = self.mascot_log
+        busy = busy_pixels(frame, tuple(log["box"]), BG)
+        log["frames"] += 1
+        if busy:
+            log["busy_frames"] += 1
+            if busy > log["busy_max"]:
+                log["busy_max"], log["worst_t"] = busy, round(t, 3)
+        frame.alpha_composite(self.mascot, (MASCOT_X, MASCOT_TOP - bob(t)))
 
     def draw_pair(self, frame, scene, timing, local) -> None:
         """입력 화면 → 결과 화면을 한 화면에(레퍼런스 공통 패턴 4). 둘째 카드는 조금 늦게 들어온다."""

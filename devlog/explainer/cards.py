@@ -7,7 +7,9 @@
 릴스의 클레이 도식), 아래는 미색 바탕에 번호 원 + 제목 1~2줄 + 강조색 부제 1줄 + 본문 2~3줄, 맨 아래 계정과 진행 막대.
 색은 릴스와 같은 두 가지(슬레이트, 테라코타). 장마다 정보 하나.
 결과: slide-01.png…, 도식 장은 slide-NN.mp4(무음, 도식이 자라나는 짧은 반복 영상)도, caption.txt, dm.txt(댓글 키워드·DM 문안), cards.json,
-judge.json(화면 캡처·도식 자른 끝 처리·OCR 글 대조·codex, judge.run_cards).
+judge.json(화면 캡처·도식 자른 끝 처리·마스코트 겹침·OCR 글 대조·codex, judge.run_cards).
+모든 장(PNG·mp4 프레임)의 위 시연 영역 오른쪽 아래 구석에 싹둑이가 선다. 그림이 그 구석을 덮으면 그림을 위쪽으로 낮게
+또는 가운데로 좁게 줄이고(`choose_fit`), 얹기 전 상자 안에 글·요소 화소가 남으면 판정이 실패한다.
 
 도식 그림은 그 릴스 주제의 시간표·블렌더 렌더(캐시)를 다시 쓴다(`diagram: {reel: <주제 id>, scene: <번호>}`).
 """
@@ -21,7 +23,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw
 
-from devlog.explainer import blender, compose, timeline
+from devlog.explainer import blender, compose, mascot, timeline
 from devlog.explainer.captures import resolve
 from devlog.explainer.topic import TOPICS, caption_text, dm_text, load, problems
 
@@ -37,6 +39,53 @@ MOTION_SECONDS = 5.0  # 도식 장 영상 길이(마지막 1.5초는 다 자란 
 FPS = 30
 DARK = 60  # 도식 이름표(먹색 칩·글자)로 보는 밝기. 바탕·그림자·블록은 이보다 밝다
 EDGE_MARGIN = 12  # 도식을 자른 끝에서 이만큼 안쪽까지 이름표가 없어야 한다(잘린 이름표 방지)
+MASCOT_W = 150  # 싹둑이 폭(카드 폭의 14%)
+MASCOT_RIGHT = 40  # 오른쪽 끝에서 띄우는 폭
+MASCOT_FLOOR = 14  # 발밑을 위 시연 영역 아래 끝에서 띄우는 높이(아래 글 영역에 닿지 않게)
+
+
+def mascot_at(size: tuple[int, int]) -> tuple[int, int]:
+    """싹둑이 왼쪽 위 좌표(위 시연 영역 오른쪽 아래 구석, 움직임 0일 때)."""
+    return CW - MASCOT_RIGHT - size[0], TOP - MASCOT_FLOOR - size[1]
+
+
+def fit_box(fit: str, box) -> tuple[int, int, int | None]:
+    """그림을 넣을 최대 크기와 위 끝 y(None이면 가운데). full: 영역 가득, short: 마스코트 상자 위로 낮게,
+    narrow: 마스코트 상자 안쪽으로 좁게(가운데)."""
+    if fit == "short":
+        return CW - 60, box[1] - 40, 20
+    if fit == "narrow":
+        return 2 * box[0] - CW - 40, TOP - 40, None
+    return CW - 60, TOP - 40, None
+
+
+def panel(visual: Image.Image | None, fit: str = "full", box=None) -> Image.Image:
+    """위 시연 영역(슬레이트 바탕 + 그림)."""
+    top = Image.new("RGBA", (CW, TOP), compose.BG + (255,))
+    if visual is not None:
+        mw, mh, y = fit_box(fit, box) if box else fit_box("full", None)
+        v = visual.copy()
+        v.thumbnail((mw, mh), Image.LANCZOS)
+        top.alpha_composite(v.convert("RGBA"), ((CW - v.width) // 2, (TOP - v.height) // 2 if y is None else y))
+    return top
+
+
+def choose_fit(visuals: list[Image.Image], box) -> str:
+    """그림이 마스코트 상자를 덮지 않는 가장 큰 배치. full이 안 되면 short·narrow 가운데 그림이 큰 쪽부터.
+    모두 덮으면 full(판정이 실패한다)."""
+    if not visuals or visuals[0] is None:
+        return "full"
+    order = ["full"] + sorted(("short", "narrow"), key=lambda f: -_area(visuals[0], f, box))
+    for fit in order:
+        if all(compose.busy_pixels(panel(v, fit, box), box, compose.BG) == 0 for v in visuals):
+            return fit
+    return "full"
+
+
+def _area(visual: Image.Image, fit: str, box) -> int:
+    mw, mh, _ = fit_box(fit, box)
+    k = min(mw / visual.width, mh / visual.height, 1.0)
+    return round(visual.width * k) * round(visual.height * k)
 
 
 def wrap_lines(text: str, f, max_w: int) -> list[str]:
@@ -57,14 +106,12 @@ def footer(d: ImageDraw.ImageDraw, k: int, n: int) -> None:
         d.rounded_rectangle((x, CH - 76, x + seg, CH - 64), 6, fill=ACCENT if i <= k else (214, 209, 200))
 
 
-def layout(slide: dict, k: int, n: int, visual: Image.Image | None) -> Image.Image:
+def layout(slide: dict, k: int, n: int, visual: Image.Image | None, sprite: Image.Image | None = None,
+           fit: str = "full", t: float = 0.0, log: list | None = None) -> Image.Image:
+    """한 장. sprite가 있으면 다 그린 뒤 구석에 얹고(t초의 숨 쉬는 높이), 얹기 전 상자 안 글·요소 화소 수를 log에 더한다."""
     im = Image.new("RGB", (CW, CH), PAPER)
-    top = Image.new("RGBA", (CW, TOP), compose.BG + (255,))
-    if visual is not None:
-        v = visual.copy()
-        v.thumbnail((CW - 60, TOP - 40), Image.LANCZOS)
-        top.alpha_composite(v.convert("RGBA"), ((CW - v.width) // 2, (TOP - v.height) // 2))
-    im.paste(top.convert("RGB"), (0, 0))
+    box = compose.mascot_box(*mascot_at(sprite.size), sprite.size) if sprite is not None else None
+    im.paste(panel(visual, fit, box).convert("RGB"), (0, 0))
     d = ImageDraw.Draw(im)
     y = TOP + 70
     badge = slide.get("badge", str(k + 1))
@@ -91,6 +138,13 @@ def layout(slide: dict, k: int, n: int, visual: Image.Image | None) -> Image.Ima
     if body and y - 52 + 22 > TEXT_BOTTOM:
         raise ValueError(f"{k + 1}장 본문이 계정 줄에 닿는다")
     footer(d, k, n)
+    if sprite is not None:
+        if log is not None:
+            log.append(compose.busy_pixels(im, box, compose.BG))
+        x, y = mascot_at(sprite.size)
+        out = im.convert("RGBA")
+        out.alpha_composite(sprite, (x, y - compose.bob(t)))
+        im = out.convert("RGB")
     return im
 
 
@@ -168,7 +222,8 @@ def visual_for(slide: dict, plan_for, sources: dict):
     return None, None
 
 
-def motion(slide: dict, k: int, n: int, src: DiagramSource, dest: Path) -> Path:
+def motion(slide: dict, k: int, n: int, src: DiagramSource, dest: Path, sprite: Image.Image | None = None,
+           fit: str = "full", log: list | None = None) -> Path:
     """도식이 자라나는 모습을 MOTION_SECONDS초 무음 영상으로(장면 길이를 그 안에 맞추고 끝 1.5초는 멈춤)."""
     crop = slide["diagram"].get("crop")
     span = src.timing["to"] - src.timing["from"]
@@ -181,7 +236,7 @@ def motion(slide: dict, k: int, n: int, src: DiagramSource, dest: Path) -> Path:
     try:
         for f in range(frames):
             local = min(f / grow, 1.0) * (span - 0.5 / FPS)
-            proc.stdin.write(layout(slide, k, n, src.at(local, crop)).tobytes())
+            proc.stdin.write(layout(slide, k, n, src.at(local, crop), sprite, fit, f / FPS, log).tobytes())
     finally:
         proc.stdin.close()
     if proc.wait() != 0:
@@ -197,21 +252,29 @@ def make(topic_path: Path, out: Path, with_motion: bool = True, reels: Path | No
         raise ValueError("문장·구조 규칙 위반:\n- " + "\n- ".join(issues))
     out.mkdir(parents=True, exist_ok=True)
     plan_for = planner(reels)
+    sprite = mascot.sprite(MASCOT_W)
+    box = compose.mascot_box(*mascot_at(sprite.size), sprite.size)
     slides, sources, n = [], {}, len(topic["slides"])
     for k, slide in enumerate(topic["slides"]):
         visual, src = visual_for(slide, plan_for, sources)
+        span = src.timing["to"] - src.timing["from"] - 0.5 / FPS if src is not None else 0
+        crop = slide["diagram"].get("crop") if src is not None else None
+        seen = [src.at(span * q, crop) for q in (0.0, 0.25, 0.5, 0.75)] if src is not None else []
+        fit = choose_fit([visual] + seen, box)
         png = out / f"slide-{k + 1:02d}.png"
-        layout(slide, k, n, visual).save(png)
+        busy: list = []
+        layout(slide, k, n, visual, sprite, fit, 0.0, busy).save(png)
         row = {"slide": k + 1, "png": png.name, "title": slide["title"]}
         if "image" in slide:  # 화면 캡처 끝 처리(gap·end·fade). 잘린 글줄이 끝에 보이지 않는지 판정이 본다
             row["edges"] = compose.crop_box(str(resolve(slide["image"])), slide.get("width", 520), slide.get("top", 0),
                                             slide.get("view_h", 640))[2]
         if src is not None:  # 도식 자른 끝(end·clear, cut이면 판정 실패)
-            span = src.timing["to"] - src.timing["from"] - 0.5 / FPS
             row["edges"] = diagram_edges([src.at(span * q, None) for q in (0.25, 0.5, 0.75, 1.0)],
                                          slide["diagram"].get("crop"))
         if with_motion and src is not None and src.full:
-            row["mp4"] = motion(slide, k, n, src, out / f"slide-{k + 1:02d}.mp4").name
+            row["mp4"] = motion(slide, k, n, src, out / f"slide-{k + 1:02d}.mp4", sprite, fit, busy).name
+        row["mascot"] = {"fit": fit, "box": list(box), "frames": len(busy), "busy_frames": sum(1 for b in busy if b),
+                         "busy_max": max(busy)}
         slides.append(row)
     (out / "caption.txt").write_text(caption_text(topic), encoding="utf-8")
     (out / "dm.txt").write_text(dm_text(topic), encoding="utf-8")
@@ -221,7 +284,7 @@ def make(topic_path: Path, out: Path, with_motion: bool = True, reels: Path | No
         from devlog.explainer import judge as judging
 
         edges = {str(r["slide"]): r["edges"] for r in slides if "edges" in r}
-        info["judge"] = judging.run_cards(out, topic, edges, codex)
+        info["judge"] = judging.run_cards(out, topic, edges, codex, {str(r["slide"]): r["mascot"] for r in slides})
     return info
 
 

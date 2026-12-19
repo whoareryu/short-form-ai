@@ -275,3 +275,80 @@ def test_cards_ocr_scores_each_part(tmp_path):
     assert good["passed"] and len(good["parts"]) == 3
     bad = judge.cards_ocr(tmp_path, slides, read=lambda p: ["영상을 올려요", "This page couldn't load"])
     assert not bad["passed"] and any("오류" in i for i in bad["issues"]) and any("일치" in i for i in bad["issues"])
+
+
+def fake_sprite(w=140, h=200) -> Image.Image:
+    return Image.new("RGBA", (w, h), (242, 193, 78, 255))
+
+
+def test_busy_pixels_counts_only_things_inside_box():
+    frame = Image.new("RGB", (300, 300), compose.BG)
+    assert compose.busy_pixels(frame, (100, 100, 200, 200), compose.BG) == 0
+    ImageDraw.Draw(frame).rectangle((190, 150, 220, 160), fill=(255, 255, 255))  # 상자 오른쪽 끝에 걸친 글
+    assert compose.busy_pixels(frame, (100, 100, 200, 200), compose.BG) == 10 * 11
+    assert compose.busy_pixels(frame, (0, 0, 100, 100), compose.BG) == 0
+
+
+def test_mascot_box_covers_bob_and_margin():
+    x0, y0, x1, y1 = compose.mascot_box(44, 1436, (140, 200))
+    assert (x0, x1) == (44 - compose.MASCOT_MARGIN, 44 + 140 + compose.MASCOT_MARGIN)
+    assert y0 == 1436 - compose.BOB - compose.MASCOT_MARGIN and y1 == 1436 + 200 + compose.MASCOT_MARGIN
+    tops = [1436 - compose.bob(k / 30) for k in range(150)]
+    assert min(tops) == 1436 - compose.BOB and max(tops) == 1436  # 숨쉬듯 위로만 BOB화소
+
+
+def test_reel_mascot_drawn_and_overlap_judged(tmp_path):
+    shot = tmp_path / "shot.png"
+    Image.new("RGB", (780, 900), (250, 250, 250)).save(shot)
+    topic = reel_topic()
+    topic["scenes"][0]["image"] = str(shot)
+    tl = timeline.plan(topic, lambda s: 0.4)
+    dirs = {1: fake_diagram(tmp_path / "d", 200)}
+    reel = compose.Reel(topic, tl, dirs, tmp_path, fake_sprite())  # 화면 카드는 구석 위에서 끝난다
+    im = reel.frame(1.0)
+    assert im.getpixel((compose.MASCOT_X + 70, compose.MASCOT_TOP + 150)) == (242, 193, 78)  # 왼쪽 아래 구석
+    frames = round(tl["total"] * 30)
+    for k in range(frames):
+        reel.frame(k / 30)
+    ok = judge.mascot_check(reel.mascot_log, frames)
+    assert ok["passed"], ok
+    assert not judge.mascot_check(reel.mascot_log, frames + 10)["passed"]  # 모든 프레임을 보지 않았다
+    assert not judge.mascot_check(None)["passed"]  # 마스코트를 얹지 않았다
+
+    topic["scenes"][1]["chips"] = [{"text": "구석까지 온 이름표", "x": 200, "y": compose.MASCOT_TOP + 40}]
+    bad = compose.Reel(topic, tl, dirs, tmp_path, fake_sprite())
+    for k in range(frames):
+        bad.frame(k / 30)
+    result = judge.mascot_check(bad.mascot_log, frames)
+    assert not result["passed"] and "겹친다" in result["issues"][0]
+
+
+def test_card_mascot_corner_and_fit(tmp_path):
+    sprite = fake_sprite(150, 213)
+    slide = {"title": "긴 영상이 숏폼이 돼요", "sub": "부제예요", "body": "본문이에요."}
+    log: list = []
+    im = cards.layout(slide, 0, 8, Image.new("RGB", (300, 600), (255, 255, 255)), sprite, "full", 0.0, log)
+    x, y = cards.mascot_at(sprite.size)
+    assert im.getpixel((x + 75, y + 100)) == (242, 193, 78) and log == [0]  # 좁은 그림은 구석에 닿지 않는다
+    box = compose.mascot_box(x, y, sprite.size)
+    assert box[3] <= cards.TOP and box[2] <= cards.CW  # 상자는 위 시연 영역 안(아래 글·계정 줄과 떨어짐)
+
+    wide = Image.new("RGB", (1080, 560), (255, 255, 255))  # 영역 가득 차는 넓은 그림
+    log = []
+    cards.layout(slide, 0, 8, wide, sprite, "full", 0.0, log)
+    assert log[0] > 0
+    fit = cards.choose_fit([wide], box)
+    assert fit in ("short", "narrow")
+    log = []
+    cards.layout(slide, 0, 8, wide, sprite, fit, 0.0, log)
+    assert log == [0]
+
+
+def test_cards_mascot_judge():
+    good = {"1": {"fit": "full", "box": [1, 2, 3, 4], "frames": 1, "busy_frames": 0, "busy_max": 0}}
+    assert judge.cards_mascot(good, 1)["passed"]
+    assert not judge.cards_mascot(good, 2)["passed"]  # 2장 기록이 없다
+    bad = {"1": {**good["1"], "frames": 151, "busy_frames": 3, "busy_max": 40}}
+    assert not judge.cards_mascot(bad, 1)["passed"]
+    unseen = {"1": {**good["1"], "frames": 0}}
+    assert not judge.cards_mascot(unseen, 1)["passed"]  # 본 프레임이 없으면 통과로 새지 않는다
