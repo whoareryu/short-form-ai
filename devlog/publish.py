@@ -150,18 +150,7 @@ def publish(out: Path, cfg: Config, client: httpx.Client, sleep: Callable[[float
         if made.status_code != 200:
             raise PublishError(f"컨테이너 만들기 실패({made.status_code}): {made.text[:300]}")
         container = made.json()["id"]
-        for _ in range(STATUS_CHECKS):
-            sleep(STATUS_EVERY)
-            res = client.get(f"{GRAPH}/{VERSION}/{container}", headers=auth, params={"fields": "status_code"})
-            if res.status_code != 200 or "error" in res.json():
-                raise PublishError(f"컨테이너 상태 조회 실패({res.status_code}): {res.text[:300]}")
-            status = res.json().get("status_code")
-            if status == "FINISHED":
-                break
-            if status in ("ERROR", "EXPIRED"):
-                raise PublishError(f"인스타그램 처리 실패: {status}")
-        else:
-            raise PublishError("5분 안에 인스타그램 처리가 끝나지 않았다")
+        wait_finished(client, auth, container, sleep)
         # 게시 요청 뒤 무슨 일이 나도 다시 올리지 않게 남긴다. 사람이 확인하고 지운다
         pending.write_text(json.dumps({"container": container, "at": now.isoformat()}) + "\n")
         done = client.post(f"{base}/media_publish", headers=auth, json={"creation_id": container})
@@ -174,6 +163,21 @@ def publish(out: Path, cfg: Config, client: httpx.Client, sleep: Callable[[float
                                   "at": now.isoformat()}, ensure_ascii=False) + "\n")
     pending.unlink()
     return media_id
+
+
+def wait_finished(client: httpx.Client, auth: dict, container: str, sleep: Callable[[float], None]) -> None:
+    """컨테이너 status_code가 FINISHED가 될 때까지 1분마다 5번 묻는다. 오류·만료·시간 초과면 PublishError."""
+    for _ in range(STATUS_CHECKS):
+        sleep(STATUS_EVERY)
+        res = client.get(f"{GRAPH}/{VERSION}/{container}", headers=auth, params={"fields": "status_code"})
+        if res.status_code != 200 or "error" in res.json():
+            raise PublishError(f"컨테이너 상태 조회 실패({res.status_code}): {res.text[:300]}")
+        status = res.json().get("status_code")
+        if status == "FINISHED":
+            return
+        if status in ("ERROR", "EXPIRED"):
+            raise PublishError(f"인스타그램 처리 실패: {status}")
+    raise PublishError("5분 안에 인스타그램 처리가 끝나지 않았다")
 
 
 def _delete(cfg: Config, client: httpx.Client, key: str, now: datetime) -> None:
