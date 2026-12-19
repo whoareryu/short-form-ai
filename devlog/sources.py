@@ -28,6 +28,7 @@ SOURCE_CREDITS = {
     "silent-barcelona": "Alex Ray, BARCELONA - Fujifilm X-T50 · youtu.be/ploYMRDX3Ns · CC BY 3.0",
     "ba-wicklow-mountains": "LuciannFilm, Free to use 4k drone footage | Wicklow Mountains, Ireland · youtu.be/PrltbUtix4g · CC BY 3.0",
     "ba-flowers-macro": "Not in Potato Quality(Efrain Lopez), 4K - Macro with flowers · youtu.be/FXhnu4kzgI0 · CC BY 3.0",
+    "ba-namsan-timelapse": "Harris Kim, 4k south korea – seoul nam mountain timelapse · youtu.be/5DpptRE9G_A · CC BY 3.0",
 }
 # 원본 이름 → 화면에 제작자 워터마크가 보이는지(사람이 원본을 고르게 훑어 보고 적는다, 2026-12-17). 여기 없는 원본은
 # 확인하지 않은 것으로 보고 쓰지 않는다(fail closed). 워터마크가 보이는 원본은 가리지 않고 쓰지 않는다
@@ -36,6 +37,8 @@ WATERMARK = {
     "silent-barcelona": False,  # 12장 고르게 뽑아 봄
     "ba-wicklow-mountains": False,  # 앞 14초 제목·263초 뒤 크레딧은 beforeafter.CLEAN으로 피한다
     "ba-flowers-macro": True,  # 제작자 이름이 영상 내내 자리를 바꿔 나온다
+    "ba-namsan-timelapse": False,  # 5초마다 64장과 앞 3초·끝 4초를 봄(2026-12-18): 글자·사람 없음, 0:57~2:47 왼쪽 빛번짐
+    # 남산: 4K(3840x2026)로 다시 받아 20초마다 16장 봄(2026-12-19): 같음
 }
 IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png"}
 MIN_IMAGE_SIDE = 720  # 긴 변이 이보다 작은 이미지(얼굴 썸네일, 축소 프레임)는 화면에 키우면 뭉개진다

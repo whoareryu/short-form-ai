@@ -151,6 +151,20 @@ def test_old_item_with_music_is_remade_before_judging(tmp_path):
     assert fixes == [[]] and judge.seen[0][1]["music"].startswith("없음")
 
 
+def test_item_with_chosen_music_is_new_style_and_told_to_codex(tmp_path):
+    """음성 없는 편에 고른 CC0 배경음악(2026-12-18 사용자 결정)은 예전 방식으로 보고 다시 만들지 않고, codex에 있다고 알린다."""
+    folder = _promo_item(tmp_path)
+    meta = json.loads((folder / "meta.json").read_text())
+    meta["audio"] = {"music": {"mood": "calm", "file": "projector-screen.mp3", "license": "CC0"}}
+    (folder / "meta.json").write_text(json.dumps(meta, ensure_ascii=False))
+    judge = Judge(codexgate.Verdict(True, []))
+    assert codexgate.review(folder, "reel.mp4", "promo", tmp_path, judge=judge,
+                            fixer=lambda i: pytest.fail("다시 만들면 안 된다")).passed
+    assert judge.seen[0][1]["music"].startswith("있음(음성 없는 영상의 CC0 배경음악 projector-screen.mp3")
+    assert codexgate.new_audio(folder, "promo") and not codexgate.music_free(folder, "promo")
+    assert "음성 없이 배경음악만" in codexgate.PROMPT
+
+
 def test_without_fixer_first_failure_is_final(tmp_path):
     folder = _promo_item(tmp_path)
     judge = Judge(codexgate.Verdict(False, ["문제"]))
