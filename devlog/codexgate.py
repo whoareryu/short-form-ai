@@ -83,7 +83,8 @@ PROMPT = """너는 인스타그램 릴스를 게시 직전에 검수하는 한�
 2. 디자인: AI가 찍어 낸 티(뻔한 템플릿, 의미 없는 장식, 그라데이션 남발, 읽기 힘든 배치)가 강하게 나는가.
 3. 첫 2초: 첫 다섯 칸과 첫 음성 문장만으로 넘기지 않고 멈추게 하는가.
 4. 글자: 오탈자, 화면 밖으로 잘리거나 겹친 글자, 깨진 글자가 있는가.
-5. 소리: 배경음악 없이 음성과 효과음만 있는 것이 정상이다. 통합 크기는 -14 LUFS 안팎이 정상이다.
+5. 소리: audio_json의 music이 "없음"이면 배경음악 없이 음성과 효과음만, "있음(음성 없는 영상의 CC0 배경음악…)"이면
+   음성 없이 배경음악만 깔린 것이 정상이다. 통합 크기는 -14 LUFS 안팎이 정상이다.
 6. 화면 오류: 오류 화면(예: "This page couldn't load", "Application error", "404"), 빈 화면·빈 캡처, 브라우저
    개발자 도구, 영어 오류 문구가 한 칸이라도 보이면 criterion "화면 오류", blocking true로 막는다.
 "AI 생성"·"가상 상품" 같은 표시 배지와 캡션 첫 줄 안내는 법적 표시라 빼라고 하지 않는다.
@@ -201,8 +202,11 @@ def contact_sheet(video: Path, dest: Path, fades: list[tuple[float, float]] = ()
     return dest
 
 
-def audio_facts(video: Path, music_free: bool) -> dict:
-    music = "없음(효과음과 음성만)" if music_free else "알 수 없음(예전 방식으로 만든 편, 배경음악이 있을 수 있다)"
+def audio_facts(video: Path, music_free: bool, bed: dict | None = None) -> dict:
+    if bed:
+        music = f"있음(음성 없는 영상의 CC0 배경음악 {bed.get('file')}, 분위기 {bed.get('mood')})"
+    else:
+        music = "없음(효과음과 음성만)" if music_free else "알 수 없음(예전 방식으로 만든 편, 배경음악이 있을 수 있다)"
     return {**sfx.loudness(video), "seconds": round(duration(video), 2), "music": music}
 
 
@@ -213,6 +217,20 @@ def music_free(folder: Path, kind: str) -> bool:
         return "sfx" in rec and "music" not in rec
     meta = json.loads((folder / "meta.json").read_text(encoding="utf-8"))
     return (meta.get("audio") or {}).get("music") is False
+
+
+def chosen_music(folder: Path, kind: str) -> dict | None:
+    """새 방식으로 음성 없는 편에 고른 CC0 배경음악(대기열 meta의 audio.music 사전, 2026-12-18 사용자 결정). 없으면 None."""
+    if kind == "devlog":
+        return None
+    meta = json.loads((folder / "meta.json").read_text(encoding="utf-8"))
+    bed = (meta.get("audio") or {}).get("music")
+    return bed if isinstance(bed, dict) and bed.get("file") else None
+
+
+def new_audio(folder: Path, kind: str) -> bool:
+    """새 소리 방식: 배경음악 없음이거나, 음성 없는 편에 고른 배경음악."""
+    return music_free(folder, kind) or chosen_music(folder, kind) is not None
 
 
 def groundless(issue: dict) -> bool:
@@ -361,7 +379,7 @@ def review(folder: Path, video: str, kind: str, base: Path, *, judge: Judge = ju
     now = now or (lambda: datetime.now(timezone.utc))
     verdict = Verdict(False, [], "판정하지 않았다")
     try:
-        if fixer is not None and not music_free(folder, kind):  # 예전 방식(배경음악) 편은 먼저 새 방식으로 다시 만든다
+        if fixer is not None and not new_audio(folder, kind):  # 예전 방식(배경음악) 편은 먼저 새 방식으로 다시 만든다
             fixer([])
     except Exception as e:
         verdict = Verdict(False, [], f"새 방식으로 다시 만들기 실패: {type(e).__name__}: {e}")
@@ -383,7 +401,7 @@ def review(folder: Path, video: str, kind: str, base: Path, *, judge: Judge = ju
                 texts["ocr_check"] = [{"scene": c.scene, "text": c.expected, "match": c.ok} for c in ocr.scenes]
             with tempfile.TemporaryDirectory(prefix="cutpick-review-") as tmp:
                 sheet = contact_sheet(path, Path(tmp) / "sheet.jpg", fades, texts.get("timeline") or [])
-                audio = audio_facts(path, music_free(folder, kind))
+                audio = audio_facts(path, music_free(folder, kind), chosen_music(folder, kind))
                 verdict = judge(sheet, texts, audio, kind)
                 if not verdict.passed and verdict.groundless:  # 근거 없는 글자 지적: 한 번만 다시 받는다
                     extra["rejudged"] = 1
