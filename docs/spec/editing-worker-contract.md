@@ -42,7 +42,7 @@ payload는 작업을 만들 때의 스냅숏이다. 같은 작업을 다시 받�
 | --- | --- |
 | `preprocess` | `{}` |
 | `analyze` | `{media_kind: "speech" \| "silent", protagonist_person_ids: [person_id], protagonist_track_ids: [track_id], blur_enabled: bool}` |
-| `plan` | `{media_kind, transcript: [{segment_id, start, end, text}], end_card: {channel_name: string \| null, video_url: string \| null}, protagonist_person_ids: [person_id], protagonist_track_ids: [track_id], reframe_enabled: bool}` |
+| `plan` | `{media_kind, transcript: [{segment_id, start, end, text}], end_card: {channel_name: string \| null, video_url: string \| null}, protagonist_person_ids: [person_id], protagonist_track_ids: [track_id], reframe_enabled: bool, prompt?: string}` |
 | `render` | `{protagonist_person_ids: [person_id], protagonist_track_ids: [track_id], blur_enabled, shorts: [{short_id, index, title, style, start, end, edl}]}` |
 | `compose` | `{prompt: string, photos: ["inputs/1.jpg", …], mode?: "promo" \| "travel", travel?: {show_place: bool, blur: bool}}` |
 | `promo_render` | `{storyboard: Storyboard, photos: ["inputs/1.jpg", …], voice?: bool}` |
@@ -62,6 +62,8 @@ payload는 작업을 만들 때의 스냅숏이다. 같은 작업을 다시 받�
 - `diary_compose`(2026-12-18 추가, 영상 여행일지·브이로그): 입력 3~20개(클립 1개 이상). 클립은 mp4·mov, 사진은 jpg·png·webp이고 `items` 순서가 올린 번호(1부터)다. `prompt`는 메모(travel은 1~500자, vlog는 0~500자, 검사는 백엔드)다. `show_place`가 없으면 거짓, `blur`가 없으면 참으로 읽는다. 작업자는 클립을 받아 probe한 뒤 클립 하나가 180초를 넘거나 클립 길이 합이 600초를 넘으면 `reason: "clips_too_long"`으로 실패한다(재시도 없음). 클립 화면 긴 변이 4096px를 넘어도 재시도 없는 실패다. 흐림이 켜져 있는데 얼굴·번호판 모델이 없으면 실패하고(재시도 없음), `show_place`가 참이고 위치가 있는데 도시 표가 없으면 원본을 덮어쓰기 전에 재시도할 수 있는 실패로 멈춘다(여행일지 사진과 같다). 처리 순서와 산출물은 5장, 결과는 4장. 이 종류는 새 작업자만 claim한다(옛 작업자는 처리기가 없어 `kinds`에 넣지 않는다).
 - 영상 위치·시각: 클립의 촬영 시각은 컨테이너 태그 `com.apple.quicktime.creationdate`(현지 시각)를 먼저 쓰고, 없으면 `creation_time`(UTC)을 위치 도시의 시간대(GeoNames 표의 시간대 열)로, 시간대를 모르면 작업자 `CUTPICK_DEFAULT_TZ`(기본 Asia/Seoul)로 바꾼다. 위치는 `location`·`com.apple.quicktime.location.ISO6709` 태그(ISO 6709)만 읽고 위치 데이터 스트림은 읽지 않는다. 좌표 규칙은 여행일지 사진과 같다(결과 JSON, 산출물, 로그, LLM 입력 어디에도 남기지 않는다). Claude에는 흐린 대표 프레임(긴 변 512)과 메모·날짜·시간대·도시 이름·장면 길이·말소리 여부만 보내고 소리·받아쓰기는 보내지 않는다.
 - `diary_render`(2026-12-18 추가): `scenes`는 구성표 장면마다 하나씩 같은 순서의 `clean/scenes/{k}.mp4`다. 장면을 하드컷으로 잇고 첫 장면 위 min(2초, 길이) 동안 훅 문구, 장면 문구, 마지막 프레임을 늘려 흐린 위에 끝 카드(`end_card.seconds`)를 얹는다. 장면 `sound`가 `original`이면 원래 소리를 켜고 배경음악을 줄이며(0.25배와 원래 소리 기준 사이드체인), `music`이면 원래 소리를 끈다. 배경음악은 늘 깔고 곡 파일이 없으면 실패한다(무음 영상 금지). 전체 −16 LUFS. 출력 mp4는 메타데이터·챕터를 옮기지 않는다(`-map_metadata -1 -map_chapters -1`). 훅 제목을 고쳐 다시 만들 때도 같은 종류로 같은 `shorts/diary-1.mp4`를 덮어쓴다.
+- `plan`의 `prompt`(2026-12-18 추가, 지시 문장으로 숏폼 만들기): 사용자가 긴 영상을 올릴 때 적은 숏폼 지시 문장이다(예: "웃긴 장면만 30초로"). 앞뒤 공백을 뗀 1~500자이고, 지시가 없으면 키가 없다(지금 payload와 같다). 작업자는 `payload.get("prompt")`로 읽어 없으면 `null`(지시 없음)로 다룬다. 구간 나누기·장면 고르기 프롬프트에만 데이터로 감싸 넣고(`docs/design/prompt-shorts.md` 3장), 원문을 로그에 쓰지 않는다. analyze·render payload에는 넣지 않는다.
+- 하위 호환: 이 키를 모르는 옛 작업자는 무시하고 지금처럼 고른다(실패하지 않는다). 재시도는 마지막 작업 payload를 그대로 쓰므로 키가 없는 옛 payload도 지시 없음으로 읽는다.
 - `transcript[].text`가 빈 문자열이면 사용자가 그 세그먼트의 자막을 지운 것이다. 세그먼트(시간 구간)는 남는다.
 - `transcript`에는 사용자가 고친 텍스트가 그대로 들어간다. LLM에 넣을 때 프롬프트 인젝션 방어는 작업자 책임이다.
 - `render`의 `edl`은 plan 결과를 EDL 스키마로 검증하고 기본값을 채운 것이다.
@@ -75,7 +77,7 @@ payload는 작업을 만들 때의 스냅숏이다. 같은 작업을 다시 받�
 | --- | --- | --- |
 | `preprocess` | `{media_kind, persons: [{person_id, thumbnail_name, tracks?: [{track_id, thumbnail_name \| null}]}]}` | person_id 중복 금지. 모든 `thumbnail_name`(트랙 썸네일 포함)이 저장소에 있어야 한다. `tracks` 규칙은 아래 |
 | `analyze` | `{transcript: [{segment_id, start, end, text}]}`(기본 빈 목록) | silent면 빈 목록. segment_id 중복 금지. `0 <= start < end` |
-| `plan` | `{shorts: [{short_id, title, style, start, end, edl, post?}]}` | 1~5개(`max_shorts`), 숏폼마다 출력 길이(`edl.cuts` 길이 합) `<= 180`초(`max_short_seconds`). `start`~`end`는 원본에서 컷이 걸친 범위라 이보다 길 수 있다(무음 영상은 원본 곳곳의 장면을 이어 붙인다). short_id 중복 금지. 배열 순서가 index다 |
+| `plan` | `{shorts: [{short_id, title, style, start, end, edl, post?}], prompt_note?: {status, note}}` | 1~5개(`max_shorts`), 숏폼마다 출력 길이(`edl.cuts` 길이 합) `<= 180`초(`max_short_seconds`). `start`~`end`는 원본에서 컷이 걸친 범위라 이보다 길 수 있다(무음 영상은 원본 곳곳의 장면을 이어 붙인다). short_id 중복 금지. 배열 순서가 index다 |
 | `render` | `{outputs: [{short_id, output_name, duration?}]}` | 출력의 short_id 집합이 payload `shorts`의 short_id 집합과 정확히 같아야 한다(빠지거나, 남거나, 중복이면 422). 모든 `output_name`이 저장소에 있어야 한다. `duration`은 `render`에서 보내면 422이고 `promo_render`만 보낸다(0 초과 60 이하, 초). 있으면 그 숏폼의 `end`를 `start + duration`으로 바꾼다 |
 | `compose` | `{storyboard: {hook_title, scenes: [{photo, motion, caption, caption_at, seconds}], end_card: {title, cta, seconds?}, music}, post?}` | 사진 번호는 1~payload `photos` 수, 모든 사진이 한 번 이상. 장면 `caption` 60자 이하, 장면 `seconds` 2~8, `end_card.seconds` 2.5~5(없으면 2.5). 훅 1.5초 + 장면 합 + `end_card.seconds`가 15~30초. 여행일지(`mode: "travel"`)는 키가 같고 `$defs/travel_storyboard` 규칙(장면 3~20개, 15~60초)을 따르며, 사진 번호는 `clean/{n}.jpg`의 n(촬영 시각순)이라 장면 순서대로 줄지 않는다. 여행일지 `post`는 `body`(일기 본문)와 `sections`(날짜별 단락, 촬영 날짜가 없으면 null)를 채운다. 새 키는 없다 |
 | `promo_render` | `render`와 같은 형식, `{outputs: [{short_id: "promo-1", output_name: "shorts/promo-1.mp4", duration: 18.4}]}` | `output_name`이 저장소에 있어야 한다. 음성을 넣어 영상 길이가 구성표 계산과 달라지면 `duration`(실제 길이, 초)을 보낸다 |
@@ -97,6 +99,13 @@ payload는 작업을 만들 때의 스냅숏이다. 같은 작업을 다시 받�
 - 형식이 틀린 글은 백엔드가 그 글만 버리고(경고 로그, 받은 원문은 남기지 않는다) 작업은 그대로 완료한다. 글은 덤이라 영상 결과를 막지 않는다. 그래서 글이 틀려도 422가 나지 않으니 작업자가 먼저 검사한다.
 - 백엔드는 받은 글을 `Short.post`(`editing_projects.shorts` JSONB의 `post` 키)에 저장한다. 키가 없으면(옛 작업자) 글 없음이다.
 - 하위 호환: 옛 작업자가 키 없이 보내도 새 백엔드는 받는다. 새 작업자가 옛 백엔드에 `post`를 보내면 모르는 키라 422로 거절되므로 백엔드를 먼저 배포한다(1장).
+
+`plan`의 최상위 `prompt_note`(선택 키, 2026-12-18 추가, 스키마 `$defs/prompt_note`)는 지시 문장을 얼마나 따랐는지 알린다.
+- 형식: `{status: "followed" | "partial" | "unmet", note: 1~200자}`. `followed`는 지시대로 골랐다, `partial`은 일부만 따랐다(숫자 규칙과 부딪혔거나 맞는 장면이 부족), `unmet`은 맞는 장면을 찾지 못해 평소 방식으로 골랐다. `note`는 해요체 한두 문장이고 공백만이면 안 되며 NUL 금지. 지시 원문을 그대로 옮기지 않는다.
+- 작업자는 payload `prompt`가 있을 때만 보내고, 없으면 키를 뺀다.
+- 형식이 틀린 노트는 `post`처럼 백엔드가 노트만 버리고(경고 로그, 받은 원문과 모르는 키 이름은 남기지 않는다) 작업은 그대로 완료한다. `null`은 노트 없음이다.
+- 백엔드는 받은 노트를 `editing_projects.prompt_note`(JSONB, 빈 값 허용)에 저장하고 공개 응답 `ProjectResponse.prompt_note`로 내보낸다. plan을 다시 돌리면 새 결과로 덮는다(노트가 없으면 비운다).
+- 하위 호환·배포 순서: 옛 작업자가 키 없이 보내도 새 백엔드는 받는다. 결과 객체는 모르는 키를 거부하므로 새 작업자가 옛 백엔드에 `prompt_note`를 보내면 422이고 작업자는 그 작업을 다시 시도하지 않는 실패로 보고한다(1장). **백엔드를 먼저 배포한다.**
 
 모든 종류의 `result`는 선택 키 `llm_cost_usd`(수, 0 이상 1000 이하, USD)를 더 받는다(2026-12-16 추가).
 - 값: 그 작업 시도에서 작업자가 부른 `claude -p` 봉투의 `total_cost_usd` 합이다. 실패 응답이라도 봉투에 값이 있으면 더한다. 로컬 LLM(Ollama) 호출은 0이고, LLM을 부르지 않은 작업도 0을 보낸다. 작업자는 작업마다 0부터 센다(`worker/llm/claude_cli.py`의 `take_llm_cost`, `worker/runner/loop.py`).

@@ -29,7 +29,9 @@ class ProjectOrm(Base):
     shorts: Mapped[list[dict[str, Any]]] = mapped_column(JSONB)
     end_card: Mapped[dict[str, Any] | None] = mapped_column(JSONB)  # {"channel_name", "video_url"}, 기존 행은 NULL
     kind: Mapped[str] = mapped_column(String(20), server_default="video")  # video | photo | travel | travel_video | vlog
-    prompt: Mapped[str | None] = mapped_column(Text)  # 사진 프로젝트의 홍보 요청문, 여행일지의 메모
+    prompt: Mapped[str | None] = mapped_column(Text)  # 사진 프로젝트의 홍보 요청문, 여행일지의 메모, 영상의 숏폼 지시 문장
+    # plan이 지시 문장을 얼마나 따랐는지 {"status", "note"}. 지시가 없거나 옛 작업자·기존 행은 NULL
+    prompt_note: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     # 여행일지에서 도시 이름을 글·영상에 쓸지. 다른 종류와 기존 행은 거짓. 위치는 도시 이름만 다루고 좌표는 두지 않는다
     show_place: Mapped[bool] = mapped_column(Boolean, server_default=false())
     photos: Mapped[list[dict[str, Any]]] = mapped_column(

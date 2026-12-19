@@ -12,9 +12,11 @@ from apps.editing.adapter.inbound.api.schemas.project_schemas import (
     MediaKindName,
     ProjectKindName,
     ProjectStatusName,
+    PromptNoteStatusName,
     SubtitleStyleName,
 )
 from apps.editing.domain.value_objects.feedback import FeedbackRating, FeedbackReason
+from apps.editing.domain.value_objects.prompt_note import PromptNoteStatus
 from apps.editing.domain.value_objects.statuses import (
     FailureCode,
     JobKind,
@@ -34,6 +36,7 @@ from apps.editing.domain.value_objects.statuses import (
     (ProjectKindName, ProjectKind),
     (FeedbackRatingName, FeedbackRating),
     (FeedbackReasonName, FeedbackReason),
+    (PromptNoteStatusName, PromptNoteStatus),
 ])
 def test_literal_matches_domain_enum(literal, enum):
     assert get_args(literal) == tuple(e.value for e in enum)

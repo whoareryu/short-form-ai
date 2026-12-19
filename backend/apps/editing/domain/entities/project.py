@@ -25,6 +25,7 @@ from apps.editing.domain.value_objects.end_card import EndCard
 from apps.editing.domain.value_objects.person import Person, PersonTrack
 from apps.editing.domain.value_objects.photo import CLIP_TYPES, PHOTO_TYPES, Photo
 from apps.editing.domain.value_objects.post import Post
+from apps.editing.domain.value_objects.prompt_note import PromptNote
 from apps.editing.domain.value_objects.short import Short
 from apps.editing.domain.value_objects.statuses import (
     DIARY_KINDS,
@@ -127,6 +128,7 @@ class Project:
         training_consent_at: datetime | None = None,
         training_consent_withdrawn_at: datetime | None = None,
         show_place: bool = False,
+        prompt_note: PromptNote | None = None,
     ) -> None:
         self._id = id
         self._owner_id = owner_id
@@ -156,6 +158,7 @@ class Project:
         self._training_consent_at = training_consent_at
         self._training_consent_withdrawn_at = training_consent_withdrawn_at
         self._show_place = show_place
+        self._prompt_note = prompt_note
 
     @classmethod
     def create(
@@ -169,13 +172,18 @@ class Project:
         max_size_bytes: int,
         now: datetime,
         training_consent: bool = False,
+        prompt: str | None = None,
     ) -> "Project":
+        """prompt는 숏폼 지시 문장(선택)이다. 앞뒤 공백을 떼고 비면 None(지시 없음, 지금과 같은 동작)이다."""
         if not 1 <= len(filename) <= MAX_FILENAME_LENGTH:
             raise InvalidUpload("파일 이름은 1~255자여야 한다")
         if not _VIDEO_CONTENT_TYPE.fullmatch(content_type):
             raise InvalidUpload("영상 형식(video/*)이 아니다")
         if not 0 < size_bytes <= max_size_bytes:
             raise InvalidUpload(f"크기는 1~{max_size_bytes}바이트여야 한다")
+        prompt = (prompt or "").strip() or None
+        if prompt is not None and len(prompt) > MAX_PROMPT_LENGTH:
+            raise InvalidUpload(f"지시 문장은 {MAX_PROMPT_LENGTH}자 이하여야 한다")
         return cls(
             id=project_id,
             owner_id=owner_id,
@@ -198,6 +206,7 @@ class Project:
             updated_at=now,
             training_consent=training_consent,
             training_consent_at=now if training_consent else None,
+            prompt=prompt,
         )
 
     @classmethod
@@ -552,7 +561,8 @@ class Project:
         self._end_card = end_card
         self._move(S.PLANNING, now)
 
-    def record_plan(self, shorts: Sequence[Short], now: datetime) -> None:
+    def record_plan(self, shorts: Sequence[Short], now: datetime, prompt_note: PromptNote | None = None) -> None:
+        """prompt_note는 지시 문장을 얼마나 따랐는지다. 다시 돌린 plan은 새 결과로 덮는다(없으면 비운다)."""
         self._require(S.PLANNING)
         if not shorts:
             raise InvalidValue("숏폼이 하나 이상 있어야 한다")
@@ -560,6 +570,7 @@ class Project:
         if [s.index for s in shorts] != list(range(len(shorts))):
             raise InvalidValue("index는 0부터 순서대로여야 한다")
         self._shorts = tuple(shorts)
+        self._prompt_note = prompt_note
         self._move(S.RENDERING, now)
 
     def record_render(self, outputs: Mapping[str, str], now: datetime,
@@ -697,6 +708,11 @@ class Project:
     @property
     def prompt(self) -> str | None:
         return self._prompt
+
+    @property
+    def prompt_note(self) -> PromptNote | None:
+        """영상 프로젝트에서 plan이 지시 문장을 얼마나 따랐는지. 지시가 없거나 옛 작업자면 None."""
+        return self._prompt_note
 
     @property
     def show_place(self) -> bool:

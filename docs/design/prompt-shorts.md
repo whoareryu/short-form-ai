@@ -25,7 +25,7 @@
 - 지시는 만들 때만 받는다(1단계). 고치는 API는 두지 않는다(7장 결정 4).
 
 ### 2.2 plan payload (계약 변경)
-- `plan` payload에 `prompt: string | null`을 더한다. `_shared.plan_payload`가 `project.prompt`를 넣는다(없으면 `null`).
+- `plan` payload에 `prompt?: string`을 더한다. `_shared.plan_payload`가 지시가 있을 때만 `project.prompt`를 넣고, 없으면 키를 넣지 않는다(지금 payload와 바이트 단위로 같다).
 - 하위 호환:
   - 새 백엔드 → 옛 작업자: 작업자는 payload를 `payload.get(...)`으로만 읽어 모르는 키를 무시한다. 지시가 반영되지 않을 뿐 실패하지 않는다.
   - 옛 payload(키 없음, 재시도는 마지막 작업 payload를 그대로 쓴다) → 새 작업자: `null`로 읽는다.

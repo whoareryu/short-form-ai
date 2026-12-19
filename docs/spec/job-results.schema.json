@@ -81,12 +81,13 @@
       }
     },
     "plan": {
-      "description": "숏폼 1~max_shorts개(기본 5). 배열 순서가 index가 된다.",
+      "description": "숏폼 1~max_shorts개(기본 5). 배열 순서가 index가 된다. prompt_note는 payload prompt가 있을 때만 보낸다.",
       "type": "object",
       "additionalProperties": false,
       "required": ["shorts"],
       "properties": {
         "shorts": {"type": "array", "minItems": 1, "maxItems": 5, "items": {"$ref": "#/$defs/short"}},
+        "prompt_note": {"$ref": "#/$defs/prompt_note"},
         "llm_cost_usd": {"$ref": "#/$defs/llm_cost_usd"}
       }
     },
@@ -217,6 +218,16 @@
         "title": {"type": "string", "minLength": 1, "maxLength": 20},
         "cta": {"type": "string", "maxLength": 25},
         "seconds": {"type": "number", "minimum": 2.5, "maximum": 5, "default": 2.5}
+      }
+    },
+    "prompt_note": {
+      "description": "plan이 숏폼 지시 문장(payload prompt)을 얼마나 따랐는지(선택 키). followed: 지시대로, partial: 일부만(규칙과 부딪히거나 장면이 부족), unmet: 맞는 장면이 없어 평소대로. note는 해요체 한두 문장이고 공백만이면 안 된다. 형식이 틀리면 백엔드는 노트만 버리고(경고 로그, 원문은 남기지 않음) 작업은 완료한다.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "note"],
+      "properties": {
+        "status": {"enum": ["followed", "partial", "unmet"]},
+        "note": {"type": "string", "minLength": 1, "maxLength": 200}
       }
     },
     "post": {

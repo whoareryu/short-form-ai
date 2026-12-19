@@ -193,6 +193,54 @@ def test_nul_in_public_strings_is_422(client, storage):
     assert client.get(f"{PROJECTS}/{project_id}").json()["status"] == "awaiting_transcript_review"
 
 
+VIDEO = {"filename": "a.mp4", "content_type": "video/mp4", "size_bytes": 100}
+
+
+def test_create_project_with_prompt_returns_it(client, storage):
+    res = client.post(PROJECTS, json={**VIDEO, "prompt": "  웃긴 장면만 30초로 "})
+    assert res.status_code == 201
+    project = res.json()["project"]
+    assert project["prompt"] == "웃긴 장면만 30초로" and project["prompt_note"] is None
+    assert client.get(f"{PROJECTS}/{project['id']}").json()["prompt"] == "웃긴 장면만 30초로"
+    assert client.post(PROJECTS, json={**VIDEO, "prompt": "가" * 500}).status_code == 201
+    assert client.post(PROJECTS, json={**VIDEO, "prompt": "   "}).json()["project"]["prompt"] is None
+
+
+def test_create_project_without_prompt_key(client):
+    res = client.post(PROJECTS, json=VIDEO)
+    assert res.status_code == 201
+    assert res.json()["project"]["prompt"] is None and res.json()["project"]["prompt_note"] is None
+    assert client.post(PROJECTS, json={**VIDEO, "prompt": None}).json()["project"]["prompt"] is None
+
+
+def test_create_project_prompt_over_500_422(client):
+    assert client.post(PROJECTS, json={**VIDEO, "prompt": "가" * 501}).status_code == 422
+    assert client.post(PROJECTS, json={**VIDEO, "prompt": 3}).status_code == 422
+
+
+def test_create_project_prompt_nul_422(client):
+    assert client.post(PROJECTS, json={**VIDEO, "prompt": "웃긴\x00장면"}).status_code == 422
+
+
+def test_prompt_reaches_plan_and_prompt_note_is_in_response(client, storage):
+    res = client.post(PROJECTS, json={**VIDEO, "prompt": "사람 나오는 장면 위주로"})
+    project_id = res.json()["project"]["id"]
+    storage.sizes[f"projects/{project_id}/source"] = 100
+    client.post(f"{PROJECTS}/{project_id}/upload-complete")
+    complete(client, storage, claim(client), {"media_kind": "silent", "persons": []})
+    client.post(f"{PROJECTS}/{project_id}/protagonist", json={"person_ids": [], "blur_enabled": False})
+    complete(client, storage, claim(client), {"transcript": []})
+    job = claim(client)
+    assert job["kind"] == "plan" and job["payload"]["prompt"] == "사람 나오는 장면 위주로"
+    complete(client, storage, job, {
+        "shorts": [{"short_id": "sh1", "title": "t", "style": "full_subtitle", "start": 0, "end": 2,
+                    "edl": {"version": 1, "cuts": [{"start": 0, "end": 2}]}}],
+        "prompt_note": {"status": "partial", "note": "사람이 나온 장면이 적어 일부만 골랐어요"},
+    })
+    project = client.get(f"{PROJECTS}/{project_id}").json()
+    assert project["prompt_note"] == {"status": "partial", "note": "사람이 나온 장면이 적어 일부만 골랐어요"}
+
+
 def test_upload_complete_without_object_is_409(client):
     res = client.post(PROJECTS, json={"filename": "a.mp4", "content_type": "video/mp4", "size_bytes": 100})
     res = client.post(f"{PROJECTS}/{res.json()['project']['id']}/upload-complete")
