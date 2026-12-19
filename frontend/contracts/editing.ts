@@ -39,7 +39,9 @@ export type Person = { person_id: string; thumbnail_url: string; members: Person
 export type Project = {
   id: string;
   kind: ProjectKind;
-  prompt: string | null; // 사진 프로젝트의 프롬프트, 여행일지·브이로그의 메모. 영상 프로젝트는 null
+  prompt: string | null; // 사진 프로젝트의 프롬프트, 여행일지·브이로그의 메모, 영상 프로젝트의 숏폼 지시 문장(없으면 null)
+  /** 숏폼 구성(plan)이 지시 문장을 얼마나 따랐는지. 지시가 없거나 옛 작업자·형식 오류면 null */
+  prompt_note: PromptNote | null;
   show_place: boolean; // 여행일지·브이로그에서 도시 이름을 쓸지. 다른 종류는 false
   filename: string;
   content_type: string;
@@ -64,9 +66,16 @@ export type Project = {
   updated_at: string;
 };
 
+/** followed: 지시대로 골랐다. partial: 일부만 따랐다(규칙과 부딪힘, 맞는 장면 부족). unmet: 맞는 장면이 없어 평소대로 골랐다. note는 1~200자 */
+export type PromptNoteStatus = "followed" | "partial" | "unmet";
+export type PromptNote = { status: PromptNoteStatus; note: string };
+
 export type CreateProjectRequest = { filename: string; content_type: string; size_bytes: number };
-/** 영상 프로젝트 만들기. training_consent는 선택이고 기본 false다. */
-export type CreateVideoProjectRequest = CreateProjectRequest & { training_consent?: boolean };
+/**
+ * 영상 프로젝트 만들기. training_consent는 선택이고 기본 false다.
+ * prompt는 숏폼 지시 문장(선택, 500자 이하). 앞뒤 공백을 떼고 비면 null로 저장한다. 지시가 없으면 키를 보내지 않는다.
+ */
+export type CreateVideoProjectRequest = CreateProjectRequest & { training_consent?: boolean; prompt?: string };
 export type SetTrainingConsentRequest = { consent: boolean };
 export type CreatedProject = { project: Project; upload_url: string; upload_headers: Record<string, string> };
 
