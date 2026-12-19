@@ -533,7 +533,8 @@ def write_failed(dest: Path, attempts: list[dict]) -> None:
 
 # ---- 알림 ----
 
-def notify(text: str, run=subprocess.run, tool: Path = SLACK, log=print) -> None:
+def notify(text: str, run=subprocess.run, tool: Path | None = None, log=print) -> None:
+    tool = tool or SLACK  # 부를 때 읽는다(기본 인자로 묶으면 테스트·설정이 바꾼 SLACK을 보지 못한다)
     if not tool.is_file():
         log(f"경고: 슬랙 DM 도구가 없어 알리지 않는다({tool})")
         return
