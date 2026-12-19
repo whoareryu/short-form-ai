@@ -87,7 +87,7 @@ export function NicknameDialog({ current, required, onClose }: Props) {
           aria-labelledby={titleId}
           onKeyDown={onKeyDown}
           onClick={(e) => e.stopPropagation()}
-          className="flex w-full max-w-[440px] scene flex-col gap-[22px] rounded-2xl border border-line bg-white p-6 shadow-modal md:p-8"
+          className="flex w-full max-w-[440px] scene flex-col gap-[22px] rounded-2xl border border-line bg-surface p-6 shadow-modal md:p-8"
         >
           <div className="flex flex-col gap-2.5">
             <h2 id={titleId} className="m-0 font-head text-[24px] tracking-[-0.02em]">

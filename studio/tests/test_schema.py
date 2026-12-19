@@ -61,7 +61,7 @@ CHARACTER = {
     "voice": "supertonic:F1@1.15", "never": ["실존 인물 닮게", "의료·효능 주장", "다른 브랜드 언급"],
 }
 SERIES = {
-    "id": "s-morning-rescue", "title": "미나의 아침 구조대", "account": "@cutpick.devlog", "characters": ["ch-mina"],
+    "id": "s-morning-rescue", "title": "미나의 아침 구조대", "account": "@cutpick.ai", "characters": ["ch-mina"],
     "world": "매 화 아침 문제 하나를 제품 하나로 푼다", "rules": ["한 화 20초 이하"],
     "episodes": [{"n": 1, "concept_id": "c-20261217-50000004-01", "cliffhanger": "내일은 지각 직전"}],
 }

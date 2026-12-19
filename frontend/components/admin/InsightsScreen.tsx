@@ -180,7 +180,7 @@ function DailyBars({ daily }: { daily: DailyCount[] }) {
       {daily.map((d) => (
         <div key={d.day} title={`${d.day}: 프로젝트 ${total(d)}개`} className="group flex h-full min-w-0 flex-1 flex-col justify-end">
           <div
-            className="w-full rounded-t-[4px] bg-accent group-hover:opacity-80"
+            className="w-full rounded-t-[4px] border-t-2 border-accent bg-white/15 group-hover:bg-white/25"
             style={{ height: total(d) ? `${(total(d) / max) * 100}%` : "1px" }}
           />
         </div>

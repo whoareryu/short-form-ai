@@ -4,11 +4,14 @@ import type {
   ConfirmTranscriptRequest,
   CreatedPhotoProject,
   CreatedProject,
+  CreateDiaryProjectRequest,
   CreatePhotoProjectRequest,
   CreateTravelProjectRequest,
   CreateVideoProjectRequest,
   EditHookTitleRequest,
   EditSubtitleStyleRequest,
+  InputUploadUrls,
+  InputUploadUrlsRequest,
   MergePersonsRequest,
   MultipartUpload,
   Post,
@@ -40,6 +43,10 @@ export function projectLimitMessage(e: unknown): string | null {
 export const createProject = (req: CreateVideoProjectRequest) => api<CreatedProject>(P, post(req));
 export const createPhotoProject = (req: CreatePhotoProjectRequest) => api<CreatedPhotoProject>(`${P}/photo`, post(req));
 export const createTravelProject = (req: CreateTravelProjectRequest) => api<CreatedPhotoProject>(`${P}/travel`, post(req));
+export const createDiaryProject = (req: CreateDiaryProjectRequest) => api<CreatedPhotoProject>(`${P}/diary`, post(req));
+/** 업로드 전 입력 일부의 업로드 URL을 다시 받는다(만료됐거나 실패한 입력만 다시 올릴 때). */
+export const issueInputUploadUrls = (id: string, req: InputUploadUrlsRequest) =>
+  api<InputUploadUrls>(`${P}/${id}/input-upload-urls`, post(req));
 export const reissueUploadUrl = (id: string) => api<CreatedProject>(`${P}/${id}/upload-url`, post());
 export const completeUpload = (id: string) => api<Project>(`${P}/${id}/upload-complete`, post());
 export const startMultipartUpload = (id: string) => api<MultipartUpload>(`${P}/${id}/multipart-upload`, post());

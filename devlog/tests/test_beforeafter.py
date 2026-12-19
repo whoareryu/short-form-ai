@@ -26,7 +26,7 @@ def test_caption_layout():
         "원본 10분 → 숏폼 35초 ✂️\n\n"
         "노을만 골랐어요.\n\n"
         "긴 영상 한 편 넣으면 숏폼이 나오는 CutPick을 혼자 만들고 있어요.\n"
-        "매일 개발 일지는 @cutpick.devlog\n\n"
+        "매일 개발 일지는 @cutpick.ai\n\n"
         "#CutPick #개발일지 #숏폼편집 #영상편집자동화 #자동편집\n")
     assert "🎵" not in beforeafter.caption("x", "")  # 배경음악을 넣지 않는다
 

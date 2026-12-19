@@ -70,7 +70,7 @@ export function Steps() {
             <li key={s.title}>
               <Reveal className="h-full">
               <div className="rv-card h-full" style={v({ "--d": `${i * 80}ms` })}>
-              <Tilt className="h-full rounded-2xl" bodyClassName="flex h-full flex-col overflow-hidden border border-line bg-white shadow-[0_1px_2px_rgb(15_23_42/0.04),0_8px_24px_-16px_rgb(15_23_42/0.12)]">
+              <Tilt className="h-full rounded-2xl" bodyClassName="flex h-full flex-col overflow-hidden border border-line bg-surface shadow-[0_1px_2px_rgb(15_23_42/0.04),0_8px_24px_-16px_rgb(15_23_42/0.12)]">
               <span aria-hidden="true" className={`block h-1.5 ${s.bar}`} />
               <div className="flex flex-1 flex-col gap-5 p-5">
                 <div className="flex flex-1 flex-col gap-2.5">
@@ -123,15 +123,15 @@ function Person({ className, head = "bg-[#94a3b8]", body = "bg-[#64748b]" }: { c
 function UploadMock() {
   return (
     <div className="flex h-full flex-col gap-2.5 p-3">
-      <div className="flex flex-1 flex-col items-center justify-center gap-2 rounded-lg border-[1.5px] border-dashed border-line-strong/50 bg-white">
+      <div className="flex flex-1 flex-col items-center justify-center gap-2 rounded-lg border-[1.5px] border-dashed border-line-strong/50 bg-surface">
         <span className="rv-bob grid size-9 place-items-center rounded-full bg-accent-soft text-accent-text" style={v({ "--d": "300ms" })}>
           <Glyph d={UPLOAD} />
         </span>
-        <span className="rv-pop rounded-md bg-accent px-2.5 py-1 text-[11px] font-bold text-white" style={v({ "--d": "180ms" })}>
+        <span className="rv-pop rounded-md bg-accent px-2.5 py-1 text-[11px] font-bold text-accent-ink" style={v({ "--d": "180ms" })}>
           영상 선택
         </span>
       </div>
-      <div className="rv-rise flex flex-col gap-1.5 rounded-lg border border-line bg-white px-2.5 py-2" style={v({ "--d": "260ms" })}>
+      <div className="rv-rise flex flex-col gap-1.5 rounded-lg border border-line bg-surface px-2.5 py-2" style={v({ "--d": "260ms" })}>
         <div className="flex items-center gap-2 text-[11px]">
           <span className="text-fg-muted">
             <Glyph d={FILM} className="size-3.5" />
@@ -160,7 +160,7 @@ function EditMock() {
         <span className="rv-grow-x absolute inset-y-0 left-0 w-[39%] bg-black/55" style={v({ "--d": "650ms" })} />
         <span className="rv-grow-x-r absolute inset-y-0 right-0 w-[29%] bg-black/55" style={v({ "--d": "650ms" })} />
         <span className="rv-slide absolute inset-y-0 left-[39%] w-[32%] rounded-[2px] border-2 border-accent" style={v({ "--d": "150ms", "--from": "-110%" })}>
-          <span className="absolute left-1 top-1 rounded-[3px] bg-accent px-1 font-mono text-[9px] font-semibold leading-[1.5] text-white">9:16</span>
+          <span className="absolute left-1 top-1 rounded-[3px] bg-accent px-1 font-mono text-[9px] font-semibold leading-[1.5] text-accent-ink">9:16</span>
         </span>
       </div>
       <div className="relative h-6 rounded-[4px] bg-white/[0.05] bg-[repeating-linear-gradient(90deg,transparent_0_13px,rgb(255_255_255/0.05)_13px_14px)]">
@@ -176,7 +176,7 @@ function EditMock() {
           />
         ))}
         <span className="rv-sweep absolute -bottom-1 -top-1 left-0 right-0" style={v({ "--d": "500ms", "--from": "-78%" })}>
-          <span className="absolute inset-y-0 left-[78%] w-0.5 -translate-x-1/2 bg-white" />
+          <span className="absolute inset-y-0 left-[78%] w-0.5 -translate-x-1/2 bg-accent" />
         </span>
       </div>
     </div>
@@ -187,23 +187,23 @@ function EditMock() {
 function CheckMock() {
   return (
     <div className="flex h-full flex-col gap-2.5 p-3">
-      <div className="grid grid-cols-4 gap-1.5 rounded-lg border border-line bg-white p-2">
+      <div className="grid grid-cols-4 gap-1.5 rounded-lg border border-line bg-surface p-2">
         {[0, 1, 2, 3].map((i) => (
           <span
             key={i}
-            className={`rv-rise relative aspect-square overflow-hidden rounded-md bg-media ${i === 1 ? "ring-2 ring-accent ring-offset-1 ring-offset-white" : ""}`}
+            className={`rv-rise relative aspect-square overflow-hidden rounded-md bg-media ${i === 1 ? "ring-2 ring-accent ring-offset-1 ring-offset-surface" : ""}`}
             style={v({ "--d": `${100 + i * 70}ms` })}
           >
             <Person className="inset-x-[18%] bottom-0 top-[18%]" head={i === 1 ? "bg-[#cbd5e1]" : "bg-[#94a3b8]"} />
             {i === 1 && (
-              <span className="rv-pop absolute right-0.5 top-0.5 grid size-3.5 place-items-center rounded-full bg-accent text-white" style={v({ "--d": "520ms" })}>
+              <span className="rv-pop absolute right-0.5 top-0.5 grid size-3.5 place-items-center rounded-full bg-accent text-accent-ink" style={v({ "--d": "520ms" })}>
                 <Glyph d={CHECK} className="size-2.5" />
               </span>
             )}
           </span>
         ))}
       </div>
-      <div className="flex flex-1 flex-col justify-center gap-2 rounded-lg border border-line bg-white px-2.5 py-2 text-[11px] leading-[1.4]">
+      <div className="flex flex-1 flex-col justify-center gap-2 rounded-lg border border-line bg-surface px-2.5 py-2 text-[11px] leading-[1.4]">
         <div className="rv-rise flex items-baseline gap-2" style={v({ "--d": "380ms" })}>
           <span className="font-mono tabular-nums text-fg-muted">00:03</span>
           <span className="text-fg">여기가 제일 재밌어요</span>
@@ -244,9 +244,9 @@ function ResultMock() {
           </span>
         ))}
       </div>
-      <div className="rv-rise flex items-center justify-between gap-2 rounded-lg border border-line bg-white px-2.5 py-1.5" style={v({ "--d": "520ms" })}>
+      <div className="rv-rise flex items-center justify-between gap-2 rounded-lg border border-line bg-surface px-2.5 py-1.5" style={v({ "--d": "520ms" })}>
         <span className="text-[11px] font-semibold text-fg">숏폼 3개 준비됨</span>
-        <span style={v({ "--d": "760ms" })} className="rv-pop inline-flex items-center gap-1 rounded-md bg-accent px-2 py-1 text-[10px] font-bold text-white">
+        <span style={v({ "--d": "760ms" })} className="rv-pop inline-flex items-center gap-1 rounded-md bg-accent px-2 py-1 text-[10px] font-bold text-accent-ink">
           <Glyph d={DOWNLOAD} className="size-3" />
           내려받기
         </span>

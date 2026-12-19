@@ -16,8 +16,8 @@ const CONTROL =
  * 미디어 빈을 누르면 그 숏폼으로 바뀐다. 움직임 줄이기 설정이면 영상을 틀지 않고 포스터와 구간 시작에 선 재생 헤드를 보인다.
  * 반복 재생이라 멈춤 단추를 둔다(누르면 저절로 다시 틀지 않는다. 움직임 줄이기 설정에서도 재생을 누르면 튼다).
  * 3D(2026-12-17 지시서): 창 전체가 비스듬히(rotateX 4deg, rotateY -8deg) 떠 있고 히어로 섹션 위 마우스를 따라 돈다(Tilt hero).
- * 안쪽은 translateZ로 층을 나눈다: 미디어 빈·타임라인(--depth-1) < 재생 조작·제목(--depth-2) < 9:16 모니터(--depth-3, 파란 빛 테두리).
- * 재생하는 동안 A1 파형이 박자처럼 오르내리고, 재생한 만큼 파형에 옅은 파랑이 차며, 제목 아래 자막 진행 막대가 찬다.
+ * 안쪽은 translateZ로 층을 나눈다: 미디어 빈·타임라인(--depth-1) < 재생 조작·제목(--depth-2) < 9:16 모니터(--depth-3, 노란 빛 테두리).
+ * 재생하는 동안 A1 파형이 박자처럼 오르내리고, 재생한 만큼 파형에 옅은 노랑이 차며, 제목 아래 자막 진행 막대가 찬다.
  */
 const SOURCE = 600; // 10분 원본
 const FPS = 30;
@@ -161,8 +161,8 @@ export function HeroDeck() {
               <span className="rounded-md border border-line-strong px-1.5 py-0.5 leading-none text-fg-muted">자막</span>
             </span>
           </div>
-          {/* 9:16 모니터: 가장 앞 층. 파란 빛 테두리와 아래 번짐으로 판에서 떠 보인다. */}
-          <div className="z-d3 relative aspect-[9/16] w-[min(60%,15rem)] overflow-hidden rounded-xl bg-media shadow-[0_0_0_1px_rgb(96_165_250/0.35),0_18px_40px_-12px_rgb(37_99_235/0.55),0_30px_60px_-20px_rgb(0_0_0/0.6)]">
+          {/* 9:16 모니터: 가장 앞 층. 노란 빛 테두리와 아래 번짐으로 판에서 떠 보인다. */}
+          <div className="z-d3 relative aspect-[9/16] w-[min(60%,15rem)] overflow-hidden rounded-xl bg-media shadow-[0_0_0_1px_rgb(242_193_78/0.35),0_18px_40px_-12px_rgb(0_0_0/0.7),0_30px_60px_-20px_rgb(0_0_0/0.6)]">
             <video
               key={clip.name}
               ref={video}
@@ -180,7 +180,7 @@ export function HeroDeck() {
               <source src={`/landing/${clip.name}.webm`} type="video/webm" />
               <source src={`/landing/${clip.name}.mp4`} type="video/mp4" />
             </video>
-            <span className="pointer-events-none absolute left-2 top-2 rounded-md bg-cobalt px-1.5 py-1 text-[11px] font-bold leading-none text-white">
+            <span className="pointer-events-none absolute left-2 top-2 rounded-md bg-accent px-1.5 py-1 text-[11px] font-bold leading-none text-accent-ink">
               숏폼
             </span>
             <span className="pointer-events-none absolute bottom-2 right-2 rounded-md bg-black/60 px-1.5 py-1 font-mono text-[11px] leading-none tabular-nums text-white backdrop-blur-sm">
@@ -279,13 +279,13 @@ export function HeroDeck() {
                 );
               })}
             </svg>
-            {/* 재생 헤드(흰색): 고른 구간 안을 미리보기 재생에 맞춰 지나간다 */}
+            {/* 재생 헤드(강조 노랑): 고른 구간 안을 미리보기 재생에 맞춰 지나간다 */}
             <span className="pointer-events-none absolute inset-y-0" style={{ left: pct(range.start), width: span(range) }}>
-              {/* 재생한 만큼 A1에 옅은 파랑이 찬다 */}
+              {/* 재생한 만큼 A1에 옅은 노랑이 찬다 */}
               <span ref={fill} className="absolute bottom-0 left-0 h-7 w-full origin-left rounded-[3px] bg-accent-text/25" style={{ transform: "scaleX(0)" }} />
               <span ref={head} className="absolute inset-0 block">
-                <span className="absolute -bottom-0.5 top-[16px] left-0 w-0.5 -translate-x-1/2 bg-white" />
-                <span className="absolute left-0 top-[11px] size-2.5 -translate-x-1/2 rotate-45 rounded-[2px] bg-white" />
+                <span className="absolute -bottom-0.5 top-[16px] left-0 w-0.5 -translate-x-1/2 bg-accent" />
+                <span className="absolute left-0 top-[11px] size-2.5 -translate-x-1/2 rotate-45 rounded-[2px] bg-accent" />
               </span>
             </span>
           </div>

@@ -12,7 +12,7 @@ import { Tilt } from "@/components/landing/Tilt";
  * - 움직임 줄이기 설정: 저절로 틀지 않는다.
  * - 어느 경우든 미리보기를 누르면(키보드 Enter·Space 포함) 재생과 멈춤이 바뀐다. 누른 상태는 마우스가 떠날 때까지(터치는 다시 누를 때까지) 지킨다.
  * 3D(2026-12-17 지시서): 마우스를 올리거나 키보드로 포커스하면 카드가 8px 떠오르며 18px 앞으로 나오고 포인터 쪽으로 최대 7deg 기운다(Tilt card).
- * 그때 재생 표시가 파랗게 커지고(튀는 이징), 영상은 카드 안에서 살짝 확대된다.
+ * 그때 재생 표시가 노랗게 커지고(튀는 이징), 영상은 카드 안에서 살짝 확대된다.
  */
 export function GalleryCard({ clip, origin }: { clip: Clip; origin: string }) {
   const video = useRef<HTMLVideoElement>(null);
@@ -87,7 +87,7 @@ export function GalleryCard({ clip, origin }: { clip: Clip; origin: string }) {
           {badges.map((b, i) => (
             <span
               key={b}
-              className={`rounded-md px-1.5 py-1 text-[11px] font-bold leading-none md:text-xs ${i === 0 ? "bg-cobalt text-white" : "bg-black/60 text-white backdrop-blur-sm"}`}
+              className={`rounded-md px-1.5 py-1 text-[11px] font-bold leading-none md:text-xs ${i === 0 ? "bg-accent text-accent-ink" : "bg-black/60 text-white backdrop-blur-sm"}`}
             >
               {b}
             </span>

@@ -26,5 +26,5 @@ for i, (title, body) in enumerate(slides, 1):
     tb = d.multiline_textbbox((80, 540), title, font=ft, spacing=24)
     d.multiline_text((80, tb[3] + 80), body, font=fs, fill=SUB, spacing=20)
     if i == len(slides):
-        d.text((80, H - 140), "@cutpick.devlog", font=fs, fill=Y)
+        d.text((80, H - 140), "@cutpick.ai", font=fs, fill=Y)
     im.save(f"{out}/card-{i:02d}.jpg", quality=92)
