@@ -18,7 +18,7 @@ from apps.instagram.app.ports.input.autoreply_use_cases import ReceiveWebhook, S
 from apps.instagram.app.ports.output.message_sender import MessageSender
 from apps.instagram.app.ports.output.reply_log import ReplyLog
 from apps.instagram.app.use_cases.autoreply_use_cases import ReceiveWebhookService, SendRepliesService
-from apps.instagram.domain.value_objects.reply_texts import ReplyTexts
+from apps.instagram.domain.value_objects.reply_texts import KeywordReply, ReplyTexts
 from core.matrix.grid_keymaker_secret_manager import get_settings
 from core.matrix.grid_oracle_database_manager import SessionDep, get_session_factory
 
@@ -47,7 +47,8 @@ ConfigDep = Annotated[InstagramConfig | None, Depends(get_instagram_config)]
 @lru_cache(maxsize=1)
 def load_reply_texts() -> ReplyTexts:
     data = json.loads(REPLIES_FILE.read_text(encoding="utf-8"))
-    return ReplyTexts(tuple(data["keywords"]), data["keyword_reply"], data["default_dm_reply"])
+    pairs = tuple(KeywordReply(tuple(kr["keywords"]), kr["reply"]) for kr in data["keyword_replies"])
+    return ReplyTexts(pairs, data["default_dm_reply"])
 
 
 def get_receive_webhook(session: SessionDep, config: ConfigDep) -> ReceiveWebhook:

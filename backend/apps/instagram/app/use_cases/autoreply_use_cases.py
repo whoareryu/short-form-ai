@@ -1,6 +1,6 @@
 """인스타 자동 응답(docs/design/instagram-autoreply.md).
 
-댓글에 키워드가 있으면 비공개 답장, DM은 같은 사람에게 24시간에 한 번(키워드면 키워드 문구, 아니면 기본 문구).
+댓글에 키워드가 있으면 비공개 답장, DM은 같은 사람에게 24시간에 한 번(키워드면 그 키워드의 문구, 아니면 기본 문구).
 echo와 우리 계정이 쓴 것은 기록하지 않고 넘긴다. 같은 원본 id는 기록의 유일 키로 한 번만 처리한다.
 """
 
@@ -29,13 +29,13 @@ class ReceiveWebhookService(ReceiveWebhook):
         self._own_id = own_id
 
     def _reply_text(self, event: IncomingEvent) -> str | None:
-        matched = self._texts.matches(event.text)
+        keyword_reply = self._texts.reply_for(event.text)
         if event.kind == ReplyKind.COMMENT:
-            return self._texts.keyword_reply if matched else None
+            return keyword_reply
         self._log.lock_sender(event.sender_id)
         if self._log.dm_replied_since(event.sender_id, self._clock.now() - DM_EVERY):
             return None
-        return self._texts.keyword_reply if matched else self._texts.default_dm_reply
+        return keyword_reply or self._texts.default_dm_reply
 
     def execute(self, events: list[IncomingEvent]) -> list[OutgoingReply]:
         out: list[OutgoingReply] = []

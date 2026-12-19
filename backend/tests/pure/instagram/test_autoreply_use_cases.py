@@ -8,12 +8,13 @@ import pytest
 from apps.instagram.app.dtos.webhook_dtos import IncomingEvent
 from apps.instagram.app.use_cases.autoreply_use_cases import ReceiveWebhookService, SendRepliesService
 from apps.instagram.domain.value_objects.reply_kind import ReplyKind, ReplyResult
-from apps.instagram.domain.value_objects.reply_texts import ReplyTexts
+from apps.instagram.domain.value_objects.reply_texts import KeywordReply, ReplyTexts
 from tests.pure.instagram.fakes import FakeReplyLog, FakeSender, FixedClock
 
 NOW = datetime(2027, 1, 10, 12, tzinfo=UTC)
 OWN = "17840000000000001"
-TEXTS = ReplyTexts(keywords=("컷픽", "자료"), keyword_reply="자료 안내", default_dm_reply="기본 안내")
+TEXTS = ReplyTexts(keyword_replies=(KeywordReply(("기능",), "기능 안내"), KeywordReply(("구조",), "구조 안내"),
+                                    KeywordReply(("컷픽", "자료"), "자료 안내")), default_dm_reply="기본 안내")
 
 
 def comment(cid: str, text: str, sender: str = "u1") -> IncomingEvent:
@@ -39,16 +40,45 @@ def receive(log, events, at=NOW):
 
 @pytest.mark.parametrize("text", ["컷픽", "자료 주세요", "컷 픽 궁금", "CutPick 자 료!"])
 def test_keyword_ignores_spaces_and_case(text):
-    assert ReplyTexts(keywords=("컷픽", "자료", "cutpick"), keyword_reply="a", default_dm_reply="b").matches(text)
+    texts = ReplyTexts(keyword_replies=(KeywordReply(("컷픽", "자료", "cutpick"), "a"),), default_dm_reply="b")
+    assert texts.reply_for(text) == "a"
 
 
 def test_keyword_no_match():
-    assert not TEXTS.matches("좋은 영상이네요")
+    assert TEXTS.reply_for("좋은 영상이네요") is None
+
+
+@pytest.mark.parametrize(("text", "reply"), [("기 능", "기능 안내"), ("구조 궁금해요", "구조 안내"), ("자료", "자료 안내")])
+def test_each_keyword_gets_its_own_reply(text, reply):
+    assert TEXTS.reply_for(text) == reply
+
+
+@pytest.mark.parametrize("text", ["자료 구조 기능 주세요", "기능 자료", "컷픽 기능"])
+def test_several_keywords_pick_first_in_file_order(text):
+    """글 안의 위치가 아니라 replies.json 순서상 먼저 나오는 키워드의 문구를 쓴다."""
+    assert TEXTS.reply_for(text) == "기능 안내"
 
 
 def test_texts_reject_over_1000_bytes():
+    with pytest.raises(ValueError):  # 3바이트 * 334 = 1002
+        ReplyTexts(keyword_replies=(KeywordReply(("자료",), "가" * 334),), default_dm_reply="b")
     with pytest.raises(ValueError):
-        ReplyTexts(keywords=("자료",), keyword_reply="가" * 334, default_dm_reply="b")  # 3바이트 * 334 = 1002
+        ReplyTexts(keyword_replies=(KeywordReply(("자료",), "a"),), default_dm_reply="가" * 334)
+
+
+@pytest.mark.parametrize("pairs", [(), ((" ",), "a"), (("자료",), " ")])
+def test_texts_reject_empty_keywords_or_reply(pairs):
+    with pytest.raises(ValueError):
+        ReplyTexts(keyword_replies=(KeywordReply(*pairs),) if pairs else (), default_dm_reply="b")
+
+
+def test_comment_gets_reply_of_its_keyword(log):
+    out = receive(log, [comment("c1", "구조"), comment("c2", "기능!")])
+    assert [(o.source_id, o.text) for o in out] == [("c1", "구조 안내"), ("c2", "기능 안내")]
+
+
+def test_dm_gets_reply_of_its_keyword(log):
+    assert [o.text for o in receive(log, [dm("m1", "구조 알려 주세요")])] == ["구조 안내"]
 
 
 def test_comment_with_keyword_sends_private_reply(log):
