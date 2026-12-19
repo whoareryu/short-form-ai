@@ -1,5 +1,6 @@
 import contextlib
 import json
+from pathlib import Path
 
 import pytest
 
@@ -209,7 +210,23 @@ def test_moods_cover_every_source_and_exist():
     from render.music import _TRACKS
     assert set(beforeafter.MOODS) == set(beforeafter.SOURCE_CREDITS) and beforeafter.MOODS["ba-namsan-timelapse"] == "calm"
     assert set(beforeafter.MOODS.values()) <= set(_TRACKS)
-    assert {name for name, _ in _TRACKS.values()} == set(beforeafter.MUSIC_CREDITS)
+    tracks = [t for ts in _TRACKS.values() for t in ts]
+    assert {t.name for t in tracks if not t.credit} == set(beforeafter.MUSIC_CREDITS)
+    for t in tracks:  # 어떤 곡이 골려도 끝 크레딧 음악 줄이 그 곡의 라이선스대로 나온다
+        line = beforeafter.end_credit(CREDIT, Path("music") / t.name).split("\n")[-1]
+        assert line == (t.credit or f"음악: {beforeafter.MUSIC_CREDITS[t.name]}")
+        assert ("CC BY" in line) == bool(t.credit) and ("CC0" in line) == (not t.credit)
+
+
+def test_cc_by_music_is_credited_as_cc_by(tmp_path):
+    """분위기의 CC0 곡이 없어 CC BY 곡이 골리면 끝 크레딧과 메타데이터 모두 CC BY로 적는다."""
+    env = Env(tmp_path, shorts=("short-1",))
+    env.track = tmp_path / "music" / "day-bird.mp3"
+    meta = reelqueue._meta(env.run()[0])
+    assert meta["audio"]["music"] == {"mood": "calm", "file": "day-bird.mp3", "license": "CC BY"}
+    assert env.reels[-1]["music"] == (env.track, 6.0)
+    assert beforeafter.end_credit(CREDIT, env.track).endswith(
+        '\n음악 "Day Bird" by Broke For Free (CC BY 3.0, 편집됨) · freemusicarchive.org')
 
 
 def test_build_skips_shorts_without_edl(tmp_path, capsys):

@@ -27,7 +27,7 @@ from pathlib import Path
 from devlog import ROOT, reelqueue
 from devlog.sources import SOURCE_CREDITS, WATERMARK, watermark_free
 from llm.claude_cli import LlmError, LlmOutputError, run_claude
-from render.music import track_for
+from render.music import credit_for, track_for
 from runner.gpu_lock import gpu_lock_wait
 from studio.wording import COPY_RULES, MAX_HOOK, body_problems, line_problems, reel_audio
 from tts.voice import load_reel_voice
@@ -49,9 +49,11 @@ FALLBACK_TITLE = "긴 영상에서 고른 장면이에요"
 # 음성이 없는 편의 배경음악 분위기(worker render.music: calm, bright, upbeat). 없는 원본은 calm
 MOODS = {"silent-camping": "calm", "silent-barcelona": "bright", "ba-wicklow-mountains": "calm",
          "ba-flowers-macro": "calm", "ba-namsan-timelapse": "calm"}
-# 곡 파일 → 끝 크레딧 음악 줄(CC0라 표기 의무는 없지만 예전 캡션 🎵 줄처럼 밝힌다. 출처는 worker/assets/music/LICENSES.txt)
+# CC0 곡 파일 → 끝 크레딧 음악 줄(표기 의무는 없지만 예전 캡션 🎵 줄처럼 밝힌다. 출처는 worker/assets/music/LICENSES.txt).
+# CC BY 곡은 render.music.credit_for 문구를 그대로 쓴다
 MUSIC_CREDITS = {"projector-screen.mp3": "HoliznaCC0, Projector Screen · CC0",
-                 "doodles.mp3": "HoliznaCC0, Doodles · CC0", "pop-city.mp3": "Komiku, Pop City · CC0"}
+                 "doodles.mp3": "HoliznaCC0, Doodles · CC0", "pop-city.mp3": "Komiku, Pop City · CC0",
+                 "go-to-the-picnic.mp3": "Loyalty Freak Music, Go to the Picnic · CC0"}
 NO_MUSIC = "배경음악 파일이 없다(worker/scripts/fetch_music.sh). 음성 없는 편은 무음으로 만들지 않는다"
 NATIVE = ("한", "두", "세", "네", "다섯", "여섯", "일곱", "여덟", "아홉", "열", "열한", "열두", "열세", "열네",
           "열다섯", "열여섯", "열일곱", "열여덟", "열아홉", "스무")  # 문구 속 고유어 장면 수(숫자 대조)
@@ -94,11 +96,11 @@ def caption(label: str, blurb: str, title: str = "") -> str:
 
 def end_credit(credit: str, music: Path | None = None) -> str:
     """마무리 카드 아래 CC BY 표기 두 줄: 제작자·제목, 원본 주소·라이선스·편집됨. credit은 SOURCE_CREDITS 형식
-    ("제작자, 제목 · 주소 · 라이선스"). 배경음악을 깔면 음악 줄을 하나 더한다."""
+    ("제작자, 제목 · 주소 · 라이선스"). 배경음악을 깔면 음악 줄을 하나 더한다(CC BY 곡은 credit_for 문구)."""
     who, url, license_ = (part.strip() for part in credit.rsplit(" · ", 2))
     text = f"원본: {who}\n{url} · {license_} · CutPick으로 편집됨"
     if music is not None:
-        text += f"\n음악: {MUSIC_CREDITS.get(music.name, music.stem + ' · CC0')}"
+        text += "\n" + (credit_for(music) or f"음악: {MUSIC_CREDITS.get(music.name, music.stem + ' · CC0')}")
     return text
 
 
@@ -259,7 +261,8 @@ def render(source: Path, segments: list[dict], out: Path, copy: dict, credit: st
                           "screen": f"CutPick이 고른 원본 장면 {len(segments)}개를 크로스페이드로 이음"},
                          {"from": round(body, 2), "to": round(body + outro, 2), "text": " / ".join(copy["outro"])}],
             "audio": {**reel_audio([], voiced=bool(plan)),
-                      "music": {"mood": mood, "file": bed[0].name, "license": "CC0"} if bed else False},
+                      "music": {"mood": mood, "file": bed[0].name,
+                                "license": "CC BY" if credit_for(bed[0]) else "CC0"} if bed else False},
             "reel_seconds": round(body + outro, 2)}
 
 
