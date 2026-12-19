@@ -1,0 +1,13 @@
+# 매일 설명 릴스 한 편(게시하지 않는다). 사용자 단위(sudo 없음): cp harness/deploy/cutpick-explainer-daily.* ~/.config/systemd/user/
+# → systemctl --user daemon-reload → systemctl --user enable --now cutpick-explainer-daily.timer
+# 로그: journalctl --user -u cutpick-explainer-daily. 손으로 한 번: systemctl --user start cutpick-explainer-daily
+[Unit]
+Description=CutPick 매일 설명 릴스 만들기
+After=network-online.target
+
+[Service]
+Type=oneshot
+Environment=PATH=/home/whoareryu/.local/bin:/usr/local/bin:/usr/bin:/bin
+WorkingDirectory=/home/whoareryu/srv/short-form
+ExecStart=/home/whoareryu/srv/short-form/harness/tools/explainer_daily.sh
+TimeoutStartSec=2h

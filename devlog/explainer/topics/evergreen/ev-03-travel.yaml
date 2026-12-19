@@ -1,0 +1,87 @@
+# 매일 릴스 늘 쓸 수 있는 주제 3: /travel 여행일지.
+# 사실 근거: frontend/components/landing/categories.ts(여행 사진·짧은 영상 3~20개와 메모, 찍은 순서대로 이은 15~60초
+# 세로 영상, 날짜별 여행 일기, 위치는 도시 이름만, 주인공이 아닌 얼굴은 기본으로 흐리게),
+# frontend/components/screens/DiaryScreen.tsx("좌표는 저장하지 않아요"), docs/design/travel-diary.md.
+kind: reel
+hook: 여행 사진 올리면 세 가지가 끝나요
+big_hook: true
+source: 근거 · cutpick.co.kr 여행일지 화면
+voice_seed: 0
+progress:
+  - {label: 순서, at: 1}
+  - {label: 일기, at: 2}
+  - {label: 도시, at: 3}
+lines:
+  - text: 여행 사진 올리면 세 가지가 끝나요
+  - text: 하나, 찍은 순서대로 영상을 이어요
+  - text: 둘, 날짜별로 여행 일기를 써요
+  - text: 셋, 위치는 도시 이름만 써요
+  - text: 주인공 말고 다른 얼굴은 흐려 줘요
+  - text: 댓글에 '여행' 남기면 자료 드려요
+    say: 댓글에 여행 남기면 자료 드려요
+  - text: 프로필 링크에서 CutPick 써 보세요
+scenes:
+  - kind: title
+    lines: [0]
+    image: capture:c-travel
+    width: 560
+    view_h: 720
+    scroll: 0
+    y: 1010
+  - kind: screen
+    lines: [1]
+    image: capture:travel
+    width: 600
+    view_h: 780
+    scroll: 0
+    y: 820
+    chips:
+      - {text: 사진·영상 3~20개, x: 540, y: 1258, at: [1, 0.2], accent: true}
+  - kind: screen
+    lines: [2]
+    image: capture:c-travel
+    width: 600
+    view_h: 780
+    scroll: 0.4
+    y: 820
+  - kind: screen
+    lines: [3]
+    image: capture:travel
+    width: 600
+    view_h: 780
+    scroll: 0.5
+    y: 820
+  - kind: screen
+    lines: [4]
+    image: worker/out/screens/auto/protagonist.png
+    width: 600
+    view_h: 780
+    scroll: 0
+    y: 820
+  - kind: screen
+    lines: [5, 6]
+    image: capture:c-travel
+    width: 600
+    view_h: 860
+    scroll: 0
+    y: 760
+    chips:
+      - {text: 댓글 키워드 · 여행, x: 330, y: 1258, at: [5, 0.0]}
+      - {text: 프로필 링크 · cutpick.co.kr, x: 720, y: 1258, at: [6, 0.0], accent: true}
+caption: |
+  여행 사진을 올리면 세 가지가 끝나요.
+  1. 찍은 순서대로 이은 15~60초 세로 영상이 나와요.
+  2. 날짜별로 정리한 여행 일기를 써요.
+  3. 위치는 도시 이름만 쓰고 좌표는 저장하지 않아요.
+  주인공이 아닌 얼굴은 기본으로 흐리게 가려요.
+  댓글에 '여행'이라고 남기면 정리한 자료를 DM으로 보내 드려요.
+  바로 써 보려면 프로필 링크에서 CutPick을 열어 보세요.
+keyword: 여행
+dm: |
+  CutPick 여행일지 만들기를 정리해 보내 드려요.
+  1. 여행 사진·짧은 영상 3~20개와 짧은 메모를 올려요. 영상 하나는 3분·2GB 이하예요.
+  2. 찍은 순서대로 이은 15~60초 세로 영상과 날짜별 여행 일기를 드려요.
+  3. 위치는 도시 이름(예: 부산)만 쓰고 좌표는 저장하지 않아요. 끌 수도 있어요.
+  4. 주인공이 아닌 얼굴과 번호판은 기본으로 흐리게 가려요. 놓칠 수 있으니 결과를 확인해 주세요.
+  써 보기: https://cutpick.co.kr
+hashtags: ["#CutPick", "#여행일지", "#여행브이로그", "#AI영상편집", "#여행기록"]

@@ -1,0 +1,88 @@
+# 매일 릴스 늘 쓸 수 있는 주제 1: /video 올리기 전 확인할 두 가지.
+# 사실 근거: frontend/components/upload/check.ts(길이 30분·1080p 이하, 넘으면 올리기 전에 이유와 "편집 앱에서 자르고
+# 1080p로 내보낸 뒤 다시 올려 주세요"), frontend/components/landing/categories.ts(숏폼 2~5편, 자막 포함).
+kind: reel
+hook: 영상 올리기 전, 두 가지만 보세요
+big_hook: true
+source: 근거 · cutpick.co.kr 영상 올리기 화면
+voice_seed: 0
+progress:
+  - {label: 길이, at: 1}
+  - {label: 화질, at: 2}
+  - {label: 받기, at: 4}
+lines:
+  - text: 영상 올리기 전, 두 가지만 보세요
+  - text: 하나, 길면 편집 앱에서 잘라 올려요
+  - text: 둘, 화질이 높으면 낮춰서 내보내요
+  - text: 안 맞으면 올리기 전에 알려 줘요
+  - text: 맞으면 숏폼 여러 편이 나와요
+  - text: 댓글에 '영상' 남기면 자료 드려요
+    say: 댓글에 영상 남기면 자료 드려요
+  - text: 프로필 링크에서 CutPick 써 보세요
+scenes:
+  - kind: title
+    lines: [0]
+    image: capture:video
+    width: 560
+    view_h: 720
+    scroll: 0
+    y: 1010
+  - kind: screen
+    lines: [1]
+    image: worker/out/screens/auto/upload.png
+    width: 600
+    view_h: 780
+    scroll: 0
+    y: 820
+    chips:
+      - {text: 30분 이하, x: 540, y: 1258, at: [1, 0.2], accent: true}
+  - kind: screen
+    lines: [2]
+    image: capture:video
+    width: 600
+    view_h: 780
+    scroll: 0.35
+    y: 820
+    chips:
+      - {text: 1080p 이하, x: 540, y: 1258, at: [2, 0.2], accent: true}
+  - kind: screen
+    lines: [3]
+    image: worker/out/screens/auto/upload.png
+    width: 600
+    view_h: 780
+    scroll: 0.3
+    y: 820
+  - kind: screen
+    lines: [4]
+    image: worker/out/screens/auto/result.png
+    width: 600
+    view_h: 780
+    scroll: 0
+    y: 820
+  - kind: screen
+    lines: [5, 6]
+    image: capture:c-shorts
+    width: 600
+    view_h: 860
+    scroll: 0
+    y: 760
+    chips:
+      - {text: 댓글 키워드 · 영상, x: 330, y: 1258, at: [5, 0.0]}
+      - {text: 프로필 링크 · cutpick.co.kr, x: 720, y: 1258, at: [6, 0.0], accent: true}
+caption: |
+  영상 올리기 전, 두 가지만 보세요.
+  1. 길이는 30분 이하예요. 길면 편집 앱에서 잘라서 올려요.
+  2. 화질은 1080p 이하예요. 높으면 1080p로 내보내서 올려요.
+  안 맞으면 올리기 전에 무엇이 안 맞는지 알려 줘요.
+  맞으면 9:16 숏폼 2~5편이 자막과 함께 나와요.
+  댓글에 '영상'이라고 남기면 정리한 자료를 DM으로 보내 드려요.
+  바로 써 보려면 프로필 링크에서 CutPick을 열어 보세요.
+keyword: 영상
+dm: |
+  CutPick 영상 올리기 전 확인할 것을 정리해 보내 드려요.
+  1. 길이: 30분 이하만 올릴 수 있어요. 길면 편집 앱에서 30분 이하로 잘라 주세요.
+  2. 화질: 1080p 이하만 올릴 수 있어요(세로 영상은 짧은 변 기준). 높으면 1080p로 내보내 주세요.
+  3. 안 맞으면 올리기 전에 길이·해상도 중 무엇이 문제인지 화면에 알려 줘요.
+  4. 올리면 AI가 구간을 2~5개 골라 자막을 입힌 9:16 숏폼을 만들어요.
+  써 보기: https://cutpick.co.kr
+hashtags: ["#CutPick", "#숏폼편집", "#AI영상편집", "#영상편집팁", "#릴스"]

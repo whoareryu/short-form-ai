@@ -1,0 +1,84 @@
+# 매일 릴스 늘 쓸 수 있는 주제 7: 자막 검토.
+# 사실 근거: frontend/components/screens/TranscriptScreen.tsx("문장을 누르면 그 장면으로 이동해요. 잘못 들린 단어만 고쳐
+# 주세요", 수정됨 거르기, 자막 확정), frontend/components/screens/LandingScreen.tsx("받아 적은 자막을 문장마다 고칠 수
+# 있어요. 그대로 넘어가도 돼요").
+kind: reel
+hook: 자막 검토는 두 가지만 알면 돼요
+big_hook: true
+source: 근거 · 예시 데이터로 찍은 CutPick 자막 검토 화면
+voice_seed: 0
+progress:
+  - {label: 이동, at: 1}
+  - {label: 고치기, at: 2}
+  - {label: 확정, at: 3}
+lines:
+  - text: 자막 검토는 두 가지만 알면 돼요
+  - text: 하나, 문장을 누르면 그 장면으로 가요
+  - text: 둘, 잘못 들린 단어만 고쳐 주세요
+  - text: 그대로 넘어가도 괜찮아요
+  - text: 고친 문장은 따로 모아 보여 줘요
+  - text: 댓글에 '자막' 남기면 자료 드려요
+    say: 댓글에 자막 남기면 자료 드려요
+  - text: 프로필 링크에서 CutPick 써 보세요
+scenes:
+  - kind: title
+    lines: [0]
+    image: worker/out/screens/auto/transcript.png
+    width: 560
+    view_h: 720
+    scroll: 0
+    y: 1010
+  - kind: screen
+    lines: [1]
+    image: worker/out/screens/auto/transcript.png
+    width: 600
+    view_h: 780
+    scroll: 0.3
+    y: 820
+  - kind: screen
+    lines: [2]
+    image: worker/out/screens/auto/transcript.png
+    width: 600
+    view_h: 780
+    scroll: 0.6
+    y: 820
+  - kind: screen
+    lines: [3]
+    image: worker/out/screens/auto/processing.png
+    width: 600
+    view_h: 780
+    scroll: 0
+    y: 820
+  - kind: screen
+    lines: [4]
+    image: worker/out/screens/auto/transcript.png
+    width: 600
+    view_h: 780
+    scroll: 1.0
+    y: 820
+  - kind: screen
+    lines: [5, 6]
+    image: capture:c-shorts
+    width: 600
+    view_h: 860
+    scroll: 0
+    y: 760
+    chips:
+      - {text: 댓글 키워드 · 자막, x: 330, y: 1258, at: [5, 0.0]}
+      - {text: 프로필 링크 · cutpick.co.kr, x: 720, y: 1258, at: [6, 0.0], accent: true}
+caption: |
+  자막 검토는 두 가지만 알면 돼요.
+  1. 문장을 누르면 영상이 그 장면으로 가요.
+  2. 잘못 들린 단어만 고쳐 주세요.
+  고칠 게 없으면 그대로 넘어가도 괜찮아요. 고친 문장은 '수정됨'으로 따로 모아 볼 수 있어요.
+  댓글에 '자막'이라고 남기면 정리한 자료를 DM으로 보내 드려요.
+  바로 써 보려면 프로필 링크에서 CutPick을 열어 보세요.
+keyword: 자막
+dm: |
+  CutPick 자막 검토를 정리해 보내 드려요.
+  1. 말이 있는 영상은 받아 적은 자막을 문장마다 보여 줘요.
+  2. 문장을 누르면 영상이 그 장면으로 가요.
+  3. 잘못 들린 단어만 고쳐 주세요. 고친 문장은 '수정됨'으로 따로 모아 볼 수 있어요.
+  4. 고칠 게 없으면 그대로 넘어가도 돼요. 자막 확정을 누르면 다음 단계로 넘어가요.
+  써 보기: https://cutpick.co.kr
+hashtags: ["#CutPick", "#자막", "#숏폼편집", "#AI영상편집", "#영상편집팁"]
