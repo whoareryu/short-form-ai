@@ -18,7 +18,7 @@ PROMPTS = LIBRARY / "prompts"
 PLANS = LIBRARY / "plans"
 
 MIN_EVIDENCE = 3  # 기획마다 근거 ID 최소 개수
-DEVLOG_ACCOUNT = "@cutpick.devlog"  # 캐릭터 시리즈를 함께 올리는 계정(Q3 결정): AI 가상 캐릭터만
+DEVLOG_ACCOUNT = "@cutpick.ai"  # 캐릭터 시리즈를 함께 올리는 계정(Q3 결정): AI 가상 캐릭터만
 EVIDENCE_RE = re.compile(r"^(yt:[A-Za-z0-9_-]+|naver:\d+:\S.*)$")  # yt:VIDEO_ID, naver:<분야 cid>:<키워드>
 PROMPT_REF_RE = r"^[a-z0-9][a-z0-9-]*@v[1-9][0-9]*$"  # 이름@v버전
 

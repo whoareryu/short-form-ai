@@ -1,18 +1,21 @@
 """작업 종류별 결과 형식."""
 
+import logging
 from typing import Annotated, Any, Literal, TypeVar
 
-from pydantic import BaseModel, Field, ValidationError, field_validator, model_validator
+from pydantic import BaseModel, Field, ValidationError, WrapValidator, field_validator, model_validator
 
 from apps.editing.app.dtos.edl import STRICT as _STRICT
 from apps.editing.app.dtos.edl import Edl, Seconds
 from apps.editing.app.dtos.post import OptionalWorkerPost
 from apps.editing.app.dtos.storyboard import DiaryStoryboard, Storyboard, TravelStoryboard
 from apps.editing.app.dtos.text import Text
-from apps.editing.domain.errors import InvalidArtifactName, InvalidJobResult
+from apps.editing.domain.errors import InvalidArtifactName, InvalidJobResult, InvalidValue
 from apps.editing.domain.value_objects.artifact_name import validate_artifact_name
+from apps.editing.domain.value_objects.prompt_note import MAX_NOTE, PromptNote, PromptNoteStatus
 from apps.editing.domain.value_objects.statuses import SubtitleStyle
 
+logger = logging.getLogger(__name__)
 Id = Annotated[Text, Field(min_length=1, max_length=100)]
 M = TypeVar("M", bound=BaseModel)
 # 작업 하나의 claude 비용(USD). 선택 키라 옛 작업자는 보내지 않는다(None). 상한은 열 Numeric(10,4) 안의 넉넉한 값
@@ -103,8 +106,43 @@ class ShortResult(BaseModel):
         return self
 
 
+class PromptNoteResult(BaseModel):
+    """지시 문장을 얼마나 따랐는지(계약 4장). note는 공백만이면 안 된다."""
+
+    model_config = _STRICT
+    status: Literal["followed", "partial", "unmet"]
+    note: Annotated[Text, Field(min_length=1, max_length=MAX_NOTE)]
+
+    @model_validator(mode="after")
+    def _domain_rules(self):
+        try:
+            self.to_prompt_note()
+        except InvalidValue as e:
+            raise ValueError(str(e)) from e  # pydantic은 ValueError만 검증 오류로 모은다
+        return self
+
+    def to_prompt_note(self) -> PromptNote:
+        return PromptNote(PromptNoteStatus(self.status), self.note)
+
+
+_NOTE_KEYS = set(PromptNoteResult.model_fields)
+
+
+def _drop_invalid_note(value: Any, handler) -> PromptNoteResult | None:
+    """노트는 덤이다. 형식이 틀리면 영상 결과를 살리고 노트만 버린다(받은 원문과 모르는 키 이름은 로그에 남기지 않는다)."""
+    try:
+        return handler(value)
+    except ValidationError as e:
+        errors = [(tuple(p if p in _NOTE_KEYS else "?" for p in err["loc"]), err["type"])
+                  for err in e.errors(include_url=False, include_context=False, include_input=False)]
+        logger.warning("작업자 결과의 prompt_note가 형식에 맞지 않아 버린다: %s", errors)
+        return None
+
+
 class PlanResult(JobResult):
     shorts: list[ShortResult]
+    # 선택 키. 지시 문장이 있을 때만 작업자가 보낸다. 형식이 틀리면 버린다(작업은 실패시키지 않는다)
+    prompt_note: Annotated[PromptNoteResult | None, WrapValidator(_drop_invalid_note)] = None
 
 
 class OutputResult(BaseModel):

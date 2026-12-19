@@ -1,0 +1,61 @@
+# 카드뉴스 3: 어떻게 만들었나(아키텍처·데이터 흐름, 고정 게시물).
+# 사실 근거: docs/ARCHITECTURE.md 1~4장, docs/spec/editing-worker-contract.md 2·3장.
+kind: cards
+slides:
+  - badge: 구조
+    title: 백엔드는 PC 1대에서 돌아요
+    sub: CutPick을 이렇게 만들었어요
+    body: 화면, 서버, GPU 작업자, 저장소가 어떻게 이어지는지 한 장씩 보여 드릴게요.
+    diagram: {reel: reel-03-architecture, scene: 1, crop: [0, 320, 1080, 1300]}
+  - title: 화면만 클라우드에 올렸어요
+    sub: Next.js · Vercel → Cloudflare Tunnel
+    body: api.cutpick.co.kr로 온 요청은 터널을 지나 온프레미스 WSL PC의 FastAPI로 와요.
+    diagram: {reel: reel-03-architecture, scene: 1, crop: [0, 320, 1080, 820]}
+  - title: 할 일은 표 하나에 줄을 서요
+    sub: Postgres editing_jobs = 작업 큐
+    body: 작업자는 FOR UPDATE SKIP LOCKED로 하나씩 받아 가고, 하트비트로 붙잡고 있어요.
+    diagram: {reel: reel-03-architecture, scene: 1, crop: [0, 400, 1080, 1290]}
+  - title: 작업자가 물어보고 가져가요
+    sub: claim → heartbeat → complete
+    body: GPU 작업자는 DB에 직접 붙지 않아요. 백엔드 내부 API에 HTTP로 묻기만 해서 작업자 PC에 포트를 열 필요가 없어요.
+    diagram: {reel: reel-03-architecture, scene: 1, crop: [0, 530, 1080, 1300]}
+  - title: 영상은 R2와 바로 주고받아요
+    sub: presigned URL
+    body: 브라우저와 작업자가 서명 주소로 R2에 직접 올리고 받아요. 백엔드는 주소만 내줘서 가볍게 돌아요.
+    diagram: {reel: reel-03-architecture, scene: 1, crop: [0, 320, 1080, 1300]}
+  - title: 올린 영상은 4번 처리돼요
+    sub: preprocess → analyze → plan → render
+    body: 얼굴 찾기, 받아쓰기, 구간 고르기와 편집 결정서, 렌더링 순서예요. 주인공 선택과 자막 검토는 사람이 해요.
+    diagram: {reel: reel-04-dataflow, scene: 1, crop: [0, 290, 1080, 1250]}
+  - title: 실패하면 그 단계부터 다시 해요
+    sub: 프로젝트마다 3번까지
+    body: 처음부터 다시 돌리지 않아요. 편집 결정서는 AI 단계가 쓰고 렌더러는 읽기만 해요.
+    diagram: {reel: reel-04-dataflow, scene: 1, crop: [0, 650, 1080, 1250]}
+  - title: 기능마다 칸을 나눴어요
+    sub: editing · identity · admin · instagram
+    body: 칸마다 domain → app → adapter 층을 두고, 칸끼리는 코드를 import하지 않아요. 계층 규칙은 테스트가 검사해요.
+    diagram: {reel: reel-03-architecture, scene: 2, crop: [0, 590, 1080, 1150]}
+  - badge: 댓글
+    title: 댓글에 '구조' 남겨 주세요
+    sub: 정리한 자료를 DM으로 보내 드려요
+    body: 바로 써 보려면 프로필 링크에서 CutPick을 열어 보세요.
+    image: capture:video
+caption: |
+  CutPick 백엔드는 PC 1대에서 돌아요.
+  1. 화면은 Vercel, 요청은 Cloudflare Tunnel을 지나 FastAPI로
+  2. 할 일은 Postgres 표 하나(editing_jobs)에 줄 서고, GPU 작업자가 HTTP로 물어 가져가요
+  3. 영상은 R2 서명 주소로 바로 주고받아요
+  올린 영상은 preprocess → analyze → plan → render 4번 처리되고, 실패하면 그 단계부터 다시 해요.
+  댓글에 '구조'라고 남기면 정리한 자료를 DM으로 보내 드려요.
+  바로 써 보려면 프로필 링크에서 CutPick을 열어 보세요.
+keyword: 구조
+dm: |
+  CutPick 구조를 정리해 보내 드려요.
+  화면: Next.js를 Vercel에 올렸어요.
+  백엔드: FastAPI가 온프레미스 WSL PC 한 대에서 돌고, 요청은 Cloudflare Tunnel을 지나 들어와요.
+  작업 큐: 할 일은 Postgres editing_jobs 표에 줄을 서고, GPU 작업자가 HTTP로 물어보고 가져가요.
+  파일: 영상은 R2 presigned URL로 백엔드를 거치지 않고 주고받아요.
+  처리: preprocess → analyze → plan → render, 실패하면 그 단계부터 다시 해요.
+  코드: 기능마다 BC(editing·identity·admin·instagram)로 나눠 서로 import하지 않아요.
+  써 보기: https://cutpick.co.kr
+hashtags: ["#CutPick", "#개발일지", "#시스템설계", "#아키텍처", "#사이드프로젝트"]

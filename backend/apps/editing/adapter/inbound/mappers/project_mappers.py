@@ -58,7 +58,8 @@ from apps.editing.app.dtos.project_dtos import (
 
 def to_create_command(req: CreateProjectRequest, owner_id: UUID) -> CreateProjectCommand:
     return CreateProjectCommand(owner_id=owner_id, filename=req.filename, content_type=req.content_type,
-                                size_bytes=req.size_bytes, training_consent=req.training_consent)
+                                size_bytes=req.size_bytes, training_consent=req.training_consent,
+                                prompt=req.prompt)
 
 
 def to_consent_command(project_id: UUID, owner_id: UUID, req: SetTrainingConsentRequest) -> SetTrainingConsentCommand:

@@ -26,6 +26,7 @@ from apps.editing.app.dtos.project_dtos import (
     ProjectDto,
     ProjectPageDto,
     ProjectSummaryDto,
+    PromptNoteDto,
     SelectProtagonistCommand,
     SetTrainingConsentCommand,
     ShortDto,
@@ -118,6 +119,8 @@ def _to_project_dto(project: Project, storage: ObjectStorage, settings: EditingS
         id=project.id,
         kind=project.kind.value,
         prompt=project.prompt,
+        prompt_note=(PromptNoteDto(status=project.prompt_note.status.value, note=project.prompt_note.note)
+                     if project.prompt_note else None),
         show_place=project.show_place,
         filename=project.filename,
         content_type=project.content_type,
@@ -178,6 +181,7 @@ class CreateProjectService(CreateProject):
             max_size_bytes=self._settings.max_upload_bytes,
             now=now,
             training_consent=cmd.training_consent,
+            prompt=cmd.prompt,
         )
         self._projects.add(project)
         return _to_created_dto(project, self._storage, self._settings)

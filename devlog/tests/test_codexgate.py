@@ -459,7 +459,7 @@ def test_ocr_score_normalizes_spacing_and_punctuation():
 def test_ocr_score_is_per_caption_not_whole_frame():
     """글이 많은 화면(개발 일지 설명 카드)에서 다른 줄의 글자가 모여 없는 문장의 점수를 올리지 못한다."""
     frame = ["두 명으로 잡힌 사람 합칠 수 있어요", "같은 사람 합치기", "전", "내 얼굴이 두 명", "후", "눌러서 한 명으로",
-             "한 사람이 둘로 떠도", "직접 합치면 돼요", "CutPick 개발 일지 @cutpick.devlog"]
+             "한 사람이 둘로 떠도", "직접 합치면 돼요", "CutPick 개발 일지 @cutpick.ai"]
     absent = ocrcheck.normalize("같은 얼굴 두 명을 눌러서 합쳐요")  # 화면에 없는 문장(여러 줄 낱말을 모은 것)
     whole = ocrcheck._matched(absent, ocrcheck.normalize("".join(frame))) / len(absent)
     assert whole >= ocrcheck.THRESHOLD > ocrcheck.score(absent, frame)  # 프레임 전체를 이었다면 통과했을 문장

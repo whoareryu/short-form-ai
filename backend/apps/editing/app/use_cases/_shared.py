@@ -124,8 +124,9 @@ def protagonist_payload(project: Project) -> dict:
 
 
 def plan_payload(project: Project) -> dict:
+    """숏폼 지시 문장(prompt)은 있을 때만 넣는다. 없으면 지금과 같은 payload이고 작업자는 null로 읽는다."""
     card = project.end_card
-    return {
+    payload = {
         "media_kind": media_kind_of(project).value,
         "transcript": transcript_payload(project.transcript),
         "end_card": {"channel_name": card.channel_name if card else None, "video_url": card.video_url if card else None},
@@ -133,6 +134,9 @@ def plan_payload(project: Project) -> dict:
         **protagonist_payload(project),
         "reframe_enabled": project.reframe_enabled,
     }
+    if project.prompt is not None:
+        payload["prompt"] = project.prompt
+    return payload
 
 
 def render_payload(project: Project, shorts: tuple[Short, ...]) -> dict:

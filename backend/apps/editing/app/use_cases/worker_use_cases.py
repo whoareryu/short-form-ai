@@ -230,7 +230,8 @@ class CompleteJobService(CompleteJob):
         shorts = [Short(s.short_id, i, s.title, s.style, s.start, s.end, s.edl.model_dump(),
                         post=s.post.to_post() if s.post else None)
                   for i, s in enumerate(result.shorts)]
-        project.record_plan(shorts, now)
+        note = result.prompt_note.to_prompt_note() if result.prompt_note else None
+        project.record_plan(shorts, now, prompt_note=note)
         self._enqueue(project, JobKind.RENDER, render_payload(project, project.shorts))
 
     def _record_compose(self, project: Project, job: Job, data: dict, now) -> None:

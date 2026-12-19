@@ -16,6 +16,7 @@ class CreateProjectCommand(BaseModel):
     content_type: str
     size_bytes: int
     training_consent: bool = False  # AI 개선 동의(선택). 기본 꺼짐
+    prompt: str | None = None  # 숏폼 지시 문장(선택)
 
 
 class SetTrainingConsentCommand(BaseModel):
@@ -79,10 +80,16 @@ class PersonDto(BaseModel):
     members: list[PersonMemberDto]  # 묶음의 원래 인물(대표 포함, 목록 순서). 합치지 않은 인물은 자기 자신만
 
 
+class PromptNoteDto(BaseModel):
+    status: str  # followed | partial | unmet
+    note: str
+
+
 class ProjectDto(BaseModel):
     id: UUID
     kind: str
-    prompt: str | None  # 사진 프로젝트의 프롬프트
+    prompt: str | None  # 사진 프로젝트의 프롬프트, 여행일지의 메모, 영상 프로젝트의 숏폼 지시 문장
+    prompt_note: PromptNoteDto | None  # plan이 지시 문장을 얼마나 따랐는지. 없으면 None
     show_place: bool  # 여행일지에서 도시 이름을 쓸지. 다른 종류는 False
     filename: str
     content_type: str

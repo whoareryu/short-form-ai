@@ -1,0 +1,95 @@
+# 설명 릴스 2: 이용 방법(올리기 → 기다리기 → 받기). 화면은 가짜 데이터로 찍은 우리 화면(devlog.screens)과 공개 화면.
+# 사실 근거: worker/out/screens/auto(올리기·주인공 선택·처리 중·결과 화면), cutpick.co.kr 숏폼·릴스 화면
+# ("숏폼마다 첫 화면 제목과 자막. 결과 화면에서 고칠 수 있어요", "주인공이 아닌 얼굴은 기본으로 흐리게 가려요").
+# 형식: docs/design/reels-reference.md(3단계 + 진행 탭, 입력 → 결과를 한 화면에). 첫 장면은 받는 결과 화면(첫 2초에 결과를 보여 준다, codex 지적 2026-12-18).
+kind: reel
+hook: 숏폼 만들기, 딱 세 단계예요
+big_hook: true
+source: 화면 · cutpick.co.kr 공개 화면과 예시 데이터로 찍은 화면
+voice_seed: 1  # 음성 테이크(make.SeededVoice). 0~3 가운데 explainer_check를 모두 통과한 첫 테이크
+progress:
+  - {label: 올리기, at: 1}
+  - {label: 기다리기, at: 3}
+  - {label: 받기, at: 4}
+lines:
+  - text: 숏폼 만들기, 딱 세 단계예요
+  - text: 하나, 만들 것을 고르고 영상을 올려요
+  - text: 주인공을 고르면 다른 얼굴은 흐려 줘요
+  - text: 둘, 만드는 동안 진행 단계가 보여요
+  - text: 셋, 다 되면 숏폼 여러 편을 받아요
+  - text: 제목은 결과 화면에서 고칠 수 있어요
+  - text: 댓글에 '사용법' 남기면 자료 드려요
+    say: 댓글에 사용법 남기면 자료 드려요
+  - text: 프로필 링크에서 CutPick 써 보세요
+scenes:
+  - kind: title
+    lines: [0]
+    image: worker/out/screens/auto/result.png
+    width: 560
+    view_h: 720
+    scroll: 0
+    y: 1010
+  - kind: screen
+    lines: [1]
+    image: capture:video
+    width: 600
+    view_h: 780
+    scroll: 0.35
+    y: 820
+  - kind: screen
+    lines: [2]
+    image: worker/out/screens/auto/protagonist.png
+    width: 600
+    view_h: 780
+    scroll: 0
+    y: 820
+  - kind: screen
+    lines: [3]
+    image: worker/out/screens/auto/processing.png
+    width: 600
+    view_h: 780
+    scroll: 0.3
+    y: 820
+  - kind: screen
+    lines: [4]
+    images: [capture:video, worker/out/screens/auto/result.png]
+    second_at: [4, 0.5]
+    width: 420
+    view_h: 760
+    y: 860
+    chips:
+      - {text: 올린 것, x: 306, y: 400, at: 0.0}
+      - {text: 받은 것, x: 774, y: 400, at: [4, 0.5], accent: true}
+  - kind: screen
+    lines: [5]
+    image: worker/out/screens/auto/result.png
+    width: 600
+    view_h: 780
+    scroll: 0
+    y: 820
+  - kind: screen
+    lines: [6, 7]
+    image: capture:c-shorts
+    width: 600
+    view_h: 860
+    scroll: 0
+    y: 760
+    chips:
+      - {text: 댓글 키워드 · 사용법, x: 330, y: 1258, at: [6, 0.0]}
+      - {text: 프로필 링크 · cutpick.co.kr, x: 720, y: 1258, at: [7, 0.0], accent: true}
+caption: |
+  숏폼 만들기, 딱 3단계예요.
+  1. 만들 것을 고르고 영상을 올려요. 주인공을 고르면 다른 얼굴은 흐리게 가려 줘요.
+  2. 만드는 동안 전처리, 분석, 숏폼 구성, 렌더링 중 어디쯤인지 보여요.
+  3. 다 되면 숏폼 여러 편을 받아요. 첫 화면 제목은 결과 화면에서 고칠 수 있어요.
+  댓글에 '사용법'이라고 남기면 정리한 자료를 DM으로 보내 드려요.
+  바로 써 보려면 프로필 링크에서 CutPick을 열어 보세요.
+keyword: 사용법
+dm: |
+  CutPick 사용법을 정리해 보내 드려요.
+  1. https://cutpick.co.kr 에서 카카오나 구글 계정으로 로그인해요. 처음 로그인하면 계정이 만들어져요.
+  2. 만들 것(영상 편집·영상 제작·여행일지·브이로그)을 고르고 파일을 올려요. 긴 영상은 30분·1080p 이하예요.
+  3. 영상 편집은 주인공을 고르면 다른 얼굴은 흐리게 가려 줘요.
+  4. 만드는 동안 전처리·분석·숏폼 구성·렌더링 중 어디쯤인지 보여요. 처리는 보통 5~15분 걸려요.
+  5. 다 되면 숏폼 여러 편을 받고, 첫 화면 제목은 결과 화면에서 고칠 수 있어요.
+hashtags: ["#CutPick", "#숏폼편집", "#AI영상편집", "#사용법", "#사이드프로젝트"]

@@ -29,6 +29,7 @@ from apps.editing.domain.errors import StorageUnavailable, TooManyActiveProjects
 from apps.editing.domain.value_objects.end_card import EndCard
 from apps.editing.domain.value_objects.person import Person, PersonTrack
 from apps.editing.domain.value_objects.photo import Photo
+from apps.editing.domain.value_objects.prompt_note import PromptNote, PromptNoteStatus
 from apps.editing.domain.value_objects.short import Short
 from apps.editing.domain.value_objects.statuses import (
     FailureCode,
@@ -163,6 +164,33 @@ def test_video_project_round_trip_keeps_video_defaults(db_session):
 
     loaded = repo.get(project.id)
     assert (loaded.kind, loaded.prompt, loaded.photos) == (ProjectKind.VIDEO, None, ())
+
+
+def test_project_prompt_note_roundtrip(db_session):
+    repo = SqlAlchemyProjectRepository(db_session)
+    project = Project.create(project_id=uuid4(), owner_id=uuid4(), filename="a.mp4", content_type="video/mp4",
+                             size_bytes=10, max_size_bytes=100, now=T0, prompt="웃긴 장면만")
+    repo.add(project)
+    project.mark_uploaded(10, T0)
+    project.start_preprocessing(T0)
+    project.record_preprocessing(MediaKind.SILENT, [], T0)
+    project.select_protagonist([], False, T0)
+    project.record_analysis([], T0)
+    note = PromptNote(PromptNoteStatus.UNMET, "웃긴 장면을 찾지 못해 평소처럼 골랐어요")
+    project.record_plan([Short("a", 0, "첫", SubtitleStyle.HIGHLIGHT, 0, 5, {})], T0, prompt_note=note)
+    repo.save(project)
+    db_session.expunge_all()
+
+    loaded = repo.get(project.id)
+    assert loaded.prompt == "웃긴 장면만" and loaded.prompt_note == note
+    raw = db_session.execute(select(ProjectOrm.prompt_note).where(ProjectOrm.id == project.id)).scalar_one()
+    assert raw == {"status": "unmet", "note": "웃긴 장면을 찾지 못해 평소처럼 골랐어요"}
+
+    other = _project()  # 노트가 없는 행은 NULL
+    repo.add(other)
+    db_session.expunge_all()
+    assert repo.get(other.id).prompt_note is None
+    assert db_session.execute(select(ProjectOrm.prompt_note).where(ProjectOrm.id == other.id)).scalar_one() is None
 
 
 def test_project_save_after_get_for_update_and_failure(db_session):
