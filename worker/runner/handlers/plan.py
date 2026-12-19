@@ -16,6 +16,10 @@ stt.json이 없는 옛 프로젝트는 문장 시간 범위를 글자 수 비율
 말 영상 숏폼마다 받아쓰기 발췌와 훅 제목으로 글(post: 제목, 캡션, 해시태그)을 따로 묻는다. 실패하면 글 없이 간다
 (docs/design/worker-llm.md 6장). 실행 실패가 한 번 나면 남은 숏폼은 묻지 않는다(plan 기한). 무음 방식 숏폼에는 글을
 붙이지 않는다.
+
+payload에 숏폼 지시 문장(prompt)이 있으면 구간 나누기·장면 고르기에 넘기고 결과에 prompt_note를 더한다. 주인공이
+정해져 있으면 faces.json으로 문장마다 주인공이 화면에 나온 비율(on_screen)을 함께 넘긴다. 지시 원문은 로그에 쓰지 않는다
+(docs/design/prompt-shorts.md).
 """
 
 import json
@@ -27,12 +31,14 @@ from typing import Any
 
 import httpx
 
-from llm import (LlmError, LlmOutputError, SceneCandidate, ShortPlan, judge_mood, judge_speech, pick_scenes,
-                 pick_stickers, split_shorts)
+from llm import (LlmError, LlmOutputError, PromptNote, SceneCandidate, ShortPlan, judge_mood, judge_speech,
+                 pick_scenes_noted, pick_stickers, split_shorts_noted)
 from llm.caption import ShortPosts
 from llm.claude_cli import Runner
 from faces.reframe import reframe_keys
-from llm.tasks import MAX_SHORT_SECONDS, MIN_SHORT_SECONDS, Segment
+from faces.timeline import is_protagonist
+from faces.tracks import SAMPLE_FPS as FACE_FPS
+from llm.tasks import MAX_SHORT_SECONDS, MIN_SHORT_SECONDS, SHORT_SILENT_NOTE, Segment
 from media.probe import MediaInfo, probe
 from plan.end_card import end_card_text
 from plan.silent import MAX_SHORT, SAMPLE_FPS, candidates, extract_frames, read_samples
@@ -76,28 +82,35 @@ def load_stt(ctx: Context, *, transport: httpx.BaseTransport | None = None) -> S
             for s in data["segments"]}
 
 
-def silent_shorts(src: Path, end_card: str, run: Runner) -> list[dict[str, Any]]:
-    """후보 장면의 대표 프레임을 Claude가 보고 고른 숏폼. 훅 제목·자막은 없다.
+def silent_shorts(src: Path, end_card: str, run: Runner,
+                  prompt: str | None = None) -> tuple[list[dict[str, Any]], PromptNote | None]:
+    """후보 장면의 대표 프레임을 Claude가 보고 고른 숏폼과 지시 노트. 훅 제목·자막은 없다.
 
-    영상이 짧거나 후보 장면 길이 합이 15초보다 짧으면 Claude 없이 영상 앞 60초를 숏폼 1개로 쓴다.
+    영상이 짧거나 후보 장면 길이 합이 15초보다 짧으면 Claude 없이 영상 앞 60초를 숏폼 1개로 쓴다(지시가 있으면 unmet).
     """
     bright, motion, shift = read_samples(src)
     cuts = candidates(bright, motion, shift)
+    note = None
     if sum(e - s for s, e in cuts) < MIN_SHORT_SECONDS:
         picked = [[(0.0, min(len(bright) / SAMPLE_FPS, MAX_SHORT))]]
+        if prompt:
+            note = PromptNote(status="unmet", note=SHORT_SILENT_NOTE)
     else:
         with tempfile.TemporaryDirectory(prefix="cutpick-scenes-") as tmp:
             frames = extract_frames(src, cuts, Path(tmp))
             scenes = [SceneCandidate(at=s, seconds=e - s, image=f) for (s, e), f in zip(cuts, frames)]
-            picks = _llm(lambda: pick_scenes(scenes, run=run))
+            picks, note = _llm(lambda: pick_scenes_noted(scenes, prompt=prompt, run=run))
         for i, p in enumerate(picks, 1):
-            log.info("무음 숏폼 %d 장면 %s: %s", i, p.scenes, p.reason)
+            if prompt:  # 이유가 지시 내용을 옮겨 적을 수 있어 지시가 있으면 남기지 않는다
+                log.info("무음 숏폼 %d 장면 %s", i, p.scenes)
+            else:
+                log.info("무음 숏폼 %d 장면 %s: %s", i, p.scenes, p.reason)
         picked = [[cuts[n - 1] for n in p.scenes] for p in picks]
     return [{"short_id": f"short-{i}", "title": f"장면 모음 {i}", "style": "highlight",
              "start": short[0][0], "end": short[-1][1],
              "edl": {"version": 1, "cuts": [{"start": s, "end": e} for s, e in short], "subtitles": [],
                      "hook_title": None, "end_card": end_card}}
-            for i, short in enumerate(picked, start=1)]
+            for i, short in enumerate(picked, start=1)], note
 
 
 def _speech_share(segments: list[Segment], duration: float) -> float:
@@ -115,27 +128,57 @@ def _llm(call):
         raise Retryable(f"LLM 실행 실패: {e}") from e
 
 
-def _ask_llm(segments: list[Segment], run: Runner) -> tuple[list[ShortPlan], str] | None:
-    """말 영상이면 (숏폼 구간, 분위기), 노래 가사·의미 없는 조각이면 None."""
+def _ask_llm(segments: list[Segment], run: Runner, prompt: str | None = None,
+             on_screen: dict[str, float] | None = None) -> tuple[list[ShortPlan], str, PromptNote | None] | None:
+    """말 영상이면 (숏폼 구간, 분위기, 지시 노트), 노래 가사·의미 없는 조각이면 None."""
     def ask():
         if not judge_speech(segments, run=run):
             return None
-        return split_shorts(segments, run=run), judge_mood(segments, run=run)
+        plans, note = split_shorts_noted(segments, prompt=prompt, on_screen=on_screen, run=run)
+        return plans, judge_mood(segments, run=run), note
     return _llm(ask)
 
 
-def add_reframe(ctx: Context, payload: dict, shorts: list[dict[str, Any]], info: MediaInfo) -> list[dict[str, Any]]:
-    """숏폼마다 EDL reframe를 채운다. 꺼졌거나 주인공이 없거나 세로 원본이면 faces.json을 받지도 않는다."""
-    ids = payload.get("protagonist_person_ids") or []
-    track_ids = payload.get("protagonist_track_ids") or []  # 예전 payload는 키가 없다(계약 3장)
-    if not (payload.get("reframe_enabled") and (ids or track_ids)) or info.width * 16 <= info.height * 9:
-        return shorts
+def load_faces(ctx: Context) -> dict | None:
+    """analysis/faces.json. 없으면(얼굴 모델 설치 전) None이다."""
     with tempfile.TemporaryDirectory(prefix="cutpick-plan-") as tmp:
         try:
             path = get_artifact(ctx, FACES_ARTIFACT, Path(tmp) / "faces.json")
         except FileNotFoundError:
-            return shorts  # 얼굴 모델 설치 전
-        doc = json.loads(path.read_text(encoding="utf-8"))
+            return None
+        return json.loads(path.read_text(encoding="utf-8"))
+
+
+def on_screen_share(doc: dict, segments: list[Segment], person_ids: list[str],
+                    track_ids: list[str] = ()) -> dict[str, float]:
+    """segment_id -> 그 문장 시간 동안 주인공 트랙이 보이는 비율(0~1, 소수 둘째 자리).
+
+    주인공 판정은 흐림·리프레이밍과 같은 `is_protagonist`(계약 3장). faces.json 표본 간격(0.2초)마다 주인공 트랙이
+    처음~마지막 표본 사이에 걸치면 보인다고 친다(리프레이밍 `_center`와 같은 기준)."""
+    people, own = set(person_ids), set(track_ids)
+    spans = [(min(b[0] for b in t["boxes"]), max(b[0] for b in t["boxes"])) for t in doc.get("tracks", [])
+             if t["boxes"] and is_protagonist(t, people, own)]
+    step = 1 / (doc.get("sample_fps") or FACE_FPS)
+    out = {}
+    for s in segments:
+        times = [round(s.start + k * step, 4) for k in range(max(1, int((s.end - s.start) / step + 1e-9)))]
+        seen = sum(any(a <= t <= b for a, b in spans) for t in times)
+        out[s.segment_id] = round(seen / len(times), 2)
+    return out
+
+
+def add_reframe(ctx: Context, payload: dict, shorts: list[dict[str, Any]], info: MediaInfo,
+                faces: dict | None = None) -> list[dict[str, Any]]:
+    """숏폼마다 EDL reframe를 채운다. 꺼졌거나 주인공이 없거나 세로 원본이면 faces.json을 받지도 않는다.
+
+    faces는 이미 받은 faces.json이다(지시의 주인공 화면 비율에 쓴 것). 없으면 여기서 받는다."""
+    ids = payload.get("protagonist_person_ids") or []
+    track_ids = payload.get("protagonist_track_ids") or []  # 예전 payload는 키가 없다(계약 3장)
+    if not (payload.get("reframe_enabled") and (ids or track_ids)) or info.width * 16 <= info.height * 9:
+        return shorts
+    doc = faces if faces is not None else load_faces(ctx)
+    if doc is None:
+        return shorts  # 얼굴 모델 설치 전
     for short in shorts:
         short["edl"]["reframe"] = reframe_keys(doc, ids, short["edl"]["cuts"], info.width, info.height, track_ids)
         log.info("%s 리프레이밍 키 %d개", short["short_id"], len(short["edl"]["reframe"]))
@@ -164,24 +207,49 @@ def place_stickers(shorts: list[dict[str, Any]], info: MediaInfo) -> list[dict[s
     return shorts
 
 
+def _with_note(result: dict[str, Any], prompt: str | None, note: PromptNote | None) -> dict[str, Any]:
+    """지시가 있고 노트가 있으면 결과에 prompt_note를 더한다. 로그에는 지시 글자 수와 status만 쓴다."""
+    if prompt:
+        log.info("숏폼 지시 %d자, 노트 %s", len(prompt), note.status if note else "없음")
+        if note is not None:
+            result["prompt_note"] = note.model_dump()
+    return result
+
+
 def handle_plan(job: Job, ctx: Context, *, run: Runner = subprocess.run) -> dict[str, Any]:
     payload = job.payload
+    prompt = (payload.get("prompt") or "").strip() or None  # 옛 payload는 키가 없다(계약 3장)
     card = payload.get("end_card") or {}
     end_card = end_card_text(card.get("channel_name"), card.get("video_url"))
     segments = []
     if payload.get("media_kind") == "speech":
         segments = [Segment(**s) for s in payload.get("transcript", []) if s.get("text", "").strip()]
+
+    def silent() -> dict[str, Any]:
+        shorts, note = silent_shorts(src, end_card, run, prompt)
+        return _with_note({"shorts": add_reframe(ctx, payload, shorts, info)}, prompt, note)
+
     with tempfile.TemporaryDirectory(prefix="cutpick-plan-") as tmp:
         src = download_source(ctx, Path(tmp) / "source")
         info = probe(src)
         # 무음 영상, 받아쓰기 거르기에서 모두 빠졌거나 남은 문장이 너무 드문 경우
         if not segments or _speech_share(segments, info.duration) < MIN_SPEECH_SHARE:
-            return {"shorts": add_reframe(ctx, payload, silent_shorts(src, end_card, run), info)}
+            return silent()
         stt = load_stt(ctx) or {}  # LLM 비용을 쓰기 전에 받는다
-        picked = _ask_llm(segments, run)
+        faces, on_screen = None, None
+        ids, track_ids = payload.get("protagonist_person_ids") or [], payload.get("protagonist_track_ids") or []
+        if prompt and (ids or track_ids):
+            try:
+                faces = load_faces(ctx)
+                if faces is not None:
+                    on_screen = on_screen_share(faces, segments, ids, track_ids)
+            except (ValueError, KeyError, TypeError, IndexError) as e:  # 깨진 faces.json(JSON 오류 포함)
+                log.warning("faces.json을 읽지 못해 주인공 화면 비율 없이 고른다: %s", type(e).__name__)
+                faces = None
+        picked = _ask_llm(segments, run, prompt, on_screen)
         if picked is None:  # 노래 가사나 의미 없는 조각
-            return {"shorts": add_reframe(ctx, payload, silent_shorts(src, end_card, run), info)}
-    plans, mood = picked
+            return silent()
+    plans, mood, note = picked
     by_id = {s.segment_id: s for s in segments}
     posts = ShortPosts(run)
 
@@ -228,4 +296,4 @@ def handle_plan(job: Job, ctx: Context, *, run: Runner = subprocess.run) -> dict
         if post is not None:
             short["post"] = post
         shorts.append(short)
-    return {"shorts": place_stickers(add_reframe(ctx, payload, shorts, info), info)}
+    return _with_note({"shorts": place_stickers(add_reframe(ctx, payload, shorts, info, faces), info)}, prompt, note)

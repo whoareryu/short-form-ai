@@ -1,0 +1,87 @@
+# 매일 릴스 늘 쓸 수 있는 주제 5: 얼굴·번호판 흐림.
+# 사실 근거: frontend/components/screens/LandingScreen.tsx("얼굴 목록에서 주인공을 고르면 나머지 얼굴은 흐리게 가려요"),
+# frontend/components/screens/DiaryScreen.tsx("주인공 말고 얼굴·번호판 흐리기", "놓칠 수 있으니 결과를 확인해 주세요"),
+# frontend/components/screens/PrivacyScreen.tsx(올린 영상·사진은 14일 뒤 자동으로 지워요), docs/design/worker-plate-blur.md.
+kind: reel
+hook: 얼굴 흐림, 세 가지만 알면 돼요
+big_hook: true
+source: 근거 · cutpick.co.kr 주인공 고르기 화면과 개인정보 처리방침
+voice_seed: 0
+progress:
+  - {label: 주인공, at: 1}
+  - {label: 번호판, at: 2}
+  - {label: 확인, at: 3}
+lines:
+  - text: 얼굴 흐림, 세 가지만 알면 돼요
+  - text: 하나, 주인공을 고르면 나머지를 흐려요
+  - text: 둘, 차 번호판도 같이 흐려요
+  - text: 셋, 놓칠 수 있으니 결과를 봐 주세요
+  - text: 올린 파일은 두 주 뒤 지워져요
+  - text: 댓글에 '흐림' 남기면 자료 드려요
+    say: 댓글에 흐림 남기면 자료 드려요
+  - text: 프로필 링크에서 CutPick 써 보세요
+scenes:
+  - kind: title
+    lines: [0]
+    image: worker/out/screens/auto/protagonist.png
+    width: 560
+    view_h: 720
+    scroll: 0
+    y: 1010
+  - kind: screen
+    lines: [1]
+    image: worker/out/screens/auto/protagonist.png
+    width: 600
+    view_h: 780
+    scroll: 0.3
+    y: 820
+  - kind: screen
+    lines: [2]
+    image: capture:travel
+    width: 600
+    view_h: 780
+    scroll: 0.6
+    y: 820
+  - kind: screen
+    lines: [3]
+    image: worker/out/screens/auto/result.png
+    width: 600
+    view_h: 780
+    scroll: 0
+    y: 820
+  - kind: screen
+    lines: [4]
+    image: capture:home
+    width: 600
+    view_h: 780
+    scroll: 0
+    y: 820
+    chips:
+      - {text: 14일 뒤 자동 삭제, x: 540, y: 1258, at: [4, 0.2], accent: true}
+  - kind: screen
+    lines: [5, 6]
+    image: capture:c-shorts
+    width: 600
+    view_h: 860
+    scroll: 0
+    y: 760
+    chips:
+      - {text: 댓글 키워드 · 흐림, x: 330, y: 1258, at: [5, 0.0]}
+      - {text: 프로필 링크 · cutpick.co.kr, x: 720, y: 1258, at: [6, 0.0], accent: true}
+caption: |
+  얼굴 흐림, 세 가지만 알면 돼요.
+  1. 얼굴 목록에서 주인공을 고르면 나머지 얼굴은 흐리게 가려요.
+  2. 차 번호판도 같이 흐려요.
+  3. 놓칠 수 있으니 결과를 꼭 확인해 주세요.
+  올린 영상·사진은 14일 뒤 자동으로 지워져요.
+  댓글에 '흐림'이라고 남기면 정리한 자료를 DM으로 보내 드려요.
+  바로 써 보려면 프로필 링크에서 CutPick을 열어 보세요.
+keyword: 흐림
+dm: |
+  CutPick 얼굴 흐림을 정리해 보내 드려요.
+  1. 숏폼 편집은 얼굴 목록에서 주인공을 고르면 나머지 얼굴을 흐리게 가려요.
+  2. 여행일지·브이로그는 가장 많이 나온 사람을 빼고 다른 얼굴과 번호판을 흐려요. 끌 수도 있어요.
+  3. 놓칠 수 있으니 공유하기 전에 결과를 꼭 확인해 주세요.
+  4. 올린 영상·사진과 만든 영상은 14일 뒤 자동으로 지워져요.
+  써 보기: https://cutpick.co.kr
+hashtags: ["#CutPick", "#개인정보보호", "#얼굴흐림", "#AI영상편집", "#숏폼편집"]

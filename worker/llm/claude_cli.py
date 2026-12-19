@@ -150,4 +150,5 @@ def parse_model_json(text: Any) -> Any:
     try:
         return json.loads(text)
     except json.JSONDecodeError:
-        raise LlmOutputError(f"모델 응답이 JSON이 아니다: {text[:200]}") from None
+        # 응답 원문은 오류 메시지에 싣지 않는다(작업 실패 로그·fail 본문으로 나가고 지시 문장이 섞일 수 있다)
+        raise LlmOutputError(f"모델 응답이 JSON이 아니다({len(text)}자)") from None

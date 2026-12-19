@@ -1,0 +1,89 @@
+# 매일 릴스 늘 쓸 수 있는 주제 2: /photo 사진으로 홍보 영상.
+# 사실 근거: frontend/components/landing/categories.ts(마케팅: 사진 1~5장과 한두 줄 설명, 장면을 짜서 문구·배경음악·
+# AI 음성을 넣은 15~30초 세로 영상, "사진과 설명에 없는 내용은 지어내지 않아요"), docs/design/promo-video.md.
+kind: reel
+hook: 사진 다섯 장이면 홍보 영상 돼요
+big_hook: true
+source: 근거 · cutpick.co.kr 마케팅 영상 화면
+voice_seed: 0
+progress:
+  - {label: 사진, at: 1}
+  - {label: 장면, at: 2}
+  - {label: 영상, at: 4}
+lines:
+  - text: 사진 다섯 장이면 홍보 영상 돼요
+  - text: 상품 사진과 한두 줄 설명만 주세요
+  - text: 장면을 짜고 문구와 음성을 넣어요
+  - text: 사진과 설명에 없는 말은 안 써요
+  - text: 세로 홍보 영상 한 편이 나와요
+  - text: 댓글에 '홍보' 남기면 자료 드려요
+    say: 댓글에 홍보 남기면 자료 드려요
+  - text: 프로필 링크에서 CutPick 써 보세요
+scenes:
+  - kind: title
+    lines: [0]
+    image: capture:c-marketing
+    width: 560
+    view_h: 720
+    scroll: 0
+    y: 1010
+  - kind: screen
+    lines: [1]
+    image: capture:photo
+    width: 600
+    view_h: 780
+    scroll: 0
+    y: 820
+    chips:
+      - {text: 사진 1~5장, x: 540, y: 1258, at: [1, 0.2], accent: true}
+  - kind: screen
+    lines: [2]
+    image: worker/out/screens/auto/photo.png
+    width: 600
+    view_h: 780
+    scroll: 0
+    y: 820
+  - kind: screen
+    lines: [3]
+    image: capture:c-marketing
+    width: 600
+    view_h: 780
+    scroll: 0.4
+    y: 820
+  - kind: screen
+    lines: [4]
+    image: capture:photo
+    width: 600
+    view_h: 780
+    scroll: 0.35
+    y: 820
+    chips:
+      - {text: 15~30초 세로 영상, x: 540, y: 1258, at: [4, 0.2], accent: true}
+  - kind: screen
+    lines: [5, 6]
+    image: capture:c-shorts
+    width: 600
+    view_h: 860
+    scroll: 0
+    y: 760
+    chips:
+      - {text: 댓글 키워드 · 홍보, x: 330, y: 1258, at: [5, 0.0]}
+      - {text: 프로필 링크 · cutpick.co.kr, x: 720, y: 1258, at: [6, 0.0], accent: true}
+caption: |
+  사진 5장이면 홍보 영상이 돼요.
+  상품이나 가게 사진 1~5장과 한두 줄 설명만 주세요.
+  장면을 짜고 문구, 배경음악, AI 음성을 넣어요.
+  사진과 설명에 없는 내용은 지어내지 않아요.
+  15~30초 세로 홍보 영상 한 편이 나와요.
+  댓글에 '홍보'라고 남기면 정리한 자료를 DM으로 보내 드려요.
+  바로 써 보려면 프로필 링크에서 CutPick을 열어 보세요.
+keyword: 홍보
+dm: |
+  CutPick 홍보 영상 만들기를 정리해 보내 드려요.
+  1. 상품이나 가게 사진 1~5장을 올려요. 한 장에 15MB 이하, jpeg·png·webp예요.
+  2. 무엇을 알리고 싶은지 한두 줄로 적어요.
+  3. AI가 장면을 짜고 문구, 배경음악, AI 음성을 넣어요.
+  4. 사진과 설명에 없는 내용은 지어내지 않아요.
+  5. 15~30초 세로 홍보 영상 한 편이 나와요.
+  써 보기: https://cutpick.co.kr
+hashtags: ["#CutPick", "#홍보영상", "#AI영상편집", "#소상공인", "#릴스"]
