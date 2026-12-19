@@ -352,3 +352,11 @@ def test_cards_mascot_judge():
     assert not judge.cards_mascot(bad, 1)["passed"]
     unseen = {"1": {**good["1"], "frames": 0}}
     assert not judge.cards_mascot(unseen, 1)["passed"]  # 본 프레임이 없으면 통과로 새지 않는다
+
+
+def test_card_captions_have_core_tags():
+    """카드뉴스는 Claude가 API로 올리므로 게시 검사(publish.check_caption)의 고정 태그가 캡션에 있어야 한다."""
+    from devlog.hashtags import CORE
+
+    for f in sorted(TOPICS.glob("cards-*.yaml")):
+        assert CORE in caption_text(load(f)), f.name
