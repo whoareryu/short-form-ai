@@ -66,7 +66,7 @@ if [ ! -f "$tts/voice_styles/M1.json" ] || [ ! -f "$tts/onnx/vocoder.onnx" ]; th
   worker/scripts/fetch_tts.sh || echo "경고: 릴스 목소리를 받지 못했다(worker/scripts/fetch_tts.sh를 다시 실행한다)"
 fi
 # AI 음성 엔진 Qwen3-TTS(Sohee, 전용 venv + 모델 4.3GB, 사용자 결정 2026-12-19)도 없을 때만 설치한다. 받지 못하면
-# 서비스 사진 홍보 영상은 음성 없이, 릴스는 위 Supertonic이 없을 때와 같이 간다(CUTPICK_TTS_ENGINE=supertonic이면 예전 엔진)
+# 경고를 남기고 위 Supertonic 목소리로 대신 만든다(tts.voice 대체, CUTPICK_TTS_ENGINE=supertonic이면 처음부터 예전 엔진)
 if ! worker/tts/qwen3/.venv/bin/python -c "import qwen_tts" >/dev/null 2>&1 || [ ! -f worker/assets/models/qwen3-tts/model.safetensors ]; then
   timeout 2400 worker/scripts/fetch_qwen_tts.sh || echo "경고: Qwen 음성을 설치하지 못했다(worker/scripts/fetch_qwen_tts.sh를 다시 실행한다)"
 fi

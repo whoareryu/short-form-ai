@@ -499,3 +499,23 @@ def test_prepare_images_shoots_missing_captures(tmp_path, monkeypatch):
     issues = daily.prepare_images(topic, shoot)
     assert shot == [["c-shorts", "video"]]
     assert issues == [f"그림이 없다: {tmp_path / 'none.png'}"]
+
+
+def test_example_and_evergreen_topics_fit_spoken_length():
+    """프롬프트 예시와 상시 주제는 새 목소리 속도 기준 글자 한도 안에 든다(받은 주제와 같은 검사)."""
+    for path in [daily.EXAMPLE, *sorted(daily.EVERGREEN.glob("*.yaml"))]:
+        t = yaml.safe_load(path.read_text(encoding="utf-8"))
+        said = [daily.spoken_chars(line.get("say") or line["text"]) for line in t["lines"]]
+        assert sum(said) <= daily.MAX_SAY_CHARS and max(said) <= daily.MAX_LINE_CHARS, path.name
+
+
+def test_too_many_spoken_chars_is_rewritten():
+    t = yaml.safe_load(good_yaml())
+    assert not [i for i in daily.feat_problems(t, []) if "자" in i and "넘" in i]
+    t["lines"][3]["text"] = "안 맞으면 올리기 전에 미리 자세히 알려 줘요"  # 한 문장 19자
+    assert any("16자" in i for i in daily.feat_problems(t, []))
+    t["lines"][3]["text"] = "안 맞으면 올리기 전에 미리 알려 줘요"  # 16자, 합계 95자 넘음
+    t["lines"][4]["text"] = "맞으면 숏폼 여러 편이 바로 나와요"
+    assert sum(daily.spoken_chars(x.get("say") or x["text"]) for x in t["lines"]) > daily.MAX_SAY_CHARS
+    assert any(f"{daily.MAX_SAY_CHARS}자 이하" in i for i in daily.feat_problems(t, []))
+    assert daily.spoken_chars("프로필 링크에서 CutPick 써 보세요") == 13

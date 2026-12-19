@@ -37,16 +37,18 @@ LANGS = {"ko": "Korean"}
 # 목소리 이름 → (화자, 말투 지시). 릴스는 같은 Sohee에 빠르게 말하라는 지시를 붙여 atempo를 덜 쓴다
 # (2026-12-19 측정: 같은 시드 세 문장 11.7초 → 8.9초. 한국어 지시 "빠른 속도로…"는 11.1초로 거의 그대로)
 STYLES = {
-    "Sohee": ("Sohee", None),
-    "Sohee-fast": ("Sohee", "Speak quickly and energetically, like a short-form video narrator."),
+    "Sohee": {"speaker": "Sohee"},
+    "Sohee-fast": {"speaker": "Sohee", "instruct": "Speak quickly and energetically, like a short-form video narrator."},
 }
+SAMPLING = ("temperature", "top_k", "top_p", "subtalker_temperature")  # STYLES에 적으면 서버가 생성에 넘긴다
 
 
 class QwenError(RuntimeError):
     pass
 
 
-def ready(model_dir: Path = MODEL_DIR, python: Path = PYTHON) -> bool:
+def ready(model_dir: Path = MODEL_DIR, python: Path | None = None) -> bool:
+    python = python or PYTHON
     return python.is_file() and all((model_dir / n).is_file() for n in MODEL_FILES)
 
 
@@ -99,11 +101,12 @@ class QwenEngine:
 
     def __call__(self, text: str, lang: str, style: str, steps: int, speed: float):
         seed = int(np.random.randint(0, 2**31 - 1))
-        speaker, instruct = STYLES.get(style, (style, None))
+        spec = STYLES.get(style, {"speaker": style})
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp) / "say.npy"
-            msg = self._ask({"text": text, "speaker": speaker, "instruct": instruct, "language": LANGS.get(lang, lang),
-                             "seed": seed, "out": str(out)})
+            msg = self._ask({"text": text, "speaker": spec["speaker"], "instruct": spec.get("instruct"),
+                             "language": LANGS.get(lang, lang), "seed": seed, "out": str(out),
+                             **{k: spec[k] for k in SAMPLING if k in spec}})
             if not msg.get("ok"):
                 raise QwenError(f"합성 실패: {msg.get('error')}")
             wav = np.load(out)
