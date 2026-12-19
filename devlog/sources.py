@@ -38,6 +38,7 @@ WATERMARK = {
     "ba-wicklow-mountains": False,  # 앞 14초 제목·263초 뒤 크레딧은 beforeafter.CLEAN으로 피한다
     "ba-flowers-macro": True,  # 제작자 이름이 영상 내내 자리를 바꿔 나온다
     "ba-namsan-timelapse": False,  # 5초마다 64장과 앞 3초·끝 4초를 봄(2026-12-18): 글자·사람 없음, 0:57~2:47 왼쪽 빛번짐
+    # 남산: 4K(3840x2026)로 다시 받아 20초마다 16장 봄(2026-12-19): 같음
 }
 IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png"}
 MIN_IMAGE_SIDE = 720  # 긴 변이 이보다 작은 이미지(얼굴 썸네일, 축소 프레임)는 화면에 키우면 뭉개진다
