@@ -154,10 +154,11 @@ def narration_plan(storyboard: dict) -> list[tuple[str, float, float, float]]:
 
 
 def promo_overlays(storyboard: dict, work: Path, voice_seconds: Callable[[str], float] | None = None,
-                   first_frame: Path | None = None) -> list[tuple[Path, float, float]]:
+                   first_frame: Path | None = None, credit: str = "") -> list[tuple[Path, float, float]]:
     """훅 띠(0~훅 길이), 장면 문구(첫 장면도 훅 뒤부터, 빈 문구는 뺀다), 끝 카드 PNG와 시간 구간.
     voice_seconds(문장 → 음성 길이)를 주면 문구를 음성 구간에 맞춘 조각으로 나눠 띄우고 "AI 음성" 표시를 내내 띄운다.
-    first_frame(첫 장면 화면)을 주면 훅 띠를 그 화면의 얼굴을 피하는 높이로 옮긴다(hook_band_top)."""
+    first_frame(첫 장면 화면)을 주면 훅 띠를 그 화면의 얼굴을 피하는 높이로 옮긴다(hook_band_top).
+    credit(CC BY 배경음악 출처 표기)은 끝 카드 아래 줄에 적는다."""
     top = HOOK_BAND[0]
     if first_frame is not None:
         top = hook_band_top(face_spans(first_frame), storyboard["scenes"][0]["motion"])
@@ -174,8 +175,8 @@ def promo_overlays(storyboard: dict, work: Path, voice_seconds: Callable[[str], 
                              start if k == 0 else cue.start, end if k == len(cues) - 1 else cue.end))
     card = storyboard["end_card"]
     total = total_seconds(storyboard)
-    overlays.append((end_card_png(card["title"], card["cta"], work / "end.png"), total - _end_card_seconds(storyboard),
-                     total))
+    overlays.append((end_card_png(card["title"], card["cta"], work / "end.png", credit),
+                     total - _end_card_seconds(storyboard), total))
     if voice_seconds is not None:
         overlays.append((tag_png("AI 음성", work / "ai-voice.png", TAG_TOP + TAG_STEP, left=MARGIN), 0.0, total))
     return overlays

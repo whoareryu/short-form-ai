@@ -1,9 +1,14 @@
-사진 홍보 영상 배경음악 목록 (곡 파일은 git이 무시한다. 받기: worker/scripts/fetch_music.sh)
+서비스 영상(사진 홍보·여행일지·브이로그) 배경음악 목록 (곡 파일은 git이 무시한다. 받기: worker/scripts/fetch_music.sh)
 
-고른 기준: CC0(퍼블릭 도메인 헌정)만. 출처: Free Music Archive. 곡·URL·sha256은 devlog/music/LICENSES.txt와 같다.
+출처: 모두 Free Music Archive(FMA). 분위기별 곡 목록·시작 초·출처 표기 문구는 worker/render/music.py.
+분위기: calm = projector-screen, day-bird, acoustic-meditation, someone-elses-memories, sluice
+        bright = doodles, go-to-the-picnic, something-elated
+        upbeat = pop-city, enthusiast, disco-high
+CC0 곡은 출처 표기 의무가 없다. CC BY 곡은 영상 끝 카드 아래 줄에 출처를 적는다(render.music.credit_for).
+
+[1~3] 처음 세 곡(CC0). 곡·URL·sha256은 devlog/music/LICENSES.txt와 같다.
 라이선스 확인(2026-12-10): 각 곡 페이지의 문구 "<곡> by <작가> is licensed under a CC0 1.0 Universal License."
 와 rel="license" 링크 https://creativecommons.org/publicdomain/zero/1.0/ 를 직접 확인했다.
-분위기: calm=projector-screen(6.0초부터), bright=doodles, upbeat=pop-city.
 
 1. doodles.mp3
    곡: Doodles ( LoFi , Happy ) / 작가: HoliznaCC0 / 앨범: Public Domain Lofi
@@ -23,4 +28,99 @@
    라이선스: CC0 1.0 Universal
    sha256: 56f23e70d986b5f2b2757d9a45c77de73e6b64250c74c2b5e6cd39462c31b2e4
 
-CC0라 출처 표기 의무는 없다.
+[4~11] 2026-12-19 더한 여덟 곡(사용자 결정 "장르마다 2곡"). 후보 40곡과 고른 이유는
+Downloads/cutpick-samples/music-cands/README.md·SELECTED.md, 기준은 docs/design/promo-video.md 7장.
+라이선스 확인(2026-12-19): 각 곡 페이지의 "is licensed under a ..." 문구와 그 링크를 다시 읽었다.
+사람 제작 근거: 곡 페이지 "AI generated? No" 표시 + 2022년 이전 발표(생성형 음악 이전).
+가사 확인: 원본 전체를 faster-whisper large-v3(VAD 켬·끔 두 번)로 받아써 믿을 만한 말 구간(no_speech_prob < 0.5,
+avg_logprob > -1.0)이 0개인 곡만 넣었다. 후보였던 18번 Boreal(Salmo)은 프랑스어 가사 10구간이 잡혀 뺐다.
+Content ID: 작가 페이지와 웹 검색에서 Content ID·유통사 등록 언급을 찾지 못했다(등록되지 않았다는 증명은 아니다).
+
+4. enthusiast.mp3
+   곡: Enthusiast / 작가: Tours / 앨범: Enthusiast / 장르: 팝·하우스 / 분위기: upbeat
+   페이지: https://freemusicarchive.org/music/Tours/Enthusiast/Tours_-_Enthusiast/
+   원본: https://files.freemusicarchive.org/storage-freemusicarchive-org/music/no_curator/Tours/Enthusiast/Tours_-_01_-_Enthusiast.mp3
+   라이선스: CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/)
+   곡 페이지 문구: "Enthusiast by Tours is licensed under a Creative Commons Attribution License"
+   출처 표기: "Enthusiast" by Tours, CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/), https://freemusicarchive.org/music/Tours/Enthusiast/Tours_-_Enthusiast/, 편집됨
+   사람 제작 근거: FMA 발표 2012-08-22, 필라델피아 밴드 Tours, "AI generated? No"
+   길이: 171.0초 / 시작: 41.0초
+   sha256: e6bac545159bdfd357fceba0e59734d413747a88fd65b965750c625c5eb81637
+
+5. disco-high.mp3
+   곡: Disco High / 작가: UltraCat / 앨범: Disco High / 장르: 팝·하우스 / 분위기: upbeat
+   페이지: https://freemusicarchive.org/music/UltraCat/Disco_High/ultracat_-_01_-_disco_high/
+   원본: https://files.freemusicarchive.org/storage-freemusicarchive-org/music/Oddio_Overplay/UltraCat/Disco_High/UltraCat_-_01_-_Disco_High.mp3
+   라이선스: CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/)
+   곡 페이지 문구: "Disco High by UltraCat is licensed under a Creative Commons Attribution License"
+   출처 표기: "Disco High" by UltraCat, CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/), https://freemusicarchive.org/music/UltraCat/Disco_High/ultracat_-_01_-_disco_high/, 편집됨
+   사람 제작 근거: 2008년 첫 싱글(Yuriko Miyamoto·Jonah Dempcy 프로듀서 듀오), FMA 발표 2010-11-23, "AI generated? No"
+   주의: 같은 작가의 다른 곡은 NC라 이 곡만 쓴다
+   길이: 276.8초 / 시작: 45.5초
+   sha256: 2ad8bf9c879dfc1efb560681ccf566cea3f584dc6b46ad4fe035bdd6e4919c95
+
+6. day-bird.mp3
+   곡: Day Bird / 작가: Broke For Free / 앨범: Directionless EP / 장르: 시네마틱·앰비언트 / 분위기: calm
+   페이지: https://freemusicarchive.org/music/Broke_For_Free/Directionless_EP/Broke_For_Free_-_Directionless_EP_-_03_Day_Bird/
+   원본: https://files.freemusicarchive.org/storage-freemusicarchive-org/music/WFMU/Broke_For_Free/Directionless_EP/Broke_For_Free_-_03_-_Day_Bird.mp3
+   라이선스: CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/)
+   곡 페이지 문구: "Day Bird by Broke For Free is licensed under a Creative Commons Attribution License"
+   출처 표기: "Day Bird" by Broke For Free, CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/), https://freemusicarchive.org/music/Broke_For_Free/Directionless_EP/Broke_For_Free_-_Directionless_EP_-_03_Day_Bird/, 편집됨
+   사람 제작 근거: FMA 발표 2011-01-18, "AI generated? No"
+   길이: 223.3초 / 시작: 148.0초
+   sha256: 19f31d82775201ccc18ba4d946109afffb2a3849ce7fea07cf9fa5d8b9b74246
+
+7. sluice.mp3
+   곡: Sluice / 작가: Sawako / 앨범: Summer Tour Remix v1 / 장르: 시네마틱·앰비언트 / 분위기: calm
+   페이지: https://freemusicarchive.org/music/Sawako/Summer_Tour_Remix_v1/06_Sluice/
+   원본: https://files.freemusicarchive.org/storage-freemusicarchive-org/music/WFMU/Sawako/Summer_Tour_Remix_v1/Sawako_-_06_-_Sluice.mp3
+   라이선스: CC BY 3.0 US (https://creativecommons.org/licenses/by/3.0/us/)
+   곡 페이지 문구: "Sluice by Sawako is licensed under a Attribution 3.0 United States License"
+   출처 표기: "Sluice" by Sawako, CC BY 3.0 US (https://creativecommons.org/licenses/by/3.0/us/), https://freemusicarchive.org/music/Sawako/Summer_Tour_Remix_v1/06_Sluice/, 편집됨
+   사람 제작 근거: FMA 발표 2010-02-08, "AI generated? No"
+   길이: 274.1초 / 시작: 62.0초
+   sha256: 92c2e74163044668e5c1ed872c3e937c610322511cee1ed6f60f2162f9966e73
+
+8. acoustic-meditation.mp3
+   곡: ACOUSTIC MEDITATION / 작가: Jason Shaw / 앨범: Audionautix: Acoustic / 장르: 어쿠스틱·인디 / 분위기: calm
+   페이지: https://freemusicarchive.org/music/Jason_Shaw/Audionautix_Acoustic/ACOUSTIC_MEDITATION_________3-14/
+   원본: https://files.freemusicarchive.org/storage-freemusicarchive-org/music/ccCommunity/Jason_Shaw/Audionautix_Acoustic/Jason_Shaw_-_ACOUSTIC_MEDITATION.mp3
+   라이선스: CC BY 3.0 US (https://creativecommons.org/licenses/by/3.0/us/)
+   곡 페이지 문구: "ACOUSTIC MEDITATION by Jason Shaw is licensed under a Attribution 3.0 United States License"
+   출처 표기: "ACOUSTIC MEDITATION" by Jason Shaw, CC BY 3.0 US (https://creativecommons.org/licenses/by/3.0/us/), https://freemusicarchive.org/music/Jason_Shaw/Audionautix_Acoustic/ACOUSTIC_MEDITATION_________3-14/, 편집됨
+   사람 제작 근거: FMA 발표 2011-08-17, 클라리넷·기타·피아노 연주자(Audionautix), "AI generated? No"
+   길이: 194.6초 / 시작: 124.0초
+   sha256: cb21a14d12dc0adfc20b0fea0a175b340e06149f367dcaa47e09f2ce21adc3b6
+
+9. go-to-the-picnic.mp3
+   곡: Go to the Picnic / 작가: Loyalty Freak Music / 앨범: POSITIVE ATTITUDE ! / 장르: 어쿠스틱·인디 / 분위기: bright
+   페이지: https://freemusicarchive.org/music/Loyalty_Freak_Music/POSITIVE_ATTITUDE_/Loyalty_Freak_Music_-_POSITIVE_ATTITUDE__-_01_Go_to_the_Picnic/
+   원본: https://files.freemusicarchive.org/storage-freemusicarchive-org/music/no_curator/Loyalty_Freak_Music/POSITIVE_ATTITUDE_/Loyalty_Freak_Music_-_01_-_Go_to_the_Picnic.mp3
+   라이선스: CC0 1.0 Universal (https://creativecommons.org/publicdomain/zero/1.0/)
+   곡 페이지 문구: "Go to the Picnic by Loyalty Freak Music is licensed under a CC0 1.0 Universal License"
+   출처 표기: 의무 없음(권장) "Go to the Picnic" by Loyalty Freak Music (CC0)
+   사람 제작 근거: FMA 발표 2017-09-20, "AI generated? No"
+   길이: 187.0초 / 시작: 76.0초
+   sha256: dbeaad7bb137f39f5d3e7ee5c83b2ac53f4963cc92f3d3fe6321c490e1760cf1
+
+10. something-elated.mp3
+   곡: Something Elated / 작가: Broke For Free / 앨범: Something EP / 장르: 로파이·칠합 / 분위기: bright
+   페이지: https://freemusicarchive.org/music/Broke_For_Free/Something_EP/Broke_For_Free_-_Something_EP_-_05_Something_Elated/
+   원본: https://files.freemusicarchive.org/storage-freemusicarchive-org/music/WFMU/Broke_For_Free/Something_EP/Broke_For_Free_-_05_-_Something_Elated.mp3
+   라이선스: CC BY 3.0 US (https://creativecommons.org/licenses/by/3.0/us/)
+   곡 페이지 문구: "Something Elated by Broke For Free is licensed under a Attribution 3.0 United States License"
+   출처 표기: "Something Elated" by Broke For Free, CC BY 3.0 US (https://creativecommons.org/licenses/by/3.0/us/), https://freemusicarchive.org/music/Broke_For_Free/Something_EP/Broke_For_Free_-_Something_EP_-_05_Something_Elated/, 편집됨
+   사람 제작 근거: FMA 발표 2011-07-08, "AI generated? No"
+   길이: 234.5초 / 시작: 65.0초
+   sha256: 644c07861766a0575af960990fff394c7343755ff285dfb594dc2ab0231e6589
+
+11. someone-elses-memories.mp3
+   곡: Someone Else's Memories / 작가: Revolution Void / 앨범: The Politics of Desire / 장르: 로파이·칠합 / 분위기: calm
+   페이지: https://freemusicarchive.org/music/Revolution_Void/The_Politics_of_Desire/revolution_void_-_03_-_someone_elses_memories/
+   원본: https://files.freemusicarchive.org/storage-freemusicarchive-org/music/Oddio_Overplay/Revolution_Void/The_Politics_of_Desire/Revolution_Void_-_03_-_Someone_Elses_Memories.mp3
+   라이선스: CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/)
+   곡 페이지 문구: "Someone Else's Memories by Revolution Void is licensed under a Creative Commons Attribution License"
+   출처 표기: "Someone Else's Memories" by Revolution Void, CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/), https://freemusicarchive.org/music/Revolution_Void/The_Politics_of_Desire/revolution_void_-_03_-_someone_elses_memories/, 편집됨
+   사람 제작 근거: FMA 발표 2010-11-23, 전자음악과 라이브 즉흥 연주 밴드, "AI generated? No"
+   길이: 223.7초 / 시작: 149.0초
+   sha256: a75431f6f086dce56d08fef3f1493a8e2d6363fa85e07876bf808fa77c858b40
