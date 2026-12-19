@@ -72,7 +72,7 @@ def test_reel_style_adds_speed_instruction(tmp_path):
     engine("문장", "ko", "Sohee-fast", 8, 1.0)
     engine("문장", "ko", "Sohee", 8, 1.0)
     assert [r["speaker"] for r in log] == ["Sohee", "Sohee"]
-    assert log[0]["instruct"] == qwen.STYLES["Sohee-fast"][1] and log[1]["instruct"] is None
+    assert log[0]["instruct"] == qwen.STYLES["Sohee-fast"]["instruct"] and log[1]["instruct"] is None
 
 
 def test_seed_comes_from_numpy_random_so_seeding_repeats_take(tmp_path):

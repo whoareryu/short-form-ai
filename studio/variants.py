@@ -11,7 +11,7 @@
   (runner.gpu_lock.gpu_lock_wait)을 잡고 끝나면 놓는다(운영 작업자가 편 사이에 끼어든다).
   --until 시각까지 끝내지 못할 편은 시작하지 않는다(가장 오래 걸린 편 기준). 장면 구성표는 claude -p(구독 로그인,
   devlog 가상 상품 릴스와 같은 compose_storyboard, 문장 규칙 studio/wording.py)가 쓰고 호출 수·비용을 남긴다. 음성
-  모델(tts.voice.MODEL_DIR, 기본 Qwen worker/assets/models/qwen3-tts, git 무시, 릴스 목소리 tts.voice.REEL_STYLE)이 없으면 시작하지 않는다: 음성이
+  모델(기본 Qwen worker/assets/models/qwen3-tts와 전용 venv, 없으면 Supertonic, tts.voice.available_engine)이 없으면 시작하지 않는다: 음성이
   없으면 장면 길이를 음성에 맞추지 못해 20초를 넘는다(3A D8). 배경음악은 넣지 않고 효과음만 작게 섞어 −14 LUFS로
   맞춘다(worker render.sfx, 2026-12-17 사용자 결정).
 - --plan ID: 기획(studio/library/plans/<ID>.json, 1C)을 읽어 기획의 angle과 훅 대사를 구성표 입력에 넣고, 편 meta.json에
@@ -62,7 +62,7 @@ from studio.wording import audio_meta, compose_reel, cut_times
 from render import sfx  # noqa: E402
 from render.reelstyle import MARGIN, TAG_SIZE, TAG_TOP, tag_png  # noqa: E402
 from render.promo import build_promo_command, narration_plan, promo_overlays, scene_frame, total_seconds  # noqa: E402
-from tts.voice import MODEL_DIR as VOICE_DIR, REEL_STYLE, load_reel_voice, model_files  # noqa: E402
+from tts.voice import available_engine, load_reel_voice  # noqa: E402
 
 log = logging.getLogger(__name__)
 
@@ -295,9 +295,10 @@ def describe(product: dict, background: dict, plan: Plan | None = None) -> str:
     return text
 
 
-def voice_ready(folder: Path = VOICE_DIR) -> bool:
-    """음성 모델 파일이 다 있는지(불러오지는 않는다. 불러오면 GPU 잠금 밖에서 CUDA를 쓴다)."""
-    return all((folder / name).is_file() for name in model_files(REEL_STYLE))
+def voice_ready(folder: Path | None = None) -> bool:
+    """릴스 목소리를 실제로 쓸 수 있는지. 선택 엔진(Qwen은 전용 venv까지)이 없으면 대체할 Supertonic까지 본다(folder를
+    주면 그 폴더의 선택 엔진만). 불러오지는 않는다(불러오면 GPU 잠금 밖에서 CUDA를 쓴다)."""
+    return available_engine("reel", folder) is not None
 
 
 def caption(product: dict, background: dict) -> str:
@@ -463,7 +464,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"rights.json에 없는 기준 사진(아무것도 만들지 않았다): {missing}", file=sys.stderr)
         return 1
     if not voice_ready():
-        print(f"음성 모델이 없다({_rel(VOICE_DIR)}, worker/scripts/fetch_tts.sh). 음성 없이 만들면 길이가 20초를 넘는다"
+        print("음성 모델이 없다(worker/scripts/fetch_qwen_tts.sh, 대체 Supertonic은 fetch_tts.sh). 음성 없이 만들면 길이가 20초를 넘는다"
               "(아무것도 만들지 않았다)", file=sys.stderr)
         return 1
     candidates = {k: [x["id"] for x in library[k]] for k in ("character", "product", "background")}

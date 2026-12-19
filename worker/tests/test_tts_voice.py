@@ -193,3 +193,122 @@ def test_real_voice_reads_text_with_emoji(tmp_path):
         with wave.open(str(out)) as w:
             assert w.getnframes() / w.getframerate() == pytest.approx(v.seconds(text), abs=0.05)
     assert v.seconds("🆕") == voice.SILENCE_SECONDS
+
+
+class _NoisyEngine(_FakeEngine):
+    """np.random으로 소리 길이가 정해지는 합성기(Supertonic 잡음, Qwen 시드와 같은 자리)."""
+
+    def __call__(self, text, lang, style, steps, speed):
+        import numpy as np
+
+        self.calls.append(text)
+        n = 500 + int(np.random.randint(0, 500))
+        return np.full((1, n), 0.5, dtype="float32"), [n / self.sample_rate]
+
+
+def test_service_seed_repeats_take_for_same_sentence():
+    import numpy as np
+
+    a = voice.Voice(_NoisyEngine(), "F", seed=voice.SERVICE_SEED)
+    b = voice.Voice(_NoisyEngine(), "F", seed=voice.SERVICE_SEED)
+    first = a.seconds("같은 문장이에요")
+    np.random.rand(7)  # 사이에 다른 무작위 호출이 있어도
+    assert b.seconds("같은 문장이에요") == first
+    assert voice.Voice(_NoisyEngine(), "F", seed=1).seconds("같은 문장이에요") != first
+
+
+def test_unseeded_voice_keeps_callers_random_state():
+    """seed=None(릴스)이면 부르는 쪽(설명 릴스 SeededVoice)의 np.random 상태를 그대로 쓴다."""
+    import numpy as np
+
+    np.random.seed(5)
+    a = voice.Voice(_NoisyEngine(), "M", seed=None).seconds("문장")
+    np.random.seed(5)
+    assert voice.Voice(_NoisyEngine(), "M", seed=None).seconds("문장") == a
+
+
+@pytest.fixture
+def fresh(tmp_path, monkeypatch):
+    """빈 Qwen 폴더·가짜 Supertonic 폴더와 새 캐시. Supertonic 로더는 가짜 엔진을 준다."""
+    from tts import qwen, supertonic
+
+    monkeypatch.setattr(voice, "ENGINE", "qwen")
+    monkeypatch.setattr(voice, "_loaded", {})
+    monkeypatch.setattr(voice, "_guarded", {})
+    monkeypatch.setattr(voice, "_engines", {})
+    monkeypatch.setattr(qwen, "MODEL_DIR", tmp_path / "qwen")
+    monkeypatch.setattr(qwen, "PYTHON", tmp_path / "qwen-python")
+    monkeypatch.setattr(voice, "SUPERTONIC_DIR", tmp_path / "supertonic")
+    monkeypatch.setattr(supertonic, "load_text_to_speech", lambda path: _FakeEngine())
+    monkeypatch.setattr(supertonic, "load_voice_style", lambda paths: paths[0])
+    return tmp_path
+
+
+def _touch(folder, names):
+    for name in names:
+        (folder / name).parent.mkdir(parents=True, exist_ok=True)
+        (folder / name).write_bytes(b"")
+
+
+def test_qwen_not_installed_falls_back_to_supertonic_with_warning(fresh, caplog):
+    _touch(fresh / "supertonic", voice.SUPERTONIC_FILES + ("voice_styles/M1.json",))
+    with caplog.at_level("WARNING"):
+        service = voice.load_voice()
+        reel = voice.load_reel_voice()
+    assert isinstance(service, voice.Voice) and service._style.endswith("F1.json") and service._speed == 1.05
+    assert reel._style.endswith("M1.json") and reel._speed == 1.2 and reel.seed is None
+    assert "Supertonic" in caplog.text
+    assert voice.available_engine("service") == voice.available_engine("reel") == "supertonic"
+
+
+def test_nothing_installed_is_none(fresh):
+    assert voice.load_voice() is None and voice.load_reel_voice() is None
+    assert voice.available_engine("reel") is None
+
+
+def test_qwen_ready_is_chosen_and_wrapped(fresh):
+    from tts import qwen
+
+    _touch(fresh / "qwen", qwen.MODEL_FILES)
+    (fresh / "qwen-python").write_bytes(b"")
+    v = voice.load_reel_voice()
+    assert isinstance(v, voice.FallbackVoice) and v.engine == "qwen" and voice.load_reel_voice() is v
+    assert voice.available_engine("reel") == "qwen"
+
+
+class _BrokenQwen(_FakeEngine):
+    def __call__(self, text, lang, style, steps, speed):
+        from tts import qwen
+
+        raise qwen.QwenError("음성 서버가 끝났다(종료 코드 1)")
+
+
+def test_qwen_failure_switches_to_supertonic(caplog):
+    backup = voice.Voice(_PaddedEngine(), "M1", 1.2)
+    v = voice.FallbackVoice(voice.Voice(_BrokenQwen(), "Sohee", 1.1), lambda: backup)
+    with caplog.at_level("WARNING"):
+        assert v.seconds("문장") == backup.seconds("문장")
+    assert v.engine == "supertonic" and "Supertonic" in caplog.text
+    assert v.seconds("다음 문장") == backup.seconds("다음 문장")
+
+
+def test_qwen_failure_after_measuring_fails_that_call_then_uses_supertonic():
+    """이미 Qwen으로 잰 문장이 있으면 길이가 섞이지 않게 그 호출은 실패하고, 다음부터 Supertonic."""
+    from tts import qwen
+
+    primary = voice.Voice(_FakeEngine(), "Sohee", 1.1)
+    primary.seconds("앞 문장")
+    primary._engine = _BrokenQwen()
+    backup = voice.Voice(_PaddedEngine(), "M1", 1.2)
+    v = voice.FallbackVoice(primary, lambda: backup)
+    with pytest.raises(qwen.QwenError):
+        v.seconds("뒤 문장")
+    assert v.engine == "supertonic" and v.seconds("뒤 문장") == backup.seconds("뒤 문장")
+
+
+def test_qwen_failure_without_supertonic_raises():
+    from tts import qwen
+
+    v = voice.FallbackVoice(voice.Voice(_BrokenQwen(), "Sohee", 1.1), lambda: None)
+    with pytest.raises(qwen.QwenError):
+        v.seconds("문장")

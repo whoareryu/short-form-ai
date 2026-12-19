@@ -47,13 +47,23 @@ OUT_ROOT = Path("/mnt/c/Users/user/Downloads/cutpick-samples/daily")
 WORK = Path.home() / ".cache" / "cutpick-explainer" / "daily"
 SLACK = Path.home() / ".claude" / "channels" / "slack" / "slackdm.py"
 SCREENS = "worker/out/screens/auto"
-EXAMPLE = TOPICS / "reel-02-howto.yaml"
+EXAMPLE = EVERGREEN / "ev-02-photo-promo.yaml"  # 화면 장면만 쓰고 읽는 글자 92자(MAX_SAY_CHARS 안)
 INTERNAL = {"devlog", "studio", "harness", "loop", "docs", "deploy", "ci"}  # 서비스 사용자에게 보이지 않는 범위
 FEAT = re.compile(r"^feat(?:\(([^)]*)\))?!?:\s*(.+)")
 NUMBER = re.compile(r"[0-9]|한 |두 |세 |네 |다섯")  # 레퍼런스 4절 1: 훅에 숫자(읽는 대로 쓴 수사 포함)
 RETRIES = 2
 MAX_WINDOW = timedelta(days=7)  # 지난 성공 실행이 오래됐어도 커밋 창은 이만큼까지
-MAX_LINES = 9
+MAX_LINES = 8
+# 음성으로 읽는 글자(say, 없으면 text의 공백·문장부호 뺀 글자) 합계 상한. 릴스 목소리(Qwen Sohee-fast 1.25배)로 잰 주제가
+# 87~92자면 15~18초, 109~113자면 19.4~20초를 넘나들었다(2026-12-19). 20초 상한 전에 여유를 두고 다시 쓰게 한다
+MAX_SAY_CHARS = 95
+MAX_LINE_CHARS = 16
+SPOKEN = re.compile(r"[\s,.'\"?!·…~]")
+
+
+def spoken_chars(text: str) -> int:
+    """읽는 글자 수(공백·문장부호 빼고, CutPick은 읽는 대로 '컷픽' 두 글자)."""
+    return len(SPOKEN.sub("", text.replace("CutPick", "컷픽")))
 SCENE_KINDS = {"title", "screen"}  # 받는 주제에는 블렌더 도식을 쓰지 않는다(좌표를 눈으로 맞춰야 한다)
 FILES = ("reel.mp4", "caption.txt", "dm.txt", "judge.json", "precheck.json", "facts.json")
 MIN_CONTENT = 0.04  # 화면 캡처에서 바탕과 다른 픽셀 비율 하한. 정상 캡처는 0.06 이상, 인트로 스플래시(거의 검정)는 0.014
@@ -158,6 +168,12 @@ def feat_problems(topic: dict, allowed: list[str]) -> list[str]:
         out.append("progress(진행 탭)가 없다")
     if len(topic["lines"]) > MAX_LINES:
         out.append(f"문장이 {len(topic['lines'])}개다({MAX_LINES}개 이하, 20초 안에 끝나야 한다)")
+    said = [spoken_chars(line.get("say") or line["text"]) for line in topic["lines"]]
+    if sum(said) > MAX_SAY_CHARS:
+        out.append(f"읽는 글자가 모두 {sum(said)}자다(공백·문장부호 빼고 {MAX_SAY_CHARS}자 이하, 20초 안에 끝나야 한다)")
+    long = [n for n, k in enumerate(said) if k > MAX_LINE_CHARS]
+    if long:
+        out.append(f"{long}번 문장이 {MAX_LINE_CHARS}자(공백·문장부호 빼고)를 넘는다")
     if "프로필 링크" not in topic["lines"][-1]["text"]:
         out.append("마지막 문장에 '프로필 링크'가 없다")
     for n, s in enumerate(topic["scenes"]):
@@ -240,7 +256,8 @@ SYSTEM = """너는 CutPick 인스타그램 계정(@cutpick.ai)의 설명 릴스(
 - 구조: 첫 문장(lines[0].text)은 hook과 글자까지 같다. 훅은 20자 이하이고 숫자(두·세 같은 수사)와 결과를 먼저 말한다.
   그다음 항목 3개(각 한 문장, '하나,' '둘,' '셋,'으로 시작해도 된다), 결론 한 문장, 끝에서 둘째 문장은
   "댓글에 '<keyword>' 남기면 자료 드려요"(say에는 따옴표를 뺀다), 마지막 문장은 "프로필 링크에서 CutPick 써 보세요".
-  문장은 모두 합쳐 7~8개, 한 문장 22자 이하. 음성으로 다 읽어 20초를 넘지 않게 짧게 쓴다.
+  문장은 모두 합쳐 7~8개(7개를 권한다), 한 문장은 공백·문장부호 빼고 16자 이하, 모든 문장을 합쳐 95자 이하.
+  음성(초당 약 6자)으로 다 읽어 20초를 넘지 않게 짧게 쓴다.
 - 문장(text)에는 아라비아 숫자와 영어 약자를 쓰지 않는다(음성으로 읽고 받아쓰기로 대조한다). 숫자는 caption·dm에 쓴다.
 - keyword: 한국어 한 단어, 2~3글자(끝에서 둘째 문장이 한 줄에 들어가게). dm: 사실만, 번호 목록, https://cutpick.co.kr 포함, 200~400자.
   caption: 첫 줄은 훅, 번호 요약, "댓글에 '<keyword>'라고 남기면 정리한 자료를 DM으로 보내 드려요.",

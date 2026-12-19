@@ -536,14 +536,34 @@ def test_run_without_new_rows_ends_zero_and_makes_nothing(tmp_path, monkeypatch,
     assert got == [] and "새 조합 없음" in capsys.readouterr().out
 
 
-def test_voice_ready_needs_every_file(tmp_path):
-    from tts.voice import REEL_STYLE, model_files
+def test_voice_ready_needs_every_file(tmp_path, monkeypatch):
+    """폴더를 주면 그 폴더의 선택 엔진 파일이 다 있어야 한다(Qwen은 전용 venv python까지)."""
+    from tts import qwen
+    from tts.voice import ENGINE, REEL_STYLE, model_files
 
+    monkeypatch.setattr(qwen, "PYTHON", tmp_path / "python")
     assert not variants.voice_ready(tmp_path)
     for name in model_files(REEL_STYLE):  # 릴스 목소리 파일까지
         (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path / name).write_bytes(b"")
+    if ENGINE == "qwen":
+        assert not variants.voice_ready(tmp_path)  # 모델만 있고 venv가 없다
+        (tmp_path / "python").write_bytes(b"")
     assert variants.voice_ready(tmp_path)
+
+
+def test_voice_ready_uses_supertonic_when_qwen_missing(tmp_path, monkeypatch):
+    """기본 폴더에서 Qwen이 준비되지 않았으면 대체 Supertonic 릴스 목소리 파일로 판단한다."""
+    from tts import qwen, voice
+
+    monkeypatch.setattr(voice, "ENGINE", "qwen")
+    monkeypatch.setattr(qwen, "MODEL_DIR", tmp_path / "qwen")
+    monkeypatch.setattr(voice, "SUPERTONIC_DIR", tmp_path / "supertonic")
+    assert not variants.voice_ready()
+    for name in voice.model_files("M1", "supertonic"):
+        (tmp_path / "supertonic" / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / "supertonic" / name).write_bytes(b"")
+    assert variants.voice_ready()
 
 
 def test_tag_line_keeps_virtual_and_ai_tags():
