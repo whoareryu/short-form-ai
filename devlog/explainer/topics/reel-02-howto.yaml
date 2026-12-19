@@ -6,18 +6,18 @@ kind: reel
 hook: 숏폼 만들기, 딱 세 단계예요
 big_hook: true
 source: 화면 · cutpick.co.kr 공개 화면과 예시 데이터로 찍은 화면
-voice_seed: 1  # 음성 테이크(make.SeededVoice). 0~3 가운데 explainer_check를 모두 통과한 첫 테이크
+voice_seed: 0  # 음성 테이크(make.SeededVoice). Qwen Sohee로 바꾼 뒤(2026-12-19) 문장을 줄이고 0~7 가운데 explainer_check 음성 지표를 모두 통과한 첫 테이크
 progress:
   - {label: 올리기, at: 1}
   - {label: 기다리기, at: 3}
   - {label: 받기, at: 4}
 lines:
   - text: 숏폼 만들기, 딱 세 단계예요
-  - text: 하나, 만들 것을 고르고 영상을 올려요
-  - text: 주인공을 고르면 다른 얼굴은 흐려 줘요
+  - text: 하나, 종류를 고르고 영상을 올려요
+  - text: 주인공을 고르면 나머지 얼굴은 흐려요
   - text: 둘, 만드는 동안 진행 단계가 보여요
-  - text: 셋, 다 되면 숏폼 여러 편을 받아요
-  - text: 제목은 결과 화면에서 고칠 수 있어요
+  - text: 셋, 숏폼 여러 편을 받아요
+  - text: 제목은 결과 화면에서 고쳐요
   - text: 댓글에 '사용법' 남기면 자료 드려요
     say: 댓글에 사용법 남기면 자료 드려요
   - text: 프로필 링크에서 CutPick 써 보세요
