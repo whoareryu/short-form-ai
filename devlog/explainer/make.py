@@ -3,7 +3,7 @@
     worker/.venv/bin/python -m devlog.explainer.make devlog/explainer/topics/reel-01-features.yaml --out DIR [--preview]
         [--no-judge] [--no-codex]
 
-결과 폴더: reel.mp4, caption.txt, dm.txt(댓글 키워드·DM 문안), meta.json(시간표·장면·렌더 기록), voice.wav(음성만), judge.json(판정).
+결과 폴더: reel.mp4, caption.txt, dm.txt(댓글 키워드·DM 문안), meta.json(시간표·장면·렌더 기록·마스코트 겹침 기록), voice.wav(음성만), judge.json(판정).
 --preview는 장면마다 마지막 프레임만 렌더해 preview.jpg(접촉 시트)만 만든다(빠르게 구도를 본다).
 문장 규칙·20초 기준을 어기면 만들지 않는다(종료 코드 2). 판정을 하나라도 통과하지 못하면 종료 코드 1.
 """
@@ -18,7 +18,7 @@ from pathlib import Path
 import numpy as np
 
 from devlog import ROOT  # noqa: F401  (worker 모듈 경로를 잡는다)
-from devlog.explainer import blender, compose, timeline
+from devlog.explainer import blender, compose, mascot, timeline
 from devlog.explainer.topic import caption_text, dm_text, load, problems
 
 CACHE = Path.home() / ".cache" / "cutpick-explainer"
@@ -99,7 +99,7 @@ def make(topic_path: Path, out: Path, preview: bool = False) -> dict:
     tl = timeline.plan(topic, voice.seconds)
     log: list = []
     dirs = diagrams(topic, tl, preview, log)
-    reel = compose.Reel(topic, tl, dirs, out)
+    reel = compose.Reel(topic, tl, dirs, out, mascot.sprite(compose.MASCOT_W))
     meta = {"topic": topic["id"], "hook": topic["hook"], "big_hook": compose.big_hook(topic), "timeline": tl, "voice": voice_info, "blender": log,
             "audio": {"music": False, "sfx": []}}
     if preview:
@@ -112,6 +112,7 @@ def make(topic_path: Path, out: Path, preview: bool = False) -> dict:
     t = time.time()
     compose.encode(reel, norm, out / "reel.mp4")
     meta["compose_seconds"] = round(time.time() - t, 1)
+    meta["mascot"] = reel.mascot_log  # 프레임마다 얹기 전 상자 안 글·요소 화소 수(판정 judge.mascot_check)
     (out / "caption.txt").write_text(caption_text(topic), encoding="utf-8")
     (out / "dm.txt").write_text(dm_text(topic), encoding="utf-8")
     (out / "meta.json").write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
