@@ -25,17 +25,17 @@ CACHE = Path.home() / ".cache" / "cutpick-explainer"
 
 
 def load_voice():
-    from tts.voice import REEL_SPEED, REEL_STYLE, load_reel_voice
+    from tts.voice import ENGINE, ENGINES, REEL_SPEED, REEL_STYLE, load_reel_voice
 
     voice = load_reel_voice()
     if voice is None:
-        raise SystemExit("음성 모델이 없다(worker/scripts/fetch_tts.sh)")
-    return voice, {"engine": "Supertonic 3 (onnx, 로컬)", "style": REEL_STYLE, "speed": REEL_SPEED}
+        raise SystemExit("음성 모델이 없다(worker/scripts/fetch_qwen_tts.sh, Supertonic은 fetch_tts.sh)")
+    return voice, {"engine": ENGINES[ENGINE], "style": REEL_STYLE, "speed": REEL_SPEED}
 
 
 class SeededVoice:
-    """문장마다 같은 소리가 나게 한다. Supertonic은 합성할 때마다 np.random 잡음을 새로 뽑아 실행마다 발음·길이가
-    조금씩 달라진다(받아쓰기 판정이 흔들리고 시간표가 바뀌어 블렌더 캐시를 못 쓴다). 문장 글자와 주제의
+    """문장마다 같은 소리가 나게 한다. 합성기는 부를 때마다 np.random에서 잡음(Supertonic)이나 torch 시드(Qwen)를
+    새로 뽑아 실행마다 발음·길이가 조금씩 달라진다(받아쓰기 판정이 흔들리고 시간표가 바뀌어 블렌더 캐시를 못 쓴다). 문장 글자와 주제의
     voice_seed로 시드를 정해 같은 주제는 늘 같은 소리가 된다. voice_seed를 바꾸면 다른 녹음(테이크)이 된다."""
 
     def __init__(self, voice, seed: int = 0):
@@ -88,6 +88,7 @@ def preview_sheet(reel: compose.Reel, dest: Path) -> Path:
 
 
 def make(topic_path: Path, out: Path, preview: bool = False) -> dict:
+    """음성(Qwen·Supertonic CUDA)과 블렌더가 GPU를 쓴다. GPU 잠금은 부르는 쪽이 잡는다(main, daily.py)."""
     topic = load(topic_path)
     issues = problems(topic)
     if issues:
@@ -127,8 +128,11 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--no-judge", action="store_true")
     p.add_argument("--no-codex", action="store_true")
     args = p.parse_args(argv)
+    from runner.gpu_lock import gpu_lock_wait
+
     try:
-        make(args.topic, args.out, args.preview)
+        with gpu_lock_wait():  # 음성·블렌더가 GPU를 쓴다. 작업자·밤 변형 배치와 겹치지 않게
+            make(args.topic, args.out, args.preview)
     except (ValueError, timeline.TooLong) as e:
         print(e, file=sys.stderr)
         return 2

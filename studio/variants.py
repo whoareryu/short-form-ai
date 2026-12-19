@@ -11,7 +11,7 @@
   (runner.gpu_lock.gpu_lock_wait)을 잡고 끝나면 놓는다(운영 작업자가 편 사이에 끼어든다).
   --until 시각까지 끝내지 못할 편은 시작하지 않는다(가장 오래 걸린 편 기준). 장면 구성표는 claude -p(구독 로그인,
   devlog 가상 상품 릴스와 같은 compose_storyboard, 문장 규칙 studio/wording.py)가 쓰고 호출 수·비용을 남긴다. 음성
-  모델(worker/assets/models/supertonic, git 무시, 릴스 목소리 tts.voice.REEL_STYLE)이 없으면 시작하지 않는다: 음성이
+  모델(tts.voice.MODEL_DIR, 기본 Qwen worker/assets/models/qwen3-tts, git 무시, 릴스 목소리 tts.voice.REEL_STYLE)이 없으면 시작하지 않는다: 음성이
   없으면 장면 길이를 음성에 맞추지 못해 20초를 넘는다(3A D8). 배경음악은 넣지 않고 효과음만 작게 섞어 −14 LUFS로
   맞춘다(worker render.sfx, 2026-12-17 사용자 결정).
 - --plan ID: 기획(studio/library/plans/<ID>.json, 1C)을 읽어 기획의 angle과 훅 대사를 구성표 입력에 넣고, 편 meta.json에
@@ -307,7 +307,7 @@ def caption(product: dict, background: dict) -> str:
 
 
 def make_variant(row: dict, library: dict, products: dict, folder: Path, *, lock=scene.gpu_lock, **kw) -> dict:
-    """한 편. 시간 기록(dict)을 돌려준다. 실패하면 예외. FLUX, 음성(Supertonic이 CUDA를 쓴다), 렌더(NVENC)가 모두
+    """한 편. 시간 기록(dict)을 돌려준다. 실패하면 예외. FLUX, 음성(Qwen·Supertonic이 CUDA를 쓴다), 렌더(NVENC)가 모두
     GPU를 쓰므로 편 하나 내내 잠금을 잡고 끝나면 놓는다(편 사이에 운영 작업자가 끼어든다)."""
     asked = time.monotonic()
     with lock():

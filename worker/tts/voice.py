@@ -1,15 +1,18 @@
-"""사진 홍보 영상 AI 음성. 모델(Supertonic 3, 기본 목소리 F1)이 없으면 load_voice가 None을 준다.
+"""AI 음성(사진 홍보 영상, 우리 계정 릴스, 설명 릴스). 엔진·모델이 없으면 load_voice가 None을 준다.
 
-서비스(사용자 사진 홍보 영상)는 기본값(F1, SPEED)을 쓰고, 우리 계정 릴스(devlog·studio)는 REEL_STYLE·REEL_SPEED를 쓴다."""
+엔진은 ENGINE 한 곳에서 고른다(환경 변수 CUTPICK_TTS_ENGINE으로 바꿀 수 있다): qwen(Qwen3-TTS 1.7B CustomVoice의
+한국어 여성 화자 Sohee, 사용자 결정 2026-12-19, tts/qwen.py) 또는 supertonic(Supertonic 3 ONNX, 예전 기본).
+서비스(사용자 사진 홍보 영상)는 기본값(STYLE, SPEED)을 쓰고, 우리 계정 릴스(devlog·studio)는 REEL_STYLE·REEL_SPEED를 쓴다."""
 
+import os
 import wave
 from collections import OrderedDict
 from pathlib import Path
 
 import numpy as np
 
-MODEL_DIR = Path(__file__).resolve().parent.parent / "assets" / "models" / "supertonic"
-MODEL_FILES = (
+SUPERTONIC_DIR = Path(__file__).resolve().parent.parent / "assets" / "models" / "supertonic"
+SUPERTONIC_FILES = (
     "onnx/duration_predictor.onnx",
     "onnx/text_encoder.onnx",
     "onnx/tts.json",
@@ -18,13 +21,21 @@ MODEL_FILES = (
     "onnx/vocoder.onnx",
     "voice_styles/F1.json",
 )
-STYLE = "F1"
 LANG = "ko"
 STEPS = 8
-SPEED = 1.05
-# 우리 계정 릴스의 목소리: 나긋한 F1 대신 또렷하고 힘 있는 목소리(후보 비교 docs/design/devlog-promo-reels.md 5장)
-REEL_STYLE = "M1"
-REEL_SPEED = 1.2
+# 엔진별 (서비스 목소리, 속도), (릴스 목소리, 속도). Supertonic 릴스는 나긋한 F1 대신 또렷한 M1
+# (후보 비교 docs/design/devlog-promo-reels.md 5장). Qwen은 화자 Sohee 하나, 릴스는 빠르게 말하라는 지시를 붙인
+# Sohee-fast(tts/qwen.py STYLES)이고 나머지 속도는 FFmpeg atempo로 맞춘다
+VOICES = {
+    "supertonic": {"service": ("F1", 1.05), "reel": ("M1", 1.2)},
+    "qwen": {"service": ("Sohee", 1.1), "reel": ("Sohee-fast", 1.25)},
+}
+ENGINES = {"supertonic": "Supertonic 3 (onnx, 로컬)", "qwen": "Qwen3-TTS 1.7B CustomVoice (로컬)"}
+ENGINE = os.environ.get("CUTPICK_TTS_ENGINE") or "qwen"
+if ENGINE not in VOICES:
+    raise ValueError(f"CUTPICK_TTS_ENGINE은 {sorted(VOICES)} 중 하나: {ENGINE}")
+STYLE, SPEED = VOICES[ENGINE]["service"]
+REEL_STYLE, REEL_SPEED = VOICES[ENGINE]["reel"]
 CACHE_SIZE = 64
 SILENCE_SECONDS = 0.1  # 읽을 글자가 없는 문장(이모지뿐 등)이 내는 무음 길이. 0초 wav는 ffmpeg가 멈춘다
 # 합성 wav 앞뒤 무음 잘라내기(docs/design/promo-curiosity.md 4.0). 10ms 창 RMS가 문장 최대 대비 TRIM_DB 아래면 무음
@@ -34,8 +45,8 @@ TRIM_TAIL_MS = 50  # 소리 끝 뒤에 남기는 여유(받침·숨 꼬리)
 TRIM_WINDOW_MS = 10
 TRIM_ONSET_WINDOWS = 5  # 앞쪽은 이만큼 연속 창이 임계 이상인 곳을 말 시작으로 본다(임계 언저리 합성기 잡음 건너뛰기)
 
-_engines: dict[Path, object] = {}
-_loaded: dict[tuple[Path, str, float], "Voice"] = {}
+_engines: dict[tuple[str, Path], object] = {}
+_loaded: dict[tuple[str, Path, str, float], "Voice"] = {}
 
 
 def strip_unsupported(text: str) -> str:
@@ -99,25 +110,58 @@ class Voice:
         return dest
 
 
-def model_files(style: str = STYLE) -> tuple[str, ...]:
-    """그 목소리로 말하는 데 필요한 모델 파일(목소리 파일만 바뀐다)."""
-    return tuple(n for n in MODEL_FILES if not n.startswith("voice_styles/")) + (f"voice_styles/{style}.json",)
+def _qwen():
+    from tts import qwen
+
+    return qwen
 
 
-def load_voice(model_dir: Path = MODEL_DIR, style: str = STYLE, speed: float = SPEED) -> Voice | None:
-    if not all((model_dir / name).is_file() for name in model_files(style)):
+def default_dir(engine: str | None = None) -> Path:
+    return _qwen().MODEL_DIR if (engine or ENGINE) == "qwen" else SUPERTONIC_DIR
+
+
+MODEL_DIR = default_dir()
+
+
+def model_files(style: str = STYLE, engine: str | None = None) -> tuple[str, ...]:
+    """그 목소리로 말하는 데 필요한 모델 파일. Supertonic은 목소리 파일만 바뀌고 Qwen은 화자가 모델 안에 있다."""
+    if (engine or ENGINE) == "qwen":
+        return _qwen().MODEL_FILES
+    return tuple(n for n in SUPERTONIC_FILES if not n.startswith("voice_styles/")) + (f"voice_styles/{style}.json",)
+
+
+def load_voice(model_dir: Path | None = None, style: str | None = None, speed: float | None = None,
+               engine: str | None = None) -> Voice | None:
+    """엔진(기본 ENGINE)의 목소리. 모델 파일(Qwen은 전용 venv까지)이 없으면 None. 엔진은 한 번만 올려 재사용한다."""
+    engine = engine or ENGINE
+    model_dir = Path(model_dir or default_dir(engine))
+    service = VOICES[engine]["service"]
+    style, speed = style or service[0], service[1] if speed is None else speed
+    if not all((model_dir / name).is_file() for name in model_files(style, engine)):
         return None
-    key = (model_dir.resolve(), style, speed)
+    if engine == "qwen" and not _qwen().ready(model_dir):
+        return None
+    key = (engine, model_dir.resolve(), style, speed)
     if key not in _loaded:
-        from tts import supertonic  # onnxruntime은 모델이 있을 때만 읽는다
+        if key[:2] not in _engines:
+            if engine == "qwen":
+                _engines[key[:2]] = _qwen().QwenEngine(model_dir)  # 서버는 첫 문장 때 띄운다
+            else:
+                from tts import supertonic  # onnxruntime은 모델이 있을 때만 읽는다
 
-        if key[0] not in _engines:
-            _engines[key[0]] = supertonic.load_text_to_speech(str(model_dir / "onnx"))
-        voice_style = supertonic.load_voice_style([str(model_dir / "voice_styles" / f"{style}.json")])
-        _loaded[key] = Voice(_engines[key[0]], voice_style, speed)
+                _engines[key[:2]] = supertonic.load_text_to_speech(str(model_dir / "onnx"))
+        if engine == "qwen":
+            voice_style = style
+        else:
+            from tts import supertonic
+
+            voice_style = supertonic.load_voice_style([str(model_dir / "voice_styles" / f"{style}.json")])
+        _loaded[key] = Voice(_engines[key[:2]], voice_style, speed)
     return _loaded[key]
 
 
-def load_reel_voice(model_dir: Path = MODEL_DIR) -> Voice | None:
-    """우리 계정 릴스(devlog·studio)용 목소리. 모델이 없으면 None."""
-    return load_voice(model_dir, REEL_STYLE, REEL_SPEED)
+def load_reel_voice(model_dir: Path | None = None, engine: str | None = None) -> Voice | None:
+    """우리 계정 릴스(devlog·studio)·설명 릴스용 목소리. 모델이 없으면 None."""
+    engine = engine or ENGINE
+    style, speed = VOICES[engine]["reel"]
+    return load_voice(model_dir, style, speed, engine)

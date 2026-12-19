@@ -6,6 +6,7 @@ import pytest
 from devlog import beforeafter, reelqueue
 from devlog.tests.test_promoreel import FakeRun
 from llm.claude_cli import LlmError, LlmOutputError
+from tts.voice import REEL_STYLE
 
 
 
@@ -183,7 +184,7 @@ def test_build_voices_only_title_and_outro_when_voiced(tmp_path, monkeypatch):
     assert [round(at, 3) for _, at in call["voices"]] == [0.15, 30.9]
     assert call["outro_seconds"] == 3.3  # 0.9 + 2 + 0.4
     meta = reelqueue._meta(made[0])
-    assert meta["audio"]["voice"]["style"] == "M1" and meta["narration"] == voice.said
+    assert meta["audio"]["voice"]["style"] == REEL_STYLE and meta["narration"] == voice.said
     assert call["music"] is None and meta["audio"]["music"] is False  # 음성이 있으면 배경음악 없이
 
 

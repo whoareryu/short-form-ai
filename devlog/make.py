@@ -90,7 +90,7 @@ def voiced_total(seconds: Callable[[str], float]) -> Callable[[Script], float]:
 
 def make(day: date, out: Path, run=subprocess.run, voice_loader=load_reel_voice, lock=gpu_lock_wait,
          notes: list[str] | None = None, finish=sfx.finish) -> Path:
-    """notes는 고칠 점(게시 전 교차검증 지적)이다. 음성(Supertonic CUDA)과 인코딩(NVENC)이 GPU를 쓰므로 대본부터
+    """notes는 고칠 점(게시 전 교차검증 지적)이다. 음성(Qwen·Supertonic CUDA)과 인코딩(NVENC)이 GPU를 쓰므로 대본부터
     렌더까지 GPU 잠금을 잡는다(30분 못 잡으면 GpuBusy)."""
     work = out / "work"
     shutil.rmtree(work, ignore_errors=True)

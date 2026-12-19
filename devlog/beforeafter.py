@@ -230,7 +230,7 @@ def timing(copy: dict, body: float, seconds=None) -> tuple[float, list[tuple[str
 
 def render(source: Path, segments: list[dict], out: Path, copy: dict, credit: str, *, mood: str = "calm",
            voice_loader=load_reel_voice, lock=gpu_lock_wait, reel=make_reel, music=track_for) -> dict:
-    """릴스 한 편을 out에 그린다. meta에 넣을 문구·음성·장면 목록·소리 표시를 돌려준다. VOICED면 음성(Supertonic,
+    """릴스 한 편을 out에 그린다. meta에 넣을 문구·음성·장면 목록·소리 표시를 돌려준다. VOICED면 음성(tts.voice 엔진, 기본 Qwen,
     GPU를 쓸 수 있어 합성하는 동안 GPU 잠금)을 넣는다. 읽을 음성이 없으면(꺼짐, 음성 모델 없음) mood 배경음악을 깔고,
     곡 파일이 없으면 RuntimeError(무음으로 만들지 않는다)."""
     mod = demo()
@@ -238,7 +238,7 @@ def render(source: Path, segments: list[dict], out: Path, copy: dict, credit: st
     body = mod.body_seconds(lengths)
     voice = voice_loader() if VOICED else None
     if VOICED and voice is None:
-        print("경고: 음성 모델이 없어 배경음악으로 만든다(worker/scripts/fetch_tts.sh)", file=sys.stderr)
+        print("경고: 음성 모델이 없어 배경음악으로 만든다(worker/scripts/fetch_qwen_tts.sh)", file=sys.stderr)
     outro, plan = timing(copy, body, voice.seconds if voice else None)
     bed = None if plan else music(mood)
     if not plan and bed is None:
