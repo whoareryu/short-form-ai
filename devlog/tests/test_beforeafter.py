@@ -147,46 +147,79 @@ def test_build_makes_one_and_skips_faces(tmp_path, capsys):
     assert "short-1" in capsys.readouterr().out
     meta = reelqueue._meta(made[0])
     assert meta["label"] == "원본 10분 → 숏폼 30초" and meta["hook_title"] == "훅 short-2"
-    # 음성 없는 편: 원본 분위기(calm) CC0 배경음악을 깔고, 장면 전환·끝 화면 효과음은 넣지 않는다(2026-12-18 사용자 결정)
+    # 음성 모델이 없으면 배경음악만: 원본 분위기(calm) CC0 배경음악, 장면 전환·끝 화면 효과음 없음(2026-12-18 사용자 결정)
     assert meta["audio"]["voice"] is None and meta["narration"] == [] and meta["audio"]["sfx"] == []
-    assert meta["audio"]["music"] == {"mood": "calm", "file": "projector-screen.mp3", "license": "CC0"}
+    assert meta["audio"]["music"] == {"mood": "calm", "file": "projector-screen.mp3", "license": "CC0", "ducked": False}
     from devlog import codexgate
     assert codexgate.new_audio(made[0], "beforeafter")
     caption = (made[0] / "caption.txt").read_text(encoding="utf-8")
     assert caption.startswith("조용한 캠핑과 해돋이 산행이에요\n\n한 줄\n\n원본 10분 → 숏폼 30초 ✂️\n")
     assert "원본 영상" not in caption and "youtu.be" not in caption
     # 편집 과정 설명 없이 첫 한 줄과 마무리 두 줄만
-    assert meta["copy"] == {"hook": "조용한 캠핑과 해돋이 산행이에요", "outro": ["10분 원본이 30초 숏폼이 됐어요", "CutPick이 골라 줬어요"]}
+    assert meta["copy"] == {"hook": "조용한 캠핑과 해돋이 산행이에요", "outro": ["10분 원본이 30초 숏폼이 됐어요", "CutPick 써 보세요"]}
     # timeline text는 화면 글자만(OCR 대조), 가운데 영상 구간은 글 없이
     assert [t["text"] for t in meta["timeline"]] == ["조용한 캠핑과 해돋이 산행이에요", "",
-                                                     "10분 원본이 30초 숏폼이 됐어요 / CutPick이 골라 줬어요"]
+                                                     "10분 원본이 30초 숏폼이 됐어요 / CutPick 써 보세요"]
     call = env.reels[0]
     assert call["credit"] == beforeafter.SOURCE_CREDITS["silent-camping"] and call["voices"] == []
     assert call["music"] == (env.track, 6.0) and meta["render"]["mood"] == "calm"
     assert call["title"] == meta["copy"]["hook"] and call["outro_seconds"] == beforeafter.OUTRO_SECONDS
-    # 0~83초에 고른 9장면 가운데 시간 순으로 고르게 5개, 크로스페이드로 이으면 30초가 되게 6.32초씩
-    assert [round(c["end"] - c["start"], 2) for c in call["segments"]] == [6.32] * 5
-    assert meta["timeline"][-1]["from"] == 30.0 and meta["reel_seconds"] == 33.0
+    # 숏폼은 30초지만 릴스는 20초 이하(MAX_REEL): 0~83초에 고른 9장면 가운데 시간 순으로 고르게 4개를
+    # 크로스페이드로 이으면 MAX_BODY(15초)가 되게 4.05초씩
+    assert [round(c["end"] - c["start"], 2) for c in call["segments"]] == pytest.approx([4.05] * 4, abs=0.011)
+    assert meta["timeline"][-1]["from"] == pytest.approx(15.0, abs=0.02)
+    assert meta["reel_seconds"] == pytest.approx(18.0, abs=0.02) and meta["reel_seconds"] <= beforeafter.MAX_REEL
     assert meta["render"]["source"].endswith("silent-camping.mp4") and meta["blurb"] == "한 줄"
     # rework가 쓸 구간과 EDL은 대기열 폴더에 복사해 둔다
-    assert meta["render"]["segments"] == "segments.json" and meta["render"]["cut_count"] == 5
+    assert meta["render"]["segments"] == "segments.json" and meta["render"]["cut_count"] == 4
     assert json.loads((made[0] / "segments.json").read_text(encoding="utf-8")) == call["segments"]
     assert json.loads((made[0] / "edl.json").read_text(encoding="utf-8")) == {"cuts": _cuts(9)}
 
 
-def test_build_voices_only_title_and_outro_when_voiced(tmp_path, monkeypatch):
-    """음성을 켜면(VOICED) 첫 한 줄과 마무리 큰 줄만 읽는다. 마무리 카드는 음성이 끝날 만큼 늘린다."""
-    monkeypatch.setattr(beforeafter, "VOICED", True)
+def test_build_voices_only_title_and_outro_when_voiced(tmp_path):
+    """음성은 기본으로 켜져 있고(VOICED, 2026-12-20 사용자 결정 "Sohee 내레이션") 첫 한 줄과 마무리 작은 줄(CutPick,
+    컷픽으로 읽는다)만 읽는다. 마무리 카드는 음성이 끝날 만큼 늘리고, 배경음악은 깔되 음성 밑에서 줄인다."""
+    assert beforeafter.VOICED
     env = Env(tmp_path, shorts=("short-1",))
     voice = FakeVoice()
     made = env.run(voice_loader=lambda: voice)
-    assert voice.said == ["조용한 캠핑과 해돋이 산행이에요", "10분 원본이 30초 숏폼이 됐어요"]
+    assert voice.said == ["조용한 캠핑과 해돋이 산행이에요", "컷픽 써 보세요"]
     call = env.reels[0]
-    assert [round(at, 3) for _, at in call["voices"]] == [0.15, 30.9]
+    assert [round(at, 3) for _, at in call["voices"]] == pytest.approx([0.15, 15.9], abs=0.02)
     assert call["outro_seconds"] == 3.3  # 0.9 + 2 + 0.4
     meta = reelqueue._meta(made[0])
-    assert meta["audio"]["voice"]["style"] == REEL_STYLE and meta["narration"] == voice.said
-    assert call["music"] is None and meta["audio"]["music"] is False  # 음성이 있으면 배경음악 없이
+    assert meta["audio"]["voice"]["style"] == REEL_STYLE
+    assert meta["narration"] == ["조용한 캠핑과 해돋이 산행이에요", "CutPick 써 보세요"]  # 화면 글 그대로
+    assert call["music"] == (env.track, 6.0)
+    assert meta["audio"]["music"] == {"mood": "calm", "file": "projector-screen.mp3", "license": "CC0", "ducked": True}
+    assert meta["reel_seconds"] == pytest.approx(18.3, abs=0.02) and meta["reel_seconds"] <= beforeafter.MAX_REEL
+
+
+def test_voice_uses_fixed_seed_per_line(tmp_path):
+    """같은 문장은 실행마다 같은 테이크(시드 고정, explainer SeededVoice)."""
+    import numpy as np
+
+    class Draw(FakeVoice):
+        def synth(self, text, dest):
+            self.said.append(np.random.randint(1 << 30))
+            dest.write_bytes(b"wav")
+            return dest
+
+    takes = []
+    for k in range(2):
+        voice = Draw()
+        Env(tmp_path / str(k), shorts=("short-1",)).run(voice_loader=lambda: voice)
+        takes.append(voice.said)
+    assert takes[0] == takes[1] and takes[0][0] != takes[0][1]
+
+
+def test_render_refuses_reels_over_max(tmp_path, monkeypatch):
+    """20초(MAX_REEL)를 넘는 릴스는 만들지 않는다."""
+    env = Env(tmp_path)
+    monkeypatch.setattr(beforeafter, "MAX_REEL", 17.0)
+    with pytest.raises(RuntimeError, match="초를 넘는다"):
+        env.run(voice_loader=lambda: FakeVoice())
+    assert env.reels == []
 
 
 def test_build_fails_closed_without_music(tmp_path, capsys):
@@ -302,7 +335,7 @@ def test_default_copy_and_titles_pass_wording_rules():
 def test_timing_without_voice_keeps_default_outro():
     copy = {"hook": "h", "outro": ["o", "s"]}
     assert beforeafter.timing(copy, 30.0) == (beforeafter.OUTRO_SECONDS, [])
-    assert beforeafter.timing(copy, 30.0, lambda t: 2.0) == (3.3, [("h", 0.15), ("o", 30.9)])
+    assert beforeafter.timing(copy, 30.0, lambda t: 2.0) == (3.3, [("h", 0.15), ("s", 30.9)])
 
 
 GOOD = {"hook": "서울 남산의 낮과 밤이에요", "outro": ["4분 원본이 27초 숏폼이 됐어요", "CutPick이 골라 줬어요"],

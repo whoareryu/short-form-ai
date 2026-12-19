@@ -31,7 +31,7 @@
 - `make.py`, `video.py`: 장면 잇기·음성 FFmpeg 명령, 음성 길이에 장면 맞추기, 효과음(worker `render.sfx`)
 - `codexgate.py`: 게시 전 codex 교차검증(접촉 시트·글·소리 측정 → 판정 JSON, 근거 없는 글자 지적은 한 번 다시 받고 빼기, 고칠 수 있으면 다시 만들기, 최대 3번, 안 되면 올리지 않음)
 - `ocrcheck.py`: 화면 글자 OCR 대조(장면마다 프레임 → RapidOCR 한국어 → 자막 단위 일치 점수, 0.8 미만이면 실패, 웹 오류 문구가 읽히면 실패). 배포 때 `python -m devlog.ocrcheck`로 모델을 미리 받는다
-- `beforeafter.py`: 전후 비교 릴스(영상 자체를 즐기게: CutPick이 고른 장면에서 시간 순 4~6개를 4~7초로 넓혀 크로스페이드로 잇고, 첫 한 줄 `TITLES`와 마무리 카드만 글, 원본은 1.0배 이하, 이번 판은 음성 없이 CC0 배경음악 `VOICED`·`MOODS`), 워터마크 확인한 원본만(`sources.WATERMARK`)·글자 없는 구간(`CLEAN`), CC BY 표기는 영상 끝(`end_credit`), 교차검증 지적으로 문구만 다시 쓰는 `rework`(숫자는 EDL 사실과 대조, 대기열 폴더의 `segments.json`)
+- `beforeafter.py`: 전후 비교 릴스(영상 자체를 즐기게: CutPick이 고른 장면에서 시간 순 4~6개를 4~7초로 넓혀 크로스페이드로 잇고, 첫 한 줄 `TITLES`와 마무리 카드만 글, 원본은 1.0배 이하, 원본 분위기 CC0 배경음악 `MOODS` 위에 릴스 목소리(Qwen3 Sohee, 시드 `VOICE_SEED`)로 첫 한 줄과 마무리 작은 줄("CutPick 써 보세요", 컷픽으로 읽음, 연음되는 "CutPick이"는 쓰지 않음)만 읽고 배경음악은 음성 밑에서 덕킹(`VOICED`, 사용자 결정 2026-12-20), 릴스는 20초 이하(`MAX_REEL`, 장면 구간은 `MAX_BODY`초 안)), 워터마크 확인한 원본만(`sources.WATERMARK`)·글자 없는 구간(`CLEAN`), CC BY 표기는 영상 끝(`end_credit`), 교차검증 지적으로 문구만 다시 쓰는 `rework`(숫자는 EDL 사실과 대조, 대기열 폴더의 `segments.json`)
 - `hashtags.py`: 해시태그 묶음 돌려 쓰기(고르기, 3일 뒤 인사이트 모으기, 낮은 묶음 교체)
 - `publish.py`: 인스타그램 릴스 게시(R2 서명 주소 → 컨테이너 → 상태 확인 → 게시), 인사이트 조회, 만료 없는 시스템 사용자 토큰
 - `carousel.py`: 카드뉴스 캐러셀 게시(R2 → 자식 컨테이너 → 동영상 자식 대기 → CAROUSEL 부모 → 대기 → 게시 → R2 정리, `publish.py`의 서명·상태 대기 재사용)
@@ -50,7 +50,7 @@
 - 그날 커밋은 운영 폴더(`~/srv/short-form`) git 기록으로 센다. 운영 단위는 `git pull`을 하지 않고 운영 폴더 갱신은 `scripts/deploy.sh`로만 하므로, 배포하지 않은 커밋은 세지 않는다.
 - 게시는 사람 확인 없이 자동이다(사용자 결정 2026-12-10). 캡션에 `#CutPick #개발일지`가 없으면 올리지 않는다.
 - 변형(`var-`)은 게시 전 검사를 통과한 편만 넣는다. 통과·실패 모두 `out/gate.jsonl`에 한 줄(`at, batch, row, source, pass, failed, metrics, video_sha256, caption_sha256`, `harness/checks/post_check.py`가 읽는다), 실패는 `scripts/notify.sh`로 알리고 편 폴더는 그대로 둔다. 같은 배치의 같은 편이 `gate.jsonl`에 이미 있으면 다시 검사·알리지 않는다(다시 보려면 그 줄을 지운다). 항목 폴더의 `gate.json`과 sha256이 다르거나 없으면 `post.py`가 올리지 않고 `queue/failed/`로 옮긴 뒤 알린다. 넣을 때 캡션 바이트를 바꾸지 않는다. `out/queue/PAUSE-var` 파일이 있으면 넣지도 고르지도 않는다(다른 항목은 그대로, 지우면 다시 돈다). 3A 기간에는 `reelqueue.pick`이 `var-`를 먼저 고른다(하루 게시 수는 그대로)
-- 배경음악은 넣지 않는다(2026-12-17 사용자 결정). 소리는 릴스 목소리(`tts.voice.REEL_STYLE`)와 짧은 효과음만이고 효과음은 음성보다 작게, 전체 −14 LUFS. 예외(2026-12-18 사용자 결정, 이쪽이 우선): 음성이 아예 없는 편(지금은 전후 비교)은 원본 분위기(`beforeafter.MOODS`)에 맞는 CC0 배경음악(worker `render.music`, 받기 `worker/scripts/fetch_music.sh`)을 반드시 깔고(앞 0.5초 페이드인, 끝 1.5초 페이드아웃), 곡 파일이 없으면 만들지 않는다(fail closed). 장면 전환 효과음은 넣지 않는다. 음악 출처는 끝 크레딧에 한 줄, 캡션에는 넣지 않는다. 효과음은 CC0만 쓰고, 더할 때는 페이지의 라이선스를 직접 확인해 `worker/assets/sfx/LICENSES.txt`와 `fetch_sfx.sh`(sha256)에 적는다.
+- 배경음악은 넣지 않는다(2026-12-17 사용자 결정). 소리는 릴스 목소리(`tts.voice.REEL_STYLE`)와 짧은 효과음만이고 효과음은 음성보다 작게, 전체 −14 LUFS. 예외(2026-12-18 사용자 결정, 이쪽이 우선): 전후 비교는 원본 분위기(`beforeafter.MOODS`)에 맞는 CC0 배경음악(worker `render.music`, 받기 `worker/scripts/fetch_music.sh`)을 반드시 깔고(앞 0.5초 페이드인, 끝 1.5초 페이드아웃), 곡 파일이 없으면 만들지 않는다(fail closed). 내레이션이 있으면 배경음악은 음성 밑에서 줄인다(덕킹, `demo_reel.duck_mix`, 사용자 결정 2026-12-20 "Sohee 내레이션"). 장면 전환 효과음은 넣지 않는다. 음악 출처는 끝 크레딧에 한 줄, 캡션에는 넣지 않는다. 효과음은 CC0만 쓰고, 더할 때는 페이지의 라이선스를 직접 확인해 `worker/assets/sfx/LICENSES.txt`와 `fetch_sfx.sh`(sha256)에 적는다.
 - 문장(훅·자막·장면 문구·캡션)은 `studio/wording.py` 규칙(입말, 한 줄 한 생각, 서술어로 끝, 번역투·명사 나열·과장 금지)을 프롬프트에 넣고 기계 검사를 통과해야 한다.
 - 모든 릴스는 올리기 직전 codex 교차검증을 통과해야 올린다. codex를 찾지 못하거나 실행이 실패해도 올리지 않는다(fail closed). var-는 `gate.json` 재확인 뒤에 하고, 지적을 받아도 다시 만들지 않는다.
 - 테스트는 가짜 git·가짜 claude 실행기와 실제 FFmpeg로 돈다.

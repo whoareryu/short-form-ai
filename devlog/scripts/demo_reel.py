@@ -11,7 +11,8 @@
     마무리 카드(--outro 두 줄과 --credit). 원본은 1.0배를 넘게 키우지 않는다(fit_filter): 화면을 못 채우면 흐린 배경
     위 가운데에 원본 크기로 둔다. 원본 소리는 쓰지 않는다. 장면 전환에 효과음을 넣지 않는다(2026-12-18 사용자 결정).
     --music <곡> <시작초>를 주면 배경음악을 깐다(음성이 없는 편, 2026-12-18 사용자 결정): 영상 길이에 맞춰 시작 지점을
-    정하고(music_start) 앞 0.5초 페이드인, 끝 1.5초 페이드아웃.
+    정하고(music_start) 앞 0.5초 페이드인, 끝 1.5초 페이드아웃. --voice도 주면(내레이션 편, 2026-12-20 사용자 결정)
+    배경음악은 음성이 나오는 동안 사이드체인 압축으로 줄인다(덕킹, duck_mix).
 데모는 배경음악을 넣지 않는다(2026-12-17 사용자 결정). 소리는 숏폼 소리(--mute-short면 없음)와 --voice로 준 음성 wav(시작
 초)에 장면 전환·끝 화면 효과음을 작게 섞는다. 두 가지 모두 −14 LUFS로 맞춘다(worker render.sfx).
 """
@@ -46,6 +47,11 @@ TITLE_FADE = 0.3
 TITLE_Y = 330  # 첫 한 줄 테이프의 세로 가운데(인스타 위 UI 아래, 1080p 원본이면 흐린 배경 띠 안)
 CRF = 18  # 전후 비교 최종 화질(1080x1920)
 MUSIC_FADE_IN, MUSIC_FADE_OUT = 0.5, 1.5
+DUCK = "sidechaincompress=threshold=0.02:ratio=12:attack=20:release=450"  # 음성 밑 배경음악 줄이기
+# 음성과 같이 깔 때 배경음악을 먼저 낮추는 정도(배수, −18 dB). 곡이 음성보다 10 dB 넘게 커서(남산 견본: 음악 −13.8 dB,
+# 음성 −21~−27 dB) 그대로 두면 전체를 −14 LUFS로 맞출 때 음성이 묻힌다. −12 dB에서는 음성 구간과 음악만 나오는 구간이
+# 거의 같은 크기라 섞인 소리 받아쓰기가 "컷픽"을 "퍼픽"으로 적었다
+MUSIC_UNDER = 0.125
 LABEL = 48  # 화면 글자 최소 크기(px). 끝 화면 출처 표기(크레딧)만 예외로 작게 둔다
 CREDIT = 28
 
@@ -214,6 +220,17 @@ def voice_mix(first: int, voices: list[float], total: float) -> str:
             + f"amix=inputs={len(voices) + 1}:normalize=0:duration=first,atrim=duration={total}[a]")
 
 
+def duck_mix(first: int, voices: list[float], total: float) -> str:
+    """[base](배경음악)를 MUSIC_UNDER로 낮추고 음성이 나오는 동안 더 줄여(DUCK, 음성을 옆사슬로) 그 위에 음성을 얹어 [a]로."""
+    out = "".join(f";[{first + k}:a]aresample=48000,aformat=channel_layouts=stereo,"
+                  f"adelay={round(at * 1000)}:all=1[v{k}]" for k, at in enumerate(voices))
+    joined = "".join(f"[v{k}]" for k in range(len(voices)))
+    mixed = f"amix=inputs={len(voices)}:normalize=0:duration=longest," if len(voices) > 1 else ""
+    return (out + f";{joined}{mixed}apad=whole_dur={total},asplit=2[vm][vs];[base]volume={MUSIC_UNDER}[bed];"
+            f"[bed][vs]{DUCK}[duck];"
+            f"[duck][vm]amix=inputs=2:normalize=0:duration=first,atrim=duration={total}[a]")
+
+
 def fit_filter(width: int, height: int, src: str, out: str) -> str:
     """원본(width x height)을 1080x1920에 1.0배 이하로 놓는 그래프 조각. 화면을 채우는 배율이 1.0 이하면 채워
     가운데를 자르고, 넘으면(예: 1080p 가로 영상은 1.9배) 원본 크기 그대로 가운데에 두고 둘레를 같은 화면을 크게
@@ -241,7 +258,7 @@ def body_seconds(lengths: list[float], xfade: float = XFADE) -> float:
 def story_graph(lengths: list[float], size: tuple[int, int], outro: float, voices: list[float] = (),
                 xfade: float = XFADE, music: bool = False) -> str:
     """전후 비교 그래프. 입력 0..n-1 원본 구간, n 첫 한 줄 그림, n+1 마무리 카드, n+2 무음(music이면 배경음악,
-    시작 지점에서 잘라 넣은 것), 그 뒤 음성 wav.
+    시작 지점에서 잘라 넣은 것), 그 뒤 음성 wav. 배경음악과 음성이 같이 있으면 음성 밑에서 배경음악을 줄인다.
     원본 크기에서 크로스페이드로 이은 뒤 한 번만 화면에 맞추고(fit_filter), 첫 한 줄을 TITLE초 뒤 사라지게 얹고,
     마무리 카드를 붙인다."""
     n = len(lengths)
@@ -262,7 +279,8 @@ def story_graph(lengths: list[float], size: tuple[int, int], outro: float, voice
              if music else "")
     base = (f"[{n + 2}:a]aresample=48000,aformat=channel_layouts=stereo,atrim=duration={total},asetpts=PTS-STARTPTS"
             f"{fades}[base]")
-    return ";".join(parts) + ";" + base + voice_mix(n + 3, voices, total)
+    mix = duck_mix if music and voices else voice_mix
+    return ";".join(parts) + ";" + base + mix(n + 3, voices, total)
 
 
 def music_start(track_seconds: float, start: float, total: float) -> float:
