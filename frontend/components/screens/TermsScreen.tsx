@@ -46,7 +46,8 @@ export function TermsScreen() {
         <section className="flex flex-col gap-3">
           <h2 className={H2}>2. AI 음성 안내</h2>
           <p className={P}>
-            사진 홍보 영상의 음성은 Supertone의 Supertonic 모델(Open RAIL-M)로 만든 AI 음성이고, 영상에 &quot;AI 음성&quot; 표시가 들어가요.
+            사진 홍보 영상의 음성은 Alibaba Qwen의 Qwen3-TTS 모델(Apache-2.0)로 만든 AI 음성이에요. 이 모델을 쓸 수 없을 때는 Supertone의
+            Supertonic 모델(Open RAIL-M)로 대신 만들어요. 영상에는 &quot;AI 음성&quot; 표시가 들어가요.
             이 표시를 지우거나 사람 목소리인 것처럼 속이지 않아요.
           </p>
         </section>
@@ -66,6 +67,7 @@ export function TermsScreen() {
         <section className="flex flex-col gap-3">
           <h2 className={H2}>5. 시행일</h2>
           <p className={P}>2026-12-10</p>
+          <p className={P}>2026-12-20: AI 음성 모델 표기를 Qwen3-TTS(기본)와 Supertonic(대체)으로 바꿨어요.</p>
         </section>
       </main>
     </>
