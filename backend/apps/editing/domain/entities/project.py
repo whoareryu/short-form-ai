@@ -23,12 +23,14 @@ from apps.editing.domain.errors import (
 from apps.editing.domain.value_objects.artifact_name import validate_artifact_name
 from apps.editing.domain.value_objects.end_card import EndCard
 from apps.editing.domain.value_objects.person import Person, PersonTrack
-from apps.editing.domain.value_objects.photo import PHOTO_TYPES, Photo
+from apps.editing.domain.value_objects.photo import CLIP_TYPES, PHOTO_TYPES, Photo
 from apps.editing.domain.value_objects.post import Post
 from apps.editing.domain.value_objects.prompt_note import PromptNote
 from apps.editing.domain.value_objects.short import Short
 from apps.editing.domain.value_objects.statuses import (
+    DIARY_KINDS,
     FailureCode,
+    INPUT_KINDS,
     JobKind,
     MediaKind,
     PHOTO_KINDS,
@@ -44,6 +46,8 @@ _VIDEO_CONTENT_TYPE = re.compile(r"video/[a-z0-9][a-z0-9.+-]{0,100}")
 MAX_PROTAGONISTS = 20
 MAX_PHOTOS = 5
 TRAVEL_PHOTOS = (3, 20)  # 여행일지 사진 수(최소, 최대)
+DIARY_ITEMS = (3, 20)  # 여행일지 영상·브이로그 입력(사진 + 클립) 수(최소, 최대)
+DIARY_STYLES = {"travel": ProjectKind.TRAVEL_VIDEO, "vlog": ProjectKind.VLOG}
 MAX_PROMPT_LENGTH = 500
 # 주인공을 고른 뒤의 상태(실패 제외). 같은 선택을 다시 보내면 멱등 처리한다.
 _AFTER_PROTAGONIST = (S.ANALYZING, S.AWAITING_TRANSCRIPT_REVIEW, S.PLANNING, S.RENDERING, S.DONE)
@@ -55,15 +59,18 @@ _STAGE_STATUS = {
     JobKind.RENDER: S.RENDERING,
     JobKind.COMPOSE: S.PLANNING,
     JobKind.PROMO_RENDER: S.RENDERING,
+    JobKind.DIARY_COMPOSE: S.PLANNING,
+    JobKind.DIARY_RENDER: S.RENDERING,
 }
 _FAILURE_MESSAGES = {
     FailureCode.JOB_FAILED: "{stage} 단계 처리에 실패했습니다",
     FailureCode.LEASE_EXPIRED: "{stage} 단계 처리 시간이 초과되었습니다",
     FailureCode.WORKER_UNAVAILABLE: "지금 처리 서버가 응답하지 않아요. 잠시 뒤 다시 시도해 주세요",
     FailureCode.SOURCE_TOO_LONG: "영상이 너무 길어요. 60분 이하 영상을 올려 주세요",
+    FailureCode.CLIPS_TOO_LONG: "영상이 너무 길어요. 클립은 3분, 합계 10분 이하로 올려 주세요",
 }
 # 같은 원본으로 다시 해도 같은 결과라 다시 시도를 막는 실패
-_FINAL_FAILURES = (FailureCode.SOURCE_TOO_LONG,)
+_FINAL_FAILURES = (FailureCode.SOURCE_TOO_LONG, FailureCode.CLIPS_TOO_LONG)
 # 사용자 잘못이 아니라 다시 시도 횟수를 쓰지 않는 실패(작업자가 대기 기한 안에 받지 않았다)
 _FREE_RETRY_FAILURES = (FailureCode.WORKER_UNAVAILABLE,)
 
@@ -232,7 +239,9 @@ class Project:
         blur_enabled: bool,
     ) -> "Project":
         """여행일지. 사진 3~20개와 메모(prompt). show_place는 글·영상에 도시 이름을 쓸지, blur_enabled는
-        주인공 말고 얼굴·번호판을 흐릴지다."""
+        주인공 말고 얼굴·번호판을 흐릴지다. 공백만 있는 메모는 빈 메모다."""
+        if not prompt.strip():
+            raise InvalidUpload(f"메모는 1~{MAX_PROMPT_LENGTH}자여야 한다")
         return cls._create_from_photos(project_id=project_id, owner_id=owner_id, prompt=prompt, photos=photos,
                                        count=TRAVEL_PHOTOS, max_photo_bytes=max_photo_bytes, now=now,
                                        kind=ProjectKind.TRAVEL, blur_enabled=blur_enabled, show_place=show_place)
@@ -266,11 +275,76 @@ class Project:
             if not 0 < size <= max_photo_bytes:
                 raise InvalidUpload(f"사진 크기는 1~{max_photo_bytes}바이트여야 한다")
             items.append(Photo(f"inputs/{n}.{PHOTO_TYPES[content_type]}", content_type, size))
+        return cls._new_input_project(project_id=project_id, owner_id=owner_id, prompt=prompt, items=items,
+                                      filename=photos[0][0], content_type="image/*", now=now, kind=kind,
+                                      blur_enabled=blur_enabled, show_place=show_place)
+
+    @classmethod
+    def create_diary(
+        cls,
+        *,
+        project_id: UUID,
+        owner_id: UUID,
+        style: str,
+        prompt: str,
+        items: Sequence[tuple[str, str, int]],
+        max_photo_bytes: int,
+        max_clip_bytes: int,
+        max_total_bytes: int,
+        now: datetime,
+        show_place: bool | None = None,
+        blur_enabled: bool = True,
+    ) -> "Project":
+        """여행일지 영상(style "travel")·브이로그(style "vlog"). items는 (파일 이름, 형식, 크기) 3~20개이고 클립이
+        하나 이상이다. 메모는 여행일지 1~500자, 브이로그 0~500자. show_place를 주지 않으면 여행일지는 켜고 브이로그는 끈다."""
+        if style not in DIARY_STYLES:
+            raise InvalidUpload("style은 travel 또는 vlog여야 한다")
+        low_prompt = 1 if style == "travel" else 0  # 공백만 있는 메모는 빈 메모다
+        if not low_prompt <= len(prompt.strip()) or len(prompt) > MAX_PROMPT_LENGTH:
+            raise InvalidUpload(f"메모는 {low_prompt}~{MAX_PROMPT_LENGTH}자여야 한다")
+        low, high = DIARY_ITEMS
+        if not low <= len(items) <= high:
+            raise InvalidUpload(f"사진·영상은 {low}~{high}개여야 한다")
+        inputs: list[Photo] = []
+        for n, (filename, content_type, size) in enumerate(items, start=1):
+            if not 1 <= len(filename) <= MAX_FILENAME_LENGTH:
+                raise InvalidUpload("파일 이름은 1~255자여야 한다")
+            types = CLIP_TYPES if content_type in CLIP_TYPES else PHOTO_TYPES
+            if content_type not in types:
+                raise InvalidUpload("형식은 사진 jpeg·png·webp, 영상 mp4·mov만 된다")
+            limit = max_clip_bytes if types is CLIP_TYPES else max_photo_bytes
+            if not 0 < size <= limit:
+                raise InvalidUpload(f"{'영상' if types is CLIP_TYPES else '사진'} 크기는 1~{limit}바이트여야 한다")
+            inputs.append(Photo(f"inputs/{n}.{types[content_type]}", content_type, size))
+        if not any(p.is_clip for p in inputs):
+            raise InvalidUpload("영상 클립이 하나 이상 있어야 한다")
+        if sum(p.size_bytes for p in inputs) > max_total_bytes:
+            raise InvalidUpload(f"전체 크기는 {max_total_bytes}바이트 이하여야 한다")
+        return cls._new_input_project(project_id=project_id, owner_id=owner_id, prompt=prompt, items=inputs,
+                                      filename=items[0][0], content_type="video/*", now=now, kind=DIARY_STYLES[style],
+                                      blur_enabled=blur_enabled,
+                                      show_place=style == "travel" if show_place is None else show_place)
+
+    @classmethod
+    def _new_input_project(
+        cls,
+        *,
+        project_id: UUID,
+        owner_id: UUID,
+        prompt: str,
+        items: Sequence[Photo],
+        filename: str,
+        content_type: str,
+        now: datetime,
+        kind: ProjectKind,
+        blur_enabled: bool,
+        show_place: bool,
+    ) -> "Project":
         return cls(
             id=project_id,
             owner_id=owner_id,
-            filename=photos[0][0],
-            content_type="image/*",
+            filename=filename,
+            content_type=content_type,
             size_bytes=sum(p.size_bytes for p in items),
             status=S.AWAITING_UPLOAD,
             media_kind=None,
@@ -336,14 +410,14 @@ class Project:
         self._move(S.UPLOADED, now)
 
     def mark_photos_uploaded(self, actual_sizes: Sequence[int | None], now: datetime) -> None:
-        self._require_kind(*PHOTO_KINDS)
+        self._require_kind(*INPUT_KINDS)
         self._require(S.AWAITING_UPLOAD)
         if list(actual_sizes) != [p.size_bytes for p in self._photos]:
             raise UploadIncomplete("올린 사진 크기가 선언한 크기와 다르다")
         self._move(S.UPLOADED, now)
 
     def start_composing(self, now: datetime) -> None:
-        self._require_kind(*PHOTO_KINDS)
+        self._require_kind(*INPUT_KINDS)
         self._require(S.UPLOADED)
         self._move(S.PLANNING, now)
 
@@ -616,7 +690,7 @@ class Project:
             raise InvalidStateTransition(f"다시 시도할 수 없는 실패다({self._failure_code})")
         free = self._failure_code in _FREE_RETRY_FAILURES
         if not free and self._retry_count >= max_retries:  # 사용자에게 그대로 보여 주는 문구
-            what = "사진" if self._kind in PHOTO_KINDS else "영상"
+            what = "사진" if self._kind in PHOTO_KINDS else "사진·영상" if self._kind in DIARY_KINDS else "영상"
             raise RetryLimitExceeded(f"다시 시도는 {max_retries}번까지 할 수 있어요. {what}을 다시 올려 주세요.")
         if not free:
             self._retry_count += 1

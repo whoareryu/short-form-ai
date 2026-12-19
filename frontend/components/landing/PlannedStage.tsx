@@ -18,7 +18,7 @@ export function PlannedStage({ kind, size = "lg" }: { kind: "vlog" | "travel"; s
           {kind === "vlog" ? (
             <div className={`absolute inset-x-[14%] bottom-[14%] flex flex-col ${lg ? "gap-1.5" : "gap-1"}`}>
               {[0.9, 0.55, 0.75, 0.4].map((w, i) => (
-                <span key={i} className={`block rounded-sm ${lg ? "h-2" : "h-1"} ${i === 1 ? "bg-cobalt-hi/80" : "bg-white/25"}`} style={{ width: `${w * 100}%` }} />
+                <span key={i} className={`block rounded-sm ${lg ? "h-2" : "h-1"} ${i === 1 ? "bg-accent/80" : "bg-white/25"}`} style={{ width: `${w * 100}%` }} />
               ))}
             </div>
           ) : (
@@ -26,8 +26,8 @@ export function PlannedStage({ kind, size = "lg" }: { kind: "vlog" | "travel"; s
               <path d="M18 132 C 30 104, 64 112, 58 84 S 34 52, 66 30" stroke="rgb(255 255 255 / 0.35)" strokeWidth="2" strokeDasharray="4 5" strokeLinecap="round" />
               <circle cx="18" cy="132" r="4" fill="rgb(255 255 255 / 0.45)" />
               <circle cx="58" cy="84" r="4" fill="rgb(255 255 255 / 0.45)" />
-              <path d="M66 18a8 8 0 0 1 8 8c0 6-8 14-8 14s-8-8-8-14a8 8 0 0 1 8-8Z" fill="#60a5fa" />
-              <circle cx="66" cy="26" r="2.6" fill="#111827" />
+              <path d="M66 18a8 8 0 0 1 8 8c0 6-8 14-8 14s-8-8-8-14a8 8 0 0 1 8-8Z" fill="#f2c14e" />
+              <circle cx="66" cy="26" r="2.6" fill="#0e0f12" />
             </svg>
           )}
         </div>
@@ -41,7 +41,7 @@ export function PlannedStage({ kind, size = "lg" }: { kind: "vlog" | "travel"; s
           <span className={`block rounded-sm bg-[#1f2937]/70 ${lg ? "h-2.5 w-1/2" : "h-1.5 w-1/2"}`} />
           {(kind === "travel" ? [1, 0.85, 0, 1, 0.7, 0.9] : [1, 0.9, 0.95, 0.6, 1, 0.8]).map((w, i) =>
             w === 0 ? (
-              <span key={i} className={`block rounded-sm bg-[#2563eb]/50 ${lg ? "mt-1 h-2 w-1/3" : "mt-0.5 h-1 w-1/3"}`} />
+              <span key={i} className={`block rounded-sm bg-[#b8892a]/60 ${lg ? "mt-1 h-2 w-1/3" : "mt-0.5 h-1 w-1/3"}`} />
             ) : (
               <span key={i} className={`block rounded-sm bg-[#1f2937]/20 ${lg ? "h-1.5" : "h-1"}`} style={{ width: `${w * 100}%` }} />
             ),

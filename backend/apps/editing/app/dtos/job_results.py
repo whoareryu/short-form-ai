@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field, ValidationError, WrapValidator, field_val
 from apps.editing.app.dtos.edl import STRICT as _STRICT
 from apps.editing.app.dtos.edl import Edl, Seconds
 from apps.editing.app.dtos.post import OptionalWorkerPost
-from apps.editing.app.dtos.storyboard import Storyboard, TravelStoryboard
+from apps.editing.app.dtos.storyboard import DiaryStoryboard, Storyboard, TravelStoryboard
 from apps.editing.app.dtos.text import Text
 from apps.editing.domain.errors import InvalidArtifactName, InvalidJobResult, InvalidValue
 from apps.editing.domain.value_objects.artifact_name import validate_artifact_name
@@ -167,6 +167,13 @@ class TravelComposeResult(ComposeResult):
     """여행일지 compose 결과. 구성표 장면 수 상한만 다르다."""
 
     storyboard: TravelStoryboard
+
+
+class DiaryComposeResult(JobResult):
+    """여행일지 영상·브이로그 diary_compose 결과."""
+
+    storyboard: DiaryStoryboard
+    post: OptionalWorkerPost = None  # 선택 키. 형식이 틀리면 버린다(작업은 실패시키지 않는다)
 
 
 def parse_job_result(model: type[M], data: dict[str, Any]) -> M:

@@ -40,7 +40,7 @@ def test_neither_caption_has_a_music_line():
 
 
 def test_variant_tag_line_has_devlog_core_tags():
-    """변형 캡션은 같은 계정(@cutpick.devlog)에 올라가므로 게시 규칙(devlog.publish.check_caption)의 고정 해시태그를
+    """변형 캡션은 같은 계정(@cutpick.ai)에 올라가므로 게시 규칙(devlog.publish.check_caption)의 고정 해시태그를
     모두 가져야 한다(docs/design/commerce-3a-posting.md D4)."""
     tags = variants.TAGS.split()
     assert all(tag in tags for tag in CORE.split()), f"{variants.TAGS}에 {CORE}가 다 있지 않다"

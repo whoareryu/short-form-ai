@@ -1,10 +1,11 @@
 """여행일지(사진만) 프로젝트 API 테스트와 위치 좌표를 저장·노출하지 않는다는 검사."""
 
 import re
+from uuid import uuid4
 
 from core.matrix.grid_oracle_database_manager import Base
 from main import app
-from tests.integration.editing.conftest import AUTH, JOBS, PROJECTS, claim, complete
+from tests.integration.editing.conftest import AUTH, JOBS, PROJECTS, claim, complete, login
 
 PHOTOS = [{"filename": f"p{i}.jpg", "content_type": "image/jpeg", "size_bytes": 10 + i} for i in range(1, 4)]
 STORYBOARD = {
@@ -95,6 +96,33 @@ def test_no_coordinate_columns():
     columns = {f"{t.name}.{c.name}" for t in Base.metadata.tables.values() for c in t.columns}
     assert "editing_projects.show_place" in columns  # 비교가 비어서 통과하지 않게
     assert [c for c in columns if _COORD.search(c.split(".", 1)[1])] == []
-    keys = _keys(app.openapi(), set())
-    assert "show_place" in keys
+    spec = app.openapi()
+    assert "/api/v1/projects/diary" in spec["paths"]  # 영상 여행일지·브이로그 요청도 검사한다
+    keys = _keys(spec, set())
+    assert {"show_place", "items", "names"} <= keys
     assert [k for k in keys if _COORD.search(k)] == []
+
+
+def test_other_users_travel_project_is_not_found(client, storage, db_session):
+    res = client.post(f"{PROJECTS}/travel", json={"prompt": "부산 여행", "photos": PHOTOS})
+    pid = res.json()["project"]["id"]
+    login(client, db_session, uuid4())  # 다른 사용자로 바꾼다
+    for res in (
+        client.get(f"{PROJECTS}/{pid}"),
+        client.post(f"{PROJECTS}/{pid}/upload-complete"),
+        client.post(f"{PROJECTS}/{pid}/input-upload-urls", json={"names": ["inputs/1.jpg"]}),
+        client.post(f"{PROJECTS}/{pid}/retry"),
+    ):
+        assert res.status_code == 404 and res.json()["error"] == "ProjectNotFound"
+
+
+def test_travel_creation_limit_is_429(client, storage):
+    from tests.pure.editing.fakes import SETTINGS
+
+    for _ in range(SETTINGS.max_active_projects_per_user):
+        pid = client.post(f"{PROJECTS}/travel", json={"prompt": "여행", "photos": PHOTOS}).json()["project"]["id"]
+        for i in (1, 2, 3):
+            storage.sizes[f"projects/{pid}/artifacts/inputs/{i}.jpg"] = 10 + i
+        assert client.post(f"{PROJECTS}/{pid}/upload-complete").status_code == 200
+    res = client.post(f"{PROJECTS}/travel", json={"prompt": "여행", "photos": PHOTOS})
+    assert res.status_code == 429 and res.json()["error"] == "TooManyActiveProjects"

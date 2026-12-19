@@ -9,6 +9,8 @@ export const STAGE_INFO: Record<JobKind, { name: string; desc: string }> = {
   render: { name: "렌더링", desc: "자막 입히기" },
   compose: { name: "구성", desc: "사진과 글로 장면 짜기" },
   promo_render: { name: "만들기", desc: "영상 만들기" },
+  diary_compose: { name: "구성", desc: "사진·영상 정리하고 장면 짜기" },
+  diary_render: { name: "만들기", desc: "영상 이어 붙이기" },
 };
 
 type Kind = "done" | "cur" | "todo" | "fail";

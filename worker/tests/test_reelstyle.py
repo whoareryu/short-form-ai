@@ -47,7 +47,7 @@ def test_end_card_text_stays_left_of_right_safe(tmp_path, title, sub):
         text = Image.eval(img.convert("L"), lambda v: 255 if v > 100 else 0)  # 잉크 바탕(어두움) 위의 밝은 글자·선만
     box = text.getbbox()
     assert box[2] <= W - RIGHT_SAFE and box[3] <= BOTTOM_UI
-    assert _box(foot_png("사진 4장으로 CutPick이 만든 광고 · @cutpick.devlog", tmp_path / "foot.png"))[2] <= W - RIGHT_SAFE
+    assert _box(foot_png("사진 4장으로 CutPick이 만든 광고 · @cutpick.ai", tmp_path / "foot.png"))[2] <= W - RIGHT_SAFE
 
 
 

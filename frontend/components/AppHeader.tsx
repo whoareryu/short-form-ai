@@ -8,7 +8,7 @@ import type { StepperState } from "@/lib/flow";
 const LABELS = ["업로드", "인물 선택", "자막 검토", "결과"];
 
 type Kind = "done" | "cur" | "todo" | "skip" | "fail";
-// 색은 토큰 클래스로만 정한다. 지금 단계는 코발트 밑줄과 점, 지난 단계는 먹색 점, 실패는 danger 점(2026-12-17부터 단계마다 색을 나누지 않는다).
+// 색은 토큰 클래스로만 정한다. 지금 단계는 강조 노랑 밑줄과 점, 지난 단계는 먹색 점, 실패는 danger 점(2026-12-17부터 단계마다 색을 나누지 않는다).
 const STYLE: Record<Kind, { text: string; seg: string; sr: string; sub?: string }> = {
   done: { text: "text-fg-muted", seg: "", sr: ", 완료" },
   cur: { text: "text-fg", seg: "", sr: ", 현재 단계" },
@@ -75,7 +75,7 @@ function CategoryNav({ current, mobile = false }: { current?: CategorySlug; mobi
 
 /**
  * 공통 헤더. stepper가 없으면(404 등) 단계 표시를 숨긴다. project는 헤더 칩에 보일 짧은 번호.
- * light면 밝은 화면(첫 화면, 업로드, 작업 화면)용으로 반투명 흰 막대 + 뒤 흐림(backdrop-blur)이 된다.
+ * light면 첫 화면·업로드·작업 화면용으로 반투명 먹색 막대 + 뒤 흐림(backdrop-blur)이 된다.
  * contained면 안쪽 폭을 첫 화면 본문과 같은 1200px로 묶어 로고·메뉴가 본문 가장자리와 맞는다.
  * nav면 단계 표시 자리에 카테고리 메뉴를 둔다(true 또는 지금 보는 카테고리). stepper와 함께 쓰지 않는다.
  */
@@ -100,7 +100,7 @@ export function AppHeader({
 
   return (
     <header
-      className={`sticky top-0 z-30 flex flex-col border-b border-line ${light ? "scene bg-white/80 backdrop-blur-md backdrop-saturate-150" : "bg-surface"}`}
+      className={`sticky top-0 z-30 flex flex-col border-b border-line ${light ? "scene bg-bg/85 backdrop-blur-md backdrop-saturate-150" : "bg-surface"}`}
     >
       <a
         href="#main"

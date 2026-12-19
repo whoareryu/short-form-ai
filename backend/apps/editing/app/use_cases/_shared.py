@@ -164,6 +164,29 @@ def compose_payload(project: Project) -> dict:
     return payload
 
 
+def diary_compose_payload(project: Project) -> dict:
+    style = "travel" if project.kind == ProjectKind.TRAVEL_VIDEO else "vlog"
+    return {
+        "style": style,
+        "prompt": project.prompt,
+        "items": [{"name": p.name, "kind": "clip" if p.is_clip else "photo"} for p in project.photos],
+        "show_place": project.show_place,
+        "blur": project.blur_enabled,
+    }
+
+
+def clean_scene_names(n: int) -> list[str]:
+    """diary_compose가 올리는 장면 영상: 흐리고 메타를 지운 장면 1..n(구성표 장면 순서)."""
+    return [f"clean/scenes/{k}.mp4" for k in range(1, n + 1)]
+
+
+def diary_render_payload(project: Project, short: Short | None = None) -> dict:
+    """숏폼은 diary-1 하나이고 그 edl이 구성표다. 훅 제목을 고친 재렌더는 고친 숏폼을 넘긴다."""
+    if short is None:
+        [short] = project.shorts
+    return {"storyboard": dict(short.edl), "scenes": clean_scene_names(len(short.edl["scenes"]))}
+
+
 def promo_render_payload(project: Project, short: Short | None = None) -> dict:
     """사진 프로젝트의 숏폼은 promo-1 하나이고 그 edl이 장면 구성표다. 훅 제목을 고친 재렌더는 고친 숏폼을 넘긴다.
 
