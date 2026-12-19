@@ -4,15 +4,21 @@ from collections.abc import Callable
 from datetime import datetime
 from uuid import UUID, uuid4
 
+from apps.editing.app.dtos.post import PostDto
 from apps.editing.app.dtos.project_dtos import (
     ConfirmTranscriptCommand,
     CutDto,
     CreatedPhotoProjectDto,
     CreatedProjectDto,
+    CreateDiaryProjectCommand,
     CreatePhotoProjectCommand,
     CreateProjectCommand,
+    CreateTravelProjectCommand,
     EditHookTitleCommand,
+    EditPostCommand,
     EditSubtitleStyleCommand,
+    InputUploadUrlsDto,
+    IssueInputUploadUrlsCommand,
     MergePersonsCommand,
     PersonDto,
     PersonMemberDto,
@@ -31,12 +37,16 @@ from apps.editing.app.dtos.settings import EditingSettings
 from apps.editing.app.ports.input.project_use_cases import (
     CompleteUpload,
     ConfirmTranscript,
+    CreateDiaryProject,
     CreatePhotoProject,
     CreateProject,
+    CreateTravelProject,
     EditHookTitle,
+    EditPost,
     EditSubtitleStyle,
     GetProject,
     GetTranscript,
+    IssueInputUploadUrls,
     IssueUploadUrl,
     ListProjects,
     ListShorts,
@@ -54,6 +64,8 @@ from apps.editing.app.ports.output.project_repository import ProjectRepository
 from apps.editing.app.ports.output.short_feedback_repository import ShortFeedbackRepository
 from apps.editing.app.use_cases._shared import (
     compose_payload,
+    diary_compose_payload,
+    diary_render_payload,
     enqueue_job,
     ensure_can_create_project,
     ensure_can_start_work,
@@ -71,8 +83,16 @@ from apps.editing.domain.entities.project import Project
 from apps.editing.domain.errors import InvalidStateTransition, InvalidValue, JobNotFound
 from apps.editing.domain.value_objects.end_card import EndCard
 from apps.editing.domain.value_objects.person import Person
+from apps.editing.domain.value_objects.photo import Photo
 from apps.editing.domain.value_objects.short import Short
-from apps.editing.domain.value_objects.statuses import JobKind, ProjectKind, ProjectStatus
+from apps.editing.domain.value_objects.statuses import (
+    DIARY_KINDS,
+    INPUT_KINDS,
+    PHOTO_KINDS,
+    JobKind,
+    ProjectKind,
+    ProjectStatus,
+)
 
 
 def _to_project_dto(project: Project, storage: ObjectStorage, settings: EditingSettings) -> ProjectDto:
@@ -98,6 +118,7 @@ def _to_project_dto(project: Project, storage: ObjectStorage, settings: EditingS
         id=project.id,
         kind=project.kind.value,
         prompt=project.prompt,
+        show_place=project.show_place,
         filename=project.filename,
         content_type=project.content_type,
         size_bytes=project.size_bytes,
@@ -185,20 +206,109 @@ class CreatePhotoProjectService(CreatePhotoProject):
             now=now,
         )
         self._projects.add(project)
-        uploads = [
-            PhotoUploadDto(
-                name=p.name,
-                upload_url=self._storage.presign_put(
-                    project.artifact_key(p.name),
-                    content_type=p.content_type,
-                    content_length=p.size_bytes,
-                    expires_seconds=self._settings.upload_presign_expires_seconds,
-                ),
-                upload_headers={"Content-Type": p.content_type},
-            )
-            for p in project.photos
-        ]
-        return CreatedPhotoProjectDto(project=_to_project_dto(project, self._storage, self._settings), uploads=uploads)
+        return _to_created_photo_dto(project, self._storage, self._settings)
+
+
+class CreateTravelProjectService(CreateTravelProject):
+    """여행일지(사진 3~20장 + 메모) 프로젝트를 만들고 사진마다 presigned PUT URL을 붙인다."""
+
+    def __init__(self, projects: ProjectRepository, storage: ObjectStorage, clock: Clock,
+                 settings: EditingSettings) -> None:
+        self._projects = projects
+        self._storage = storage
+        self._clock = clock
+        self._settings = settings
+
+    def execute(self, cmd: CreateTravelProjectCommand) -> CreatedPhotoProjectDto:
+        now = self._clock.now()
+        self._projects.lock_owner(cmd.owner_id)
+        ensure_can_create_project(self._projects, cmd.owner_id, now, self._settings)
+        project = Project.create_travel(
+            project_id=uuid4(),
+            owner_id=cmd.owner_id,
+            prompt=cmd.prompt,
+            photos=[(p.filename, p.content_type, p.size_bytes) for p in cmd.photos],
+            max_photo_bytes=self._settings.max_photo_bytes,
+            now=now,
+            show_place=cmd.show_place,
+            blur_enabled=cmd.blur_enabled,
+        )
+        self._projects.add(project)
+        return _to_created_photo_dto(project, self._storage, self._settings)
+
+
+class CreateDiaryProjectService(CreateDiaryProject):
+    """여행일지 영상·브이로그(사진·클립 3~20개, 클립 1개 이상) 프로젝트를 만들고 입력마다 presigned PUT URL을 붙인다."""
+
+    def __init__(self, projects: ProjectRepository, storage: ObjectStorage, clock: Clock,
+                 settings: EditingSettings) -> None:
+        self._projects = projects
+        self._storage = storage
+        self._clock = clock
+        self._settings = settings
+
+    def execute(self, cmd: CreateDiaryProjectCommand) -> CreatedPhotoProjectDto:
+        now = self._clock.now()
+        self._projects.lock_owner(cmd.owner_id)
+        ensure_can_create_project(self._projects, cmd.owner_id, now, self._settings)
+        project = Project.create_diary(
+            project_id=uuid4(),
+            owner_id=cmd.owner_id,
+            style=cmd.style,
+            prompt=cmd.prompt,
+            items=[(p.filename, p.content_type, p.size_bytes) for p in cmd.items],
+            max_photo_bytes=self._settings.max_photo_bytes,
+            max_clip_bytes=self._settings.max_clip_bytes,
+            max_total_bytes=self._settings.max_diary_total_bytes,
+            now=now,
+            show_place=cmd.show_place,
+            blur_enabled=cmd.blur_enabled,
+        )
+        self._projects.add(project)
+        return _to_created_photo_dto(project, self._storage, self._settings)
+
+
+def _input_upload(project: Project, photo: Photo, storage: ObjectStorage, settings: EditingSettings) -> PhotoUploadDto:
+    return PhotoUploadDto(
+        name=photo.name,
+        upload_url=storage.presign_put(
+            project.artifact_key(photo.name),
+            content_type=photo.content_type,
+            content_length=photo.size_bytes,
+            expires_seconds=settings.upload_presign_expires_seconds,
+        ),
+        upload_headers={"Content-Type": photo.content_type},
+    )
+
+
+def _to_created_photo_dto(project: Project, storage: ObjectStorage, settings: EditingSettings) -> CreatedPhotoProjectDto:
+    """입력(사진·클립)마다 presigned PUT URL을 붙인다."""
+    uploads = [_input_upload(project, p, storage, settings) for p in project.photos]
+    return CreatedPhotoProjectDto(project=_to_project_dto(project, storage, settings), uploads=uploads)
+
+
+class IssueInputUploadUrlsService(IssueInputUploadUrls):
+    """업로드 전인 사진·여행일지·브이로그 프로젝트의 입력 일부에 새 presigned PUT URL을 발급한다(URL 만료, 실패한 입력만 다시 올리기)."""
+
+    def __init__(self, projects: ProjectRepository, storage: ObjectStorage, settings: EditingSettings) -> None:
+        self._projects = projects
+        self._storage = storage
+        self._settings = settings
+
+    def execute(self, cmd: IssueInputUploadUrlsCommand) -> InputUploadUrlsDto:
+        project = load_project(self._projects, cmd.project_id, owner_id=cmd.owner_id)
+        if project.kind not in INPUT_KINDS:
+            raise InvalidStateTransition("영상 프로젝트는 upload-url로 원본 업로드 URL을 받는다")
+        if project.status != ProjectStatus.AWAITING_UPLOAD:
+            raise InvalidStateTransition(f"업로드 대기 상태가 아니다({project.status})")
+        if len(set(cmd.names)) != len(cmd.names):
+            raise InvalidValue("같은 입력 이름이 여러 번 있다")
+        inputs = {p.name: p for p in project.photos}
+        unknown = [n for n in cmd.names if n not in inputs]
+        if unknown:
+            raise InvalidValue(f"없는 입력 이름: {unknown}")
+        return InputUploadUrlsDto(uploads=[_input_upload(project, inputs[n], self._storage, self._settings)
+                                           for n in cmd.names])
 
 
 class CompleteUploadService(CompleteUpload):
@@ -217,12 +327,16 @@ class CompleteUploadService(CompleteUpload):
             return _to_project_dto(project, self._storage, self._settings)  # 재전송은 멱등 처리
         ensure_can_start_work(self._projects, owner_id, self._settings)
         now = self._clock.now()
-        if project.kind == ProjectKind.PHOTO:
+        if project.kind in INPUT_KINDS:
             sizes = [self._storage.head(project.artifact_key(p.name)) for p in project.photos]
             project.mark_photos_uploaded(sizes, now)
             project.start_composing(now)
             self._projects.save(project)
-            enqueue_job(self._jobs, project, JobKind.COMPOSE, compose_payload(project), self._clock, self._settings)
+            if project.kind in DIARY_KINDS:
+                enqueue_job(self._jobs, project, JobKind.DIARY_COMPOSE, diary_compose_payload(project), self._clock,
+                            self._settings)
+            else:
+                enqueue_job(self._jobs, project, JobKind.COMPOSE, compose_payload(project), self._clock, self._settings)
             return _to_project_dto(project, self._storage, self._settings)
         actual_size = self._storage.head(project.source_key)
         project.mark_uploaded(actual_size, now)
@@ -424,6 +538,7 @@ class ListShortsService(ListShorts):
                 if s.output_name
                 else None,
                 feedback=to_feedback_dto(feedbacks[s.short_id]) if s.short_id in feedbacks else None,
+                post=PostDto.of(s.post) if s.post else None,
             )
             for s in project.shorts
         ]
@@ -443,6 +558,21 @@ class EditHookTitleService(EditHookTitle):
     def execute(self, cmd: EditHookTitleCommand) -> ProjectDto:
         return _rerender_short(self._projects, self._jobs, self._storage, self._clock, self._settings,
                                cmd.project_id, cmd.owner_id, lambda project, now: project.edit_hook_title(cmd.short_id, cmd.hook_title, now))
+
+
+class EditPostService(EditPost):
+    """숏폼 하나의 글을 통째로 바꾼다. 영상은 다시 만들지 않는다."""
+
+    def __init__(self, projects: ProjectRepository, clock: Clock) -> None:
+        self._projects = projects
+        self._clock = clock
+
+    def execute(self, cmd: EditPostCommand) -> PostDto:
+        project = load_project(self._projects, cmd.project_id, for_update=True, owner_id=cmd.owner_id)
+        post = cmd.post.to_post()
+        project.edit_post(cmd.short_id, post, self._clock.now())
+        self._projects.save(project)
+        return PostDto.of(post)
 
 
 class EditSubtitleStyleService(EditSubtitleStyle):
@@ -474,7 +604,9 @@ def _rerender_short(projects: ProjectRepository, jobs: JobRepository, storage: O
         return _to_project_dto(project, storage, settings)  # 같은 값
     projects.save(project)
     # 고친 값은 payload에만 담는다. 렌더가 성공하면 complete가 프로젝트에 반영한다
-    if project.kind == ProjectKind.PHOTO:
+    if project.kind in DIARY_KINDS:
+        enqueue_job(jobs, project, JobKind.DIARY_RENDER, diary_render_payload(project, edited), clock, settings)
+    elif project.kind in PHOTO_KINDS:
         enqueue_job(jobs, project, JobKind.PROMO_RENDER, promo_render_payload(project, edited), clock, settings)
     else:
         enqueue_job(jobs, project, JobKind.RENDER, render_payload(project, (edited,)), clock, settings)
@@ -516,8 +648,8 @@ class IssueUploadUrlService(IssueUploadUrl):
 
     def execute(self, project_id: UUID, owner_id: UUID) -> CreatedProjectDto:
         project = load_project(self._projects, project_id, owner_id=owner_id)
-        if project.kind == ProjectKind.PHOTO:
-            raise InvalidStateTransition("사진 프로젝트는 영상 업로드 URL을 받지 않는다")
+        if project.kind in INPUT_KINDS:
+            raise InvalidStateTransition("사진·여행일지·브이로그 프로젝트는 input-upload-urls로 입력마다 URL을 받는다")
         if project.status != ProjectStatus.AWAITING_UPLOAD:
             raise InvalidStateTransition(f"업로드 대기 상태가 아니다({project.status})")
         return _to_created_dto(project, self._storage, self._settings)

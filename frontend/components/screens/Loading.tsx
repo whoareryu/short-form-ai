@@ -4,7 +4,7 @@ import { WorkScene } from "@/components/WorkScene";
 export function Loading() {
   return (
     <div aria-busy="true" aria-label="프로젝트를 불러오는 중" className="scene flex min-h-dvh flex-col">
-      <div className="flex items-center justify-between border-b border-line bg-white px-5 py-[22px] md:px-10">
+      <div className="flex items-center justify-between border-b border-line bg-surface px-5 py-[22px] md:px-10">
         <div className="h-5 w-20 rounded-sm bg-raised" />
         <div className="hidden gap-2.5 md:flex">
           {[0, 1, 2, 3].map((i) => (

@@ -92,7 +92,7 @@ export function ShortCard({
           onClick={onDownload}
           disabled={!short.download_url}
           aria-label={`${short.title} 다운로드`}
-          className="grid size-11 flex-none place-items-center rounded-[10px] border border-line-strong bg-white text-base [@media(hover:hover)]:hover:bg-raised disabled:opacity-40 md:flex md:h-11 md:w-auto md:items-center md:justify-center md:gap-2 md:text-sm md:font-semibold"
+          className="grid size-11 flex-none place-items-center rounded-[10px] border border-line-strong bg-surface text-base [@media(hover:hover)]:hover:bg-raised disabled:opacity-40 md:flex md:h-11 md:w-auto md:items-center md:justify-center md:gap-2 md:text-sm md:font-semibold"
         >
           <span aria-hidden="true">↓</span>
           <span className="hidden md:inline">다운로드</span>

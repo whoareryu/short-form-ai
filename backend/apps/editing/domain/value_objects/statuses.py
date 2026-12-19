@@ -28,6 +28,14 @@ WORKING_STATUSES = frozenset({
 class ProjectKind(StrEnum):
     VIDEO = "video"
     PHOTO = "photo"
+    TRAVEL = "travel"  # 여행일지(사진만). 사진 홍보 영상과 같은 compose → promo_render를 탄다
+    TRAVEL_VIDEO = "travel_video"  # 여행일지에 클립이 하나 이상 섞였다. diary_compose → diary_render를 탄다
+    VLOG = "vlog"  # 브이로그. 여행일지 영상과 같은 엔진, 모드만 다르다
+
+
+PHOTO_KINDS = (ProjectKind.PHOTO, ProjectKind.TRAVEL)  # 원본 영상 대신 사진을 올리는 종류
+DIARY_KINDS = (ProjectKind.TRAVEL_VIDEO, ProjectKind.VLOG)  # 사진·클립을 섞어 올리는 종류(클립 1개 이상)
+INPUT_KINDS = PHOTO_KINDS + DIARY_KINDS  # 원본 영상 하나 대신 inputs/{n}.{ext}를 여러 개 올리는 종류
 
 
 class MediaKind(StrEnum):
@@ -47,6 +55,8 @@ class JobKind(StrEnum):
     RENDER = "render"
     COMPOSE = "compose"
     PROMO_RENDER = "promo_render"
+    DIARY_COMPOSE = "diary_compose"
+    DIARY_RENDER = "diary_render"
 
 
 class JobStatus(StrEnum):
@@ -61,3 +71,4 @@ class FailureCode(StrEnum):
     LEASE_EXPIRED = "lease_expired"
     WORKER_UNAVAILABLE = "worker_unavailable"  # 대기 기한 안에 작업자가 받지 않았다
     SOURCE_TOO_LONG = "source_too_long"  # 작업자가 원본 길이 상한(60분)을 넘었다고 알렸다. 다시 시도할 수 없다
+    CLIPS_TOO_LONG = "clips_too_long"  # 작업자가 클립 길이 상한(1개 3분, 합계 10분)을 넘었다고 알렸다. 다시 시도할 수 없다

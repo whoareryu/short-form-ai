@@ -283,7 +283,7 @@ export function UploadScreen() {
             </div>
             <div className="flex flex-1 flex-col p-3 md:p-4">
             {offline && (
-              <p role="alert" className="scene m-0 mb-3 rounded-xl border border-danger bg-white px-4 py-3 text-sm font-medium text-danger">
+              <p role="alert" className="scene m-0 mb-3 rounded-xl border border-danger bg-surface px-4 py-3 text-sm font-medium text-danger">
                 서버에 연결할 수 없어요. 잠시 뒤 다시 영상을 골라 주세요.
               </p>
             )}
@@ -362,16 +362,18 @@ function ConsentCheck({ checked, onChange, disabled }: { checked: boolean; onCha
 const ENTRIES = [
   { key: "video", href: "/video", title: "영상 편집", desc: "긴 영상 → 숏폼 2~5편" },
   { key: "photo", href: "/photo", title: "영상 제작", desc: "사진 1~5장 → 홍보 영상" },
+  { key: "travel", href: "/travel", title: "여행일지", desc: "사진·영상 3~20개 → 영상과 일기" },
+  { key: "vlog", href: "/vlog", title: "브이로그", desc: "하루 찍은 영상 → 브이로그와 일기" },
 ] as const;
 
-/** 첫 화면 입구 두 개(흰 판). 지금 화면의 입구는 선택된 모양(코발트 테두리)으로, 다른 입구는 그 화면으로 가는 링크다. 종이색 바탕 위에 둔다. */
-export function EntryCards({ active }: { active: "video" | "photo" }) {
+/** 첫 화면 입구 넷(둥근 카드). 지금 화면의 입구는 선택된 모양(강조 노랑 테두리)으로, 다른 입구는 그 화면으로 가는 링크다. 종이색 바탕 위에 둔다. */
+export function EntryCards({ active }: { active: (typeof ENTRIES)[number]["key"] }) {
   return (
     <nav aria-labelledby="new-project" className="mx-auto flex w-full max-w-[1320px] flex-col gap-3 px-5 pt-8 md:px-10 md:pt-10">
       <h2 id="new-project" className="m-0 text-[14px] font-semibold text-fg-muted">
         무엇을 만들까요?
       </h2>
-      <ul className="m-0 grid list-none grid-cols-2 gap-2.5 p-0 md:max-w-[640px] md:gap-3">
+      <ul className="m-0 grid list-none grid-cols-2 gap-2 p-0 md:max-w-[1200px] md:grid-cols-4 md:gap-3">
         {ENTRIES.map((e) => {
           const on = e.key === active;
           return (
@@ -526,7 +528,7 @@ function Invalid({ name, issues, hint, onPick }: { name: string; issues: Issue[]
   return (
     <div
       role="alert"
-      className="scene flex flex-1 flex-col gap-[22px] rounded-xl border border-danger bg-white p-5 md:p-7"
+      className="scene flex flex-1 flex-col gap-[22px] rounded-xl border border-danger bg-surface p-5 md:p-7"
     >
       <div className="flex flex-col gap-1.5">
         <strong className="text-[20px] font-bold tracking-[-0.02em]">이 영상은 올릴 수 없어요</strong>

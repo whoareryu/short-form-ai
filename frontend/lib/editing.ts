@@ -4,12 +4,17 @@ import type {
   ConfirmTranscriptRequest,
   CreatedPhotoProject,
   CreatedProject,
+  CreateDiaryProjectRequest,
   CreatePhotoProjectRequest,
+  CreateTravelProjectRequest,
   CreateVideoProjectRequest,
   EditHookTitleRequest,
   EditSubtitleStyleRequest,
+  InputUploadUrls,
+  InputUploadUrlsRequest,
   MergePersonsRequest,
   MultipartUpload,
+  Post,
   PartUrls,
   Project,
   SelectProtagonistRequest,
@@ -37,6 +42,11 @@ export function projectLimitMessage(e: unknown): string | null {
 
 export const createProject = (req: CreateVideoProjectRequest) => api<CreatedProject>(P, post(req));
 export const createPhotoProject = (req: CreatePhotoProjectRequest) => api<CreatedPhotoProject>(`${P}/photo`, post(req));
+export const createTravelProject = (req: CreateTravelProjectRequest) => api<CreatedPhotoProject>(`${P}/travel`, post(req));
+export const createDiaryProject = (req: CreateDiaryProjectRequest) => api<CreatedPhotoProject>(`${P}/diary`, post(req));
+/** 업로드 전 입력 일부의 업로드 URL을 다시 받는다(만료됐거나 실패한 입력만 다시 올릴 때). */
+export const issueInputUploadUrls = (id: string, req: InputUploadUrlsRequest) =>
+  api<InputUploadUrls>(`${P}/${id}/input-upload-urls`, post(req));
 export const reissueUploadUrl = (id: string) => api<CreatedProject>(`${P}/${id}/upload-url`, post());
 export const completeUpload = (id: string) => api<Project>(`${P}/${id}/upload-complete`, post());
 export const startMultipartUpload = (id: string) => api<MultipartUpload>(`${P}/${id}/multipart-upload`, post());
@@ -63,6 +73,9 @@ export const editSubtitleStyle = (id: string, shortId: string, req: EditSubtitle
 const shortPath = (id: string, shortId: string) => `${P}/${id}/shorts/${encodeURIComponent(shortId)}`;
 export const submitShortFeedback = (id: string, shortId: string, req: SubmitShortFeedbackRequest) =>
   api<ShortFeedback>(`${shortPath(id, shortId)}/feedback`, { method: "PUT", body: JSON.stringify(req) });
+/** 숏폼 글을 통째로 바꾼다(영상은 다시 만들지 않는다). 응답은 저장한 글. */
+export const editShortPost = (id: string, shortId: string, req: Post) =>
+  api<Post>(`${shortPath(id, shortId)}/post`, { method: "PUT", body: JSON.stringify(req) });
 export const deleteShortFeedback = (id: string, shortId: string) =>
   api<void>(`${shortPath(id, shortId)}/feedback`, { method: "DELETE" });
 /** 다운로드를 눌렀다고 알린다(204). 기록일 뿐이라 결과·실패는 무시한다. */

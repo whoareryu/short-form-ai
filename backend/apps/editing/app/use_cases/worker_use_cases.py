@@ -16,14 +16,16 @@ from apps.editing.app.dtos.job_dtos import (
 from apps.editing.app.dtos.job_results import (
     AnalyzeResult,
     ComposeResult,
+    DiaryComposeResult,
     JobResult,
     PlanResult,
     PreprocessResult,
     RenderResult,
+    TravelComposeResult,
     parse_job_result,
 )
 from apps.editing.app.dtos.settings import EditingSettings
-from apps.editing.app.dtos.storyboard import validate_storyboard
+from apps.editing.app.dtos.storyboard import TRAVEL_MAX_TOTAL_SECONDS, validate_diary_storyboard, validate_storyboard
 from apps.editing.app.ports.input.worker_use_cases import (
     ClaimJob,
     CompleteJob,
@@ -37,6 +39,9 @@ from apps.editing.app.ports.output.job_repository import JobRepository
 from apps.editing.app.ports.output.object_storage import ObjectStorage
 from apps.editing.app.ports.output.project_repository import ProjectRepository
 from apps.editing.app.use_cases._shared import (
+    clean_photo_names,
+    clean_scene_names,
+    diary_render_payload,
     enqueue_job,
     fail_project,
     load_project,
@@ -63,6 +68,7 @@ from apps.editing.domain.value_objects.statuses import (
     FailureCode,
     JobKind,
     MediaKind,
+    ProjectKind,
     ProjectStatus,
     SubtitleStyle,
 )
@@ -166,6 +172,8 @@ class CompleteJobService(CompleteJob):
             JobKind.RENDER: self._record_render,
             JobKind.COMPOSE: self._record_compose,
             JobKind.PROMO_RENDER: self._record_promo_render,  # 출력 promo-1 하나, 렌더 결과와 같은 형식
+            JobKind.DIARY_COMPOSE: self._record_diary_compose,
+            JobKind.DIARY_RENDER: self._record_diary_render,  # 출력 diary-1 하나, 렌더 결과와 같은 형식
         }
 
     def execute(self, cmd: CompleteJobCommand) -> None:
@@ -219,18 +227,44 @@ class CompleteJobService(CompleteJob):
                     if sum(c.end - c.start for c in s.edl.cuts) > limits.max_short_seconds]
         if too_long:
             raise InvalidJobResult(f"{limits.max_short_seconds}초를 넘는 숏폼: {too_long}")
-        shorts = [Short(s.short_id, i, s.title, s.style, s.start, s.end, s.edl.model_dump())
+        shorts = [Short(s.short_id, i, s.title, s.style, s.start, s.end, s.edl.model_dump(),
+                        post=s.post.to_post() if s.post else None)
                   for i, s in enumerate(result.shorts)]
         project.record_plan(shorts, now)
         self._enqueue(project, JobKind.RENDER, render_payload(project, project.shorts))
 
     def _record_compose(self, project: Project, job: Job, data: dict, now) -> None:
-        """장면 구성표를 숏폼 promo-1 하나의 edl로 둔다(훅 제목 고치기·결과 목록을 그대로 쓰게)."""
-        sb = parse_job_result(ComposeResult, data).storyboard
-        validate_storyboard(sb, len(project.photos))
-        short = Short("promo-1", 0, sb.hook_title, SubtitleStyle.HIGHLIGHT, 0, sb.duration(), sb.model_dump())
+        """장면 구성표를 숏폼 promo-1 하나의 edl로 둔다(훅 제목 고치기·결과 목록을 그대로 쓰게).
+
+        여행일지는 흐림을 거친 clean/1..N.jpg가 모두 올라와 있어야 받는다(옛 작업자가 흐림 없이 처리한 결과를 막는다)."""
+        if project.kind == ProjectKind.TRAVEL:
+            result = parse_job_result(TravelComposeResult, data)
+            validate_storyboard(result.storyboard, len(project.photos), TRAVEL_MAX_TOTAL_SECONDS)
+            self._require_artifacts(project, clean_photo_names(project))
+        else:
+            result = parse_job_result(ComposeResult, data)
+            validate_storyboard(result.storyboard, len(project.photos))
+        sb = result.storyboard
+        short = Short("promo-1", 0, sb.hook_title, SubtitleStyle.HIGHLIGHT, 0, sb.duration(), sb.model_dump(),
+                      post=result.post.to_post() if result.post else None)
         project.record_plan([short], now)
         self._enqueue(project, JobKind.PROMO_RENDER, promo_render_payload(project))
+
+    def _record_diary_compose(self, project: Project, job: Job, data: dict, now) -> None:
+        """구성표를 숏폼 diary-1 하나의 edl로 둔다. 메타 요약(diary/meta.json)과 흐리고 메타를 지운 장면 영상
+        clean/scenes/1..S.mp4가 모두 올라와 있어야 받는다(diary_render는 원본이 아니라 이것만 쓴다)."""
+        result = parse_job_result(DiaryComposeResult, data)
+        sb = result.storyboard
+        validate_diary_storyboard(sb, len(project.photos))
+        self._require_artifacts(project, ["diary/meta.json", *clean_scene_names(len(sb.scenes))])
+        short = Short("diary-1", 0, sb.hook_title, SubtitleStyle.HIGHLIGHT, 0, sb.duration(), sb.model_dump(),
+                      post=result.post.to_post() if result.post else None)
+        project.record_plan([short], now)
+        self._enqueue(project, JobKind.DIARY_RENDER, diary_render_payload(project))
+
+    def _record_diary_render(self, project: Project, job: Job, data: dict, now) -> None:
+        [short] = project.shorts
+        self._apply_render(project, data, now, {short.short_id: job.payload["storyboard"]}, allow_duration=True)
 
     def _record_render(self, project: Project, job: Job, data: dict, now) -> None:
         """출력 short_id 집합은 payload shorts의 short_id 집합과 같아야 한다. duration은 홍보 영상만 보낸다."""

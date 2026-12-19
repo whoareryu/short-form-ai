@@ -83,6 +83,7 @@ queued ─available_at + job_queue_timeout_seconds(기본 7200) <= now, 작업�
 - `person.py`: `Person(person_id: str, thumbnail_name: str)`
 - `transcript.py`: `TranscriptSegment(segment_id: str, start: float, end: float, text: str)`. start·end는 유한한 수, `0 <= start < end`.
 - `short.py`: `Short(short_id: str, index: int, title: str, style: SubtitleStyle, start: float, end: float, edl: Mapping[str, Any], output_name: str | None = None)`. start·end는 유한한 수, `0 <= start < end`. `with_output(name) -> Short`. edl은 검증된 `Edl`의 `model_dump()`이고 도메인은 해석하지 않는다.
+- `post.py`: `Post(title, caption, hashtags=(), body=None, sections=None)`, `PostSection(heading, text)`. 숏폼과 함께 내는 글이고 `Short.post`(없으면 None)에 둔다. 제목 1~40자, 캡션 1~300자, 해시태그 10개 이하·각 1~30자, 본문 1~3000자, 단락 1~10개(소제목 1~40자, 글 1~1000자), NUL 금지. 해시태그는 `#` 없이 저장하고 화면이 붙인다(공백·`#`·제어 문자 Cc 금지, 합성 이모지의 ZWJ는 허용). `Project.edit_post`는 결과 영상이 있는 숏폼(`finished_short`)의 글을 통째로 바꾸고 다시 렌더하지 않는다. 재렌더 결과(`record_render`)는 글을 건드리지 않는다. 형식은 `app/dtos/post.py`의 `PostDto`가 도메인 규칙으로 검사한다. 작업자 결과의 글이 틀리면 `OptionalWorkerPost`가 글만 버리고 경고 로그를 남긴다(계약 4장). 저장은 `editing_projects.shorts` JSONB의 `post` 키라 마이그레이션이 없고, 글이 없으면 키를 두지 않는다
 - `artifact_name.py`: `validate_artifact_name(name: str) -> str`. 허용: `^[A-Za-z0-9][A-Za-z0-9._-]*(/[A-Za-z0-9][A-Za-z0-9._-]*)*$`, 200자 이하, `..` 금지. 위반 시 `InvalidArtifactName`.
 
 검증 실패는 모두 `domain/errors.py`의 오류로 던진다.
@@ -260,6 +261,8 @@ Job.enqueue(*, job_id: UUID, project_id: UUID, kind: JobKind, payload: Mapping[s
   - `GET "/{project_id}/shorts"` → 200 `{shorts: [...]}`. 숏폼마다 EDL의 `hook_title`(없으면 null)과 `cuts: [{start, end}]`(원본 기준, 시간순, EDL에 없으면 `[]`)를 담는다. 몽타주 숏폼은 컷이 여럿이라 `start`~`end`는 걸친 범위일 뿐이고 실제 길이는 컷 길이의 합이다
   - `POST "/{project_id}/shorts/{short_id}/hook-title"` body `{hook_title}`(앞뒤 공백을 뗀 1~40자) → 200 `ProjectResponse`. done이 아니면 409, 없는 short_id면 422 `UnknownShort`
   - `POST "/{project_id}/shorts/{short_id}/style"` body `{style: "full_subtitle" | "highlight"}` → 200 `ProjectResponse`. 그 숏폼만 다시 렌더한다. done이 아니거나 사진 프로젝트면 409, 없는 short_id면 422 `UnknownShort`, 남의·없는 프로젝트면 404. `highlight`는 자막에 `word_times`가 있어야 낱말을 칠한다(없으면 작업자가 풀자막처럼 그린다)
+  - `GET "/{project_id}/shorts"`의 숏폼마다 글 `post`(`PostDto` 또는 null)를 담는다(2026-12-18)
+  - `PUT "/{project_id}/shorts/{short_id}/post"` body `PostDto{title, caption, hashtags, body?, sections?}` → 200 같은 형식. 글을 통째로 바꾸고 다시 렌더하지 않는다(작업을 만들지 않는다). 결과 영상이 없으면 409, 없는 short_id면 422 `UnknownShort`, 규칙을 어기면 422, 남의·없는 프로젝트면 404
   - 숏폼 평가·다운로드 기록(D4, 2026-12-17). 유스케이스는 `app/use_cases/feedback_use_cases.py`, 저장소 포트는 `ShortFeedbackRepository`·`ShortDownloadLog`. 결과 영상이 있는 숏폼(`Project.finished_short`: done, 또는 재렌더 중이라 예전 영상이 남은 숏폼)만 받는다. 처음 렌더 중·실패·작업 중이면 409 `InvalidStateTransition`, 없는 short_id면 422 `UnknownShort`(훅 제목·스타일과 같다), 남의·없는 프로젝트면 404
     - `PUT "/{project_id}/shorts/{short_id}/feedback"` body `{rating: "good" | "bad", reasons?: [이유](중복 없이), note?: str(300자 이하) | null}` → 200 `ShortFeedbackResponse{rating, reasons, note, updated_at}`. 이유는 `bad_cut`(구간이 어색함), `bad_subtitle`(자막이 틀림), `bad_blur`(블러가 잘못됨), `bad_framing`(화면 구도), `boring`(재미없음), `other`이고 아쉬워요(`bad`)일 때만 고를 수 있다(좋아요에 이유가 있으면 422, 아쉬워요의 이유는 없어도 된다). 메모는 앞뒤 공백을 떼고 비면 null. 다시 보내면 덮어쓴다(upsert, `created_at`은 처음 값). 값은 `domain/value_objects/feedback.py`(`FeedbackRating`, `FeedbackReason`)와 `domain/entities/short_feedback.py`(`ShortFeedback`)가 검사한다
     - 평가에는 그때 숏폼의 `output_name`과 `rendered_at`을 함께 저장한다. 재렌더는 같은 출력 이름(`shorts/{short_id}.mp4`)을 쓰므로 어느 렌더에 대한 평가인지는 `rendered_at`으로 가른다. `rendered_at`은 `Short`의 새 값으로 `record_render`가 출력이 온 숏폼에만 찍는다(`editing_projects.shorts` JSONB, 이 값이 생기기 전 숏폼은 null). 재렌더로 영상이 바뀌어도 평가는 남는다
@@ -293,6 +296,14 @@ Job.enqueue(*, job_id: UUID, project_id: UUID, kind: JobKind, payload: Mapping[s
 - `scripts/setup_r2_bucket.py`: R2 버킷 CORS(허용 출처 = `cors_origins`, PUT·GET·HEAD, `Content-Type` 헤더, `ETag` 노출, MaxAge 3600)와 수명주기 규칙(`projects/` 객체는 `--retention-days`(기본 14)일 뒤 삭제, 끝나지 않은 멀티파트 업로드는 1일 뒤 중단)을 넣는다. `--dry-run`은 보낼 JSON만 출력한다. R2 CORS는 정규식을 지원하지 않아 `cors_origin_regex` 출처에서는 브라우저 업로드가 막힌다. 보관 기간이 지나면 DB의 프로젝트는 남지만 원본·산출물이 지워져 썸네일·다운로드 URL이 404가 된다.
 - `scripts/export_openapi.py [출력 경로]`: 공개 API의 OpenAPI 문서를 파일로 쓴다(기본 `backend/openapi.json`, git 무시). `EXPOSE_DOCS=false`여도 만든다. 앱이 이 파일로 Dart 클라이언트를 만든다(생성기는 앱 쪽에서 돌린다). Claude 결정(사용자가 병렬 진행 지시, 2026-12-11).
 - `requirements.txt`: `boto3`.
+
+### 영상 여행일지·브이로그 (③, 설계 2026-12-18)
+자세한 설계는 `docs/design/video-diary.md` 7장. 구현이 머지되면 위 절들에 녹인다. 마이그레이션은 없다.
+- `ProjectKind`에 `travel_video`·`vlog`(`DIARY_KINDS`), `INPUT_KINDS = PHOTO_KINDS + DIARY_KINDS`. `JobKind`에 `diary_compose`(planning)·`diary_render`(rendering). `FailureCode` `clips_too_long`(재시도 불가).
+- `POST "/diary"` `{style: "travel"|"vlog", prompt 0~500, items 3~20(클립 1개 이상), show_place, blur=true}` → `CreatedPhotoProjectResponse`. 크기 상한은 사진 15MB, 클립 2 GiB(`max_clip_bytes`), 합계 4 GiB(`max_diary_total_bytes`). travel은 메모 1자 이상.
+- `POST "/{project_id}/input-upload-urls"` `{names 1~20}` → `{uploads:[{name, upload_url, upload_headers}]}`. awaiting_upload인 INPUT_KINDS 프로젝트 소유자만.
+- diary_compose 완료: 구성표 검사(item ≤ 입력 수, item 비감소, 장면 1.5~8초, 합계 15~60초)와 `diary/meta.json`·`clean/scenes/1..S.mp4` head 확인, 어기거나 없으면 422. 숏폼 `diary-1`을 만들고 diary_render를 큐에 넣는다. diary_render는 `duration`을 받는다.
+- 훅 제목 고치기는 diary면 diary_render, 자막 스타일 고치기는 diary면 409.
 
 ## 5. 테스트
 

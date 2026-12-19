@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { ConfirmDialog } from "@/components/result/ConfirmDialog";
+import { PostCard } from "@/components/result/PostCard";
 import { ShortCard } from "@/components/result/ShortCard";
 import { ShortFeedbackRow } from "@/components/result/ShortFeedbackRow";
 import { TrainingConsentToggle } from "@/components/result/TrainingConsentToggle";
@@ -10,6 +11,7 @@ import { WorkScene } from "@/components/WorkScene";
 import type { Project, Short, SubtitleStyle } from "@/contracts/editing";
 import { ApiError } from "@/lib/api";
 import { editHookTitle, editSubtitleStyle, getShorts, projectLimitMessage, recordShortDownload } from "@/lib/editing";
+import { fromInputs } from "@/lib/flow";
 import { minutesKo } from "@/lib/format";
 import { useMediaDuration } from "@/lib/useMediaDuration";
 
@@ -52,7 +54,9 @@ export function ResultScreen({ project, onChange }: ScreenProps) {
     load();
   }, [load]);
 
-  const photo = project.kind === "photo";
+  // 입력으로 만든 프로젝트(홍보, 여행일지, 브이로그)는 영상 한 편이고 원본 영상·자막 스타일·AI 개선 동의가 없다
+  const photo = fromInputs(project);
+  const what = { video: null, photo: "홍보 영상이", travel: "여행 영상이", travel_video: "여행 영상이", vlog: "브이로그가" }[project.kind];
   // 사진 프로젝트의 title은 처음 만든 훅 문구로 남고, 고친 문구는 hook_title(EDL)에만 바뀐다. 카드에는 지금 문구를 보인다.
   const list = (shorts ?? []).map((s) => (photo && s.hook_title ? { ...s, title: s.hook_title } : s));
   const elapsed = (Date.parse(project.updated_at) - Date.parse(project.created_at)) / 1000;
@@ -78,8 +82,8 @@ export function ResultScreen({ project, onChange }: ScreenProps) {
     }
   };
 
-  // 사진 프로젝트는 얼굴 흐림 단계가 없어 블러 확인 창 없이 바로 내려받는다.
-  const ask = (p: Pending) => (photo ? void run(p) : setPending(p));
+  // 사진 홍보는 얼굴 흐림 단계가 없어 블러 확인 창 없이 바로 내려받는다. 여행일지·브이로그는 얼굴·번호판을 흐리므로 영상처럼 확인 창을 거친다.
+  const ask = (p: Pending) => (project.kind === "photo" ? void run(p) : setPending(p));
 
   const ready = shorts !== null && list.length > 0;
   const accentBtn = "flex items-center justify-center rounded-[10px] bg-accent font-bold text-accent-ink transition-transform active:scale-[0.98] disabled:opacity-40";
@@ -95,7 +99,7 @@ export function ResultScreen({ project, onChange }: ScreenProps) {
             {minutesKo(elapsed)}
           </span>
           <h1 className="m-0 text-title-work text-ink">
-            {photo ? "홍보 영상이" : shorts === null ? "숏폼이" : `숏폼 ${list.length}개가`}
+            {what ?? (shorts === null ? "숏폼이" : `숏폼 ${list.length}개가`)}
             <br className="md:hidden" /> 준비됐어요
           </h1>
           {!photo && <span className="hidden text-[15px] text-fg-muted md:inline">원본 {project.filename}</span>}
@@ -109,7 +113,7 @@ export function ResultScreen({ project, onChange }: ScreenProps) {
 
       {project.rerender_failed_at && (
         <div className="px-5 md:px-0">
-          <p role="status" className="m-0 max-w-[560px] scene rounded-xl border border-danger bg-white px-4 py-3.5 text-sm font-semibold">
+          <p role="status" className="m-0 max-w-[560px] scene rounded-xl border border-danger bg-surface px-4 py-3.5 text-sm font-semibold">
             숏폼을 다시 만들지 못했어요. 예전 결과는 그대로예요. 다시 시도해 주세요.
           </p>
         </div>
@@ -117,7 +121,7 @@ export function ResultScreen({ project, onChange }: ScreenProps) {
 
       {loadError ? (
         <div className="px-5 md:px-0">
-          <div role="alert" className="flex max-w-[560px] items-start gap-3 scene rounded-xl border border-danger bg-white px-4 py-3.5">
+          <div role="alert" className="flex max-w-[560px] items-start gap-3 scene rounded-xl border border-danger bg-surface px-4 py-3.5">
             <span aria-hidden="true" className="font-bold text-danger">!</span>
             <div className="flex flex-1 flex-col gap-1">
               <span className="text-sm font-semibold">숏폼 목록을 불러오지 못했어요</span>
@@ -145,7 +149,8 @@ export function ResultScreen({ project, onChange }: ScreenProps) {
                     {s.hook_title !== null && (
                       <HookTitle projectId={project.id} short={s} hookTitle={s.hook_title} onChange={onChange} />
                     )}
-                    <ShortFeedbackRow projectId={project.id} shortId={s.short_id} shortTitle={s.title} initial={s.feedback} photo={photo} />
+                    <PostCard projectId={project.id} shortId={s.short_id} shortTitle={s.title} initial={s.post} />
+                    <ShortFeedbackRow projectId={project.id} shortId={s.short_id} shortTitle={s.title} initial={s.feedback} photo={project.kind === "photo"} />
                   </div>
                 ))}
           </div>
@@ -228,7 +233,7 @@ function HookTitle({
 
   if (!editing) {
     return (
-      <div className="flex items-center justify-between gap-2.5 rounded-xl border border-line bg-white px-3.5 py-2.5">
+      <div className="flex items-center justify-between gap-2.5 rounded-xl border border-line bg-surface px-3.5 py-2.5">
         <div className="flex min-w-0 flex-col gap-0.5">
           <span className="text-[13px] text-fg-muted">훅 제목</span>
           <span className="truncate text-[14px] font-semibold">{hookTitle}</span>
@@ -251,7 +256,7 @@ function HookTitle({
         e.preventDefault();
         void submit();
       }}
-      className="flex flex-col gap-2.5 rounded-xl border border-line bg-white px-3.5 py-3"
+      className="flex flex-col gap-2.5 rounded-xl border border-line bg-surface px-3.5 py-3"
     >
       <label className="flex flex-col gap-1 text-[13px] text-fg-muted">
         훅 제목
@@ -343,7 +348,7 @@ function SubtitleStyleControl({
         e.preventDefault();
         void submit();
       }}
-      className="flex flex-col gap-2.5 rounded-xl border border-line bg-white px-3.5 py-3"
+      className="flex flex-col gap-2.5 rounded-xl border border-line bg-surface px-3.5 py-3"
     >
       <fieldset
         aria-describedby={error ? errorId : undefined}
@@ -351,11 +356,11 @@ function SubtitleStyleControl({
         className="m-0 flex min-w-0 flex-col gap-1.5 border-0 p-0"
       >
         <legend className="mb-1.5 p-0 text-[13px] text-fg-muted">자막 스타일</legend>
-        <div className="grid grid-cols-2 gap-1 rounded-[10px] bg-raised p-1">
+        <div className="grid grid-cols-2 gap-1 rounded-[10px] bg-sunken p-1">
           {STYLES.map((o) => (
             <label
               key={o.value}
-              className="flex h-10 cursor-pointer items-center justify-center rounded-lg text-[14px] font-semibold text-fg-muted has-[:checked]:bg-white has-[:checked]:text-fg has-[:checked]:shadow-[0_1px_2px_rgb(15_23_42/0.12)] has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-accent"
+              className="flex h-10 cursor-pointer items-center justify-center rounded-lg text-[14px] font-semibold text-fg-muted has-[:checked]:bg-accent has-[:checked]:text-accent-ink has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent"
             >
               <input
                 type="radio"

@@ -166,7 +166,7 @@ def test_other_process_waits_for_local_call(gpu_lock_path):
 def test_default_routes_follow_user_decision():
     assert {t: tasks.route(t) for t in tasks.ROUTE_DEFAULTS} == {
         "speech": "local", "mood": "local", "compose": "local", "stickers": "local",
-        "split": "claude", "scenes": "claude"}
+        "split": "claude", "scenes": "claude", "caption": "claude", "diary": "claude"}
 
 
 @pytest.mark.parametrize("value, expected", [

@@ -7,7 +7,7 @@ import { WorkScene } from "@/components/WorkScene";
 import { ApiError } from "@/lib/api";
 import { MAX_MINUTES } from "@/components/upload/check";
 import { getProject, retryProject } from "@/lib/editing";
-import { stagesOf } from "@/lib/flow";
+import { fromInputs, inputNameOf, promptObjectOf, restartPathOf, stagesOf } from "@/lib/flow";
 
 const pad = (n: number) => String(n).padStart(2, "0");
 /** ISO → "2026-12-03 14:22"(로컬 시간). */
@@ -17,7 +17,6 @@ function stamp(iso: string): string {
 }
 
 const RETRY_LIMIT_FALLBACK = "다시 시도 횟수를 모두 썼어요. 영상을 다시 올려 주세요.";
-const PHOTO_RETRY_LIMIT_FALLBACK = "다시 시도 횟수를 모두 썼어요. 사진을 다시 올려 주세요.";
 
 /**
  * 6a/6b: failed. 실패한 단계(failed_stage)를 알면 그 단계부터 다시 시도할 수 있다.
@@ -27,15 +26,17 @@ const PHOTO_RETRY_LIMIT_FALLBACK = "다시 시도 횟수를 모두 썼어요. �
 export function FailedScreen({ project, onChange }: ScreenProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
-  const fallback = project.kind === "photo" ? PHOTO_RETRY_LIMIT_FALLBACK : RETRY_LIMIT_FALLBACK;
-  // 원본이 너무 긴 실패는 다시 해도 같다. 횟수 안내 대신 새 영상을 올리라고 한다
-  const tooLong = project.failure_code === "source_too_long";
+  const photo = fromInputs(project);
+  const inputs = inputNameOf(project);
+  const fallback = photo ? `다시 시도 횟수를 모두 썼어요. ${inputs}을 다시 올려 주세요.` : RETRY_LIMIT_FALLBACK;
+  // 원본(클립)이 너무 긴 실패는 다시 해도 같다. 횟수 안내 대신 새로 올리라고 한다
+  const clipsTooLong = project.failure_code === "clips_too_long";
+  const tooLong = project.failure_code === "source_too_long" || clipsTooLong;
   const [limitMessage, setLimitMessage] = useState<string | null>(project.retries_left === 0 && !tooLong ? fallback : null);
   const stage = project.failed_stage;
   const name = stage ? STAGE_INFO[stage].name : null;
   const retryable = stage !== null && limitMessage === null && !tooLong;
-  const photo = project.kind === "photo";
-  const restart = photo ? { href: "/photo", label: "새로 만들기" } : { href: "/video", label: "새 영상 올리기" };
+  const restart = { href: restartPathOf(project), label: photo ? "새로 만들기" : "새 영상 올리기" };
 
   const retry = async () => {
     if (busy) return;
@@ -63,7 +64,7 @@ export function FailedScreen({ project, onChange }: ScreenProps) {
   };
 
   const code = [project.failure_code?.toUpperCase(), stamp(project.updated_at)].filter(Boolean).join(" · ");
-  const outline = "flex h-12 items-center rounded-[10px] border border-line-strong bg-white px-6 text-base font-semibold text-fg no-underline transition-transform active:scale-[0.98] [@media(hover:hover)]:hover:bg-raised";
+  const outline = "flex h-12 items-center rounded-[10px] border border-line-strong bg-surface px-6 text-base font-semibold text-fg no-underline transition-transform active:scale-[0.98] [@media(hover:hover)]:hover:bg-raised";
 
   return (
     <WorkScene
@@ -86,14 +87,14 @@ export function FailedScreen({ project, onChange }: ScreenProps) {
         </div>
 
         {error && (
-          <div role="alert" className="flex flex-col gap-1 scene rounded-xl border border-danger bg-white px-4 py-3.5 text-sm leading-[1.55]">
+          <div role="alert" className="flex flex-col gap-1 scene rounded-xl border border-danger bg-surface px-4 py-3.5 text-sm leading-[1.55]">
             <strong className="font-bold text-danger">다시 시도하지 못했어요</strong>
             <span className="text-fg-muted">네트워크 연결을 확인한 뒤 다시 눌러 주세요.</span>
           </div>
         )}
 
         {limitMessage && (
-          <div role="alert" className="flex flex-col gap-1 scene rounded-xl border border-danger bg-white px-4 py-3.5 text-sm leading-[1.55]">
+          <div role="alert" className="flex flex-col gap-1 scene rounded-xl border border-danger bg-surface px-4 py-3.5 text-sm leading-[1.55]">
             <strong className="font-bold text-danger">더 이상 다시 시도할 수 없어요</strong>
             <span className="text-fg-muted">{limitMessage}</span>
           </div>
@@ -127,11 +128,13 @@ export function FailedScreen({ project, onChange }: ScreenProps) {
         {!limitMessage && (
           <span className="text-sm leading-[1.6] text-fg-muted">
             {retryable
-              ? `다시 시도하면 ${name}부터 이어서 진행해요. ${photo ? "올린 사진과 설명은" : "고른 주인공과 고친 자막은"} 그대로 남아 있어요.`
-              : tooLong
+              ? `다시 시도하면 ${name}부터 이어서 진행해요. ${photo ? `올린 ${inputs}과 ${project.kind === "photo" ? "설명은" : "메모는"}` : "고른 주인공과 고친 자막은"} 그대로 남아 있어요.`
+              : clipsTooLong
+                ? "클립 하나는 3분, 모두 합쳐 10분 이하로 줄여 처음부터 다시 올려 주세요."
+                : tooLong
                 ? `${MAX_MINUTES}분 이하로 줄인 영상을 처음부터 다시 올려 주세요.`
                 : photo
-                ? "지금은 이어서 다시 시도할 수 없어요. 사진과 설명을 처음부터 다시 올려 주세요."
+                ? `지금은 이어서 다시 시도할 수 없어요. ${inputs}과 ${promptObjectOf(project)} 처음부터 다시 올려 주세요.`
                 : "지금은 이어서 다시 시도할 수 없어요. 영상을 MP4(AAC 음성)로 내보내 처음부터 올려 주세요."}
           </span>
         )}
@@ -156,5 +159,6 @@ function reasonText(code: string | null, stage: string | null): string {
   if (code === "job_failed") return `${where} 문제가 생겨 처리하지 못했어요.`;
   if (code === "worker_unavailable") return "지금 처리 서버가 응답하지 않아요. 잠시 뒤 다시 시도해 주세요.";
   if (code === "source_too_long") return `영상이 너무 길어요. ${MAX_MINUTES}분 이하 영상을 올려 주세요.`;
+  if (code === "clips_too_long") return "영상이 너무 길어요. 클립은 3분, 합계 10분 이하로 올려 주세요.";
   return "처리 중 알 수 없는 문제가 생겼어요.";
 }

@@ -1,8 +1,9 @@
 /**
- * 소개 화면에 쓰는 실제 결과물. 갤러리·첫 화면 카드를 바꿀 때는 이 파일만 고친다:
- * 파일을 public/landing/에 넣고 CLIPS에 한 줄, 원본이 새로 생기면 SourceId·CREDITS에 한 줄, 보일 순서는 GALLERY·HERO에 적는다.
+ * 첫 화면과 카테고리 화면에 쓰는 실제 결과물 클립 목록. 카테고리마다 보일 클립은 categories.ts에서 고른다.
+ * 새 클립은 파일을 public/landing/에 넣고 CLIPS에 한 줄, 원본이 새로 생기면 SourceId·CREDITS에 한 줄, 편집기 판 순서는 HERO에 적는다.
  * 파일은 public/landing/<name>.{mp4,webm,jpg}(무음, 7~8초)에 있다. 모두 540x960이다(2배 화면에서 카드 폭 270px까지 선명).
  * 숏폼 원본 규칙은 docs/design/third-party-assets.md 5-1절(CC BY·CC0, 모르는 행인이 크게 나오는 장면은 빼기), 홍보 영상은 FLUX로 만든 가상 상품 사진으로 만든 것만 쓴다.
+ * 숏폼 5편의 아래 자막은 원본 영어 말을 한국어로 옮긴 것이다(2026-12-18, 만든 방법은 landing-showcase.md 5절).
  * 새 클립을 넣을 때는 프레임을 뽑아 행인·로고를 보고 CREDITS에 원본과 라이선스를 적는다. 원본별 확인 근거는 docs/review-verification/landing-showcase.md.
  */
 export type SourceId = "surf" | "ski" | "xian";
@@ -52,16 +53,8 @@ export const BADGES: Record<Clip["kind"], string[]> = {
   promo: ["홍보 영상", "AI 음성"],
 };
 
-/** 갤러리 순서(소개 화면 "CutPick이 실제로 만든 영상"). 끝에 "영상 올리기" 칸이 붙는다. */
-export const GALLERY: Clip[] = [
-  CLIPS.surfBelong,
-  CLIPS.xianBurger,
-  CLIPS.latte,
-  CLIPS.skiRun,
-  CLIPS.xianDumpling,
-  CLIPS.latteScenes,
-  CLIPS.skiMountain,
-];
-
-/** 첫 화면 편집기 판(HeroDeck)의 미디어 빈 다섯 개(타임라인 왼쪽부터). 긴 원본에서 자른 숏폼만 둔다. */
+/** 숏폼·릴스 화면 편집기 판(HeroDeck)의 미디어 빈 다섯 개(타임라인 왼쪽부터). 긴 원본에서 자른 숏폼만 둔다. */
 export const HERO: Clip[] = [CLIPS.skiRun, CLIPS.xianBurger, CLIPS.surfBelong, CLIPS.skiMountain, CLIPS.xianDumpling];
+
+/** 갤러리 카드 아래 한 줄: 남의 영상이면 원작자, 홍보 영상이면 가상 상품 표시. */
+export const originOf = (c: Clip) => (c.source ? `원본 ${CREDITS[c.source].author}` : "가상 상품 · AI 예시");

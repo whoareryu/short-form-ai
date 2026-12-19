@@ -6,6 +6,7 @@ import subprocess
 import httpx
 import pytest
 
+from llm.caption import SHORT_SYSTEM
 from media.probe import MediaInfo
 from runner.handlers.plan import handle_plan, load_stt, merge_stickers, place_stickers
 from runner.jobs import Context, Job, Retryable
@@ -39,15 +40,28 @@ STT = {"segments": [
 ]}
 
 
-class FakeRun:
-    """claude -p 대신 정해진 응답을 차례로 돌려주고 받은 프롬프트를 기록한다."""
+POST = {"title": "사표 던진 날 이야기예요", "caption": "그날 무슨 일이 있었는지 들어 보세요.", "hashtags": ["퇴사", "회사생활"]}
 
-    def __init__(self, *answers, returncode=0):
+
+class FakeRun:
+    """claude -p 대신 정해진 응답을 차례로 돌려주고 받은 프롬프트를 기록한다.
+
+    글 만들기(llm.caption) 호출은 차례 응답을 쓰지 않고 post로 답하고 post_prompts에 따로 남긴다."""
+
+    def __init__(self, *answers, returncode=0, post=POST):
         self.answers = list(answers)
         self.returncode = returncode
         self.prompts = []
+        self.post = post
+        self.post_prompts = []
 
     def __call__(self, command, **kwargs):
+        if command[command.index("--system-prompt") + 1] == SHORT_SYSTEM:
+            self.post_prompts.append(kwargs["input"])
+            text = json.dumps(self.post, ensure_ascii=False)
+            failed = self.post is None  # 실행 실패(비정상 종료)
+            stdout = json.dumps({"type": "result", "subtype": "success", "is_error": failed, "result": text})
+            return subprocess.CompletedProcess(command, int(failed), stdout=stdout, stderr="")
         self.prompts.append(kwargs.get("input", ""))
         text = json.dumps(self.answers.pop(0), ensure_ascii=False)
         stdout = json.dumps({"type": "result", "subtype": "success", "is_error": False, "result": text})
@@ -140,6 +154,39 @@ def test_plan_handler_builds_marketing_edl(store):
     assert edl2["subtitles"][-1]["end"] == pytest.approx(output_length(edl2))  # 50.7초 단어는 숏폼 끝에서 자른다
     assert all("음" != s["text"] for s in edl2["subtitles"])
     assert all("gone" not in p for p in fake.prompts)  # 지운 자막은 LLM에 넣지 않는다
+
+
+def test_each_speech_short_gets_post_from_its_transcript_and_hook(store):
+    write_stt(store)
+    fake = FakeRun(SPEECH, SPLIT, {"mood": "fun"}, *NO_STICKERS)
+    first, second = run_plan(PAYLOAD, fake, store)["shorts"]
+    assert first["post"] == POST and second["post"] == POST
+    assert "body" not in first["post"]  # 숏폼 글에는 body를 쓰지 않는다
+    assert len(fake.post_prompts) == 2
+    block = json.loads(fake.post_prompts[0].split("<post_json>\n", 1)[1].split("\n</post_json>", 1)[0])
+    assert block == {"title": "사표", "hook_title": "사표 던진 그날 무슨 일이?",
+                     "transcript": ["그래서 제가 회사에 사표를 던지고 나왔습니다", "그날 무슨 일이 있었냐면요"]}
+    assert "첫 달 월급이 들어온 날" in fake.post_prompts[1] and "사표" not in fake.post_prompts[1]
+
+
+def test_post_failure_keeps_shorts_without_post(store, caplog):
+    write_stt(store)
+    fake = FakeRun(SPEECH, SPLIT, {"mood": "fun"}, *NO_STICKERS, post={"title": "가격은 9,900원이에요"})
+    with caplog.at_level("WARNING"):
+        shorts = run_plan(PAYLOAD, fake, store)["shorts"]
+    assert len(shorts) == 2 and all("post" not in s for s in shorts)
+    assert [s["edl"]["hook_title"] for s in shorts] == ["사표 던진 그날 무슨 일이?", "첫 월급날 생긴 일"]
+    assert len(fake.post_prompts) == 4  # 숏폼마다 한 번 다시 묻고 포기한다
+    assert "글 만들기 실패" in caplog.text
+
+
+def test_post_execution_failure_skips_remaining_shorts(store):
+    """글 실행 실패(시간 초과 등)가 한 번 나면 남은 숏폼은 묻지 않아 plan 기한을 지킨다."""
+    write_stt(store)
+    fake = FakeRun(SPEECH, SPLIT, {"mood": "fun"}, *NO_STICKERS, post=None)
+    shorts = run_plan(PAYLOAD, fake, store)["shorts"]
+    assert len(shorts) == 2 and all("post" not in s for s in shorts)
+    assert len(fake.post_prompts) == 1
 
 
 def test_missing_stt_splits_every_sentence_by_chars(store):

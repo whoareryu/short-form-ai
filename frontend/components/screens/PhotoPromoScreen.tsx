@@ -7,7 +7,7 @@ import { AppHeader } from "@/components/AppHeader";
 import { EntryCards } from "@/components/screens/UploadScreen";
 import { Marker } from "@/components/landing/Marker";
 import { LoginRequiredDialog } from "@/components/upload/LoginRequiredDialog";
-import { PHOTO_ACCEPT, photoIssues, photoTypeOf } from "@/components/upload/photoCheck";
+import { PHOTO_ACCEPT, PROMO_LIMITS, photoIssues, photoTypeOf } from "@/components/upload/photoCheck";
 import type { CreatedPhotoProject } from "@/contracts/editing";
 import { ApiError } from "@/lib/api";
 import { loadMe, useMe } from "@/lib/auth";
@@ -19,14 +19,29 @@ type Photo = { file: File; url: string };
 type View = { k: "idle" } | { k: "uploading"; pct: number } | { k: "error"; message: string };
 
 const PROMPT_MAX = 500;
-const MAX_PHOTOS = 5;
-const EXAMPLE = "성수동 카페 소소의 새 메뉴 말차 라떼를 홍보해 줘. 20대 직장인 대상";
 const PRIMARY =
   "flex h-12 items-center justify-center rounded-[10px] bg-accent px-6 text-base font-bold text-accent-ink transition-transform active:scale-[0.98] disabled:bg-raised disabled:text-fg-muted disabled:active:scale-100";
-/** 로그인하러 갔다 와도 쓴 설명이 남도록 이 탭에 잠시 둔다. 사진(File)은 담을 수 없다. */
-const DRAFT_KEY = "cutpick.photo.prompt";
+/** 화면 글. draftKey: 로그인하러 갔다 와도 쓴 설명이 남도록 이 탭에 잠시 둔다(사진 File은 담을 수 없다). */
+const t = {
+  path: "/photo",
+  limits: PROMO_LIMITS,
+  draftKey: "cutpick.photo.prompt",
+  title: ["영상 제작,", "사진 몇 장이면 돼요"],
+  desc: "홍보할 상품이나 가게 사진과 한두 줄 설명을 주면, AI가 장면을 짜서 문구와 배경음악을 넣은 15~30초 세로 영상을 만들어 드려요. 사진과 설명에 없는 내용은 지어내지 않아요.",
+  noPhotos: "홍보할 상품·가게 사진을 1장 이상 올려 주세요",
+  photoHint: "상품이 잘 보이는 사진을 골라 주세요. 여기에 끌어다 놓아도 돼요.",
+  promptLabel: "무엇을 홍보할까요?",
+  placeholder: "성수동 카페 소소의 새 메뉴 말차 라떼를 홍보해 줘. 20대 직장인 대상",
+  promptHelp: "가게·브랜드 이름, 대상, 방문·주문 방법을 적으면 문구에 넣어요",
+  noPrompt: "무엇을 홍보할지 적어 주세요",
+  submit: "홍보 영상 만들기",
+  sound: "영상에는 AI 음성이 들어갑니다.",
+} as const;
 
-/** /photo: 사진 1~5장과 설명(prompt)으로 홍보 영상 프로젝트를 만든다. 사진을 모두 올리면 프로젝트 화면으로 넘어간다. */
+/**
+ * /photo: 사진 1~5장과 설명(prompt)으로 홍보 영상 프로젝트를 만든다. 여행일지·브이로그는 DiaryScreen이 맡는다.
+ * 사진을 모두 올리면 프로젝트 화면으로 넘어간다.
+ */
 export function PhotoPromoScreen() {
   const router = useRouter();
   const input = useRef<HTMLInputElement>(null);
@@ -42,13 +57,13 @@ export function PhotoPromoScreen() {
   const me = useMe();
 
   useEffect(() => {
-    const saved = sessionStorage.getItem(DRAFT_KEY);
+    const saved = sessionStorage.getItem(t.draftKey);
     if (saved) setPrompt(saved);
-  }, []);
+  }, [t.draftKey]);
   useEffect(() => {
-    if (prompt) sessionStorage.setItem(DRAFT_KEY, prompt);
-    else sessionStorage.removeItem(DRAFT_KEY);
-  }, [prompt]);
+    if (prompt) sessionStorage.setItem(t.draftKey, prompt);
+    else sessionStorage.removeItem(t.draftKey);
+  }, [prompt, t.draftKey]);
 
   useEffect(() => {
     const list = urls.current;
@@ -59,7 +74,11 @@ export function PhotoPromoScreen() {
   }, []);
 
   const busy = view.k === "uploading";
-  const issues = photoIssues(photos.map((p) => p.file));
+  const issues = photoIssues(
+    photos.map((p) => p.file),
+    t.limits,
+    t.noPhotos,
+  );
   const text = prompt.trim();
   const ready = issues.length === 0 && text.length > 0 && !busy;
 
@@ -100,13 +119,12 @@ export function PhotoPromoScreen() {
     setView({ k: "uploading", pct: 0 });
     const prev = createdRef.current;
     try {
+      const req = {
+        prompt: text,
+        photos: photos.map((p) => ({ filename: p.file.name, content_type: photoTypeOf(p.file)!, size_bytes: p.file.size })),
+      };
       const created =
-        prev && prev.photos === photos && prev.prompt === text
-          ? prev.created
-          : await createPhotoProject({
-              prompt: text,
-              photos: photos.map((p) => ({ filename: p.file.name, content_type: photoTypeOf(p.file)!, size_bytes: p.file.size })),
-            });
+        prev && prev.photos === photos && prev.prompt === text ? prev.created : await createPhotoProject(req);
       createdRef.current = { photos, prompt: text, created };
       for (let i = 0; i < photos.length; i++) {
         if (c.signal.aborted) return;
@@ -125,7 +143,7 @@ export function PhotoPromoScreen() {
       if (c.signal.aborted) return;
       await completeUpload(created.project.id);
       if (c.signal.aborted) return;
-      sessionStorage.removeItem(DRAFT_KEY);
+      sessionStorage.removeItem(t.draftKey);
       router.push(`/projects/${created.project.id}`);
     } catch (e) {
       if (c.signal.aborted) return;
@@ -142,7 +160,7 @@ export function PhotoPromoScreen() {
       const message =
         projectLimitMessage(e) ??
         (e instanceof ApiError && e.status === 422
-          ? "사진이나 설명이 올릴 수 있는 범위를 넘었어요. 사진 형식·크기와 설명 길이를 확인해 주세요."
+          ? `사진이나 설명이 올릴 수 있는 범위를 넘었어요. 사진 장수·형식·크기와 글 길이를 확인해 주세요.`
           : "업로드하지 못했어요. 잠시 뒤 다시 시도해 주세요.");
       setView({ k: "error", message });
     }
@@ -175,19 +193,16 @@ export function PhotoPromoScreen() {
           <div className="flex flex-col gap-5">
             <Marker n="01" tc="00:00:00:00">사진 올리기</Marker>
             <h1 className="m-0 text-title-page text-ink">
-              영상 제작,
+              {t.title[0]}
               <br />
-              사진 몇 장이면 돼요
+              {t.title[1]}
             </h1>
-            <p className="m-0 text-[16px] leading-[1.7] text-fg-muted [text-wrap:pretty] md:text-[17px]">
-              홍보할 상품이나 가게 사진과 한두 줄 설명을 주면, AI가 장면을 짜서 문구와 배경음악을 넣은 15~30초 세로 영상을
-              만들어 드려요. 사진과 설명에 없는 내용은 지어내지 않아요.
-            </p>
+            <p className="m-0 text-[16px] leading-[1.7] text-fg-muted [text-wrap:pretty] md:text-[17px]">{t.desc}</p>
             <ul aria-label="올릴 수 있는 사진" className="m-0 flex list-none flex-wrap gap-x-4 gap-y-1 p-0 text-[14px] text-fg-subtle">
-              {["사진 1~5장", "JPG · PNG · WEBP", "한 장 15MB 이하"].map((t) => (
-                <li key={t} className="flex items-center gap-2">
+              {[`사진 ${t.limits.min}~${t.limits.max}장`, "JPG · PNG · WEBP", "한 장 15MB 이하"].map((x) => (
+                <li key={x} className="flex items-center gap-2">
                   <span aria-hidden="true" className="size-1 rounded-full bg-fg-subtle" />
-                  {t}
+                  {x}
                 </li>
               ))}
             </ul>
@@ -216,14 +231,14 @@ export function PhotoPromoScreen() {
             {me === null && (
               <p className="m-0 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-xl border border-line bg-raised px-4 py-3 text-[14px] text-fg-muted">
                 만들려면 로그인이 필요해요. 사진은 로그인한 뒤에 골라 주세요.
-                <Link href="/login?next=/photo" className="inline-flex min-h-11 items-center font-semibold text-fg underline underline-offset-[3px]">
+                <Link href={`/login?next=${t.path}`} className="inline-flex min-h-11 items-center font-semibold text-fg underline underline-offset-[3px]">
                   로그인
                 </Link>
               </p>
             )}
             <fieldset className="m-0 flex min-w-0 flex-col gap-3 border-0 p-0">
               <legend className="mb-3 p-0 text-[15px] font-semibold">
-                사진 <span className="font-mono text-[13px] tabular-nums text-fg-muted">{photos.length} / {MAX_PHOTOS}</span>
+                사진 <span className="font-mono text-[13px] tabular-nums text-fg-muted">{photos.length} / {t.limits.max}</span>
               </legend>
               <div
                 onDragOver={onDragOver}
@@ -248,7 +263,7 @@ export function PhotoPromoScreen() {
                     </button>
                   </div>
                 ))}
-                {photos.length < MAX_PHOTOS && (
+                {photos.length < t.limits.max && (
                   <button
                     type="button"
                     onClick={() => input.current?.click()}
@@ -262,7 +277,7 @@ export function PhotoPromoScreen() {
                   </button>
                 )}
               </div>
-              <span className="text-[13px] text-fg-subtle">상품이 잘 보이는 사진을 골라 주세요. 여기에 끌어다 놓아도 돼요.</span>
+              <span className="text-[13px] text-fg-subtle">{t.photoHint}</span>
               {photos.length > 0 && issues.length > 0 && (
                 <ul aria-live="polite" className="m-0 flex list-none flex-col gap-1 p-0 text-[14px] font-medium text-danger">
                   {issues.map((t, i) => (
@@ -276,7 +291,7 @@ export function PhotoPromoScreen() {
             </fieldset>
 
             <label className="flex flex-col gap-2 text-[15px] font-semibold">
-              무엇을 홍보할까요?
+              {t.promptLabel}
               <textarea
                 name="prompt"
                 rows={4}
@@ -284,11 +299,11 @@ export function PhotoPromoScreen() {
                 value={prompt}
                 onChange={(e) => setPrompt(e.target.value)}
                 disabled={busy}
-                placeholder={EXAMPLE}
+                placeholder={t.placeholder}
                 className="resize-y rounded-[10px] border border-line-strong bg-bg px-3.5 py-3 text-[15px] font-normal leading-[1.6] text-fg placeholder:text-fg-subtle"
               />
               <span className="flex justify-between gap-3 text-[13px] font-normal text-fg-subtle">
-                <span>가게·브랜드 이름, 대상, 방문·주문 방법을 적으면 문구에 넣어요</span>
+                <span>{t.promptHelp}</span>
                 <span className="font-mono tabular-nums">
                   {prompt.length}/{PROMPT_MAX}
                 </span>
@@ -330,11 +345,11 @@ export function PhotoPromoScreen() {
             ) : (
               <div className="flex flex-col gap-2">
                 <button type="submit" disabled={!ready} className={PRIMARY}>
-                  {view.k === "error" ? "다시 시도" : "홍보 영상 만들기"}
+                  {view.k === "error" ? "다시 시도" : t.submit}
                 </button>
                 {(photos.length === 0 || (issues.length === 0 && !text)) && (
                   <span className="text-center text-[13px] text-fg-muted">
-                    {photos.length === 0 ? "사진을 1장 이상 올려 주세요" : "무엇을 홍보할지 적어 주세요"}
+                    {photos.length === 0 ? t.noPhotos : t.noPrompt}
                   </span>
                 )}
                 <span className="text-center text-[13px] text-fg-subtle">
@@ -342,7 +357,7 @@ export function PhotoPromoScreen() {
                   <Link href="/terms" className="underline underline-offset-[3px]">
                     이용 약관
                   </Link>
-                  에 동의합니다. 영상에는 AI 음성이 들어갑니다.
+                  에 동의합니다. {t.sound}
                 </span>
               </div>
             )}
@@ -352,7 +367,7 @@ export function PhotoPromoScreen() {
       {needLogin && (
         <LoginRequiredDialog
           message="로그인 후 사진을 올릴 수 있어요. 쓴 설명은 남지만 사진은 로그인한 뒤 다시 골라 주세요."
-          onLogin={() => router.push("/login?next=/photo")}
+          onLogin={() => router.push(`/login?next=${t.path}`)}
           onClose={() => setNeedLogin(false)}
         />
       )}

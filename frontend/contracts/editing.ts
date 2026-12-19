@@ -15,12 +15,19 @@ export type ProjectStatus =
   | "done"
   | "failed";
 
-export type ProjectKind = "video" | "photo";
+/**
+ * travel: 여행일지(사진 3~20장). 진행·결과는 사진 홍보(photo)와 같은 단계(compose → promo_render)를 거친다.
+ * travel_video: 여행일지에 영상 클립이 하나 이상 섞였다. vlog: 브이로그. 둘은 diary_compose → diary_render를 거친다.
+ */
+export type ProjectKind = "video" | "photo" | "travel" | "travel_video" | "vlog";
 export type MediaKind = "speech" | "silent";
 export type SubtitleStyle = "full_subtitle" | "highlight";
-/** source_too_long은 다시 시도할 수 없다(retries_left 0). 영상을 60분 이하로 다시 올려야 한다. */
-export type FailureCode = "job_failed" | "lease_expired" | "worker_unavailable" | "source_too_long";
-export type JobKind = "preprocess" | "analyze" | "plan" | "render" | "compose" | "promo_render";
+/**
+ * source_too_long은 다시 시도할 수 없다(retries_left 0). 영상을 60분 이하로 다시 올려야 한다.
+ * clips_too_long도 다시 시도할 수 없다. 클립 하나 3분, 합계 10분 이하로 다시 올려야 한다.
+ */
+export type FailureCode = "job_failed" | "lease_expired" | "worker_unavailable" | "source_too_long" | "clips_too_long";
+export type JobKind = "preprocess" | "analyze" | "plan" | "render" | "compose" | "promo_render" | "diary_compose" | "diary_render";
 
 // tracks: 지금 트랙(나눠 간 트랙 제외). 또렷한 얼굴이 없는 트랙은 thumbnail_url이 null. 트랙 목록이 없는 예전 결과는 빈 목록이고 나눌 수 없다
 export type PersonTrack = { track_id: string; thumbnail_url: string | null };
@@ -32,7 +39,8 @@ export type Person = { person_id: string; thumbnail_url: string; members: Person
 export type Project = {
   id: string;
   kind: ProjectKind;
-  prompt: string | null; // 사진 프로젝트의 프롬프트. 영상 프로젝트는 null
+  prompt: string | null; // 사진 프로젝트의 프롬프트, 여행일지·브이로그의 메모. 영상 프로젝트는 null
+  show_place: boolean; // 여행일지·브이로그에서 도시 이름을 쓸지. 다른 종류는 false
   filename: string;
   content_type: string;
   size_bytes: number;
@@ -82,6 +90,27 @@ export type CreatedPhotoProject = {
   project: Project;
   uploads: { name: string; upload_url: string; upload_headers: Record<string, string> }[];
 };
+/**
+ * 여행일지(POST /travel): 사진 3~20장(jpeg·png·webp, 장당 15MB)과 메모(prompt). 응답은 CreatedPhotoProject와 같다.
+ * show_place: 사진 위치를 도시 이름으로 보여 주기(좌표는 저장하지 않는다). blur: 주인공 말고 얼굴·번호판 흐리기(blur_enabled로 남는다).
+ */
+export type CreateTravelProjectRequest = CreatePhotoProjectRequest & { show_place: boolean; blur: boolean };
+/**
+ * 여행일지 영상(style travel)·브이로그(style vlog), POST /diary. items는 사진(jpeg·png·webp, 15MB)과 클립(mp4·mov, 2GiB)
+ * 3~20개이고 클립이 1개 이상, 합계 4GiB 이하. 메모는 travel 1~500자, vlog 0~500자. 응답은 CreatedPhotoProject와 같다(uploads는 items 순서).
+ * show_place를 생략하면 travel은 켜고 vlog는 끈다. 클립 길이(1개 3분, 합계 10분)는 작업자가 보고 넘으면 clips_too_long으로 실패한다.
+ */
+export type CreateDiaryProjectRequest = {
+  style: "travel" | "vlog";
+  prompt: string;
+  items: CreateProjectRequest[];
+  show_place?: boolean | null;
+  blur?: boolean;
+};
+/** 업로드 전인 사진·여행일지·브이로그 프로젝트의 입력 일부(이름 inputs/{n}.{ext}, 1~20개, 중복 없이)에 새 업로드 URL을 받는다. */
+export type InputUploadUrlsRequest = { names: string[] };
+/** uploads는 요청한 이름 순서대로. */
+export type InputUploadUrls = { uploads: CreatedPhotoProject["uploads"] };
 
 /** person_ids 여러 개 = 같은 인물로 합친다. 빈 목록 = 주인공 없음. */
 export type SelectProtagonistRequest = { person_ids: string[]; blur_enabled: boolean; reframe_enabled: boolean };
@@ -116,6 +145,22 @@ export type Short = {
   cuts?: Cut[];
   /** 내 평가. 없으면 null */
   feedback: ShortFeedback | null;
+  /** 함께 내는 글. 작업자가 만들지 않았으면 null */
+  post: Post | null;
+};
+export type PostSection = { heading: string; text: string };
+/**
+ * 숏폼 글. 제목 1~40자, 캡션 1~300자, 해시태그 10개 이하·각 1~30자이고 # 없이 담는다(보여 줄 때 붙인다, 공백·#·제어 문자 금지, 합성 이모지는 된다).
+ * body(1~3000자)·sections(1~10개, 소제목 1~40자, 글 1~1000자)는 긴 글에만 있고 없으면 null.
+ * 고치기는 PUT /api/v1/projects/{id}/shorts/{short_id}/post에 같은 형식을 보낸다(통째로 바꾸고 다시 렌더하지 않는다).
+ * 결과 영상이 없으면 409, 없는 short_id나 규칙 위반은 422. 응답은 저장한 Post.
+ */
+export type Post = {
+  title: string;
+  caption: string;
+  hashtags: string[];
+  body?: string | null;
+  sections?: PostSection[] | null;
 };
 /** 앞뒤 공백을 뗀 1~40자. 같은 값이면 아무것도 하지 않고 done 그대로, 다르면 그 숏폼만 다시 만들어 rendering이 된다. */
 export type EditHookTitleRequest = { hook_title: string };
@@ -134,6 +179,6 @@ export type Shorts = { shorts: Short[] };
 
 /**
  * 모든 오류 응답 본문. 검증 오류(422 ValidationError)는 detail이 배열이다. 재시도 초과(429 RetryLimitExceeded)는 detail이 사용자에게 보여 줄 문구다.
- * 프로젝트 만들기(POST ""·"/photo")의 429는 error가 TooManyActiveProjects(작업자가 처리 중인 프로젝트 3개. 업로드·사용자 선택 대기는 세지 않음) 또는 DailyProjectLimitReached(24시간 10개)이고 화면이 문구를 만든다.
+ * 프로젝트 만들기(POST ""·"/photo"·"/travel"·"/diary")의 429는 error가 TooManyActiveProjects(작업자가 처리 중인 프로젝트 3개. 업로드·사용자 선택 대기는 세지 않음) 또는 DailyProjectLimitReached(24시간 10개)이고 화면이 문구를 만든다.
  */
 export type ErrorBody = { error: string; detail: unknown };

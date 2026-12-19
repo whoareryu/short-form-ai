@@ -2,7 +2,7 @@
 
 허브: [루트 CLAUDE.md](../../CLAUDE.md)
 
-상태: 승인됨 (2026-12-15, Q1·Q2·Q4~Q8 추천안, Q3은 @cutpick.devlog에 함께). 기간 2026-12-16 ~ 2027-01-05(3주).
+상태: 승인됨 (2026-12-15, Q1·Q2·Q4~Q8 추천안, Q3은 @cutpick.devlog(현재 @cutpick.ai)에 함께). 기간 2026-12-16 ~ 2027-01-05(3주).
 
 ## 0. 목표와 원칙
 
@@ -28,9 +28,9 @@
 | --- | --- | --- | --- |
 | 1 | 커머스 데이터·숏폼 트렌드로 바이럴 포인트(훅·포맷·구성) 발굴 | 우리 계정 성과만 있다: `devlog/insights_report.py`(조회·도달·좋아요·저장·공유·시청 시간 스냅숏, 주간 형식별 비교), `devlog/hashtags.py`(묶음 교체). 외부 트렌드 수집은 없다 | YouTube Data API 수집, NAVER API HUB 쇼핑인사이트 수집, 바이럴 요소 분류 체계(2장), LLM 태깅과 정답 세트 |
 | 2 | 콘셉트·스크립트·스토리보드 기획을 데이터로 축적 | `worker/llm/compose.py`의 `Storyboard`(훅·장면·끝 카드·음악, pydantic strict), `devlog/promoreel.py`의 `Concept`(브랜드·상품·프롬프트·샷). 만든 뒤 버려지고 쌓이지 않는다 | 기획 스키마(concept/script/storyboard, 3장)와 저장소, 근거(트렌드 ID) 연결, 성과 연결 |
-| 3 | 스토리텔링 AI 채널의 캐릭터 세계관 시리즈 | 없다. devlog 규칙은 생성 사진에 사람·손을 금지한다 | 캐릭터 바이블·시리즈 스키마, 얼굴 일관성 검사(`worker/faces`의 YuNet·SFace 재사용), devlog 규칙 개정(Q3: @cutpick.devlog에 함께 올리므로 AI 가상 캐릭터만 예외) |
+| 3 | 스토리텔링 AI 채널의 캐릭터 세계관 시리즈 | 없다. devlog 규칙은 생성 사진에 사람·손을 금지한다 | 캐릭터 바이블·시리즈 스키마, 얼굴 일관성 검사(`worker/faces`의 YuNet·SFace 재사용), devlog 규칙 개정(Q3: @cutpick.ai에 함께 올리므로 AI 가상 캐릭터만 예외) |
 | 4 | AI 영상 제작·레퍼런스 기반 변형 대량 생산·표준화 | FLUX.1-schnell NF4 사진(`devlog/imagegen/gen.py`, RTX 5060 Ti 16GB), Wan2.2-TI2V-5B 받아 둠(`~/.cache/huggingface`, 측정 전, 측정 스크립트 `/tmp/claude-1000/s/765868460726/scratchpad/wan/i2v.py`), 사진 → 홍보 영상 렌더(`worker/render/promo.py`, TTS `worker/tts/`, 음악 `worker/render/music.py`), 장면 나누기(`worker/plan/silent.py` 화소 차이), 검사 `harness/checks/promo_check.py`, GPU 잠금 | 샷 분해·교체 행렬·제품 합성, 영상 클립 장면, 제품 일치도·얼굴 일관성 검사, 버전 관리 프롬프트 라이브러리, 품질 체크리스트 |
-| 5 | 어필리에이트·인하우스 계정 운영과 성과 분석 → 다음 기획 | 인하우스 = @cutpick.devlog 자동 게시(`devlog/publish.py`, 대기열 `devlog/reelqueue.py`, 12:00·19:00), 매일 09:00 인사이트 보고·월요일 주간 보고(슬랙) | 어필리에이트 계정(Q2), 판매·전환 측정(Q1), 기획 태그 ↔ 성과 연결, 다음 기획 제안 규칙 |
+| 5 | 어필리에이트·인하우스 계정 운영과 성과 분석 → 다음 기획 | 인하우스 = @cutpick.ai 자동 게시(`devlog/publish.py`, 대기열 `devlog/reelqueue.py`, 12:00·19:00), 매일 09:00 인사이트 보고·월요일 주간 보고(슬랙) | 어필리에이트 계정(Q2), 판매·전환 측정(Q1), 기획 태그 ↔ 성과 연결, 다음 기획 제안 규칙 |
 
 ## 2. 바이럴 요소 분류 체계
 
@@ -190,7 +190,7 @@ NAVER 보류(사용자 결정 2026-12-15): 당분간 YouTube만 모은다(`studi
 ### 3주차(12-30 ~ 2027-01-05): 운영·성과 루프·포트폴리오
 | 묶음 | 만들 것 | 통과 지표(이름 = 기준) | 검증 방법 |
 | --- | --- | --- | --- |
-| 3A 게시 | 변형 대기열을 인하우스(@cutpick.devlog) 12:00 자리에 연결(지금 `promo-` 앞머리 방식), 표시 자동 삽입 | `posts_published` ≥ 7 / `posts_ungated` = 0(게시 전 검사 `pass` 참 기록이 없거나 게시 파일 sha256이 그 기록과 다른 변형 게시 수) / `daily_extra` ≤ 1(날짜마다 변형 게시 수와 12:00 자리 게시 수의 최댓값) | `harness/checks/post_check.py`: `posts.json`과 검사 기록(`gate.jsonl`) 대조 |
+| 3A 게시 | 변형 대기열을 인하우스(@cutpick.ai) 12:00 자리에 연결(지금 `promo-` 앞머리 방식), 표시 자동 삽입 | `posts_published` ≥ 7 / `posts_ungated` = 0(게시 전 검사 `pass` 참 기록이 없거나 게시 파일 sha256이 그 기록과 다른 변형 게시 수) / `daily_extra` ≤ 1(날짜마다 변형 게시 수와 12:00 자리 게시 수의 최댓값) | `harness/checks/post_check.py`: `posts.json`과 검사 기록(`gate.jsonl`) 대조 |
 | 3B 성과 연결 | 게시물 ↔ 기획 ID ↔ 태그 연결, `insights_report` 주간 보고에 태그별 성과와 다음 기획 제안(숫자 규칙, LLM 안 씀) 추가 | `insights_coverage` ≥ 0.95, `loop_report` = 참(주간 보고에 태그별 표와 제안이 자동으로 나옴), `suggestion_hit`은 기록(n ≥ 6이면 ≥ 0.5, 미만이면 판정 보류로 적는다) | `harness/checks/loop_check.py`, 실제 월요일 보고 |
 | 3C 포트폴리오 | 사례 문서(`docs/review-verification/commerce-ax.md`), 지표 대시보드(정적 HTML, `studio/dashboard.py`), AX 과제 목록과 절감 시간(6장) | `ax_tasks_measured` = 6장 과제 수(모두 수작업·자동 분 기록), `portfolio_artifacts` = 3 | 파일 존재·필드 검사 |
 
@@ -215,7 +215,7 @@ NAVER 보류(사용자 결정 2026-12-15): 당분간 YouTube만 모은다(`studi
 - **검사 도구**: `trend_check`, `tag_check`, `plan_check`, `rights_check`, `shot_check`, `variant_check`, `disclosure_check`, `loop_check`, `prepost_check`, `post_check` + 기존 `promo_check`. 이름·기준값은 이 문서 5장.
 
 ## 8. 계정 운영과 성과 루프
-- 인하우스 = 지금 @cutpick.devlog. 개발 일지(19:00)·전후 비교와 가상 상품(12:00)은 그대로 두고, 변형 영상과 AI 캐릭터 시리즈(Q3 결정)는 12:00 대기열에 섞는다. 하루 게시 수는 늘리지 않는다(스팸 판정 위험).
+- 인하우스 = 지금 @cutpick.ai. 개발 일지(19:00)·전후 비교와 가상 상품(12:00)은 그대로 두고, 변형 영상과 AI 캐릭터 시리즈(Q3 결정)는 12:00 대기열에 섞는다. 하루 게시 수는 늘리지 않는다(스팸 판정 위험).
 - 어필리에이트 = 열린 질문(Q2). 정해지기 전까지 코드는 표시 삽입(`ad`, `affiliate` 플래그)까지만 만든다.
 - 루프: 게시 → 09:00 스냅숏 → 월요일 주간 보고에 태그(훅·포맷·CTA)별 조회 중앙값·저장·공유 → 상위 태그 조합을 다음 주 기획 입력으로(`plan.py`가 읽는다) → 다음 주 `suggestion_hit`. 표본이 작아(3주 약 20편) 통계적 결론은 내지 않고 판정 보류를 그대로 적는다.
 
@@ -244,7 +244,7 @@ NAVER 보류(사용자 결정 2026-12-15): 당분간 YouTube만 모은다(`studi
 | --- | --- | --- |
 | Q1 | 판매·전환을 무엇으로 재나 | 3주 안에는 인하우스 프록시: 인스타 저장·공유·프로필 방문 + UTM 붙인 링크로 cutpick.co.kr 방문·가입 수. 판매는 쿠팡 파트너스(가입·승인은 사람) 승인이 나면 그 보고서로 더한다 |
 | Q2 | 어필리에이트 계정 | 실제 제휴 브랜드가 생기기 전에는 만들지 않는다. 만들면 새 계정 1개, 직접 산 제품을 직접 촬영한 사진만, 표시 자동 삽입 |
-| Q3 | 캐릭터 시리즈를 어디에 올리나 | 결정(2026-12-15, 추천과 다름): @cutpick.devlog에 함께 올린다. 그래서 devlog "사람 없음" 규칙을 AI 가상 캐릭터에 한해 예외로 두는 개정이 필요하다(2D 묶음에서) |
+| Q3 | 캐릭터 시리즈를 어디에 올리나 | 결정(2026-12-15, 추천과 다름): @cutpick.devlog(현재 @cutpick.ai)에 함께 올린다. 그래서 devlog "사람 없음" 규칙을 AI 가상 캐릭터에 한해 예외로 두는 개정이 필요하다(2D 묶음에서) |
 | Q4 | 코드 위치 | 새 폴더 `studio/`(devlog처럼 worker 재사용). 서비스 기능으로 열 때만 백엔드 BC |
 | Q5 | 유료 API 예산 | 3주 동안 기본 0원. 4장 전환 조건이 걸리면 비교 시험 1회 상한을 사람이 정한다 |
 | Q6 | 외부 데이터 보관 | 원자료는 git 밖, 정책상 기한(확인 필요) 지나면 지우거나 다시 받는다. 태그·집계만 오래 둔다 |

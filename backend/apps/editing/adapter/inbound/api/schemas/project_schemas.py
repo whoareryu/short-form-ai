@@ -7,6 +7,7 @@ from uuid import UUID
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field
 
 from apps.editing.adapter.inbound.api.schemas.job_schemas import JobKindName
+from apps.editing.app.dtos.post import PostDto
 from apps.editing.app.dtos.text import Text
 
 # 도메인 열거형과 같은 값. tests/pure/editing/test_schema_literals.py가 어긋남을 잡는다
@@ -14,10 +15,10 @@ ProjectStatusName = Literal[
     "awaiting_upload", "uploaded", "preprocessing", "awaiting_protagonist", "analyzing",
     "awaiting_transcript_review", "planning", "rendering", "done", "failed",
 ]
-ProjectKindName = Literal["video", "photo"]
+ProjectKindName = Literal["video", "photo", "travel", "travel_video", "vlog"]
 MediaKindName = Literal["speech", "silent"]
 SubtitleStyleName = Literal["full_subtitle", "highlight"]
-FailureCodeName = Literal["job_failed", "lease_expired", "worker_unavailable", "source_too_long"]
+FailureCodeName = Literal["job_failed", "lease_expired", "worker_unavailable", "source_too_long", "clips_too_long"]
 FeedbackRatingName = Literal["good", "bad"]
 FeedbackReasonName = Literal["bad_cut", "bad_subtitle", "bad_blur", "bad_framing", "boring", "other"]
 MAX_SEGMENT_EDITS = 5000
@@ -60,6 +61,39 @@ class CreatePhotoProjectRequest(BaseModel):
     photos: list[PhotoRequest] = Field(min_length=1, max_length=5)
 
 
+class CreateTravelProjectRequest(BaseModel):
+    """여행일지: 사진 3~20장과 메모 1~500자. 위치는 사진에서 도시 이름만 뽑고 좌표는 받지도 두지도 않는다."""
+
+    model_config = _FORBID
+
+    prompt: Text = Field(min_length=1, max_length=500)
+    photos: list[PhotoRequest] = Field(min_length=3, max_length=20)
+    show_place: bool = True  # 글·영상에 도시 이름을 쓸지
+    blur: bool = True  # 주인공 말고 얼굴·번호판 흐림
+
+
+class CreateDiaryProjectRequest(BaseModel):
+    """여행일지 영상(style travel)·브이로그(style vlog): 사진·클립 3~20개(클립 1개 이상)와 메모.
+    메모는 여행일지 1~500자, 브이로그 0~500자(도메인이 본다). 형식·크기(클립 2GiB, 합계 4GiB)도 도메인이 본다.
+    show_place를 생략하면 여행일지는 켜고 브이로그는 끈다. 좌표는 받지도 두지도 않는다."""
+
+    model_config = _FORBID
+
+    style: Literal["travel", "vlog"]
+    prompt: Text = Field(max_length=500)
+    items: list[PhotoRequest] = Field(min_length=3, max_length=20)
+    show_place: bool | None = None
+    blur: bool = True  # 주인공 말고 얼굴·번호판 흐림
+
+
+class InputUploadUrlsRequest(BaseModel):
+    """다시 받을 입력 이름(inputs/{n}.{ext})."""
+
+    model_config = _FORBID
+
+    names: list[Annotated[str, Field(min_length=1, max_length=200)]] = Field(min_length=1, max_length=20)
+
+
 class TrackResponse(BaseModel):
     track_id: str
     thumbnail_url: str | None  # 또렷한 얼굴이 없는 트랙은 null(골라 나눌 수는 있지만 얼굴을 보여 줄 수 없다)
@@ -81,7 +115,8 @@ class PersonResponse(BaseModel):
 class ProjectResponse(BaseModel):
     id: UUID
     kind: ProjectKindName
-    prompt: str | None  # 사진 프로젝트의 프롬프트. 영상 프로젝트는 null
+    prompt: str | None  # 사진 프로젝트의 프롬프트, 여행일지의 메모. 영상 프로젝트는 null
+    show_place: bool  # 여행일지에서 도시 이름을 쓸지. 다른 종류는 false
     filename: str
     content_type: str
     size_bytes: int
@@ -136,6 +171,10 @@ class PhotoUploadResponse(BaseModel):
 class CreatedPhotoProjectResponse(BaseModel):
     project: ProjectResponse
     uploads: list[PhotoUploadResponse]  # 요청한 사진 순서대로
+
+
+class InputUploadUrlsResponse(BaseModel):
+    uploads: list[PhotoUploadResponse]  # 요청한 이름 순서대로
 
 
 class SelectProtagonistRequest(BaseModel):
@@ -223,6 +262,7 @@ class ShortResponse(BaseModel):
     download_url: str | None
     cuts: list[CutResponse]  # 원본 기준 컷(시간순). 길이는 컷 길이의 합
     feedback: ShortFeedbackResponse | None  # 내 평가. 없으면 null
+    post: PostDto | None  # 함께 내는 글. 없으면 null
 
 
 class ShortsResponse(BaseModel):
@@ -242,6 +282,11 @@ class EditHookTitleRequest(BaseModel):
     model_config = _FORBID
 
     hook_title: Annotated[Text, Field(max_length=1000), AfterValidator(_hook_title)]
+
+
+# 글 고치기 요청과 응답. 해시태그는 # 없이 쓴다. 규칙은 도메인 Post가 정하고 어기면 422
+EditPostRequest = PostDto
+PostResponse = PostDto
 
 
 class EditSubtitleStyleRequest(BaseModel):

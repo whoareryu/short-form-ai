@@ -11,6 +11,7 @@ from pydantic import BaseModel, ValidationError
 
 from apps.editing.app.dtos import job_results as r
 from apps.editing.app.dtos import storyboard as sb
+from apps.editing.app.dtos.post import PostDto, PostSectionDto
 from apps.editing.app.dtos.edl import Cut, Edl, ReframeKey, StickerCue, SubtitleCue
 from tests.pure.editing.test_edl import SAMPLE
 
@@ -102,6 +103,7 @@ BOUND_PAIRS = [
     ("job-results.schema.json", "compose", r.ComposeResult),
     ("job-results.schema.json", "storyboard", sb.Storyboard), ("job-results.schema.json", "scene", sb.Scene),
     ("job-results.schema.json", "end_card_text", sb.EndCardText),
+    ("job-results.schema.json", "post", PostDto), ("job-results.schema.json", "post_section", PostSectionDto),
 ]
 
 
@@ -118,6 +120,42 @@ def test_schema_bounds_match_model(file, name, model):
         if want != got:
             diffs[prop] = {"스키마": want, "pydantic": got}
     assert diffs == {}, f"{file} {name or '(루트)'}"
+
+
+# 여행일지 영상·브이로그(diary_compose). 스키마는 작업자 PR이 `$defs/diary_compose`·`diary_storyboard`로 넣는다.
+# 장면 정의 이름은 diary_storyboard.scenes.items의 $ref를 따라가 찾는다
+DIARY_PAIRS = [("diary_compose", r.DiaryComposeResult), ("diary_storyboard", sb.DiaryStoryboard)]
+
+
+def _diary_scene_def(root: dict) -> dict:
+    ref = root["$defs"]["diary_storyboard"]["properties"]["scenes"]["items"]["$ref"]
+    assert ref.startswith("#/$defs/"), ref
+    return root["$defs"][ref.removeprefix("#/$defs/")]
+
+
+def _bound_diffs(spec: dict, root: dict, model: type[BaseModel]) -> dict:
+    generated = model.model_json_schema()
+    return {prop: {"스키마": bounds(node, root), "pydantic": bounds(generated["properties"][prop], generated)}
+            for prop, node in spec["properties"].items()
+            if bounds(node, root) != bounds(generated["properties"][prop], generated)}
+
+
+def test_diary_schema_matches_models():
+    """diary 결과의 키·경계값이 스키마와 같다. compose 결과의 storyboard는 diary_storyboard를 가리킨다."""
+    root = load("job-results.schema.json")
+    defs = root["$defs"]
+    for name, model in DIARY_PAIRS:
+        assert_same_keys(defs[name], model)
+        assert _bound_diffs(defs[name], root, model) == {}, name
+    scene = _diary_scene_def(root)
+    assert_same_keys(scene, sb.DiaryScene)
+    assert _bound_diffs(scene, root, sb.DiaryScene) == {}
+    assert defs["diary_compose"]["properties"]["storyboard"] == {"$ref": "#/$defs/diary_storyboard"}
+    assert defs["diary_compose"]["properties"]["post"] == {"$ref": "#/$defs/post"}
+    assert {"$ref": "#/$defs/diary_compose"} in root["oneOf"]
+    # 비교가 비어서 통과하지 않게: 알려진 경계값이 보인다
+    assert bounds(defs["diary_storyboard"]["properties"]["scenes"], root)["maxItems"] == 20
+    assert bounds(scene["properties"]["sound"], root) == {"enum": ["music", "original"]}
 
 
 def test_bound_comparison_sees_real_values():
@@ -169,10 +207,25 @@ def test_job_results_schema_matches_models():
         ("render", r.RenderResult), ("output", r.OutputResult),
         ("compose", r.ComposeResult), ("storyboard", sb.Storyboard),
         ("scene", sb.Scene), ("end_card_text", sb.EndCardText),
+        ("post", PostDto), ("post_section", PostSectionDto),
     ]
     for name, model in pairs:
         assert_same_keys(defs[name], model)
     assert defs["short"]["properties"]["edl"] == {"$ref": "edl.schema.json"}
+    assert defs["short"]["properties"]["post"] == defs["compose"]["properties"]["post"] == {"$ref": "#/$defs/post"}
+    # 해시태그 표기 규칙(# 없이, 공백 없이)이 양쪽에서 같다
+    tag = PostDto.model_json_schema()["properties"]["hashtags"]["items"]
+    assert defs["post"]["properties"]["hashtags"]["items"]["pattern"] == tag["pattern"]
+
+
+def test_post_is_optional_and_backward_compatible():
+    """post는 선택 키다. 옛 작업자 결과(키 없음)도, 형식이 틀린 글도 결과 전체를 거부하지 않는다."""
+    short = {"short_id": "s", "title": "t", "style": "highlight", "start": 0, "end": 5, "edl": SAMPLE}
+    assert "post" not in load("job-results.schema.json")["$defs"]["short"]["required"]
+    assert r.ShortResult.model_validate(short).post is None
+    assert r.ShortResult.model_validate({**short, "post": {"title": "x" * 41, "caption": "c", "hashtags": []}}).post is None
+    post = {"title": "제목", "caption": "캡션", "hashtags": ["말차"]}
+    assert r.ShortResult.model_validate({**short, "post": post}).post.hashtags == ["말차"]
 
 
 def test_render_result_duration_bounds():

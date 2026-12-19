@@ -6,7 +6,7 @@ import { useEffect, useRef } from "react";
  * 첫 화면 브랜드 인트로(7초, 무음, public/landing/intro.*). 화면 전체를 덮는 스플래시로 튼다. 상태는 <html data-intro>에 둔다("play" 재생 중, "done" 끝남).
  * 사이트에 새로 들어올 때마다(탭 단위 sessionStorage, 2026-12-17 사용자 요청) 저절로 튼다. 같은 탭에서 다른 화면에 갔다 돌아오면 다시 틀지 않는다.
  * INTRO_INIT이 그리기 전에 정해 깜빡이지 않는다. 이번 탭에서 이미 봤거나 움직임 줄이기 설정이면 틀지 않고,
- * 미리보기 패널의 "인트로 다시 보기"로 언제든 다시 본다. 건너뛰기 단추·Esc로 끝낸다. 보이기·숨기기·스크롤 막기는 globals.css의 intro-* 규칙이 한다.
+ * 첫 화면 제목 옆 "인트로 다시 보기"로 언제든 다시 본다. 건너뛰기 단추·Esc로 끝낸다. 보이기·숨기기·스크롤 막기는 globals.css의 intro-* 규칙이 한다.
  */
 const SEEN_KEY = "cutpick.introSeen";
 const VIDEO_ID = "intro-video";
@@ -132,7 +132,7 @@ export function IntroSplash() {
   );
 }
 
-/** 스튜디오 창 재생 조작의 "인트로 다시 보기": 스플래시를 다시 띄워 처음부터 튼다. 모양은 부르는 쪽이 className으로 준다. */
+/** 첫 화면의 "인트로 다시 보기": 스플래시를 다시 띄워 처음부터 튼다. 모양은 부르는 쪽이 className으로 준다. */
 export function IntroReplay({ className = "" }: { className?: string }) {
   return (
     <button type="button" className={`intro-replay ${className}`} onClick={start}>

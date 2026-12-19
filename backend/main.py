@@ -11,6 +11,7 @@ from apps.editing.app.ports.input.worker_use_cases import GetWorkerStatus
 from apps.editing.dependencies.editing_dependencies import get_worker_status
 from apps.identity.adapter.inbound.api.v1 import auth_router
 from apps.identity.adapter.inbound.api.v1.error_handlers import register_error_handlers as register_identity_errors
+from apps.instagram.adapter.inbound.api.v1 import webhook_router as instagram_webhook_router
 from core.matrix.grid_keymaker_secret_manager import Settings, get_settings
 from core.matrix.grid_operator_access_log_manager import install_access_log
 from core.matrix.grid_sentinel_http_manager import install_http
@@ -40,6 +41,7 @@ def create_app(settings: Settings) -> FastAPI:
     app.include_router(internal_jobs_router.router)
     app.include_router(auth_router.router)
     app.include_router(admin_router.router)
+    app.include_router(instagram_webhook_router.router)
     register_error_handlers(app)
     register_identity_errors(app)
     return app

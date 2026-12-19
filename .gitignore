@@ -72,6 +72,10 @@ devlog/state/
 # 사진 홍보 영상 배경음악(worker/scripts/fetch_music.sh로 받는다)
 worker/assets/music/*.mp3
 worker/assets/music/*.part
+# 여행일지 역지오코딩 표(worker/scripts/fetch_geonames.sh로 받는다)
+worker/assets/geo/*.tsv
+worker/assets/geo/*.part
+worker/assets/geo/.download/
 # 릴스 효과음(worker/scripts/fetch_sfx.sh로 받는다)
 worker/assets/sfx/*.wav
 worker/assets/sfx/*.part

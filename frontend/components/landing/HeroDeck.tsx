@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useRef, useState, type CSSProperties } from "react";
-import { IntroReplay } from "@/components/landing/IntroPlayer";
 import { Tilt } from "@/components/landing/Tilt";
 import { HERO, type Clip } from "@/components/landing/media";
 
@@ -10,15 +9,15 @@ const CONTROL =
   "inline-flex h-11 items-center gap-2 rounded-[10px] border border-line-strong bg-white/[0.03] px-3.5 text-[13px] font-semibold text-fg transition-[transform,background-color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97] [@media(hover:hover)]:hover:bg-raised";
 
 /**
- * 첫 화면 오른쪽: 어두운 스튜디오 창(2026-12-17 지시서). 창 막대(창 단추 점, 제목) 아래에
+ * 숏폼·릴스 카테고리 화면(/c/shorts) 오른쪽: 어두운 스튜디오 창(2026-12-17 지시서). 창 막대(창 단추 점, 제목) 아래에
  * 미디어 빈(만든 숏폼 다섯) · 9:16 프로그램 모니터(고른 숏폼 미리보기, 비율·자막 표시, 재생 조작) · 타임라인(10분 원본 위 V1 구간 블록과 A1 파형).
  * 고른 숏폼의 구간은 강조색 블록과 인/아웃 꺾쇠로 표시하고, 흰 재생 헤드가 미리보기 재생에 맞춰 그 구간 안을 지나간다(이 화면에서 움직이는 재생 헤드는 이것 하나).
  * 구간 위치는 "긴 원본에서 볼 만한 구간을 고른다"는 설명용 그림이다(카드들의 실제 원본은 여럿이다).
  * 미디어 빈을 누르면 그 숏폼으로 바뀐다. 움직임 줄이기 설정이면 영상을 틀지 않고 포스터와 구간 시작에 선 재생 헤드를 보인다.
  * 반복 재생이라 멈춤 단추를 둔다(누르면 저절로 다시 틀지 않는다. 움직임 줄이기 설정에서도 재생을 누르면 튼다).
  * 3D(2026-12-17 지시서): 창 전체가 비스듬히(rotateX 4deg, rotateY -8deg) 떠 있고 히어로 섹션 위 마우스를 따라 돈다(Tilt hero).
- * 안쪽은 translateZ로 층을 나눈다: 미디어 빈·타임라인(--depth-1) < 재생 조작·제목(--depth-2) < 9:16 모니터(--depth-3, 파란 빛 테두리).
- * 재생하는 동안 A1 파형이 박자처럼 오르내리고, 재생한 만큼 파형에 옅은 파랑이 차며, 제목 아래 자막 진행 막대가 찬다.
+ * 안쪽은 translateZ로 층을 나눈다: 미디어 빈·타임라인(--depth-1) < 재생 조작·제목(--depth-2) < 9:16 모니터(--depth-3, 노란 빛 테두리).
+ * 재생하는 동안 A1 파형이 박자처럼 오르내리고, 재생한 만큼 파형에 옅은 노랑이 차며, 제목 아래 자막 진행 막대가 찬다.
  */
 const SOURCE = 600; // 10분 원본
 const FPS = 30;
@@ -162,8 +161,8 @@ export function HeroDeck() {
               <span className="rounded-md border border-line-strong px-1.5 py-0.5 leading-none text-fg-muted">자막</span>
             </span>
           </div>
-          {/* 9:16 모니터: 가장 앞 층. 파란 빛 테두리와 아래 번짐으로 판에서 떠 보인다. */}
-          <div className="z-d3 relative aspect-[9/16] w-[min(60%,15rem)] overflow-hidden rounded-xl bg-media shadow-[0_0_0_1px_rgb(96_165_250/0.35),0_18px_40px_-12px_rgb(37_99_235/0.55),0_30px_60px_-20px_rgb(0_0_0/0.6)]">
+          {/* 9:16 모니터: 가장 앞 층. 노란 빛 테두리와 아래 번짐으로 판에서 떠 보인다. */}
+          <div className="z-d3 relative aspect-[9/16] w-[min(60%,15rem)] overflow-hidden rounded-xl bg-media shadow-[0_0_0_1px_rgb(242_193_78/0.35),0_18px_40px_-12px_rgb(0_0_0/0.7),0_30px_60px_-20px_rgb(0_0_0/0.6)]">
             <video
               key={clip.name}
               ref={video}
@@ -181,7 +180,7 @@ export function HeroDeck() {
               <source src={`/landing/${clip.name}.webm`} type="video/webm" />
               <source src={`/landing/${clip.name}.mp4`} type="video/mp4" />
             </video>
-            <span className="pointer-events-none absolute left-2 top-2 rounded-md bg-cobalt px-1.5 py-1 text-[11px] font-bold leading-none text-white">
+            <span className="pointer-events-none absolute left-2 top-2 rounded-md bg-accent px-1.5 py-1 text-[11px] font-bold leading-none text-accent-ink">
               숏폼
             </span>
             <span className="pointer-events-none absolute bottom-2 right-2 rounded-md bg-black/60 px-1.5 py-1 font-mono text-[11px] leading-none tabular-nums text-white backdrop-blur-sm">
@@ -202,7 +201,7 @@ export function HeroDeck() {
               <span ref={cap} className="block h-full w-full origin-left rounded-full bg-accent-text" style={{ transform: "scaleX(0)" }} />
             </span>
           </div>
-          {/* 재생 조작: 재생·일시정지, 지금 타임코드, 인트로 다시 보기 */}
+          {/* 재생 조작: 재생·일시정지, 지금 타임코드 */}
           <div className="z-d2 flex w-full items-center justify-between gap-2">
             <button type="button" onClick={() => setMode(playing ? "stop" : "play")} className={CONTROL}>
               <svg aria-hidden="true" viewBox="0 0 16 16" className="size-4 fill-current">
@@ -217,7 +216,6 @@ export function HeroDeck() {
             <span ref={time} aria-hidden="true" className="hidden font-mono text-[12px] tabular-nums text-fg-muted min-[480px]:inline">
               {tc(range.start)}
             </span>
-            <IntroReplay className={CONTROL} />
           </div>
         </div>
       </div>
@@ -281,13 +279,13 @@ export function HeroDeck() {
                 );
               })}
             </svg>
-            {/* 재생 헤드(흰색): 고른 구간 안을 미리보기 재생에 맞춰 지나간다 */}
+            {/* 재생 헤드(강조 노랑): 고른 구간 안을 미리보기 재생에 맞춰 지나간다 */}
             <span className="pointer-events-none absolute inset-y-0" style={{ left: pct(range.start), width: span(range) }}>
-              {/* 재생한 만큼 A1에 옅은 파랑이 찬다 */}
+              {/* 재생한 만큼 A1에 옅은 노랑이 찬다 */}
               <span ref={fill} className="absolute bottom-0 left-0 h-7 w-full origin-left rounded-[3px] bg-accent-text/25" style={{ transform: "scaleX(0)" }} />
               <span ref={head} className="absolute inset-0 block">
-                <span className="absolute -bottom-0.5 top-[16px] left-0 w-0.5 -translate-x-1/2 bg-white" />
-                <span className="absolute left-0 top-[11px] size-2.5 -translate-x-1/2 rotate-45 rounded-[2px] bg-white" />
+                <span className="absolute -bottom-0.5 top-[16px] left-0 w-0.5 -translate-x-1/2 bg-accent" />
+                <span className="absolute left-0 top-[11px] size-2.5 -translate-x-1/2 rotate-45 rounded-[2px] bg-accent" />
               </span>
             </span>
           </div>

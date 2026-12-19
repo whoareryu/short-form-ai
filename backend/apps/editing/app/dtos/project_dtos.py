@@ -6,6 +6,7 @@ from uuid import UUID
 from pydantic import BaseModel
 
 from apps.editing.app.dtos.feedback_dtos import ShortFeedbackDto
+from apps.editing.app.dtos.post import PostDto
 from apps.editing.domain.value_objects.statuses import SubtitleStyle
 
 
@@ -35,6 +36,31 @@ class CreatePhotoProjectCommand(BaseModel):
     photos: list[PhotoInput]
 
 
+class CreateTravelProjectCommand(CreatePhotoProjectCommand):
+    """여행일지. prompt는 사용자 메모다."""
+
+    show_place: bool = True
+    blur_enabled: bool = True
+
+
+class CreateDiaryProjectCommand(BaseModel):
+    """여행일지 영상(style "travel")·브이로그(style "vlog"). items는 사진과 클립을 올리는 순서대로.
+    show_place가 None이면 도메인이 style로 기본값을 정한다."""
+
+    owner_id: UUID
+    style: str
+    prompt: str
+    items: list[PhotoInput]
+    show_place: bool | None = None
+    blur_enabled: bool = True
+
+
+class IssueInputUploadUrlsCommand(BaseModel):
+    project_id: UUID
+    owner_id: UUID
+    names: list[str]  # inputs/{n}.{ext}
+
+
 class TrackDto(BaseModel):
     track_id: str
     thumbnail_url: str | None  # 또렷한 얼굴이 없는 트랙은 None
@@ -57,6 +83,7 @@ class ProjectDto(BaseModel):
     id: UUID
     kind: str
     prompt: str | None  # 사진 프로젝트의 프롬프트
+    show_place: bool  # 여행일지에서 도시 이름을 쓸지. 다른 종류는 False
     filename: str
     content_type: str
     size_bytes: int
@@ -94,6 +121,10 @@ class PhotoUploadDto(BaseModel):
 class CreatedPhotoProjectDto(BaseModel):
     project: ProjectDto
     uploads: list[PhotoUploadDto]  # 사진 순서대로
+
+
+class InputUploadUrlsDto(BaseModel):
+    uploads: list[PhotoUploadDto]  # 요청한 이름 순서대로
 
 
 class SelectProtagonistCommand(BaseModel):
@@ -168,6 +199,7 @@ class ShortDto(BaseModel):
     cuts: list[CutDto]  # EDL의 컷. EDL에 없으면 빈 목록
     download_url: str | None
     feedback: ShortFeedbackDto | None = None  # 내 평가. 없으면 None
+    post: PostDto | None = None  # 함께 내는 글. 없으면 None
 
 
 class EditHookTitleCommand(BaseModel):
@@ -175,6 +207,13 @@ class EditHookTitleCommand(BaseModel):
     owner_id: UUID
     short_id: str
     hook_title: str
+
+
+class EditPostCommand(BaseModel):
+    project_id: UUID
+    owner_id: UUID
+    short_id: str
+    post: PostDto
 
 
 class EditSubtitleStyleCommand(BaseModel):

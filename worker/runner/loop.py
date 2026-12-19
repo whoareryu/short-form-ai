@@ -24,7 +24,8 @@ COMPLETE_TRIES = 3
 
 # 작업 종류별 최대 실행 시간(초). 넘기면 fail(retryable=true)을 보내고 프로세스를 끝낸다
 DEADLINES = {"preprocess": 90 * 60, "analyze": 90 * 60, "render": 90 * 60,
-             "plan": 30 * 60, "compose": 15 * 60, "promo_render": 30 * 60}
+             "plan": 30 * 60, "compose": 15 * 60, "promo_render": 30 * 60,
+             "diary_compose": 60 * 60, "diary_render": 30 * 60}
 DEFAULT_DEADLINE = 90 * 60
 EXIT_TIMEOUT = 70  # 0이 아니어야 systemd(Restart=on-failure)가 다시 띄운다
 

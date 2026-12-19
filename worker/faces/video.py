@@ -23,14 +23,17 @@ def sample_size(width: int, height: int) -> tuple[int, int]:
     return max(2, round(width * scale / 2) * 2), max(2, round(height * scale / 2) * 2)
 
 
-def sample_frames(src: Path, info: MediaInfo, fps: int) -> Iterator[np.ndarray]:
-    """회전을 적용한 화면(HDR은 렌더와 같은 SDR 변환)을 fps장/초로. 메모리에는 PREFETCH장까지만 둔다."""
+def sample_frames(src: Path, info: MediaInfo, fps: int, start: float = 0.0,
+                  duration: float | None = None) -> Iterator[np.ndarray]:
+    """회전을 적용한 화면(HDR은 렌더와 같은 SDR 변환)을 fps장/초로. 메모리에는 PREFETCH장까지만 둔다.
+    start·duration을 주면 그 구간만 읽는다(i번째 프레임은 start + i/fps초, 영상 여행일지의 후보 창)."""
     w, h = sample_size(info.width, info.height)
     vf = (TO_SDR + "," if info.hdr and hdr_to_sdr_supported() else "") + f"fps={fps},scale={w}:{h}"
     size = w * h * 3
     with tempfile.TemporaryFile() as err:
         # 디코딩 스레드는 ffmpeg에 맡긴다: 10분 1080p에서 -threads 4는 31초, 자동은 15초(2026-12-14 측정)
-        proc = subprocess.Popen(["ffmpeg", "-v", "error", *SOURCE_INPUT, "-i", str(src), "-vf", vf, "-an",
+        window = ([*(["-ss", f"{start:.3f}"] if start > 0 else []), *(["-t", f"{duration:.3f}"] if duration else [])])
+        proc = subprocess.Popen(["ffmpeg", "-v", "error", *window, *SOURCE_INPUT, "-i", str(src), "-vf", vf, "-an",
                                  "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], stdout=subprocess.PIPE, stderr=err)
         chunks: queue.Queue[bytes | None] = queue.Queue(PREFETCH)
 

@@ -68,7 +68,7 @@ export function ProtagonistScreen({ project, onChange }: ScreenProps) {
     );
 
   const errorBox = error && (
-    <div role="alert" className="flex flex-col gap-1 scene rounded-xl border border-danger bg-white px-4 py-3.5 text-sm leading-[1.55]">
+    <div role="alert" className="flex flex-col gap-1 scene rounded-xl border border-danger bg-surface px-4 py-3.5 text-sm leading-[1.55]">
       <strong className="font-bold text-danger">{error.title}</strong>
       <span className="text-fg-muted">{error.body}</span>
     </div>
@@ -254,7 +254,7 @@ export function ProtagonistScreen({ project, onChange }: ScreenProps) {
               aria-disabled={busy || undefined}
               onClick={() => switchMode(mode === "merge" ? "pick" : "merge")}
               className={`flex h-11 items-center gap-2 rounded-[10px] border px-4 text-sm font-semibold transition-colors ${
-                mode === "merge" ? "border-accent bg-accent-soft text-accent-text" : "border-line-strong bg-white text-fg [@media(hover:hover)]:hover:bg-raised"
+                mode === "merge" ? "border-accent bg-accent-soft text-accent-text" : "border-line-strong bg-surface text-fg [@media(hover:hover)]:hover:bg-raised"
               }`}
             >
               <span aria-hidden="true" className="flex">
@@ -270,7 +270,7 @@ export function ProtagonistScreen({ project, onChange }: ScreenProps) {
                 aria-disabled={busy || undefined}
                 onClick={() => switchMode(mode === "split" ? "pick" : "split")}
                 className={`flex h-11 items-center gap-2 rounded-[10px] border px-4 text-sm font-semibold transition-colors ${
-                  mode === "split" ? "border-accent bg-accent-soft text-accent-text" : "border-line-strong bg-white text-fg [@media(hover:hover)]:hover:bg-raised"
+                  mode === "split" ? "border-accent bg-accent-soft text-accent-text" : "border-line-strong bg-surface text-fg [@media(hover:hover)]:hover:bg-raised"
                 }`}
               >
                 <span aria-hidden="true" className="flex gap-1">
@@ -318,7 +318,7 @@ export function ProtagonistScreen({ project, onChange }: ScreenProps) {
                 className={`flex flex-col items-center gap-2.5 rounded-md p-3 transition-colors ${off ? "cursor-not-allowed" : "cursor-pointer [@media(hover:hover)]:hover:bg-raised"}`}
               >
                 <span
-                  className={`relative block aspect-square w-full overflow-hidden rounded-full bg-media ${on ? "ring-[3px] ring-accent-text ring-offset-[3px] ring-offset-white" : ""}`}
+                  className={`relative block aspect-square w-full overflow-hidden rounded-full bg-media ${on ? "ring-[3px] ring-accent-text ring-offset-[3px] ring-offset-surface" : ""}`}
                   style={{ opacity: off ? 0.4 : k && !on ? 0.72 : 1 }}
                 >
                   <img src={p.thumbnail_url} alt="" loading="lazy" className="absolute inset-0 size-full object-cover" />
@@ -351,7 +351,7 @@ export function ProtagonistScreen({ project, onChange }: ScreenProps) {
                           src={mb.thumbnail_url}
                           alt=""
                           loading="lazy"
-                          className="-ml-2 size-7 max-w-none rounded-full border-2 border-white bg-media object-cover"
+                          className="-ml-2 size-7 max-w-none rounded-full border-2 border-surface bg-media object-cover"
                         />
                       ))}
                     </span>
@@ -466,7 +466,7 @@ export function ProtagonistScreen({ project, onChange }: ScreenProps) {
             ) : (
               <div aria-hidden="true" className="flex flex-wrap pl-4">
                 {picked.map((id) => (
-                  <img key={id} src={thumb(id)} alt="" className="-ml-4 size-[52px] max-w-none rounded-full border-[3px] border-white bg-media object-cover" />
+                  <img key={id} src={thumb(id)} alt="" className="-ml-4 size-[52px] max-w-none rounded-full border-[3px] border-surface bg-media object-cover" />
                 ))}
               </div>
             )}
@@ -512,13 +512,13 @@ export function ProtagonistScreen({ project, onChange }: ScreenProps) {
               <div aria-hidden="true" className="flex items-center gap-3.5">
                 <div className="flex pl-4">
                   {selected.map((id) => (
-                    <img key={id} src={thumb(id)} alt="" className="-ml-4 size-[52px] max-w-none rounded-full border-[3px] border-white bg-media object-cover" />
+                    <img key={id} src={thumb(id)} alt="" className="-ml-4 size-[52px] max-w-none rounded-full border-[3px] border-surface bg-media object-cover" />
                   ))}
                 </div>
                 {n > 1 && (
                   <>
                     <span className="text-xl text-fg-muted">→</span>
-                    <span className="relative grid size-[60px] place-items-center overflow-hidden rounded-full bg-white ring-[3px] ring-accent-text ring-offset-[3px] ring-offset-white">
+                    <span className="relative grid size-[60px] place-items-center overflow-hidden rounded-full bg-surface ring-[3px] ring-accent-text ring-offset-[3px] ring-offset-surface">
                       <img src={thumb(selected[0])} alt="" className="absolute inset-0 size-full object-cover opacity-50" />
                       <span className="relative font-head text-xl font-bold">A</span>
                     </span>
@@ -538,7 +538,7 @@ export function ProtagonistScreen({ project, onChange }: ScreenProps) {
                       key={mb.person_id}
                       src={mb.thumbnail_url}
                       alt={`${label(i)}에 합친 얼굴 ${j + 1}`}
-                      className="-ml-2 size-9 max-w-none rounded-full border-2 border-white bg-media object-cover"
+                      className="-ml-2 size-9 max-w-none rounded-full border-2 border-surface bg-media object-cover"
                     />
                   ))}
                 </span>

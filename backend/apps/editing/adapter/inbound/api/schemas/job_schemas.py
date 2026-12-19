@@ -10,8 +10,8 @@ from apps.editing.app.dtos.text import Text
 
 MAX_ARTIFACT_URLS = 50
 WorkerId = Annotated[Text, Field(min_length=1, max_length=100)]
-JobKindName = Literal["preprocess", "analyze", "plan", "render", "compose", "promo_render"]  # 도메인 JobKind와 같은 값
-FailReasonName = Literal["source_too_long"]  # 작업자가 알리는 실패 사유. 도메인 FailureCode 값의 일부
+JobKindName = Literal["preprocess", "analyze", "plan", "render", "compose", "promo_render", "diary_compose", "diary_render"]  # 도메인 JobKind와 같은 값
+FailReasonName = Literal["source_too_long", "clips_too_long"]  # 작업자가 알리는 실패 사유. 도메인 FailureCode 값의 일부
 
 
 class ClaimJobRequest(BaseModel):

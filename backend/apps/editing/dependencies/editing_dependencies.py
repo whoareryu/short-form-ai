@@ -34,12 +34,16 @@ from apps.editing.app.ports.input.multipart_upload_use_cases import (
 from apps.editing.app.ports.input.project_use_cases import (
     CompleteUpload,
     ConfirmTranscript,
+    CreateDiaryProject,
     CreatePhotoProject,
+    CreateTravelProject,
     CreateProject,
     EditHookTitle,
+    EditPost,
     EditSubtitleStyle,
     GetProject,
     GetTranscript,
+    IssueInputUploadUrls,
     IssueUploadUrl,
     ListProjects,
     ListShorts,
@@ -75,12 +79,16 @@ from apps.editing.app.use_cases.multipart_upload_use_cases import (
 from apps.editing.app.use_cases.project_use_cases import (
     CompleteUploadService,
     ConfirmTranscriptService,
+    CreateDiaryProjectService,
     CreatePhotoProjectService,
+    CreateTravelProjectService,
     CreateProjectService,
     EditHookTitleService,
+    EditPostService,
     EditSubtitleStyleService,
     GetProjectService,
     GetTranscriptService,
+    IssueInputUploadUrlsService,
     IssueUploadUrlService,
     ListProjectsService,
     ListShortsService,
@@ -167,6 +175,11 @@ def get_create_photo_project(session: SessionDep, storage: StorageDep, clock: Cl
     return CreatePhotoProjectService(SqlAlchemyProjectRepository(session), storage, clock, settings)
 
 
+def get_create_travel_project(session: SessionDep, storage: StorageDep, clock: ClockDep,
+                              settings: SettingsDep) -> CreateTravelProject:
+    return CreateTravelProjectService(SqlAlchemyProjectRepository(session), storage, clock, settings)
+
+
 def get_complete_upload(session: SessionDep, storage: StorageDep, clock: ClockDep,
                         settings: SettingsDep) -> CompleteUpload:
     return CompleteUploadService(SqlAlchemyProjectRepository(session), SqlAlchemyJobRepository(session),
@@ -249,10 +262,24 @@ def get_edit_hook_title(session: SessionDep, storage: StorageDep, clock: ClockDe
                                 storage, clock, settings)
 
 
+def get_edit_post(session: SessionDep, clock: ClockDep) -> EditPost:
+    return EditPostService(SqlAlchemyProjectRepository(session), clock)
+
+
 def get_edit_subtitle_style(session: SessionDep, storage: StorageDep, clock: ClockDep,
                             settings: SettingsDep) -> EditSubtitleStyle:
     return EditSubtitleStyleService(SqlAlchemyProjectRepository(session), SqlAlchemyJobRepository(session),
                                     storage, clock, settings)
+
+
+def get_create_diary_project(session: SessionDep, storage: StorageDep, clock: ClockDep,
+                             settings: SettingsDep) -> CreateDiaryProject:
+    return CreateDiaryProjectService(SqlAlchemyProjectRepository(session), storage, clock, settings)
+
+
+def get_issue_input_upload_urls(session: SessionDep, storage: StorageDep,
+                                settings: SettingsDep) -> IssueInputUploadUrls:
+    return IssueInputUploadUrlsService(SqlAlchemyProjectRepository(session), storage, settings)
 
 
 def get_issue_upload_url(session: SessionDep, storage: StorageDep, settings: SettingsDep) -> IssueUploadUrl:

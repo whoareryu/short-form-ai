@@ -17,11 +17,17 @@ from apps.editing.adapter.inbound.api.schemas.project_schemas import (
     ConfirmTranscriptRequest,
     CreatedPhotoProjectResponse,
     CreatedProjectResponse,
+    CreateDiaryProjectRequest,
     CreatePhotoProjectRequest,
+    CreateTravelProjectRequest,
     CreateProjectRequest,
     EditHookTitleRequest,
+    EditPostRequest,
     EditSubtitleStyleRequest,
+    InputUploadUrlsRequest,
+    InputUploadUrlsResponse,
     MergePersonsRequest,
+    PostResponse,
     ProjectListResponse,
     ProjectResponse,
     SelectProtagonistRequest,
@@ -48,12 +54,16 @@ from apps.editing.app.ports.input.multipart_upload_use_cases import (
 from apps.editing.app.ports.input.project_use_cases import (
     CompleteUpload,
     ConfirmTranscript,
+    CreateDiaryProject,
     CreatePhotoProject,
+    CreateTravelProject,
     CreateProject,
     EditHookTitle,
+    EditPost,
     EditSubtitleStyle,
     GetProject,
     GetTranscript,
+    IssueInputUploadUrls,
     IssueUploadUrl,
     ListProjects,
     ListShorts,
@@ -70,13 +80,17 @@ from apps.editing.dependencies.editing_dependencies import (
     get_complete_multipart_upload,
     get_complete_upload,
     get_confirm_transcript,
+    get_create_diary_project,
     get_create_photo_project,
+    get_create_travel_project,
     get_create_project,
     get_delete_short_feedback,
     get_edit_hook_title,
+    get_edit_post,
     get_edit_subtitle_style,
     get_get_project,
     get_get_transcript,
+    get_issue_input_upload_urls,
     get_issue_upload_url,
     get_list_projects,
     get_list_shorts,
@@ -132,6 +146,26 @@ def create_photo_project(
     return m.to_created_photo_response(use_case.execute(m.to_create_photo_command(req, user_id)))
 
 
+@router.post("/travel", status_code=status.HTTP_201_CREATED, responses=_errors(422, 429, 503))
+def create_travel_project(
+    req: CreateTravelProjectRequest,
+    user_id: CurrentUserIdDep,
+    use_case: Annotated[CreateTravelProject, Depends(get_create_travel_project)],
+) -> CreatedPhotoProjectResponse:
+    """사진 3~20장과 메모로 여행일지 영상 프로젝트를 만든다. 사진마다 업로드 URL을 준다."""
+    return m.to_created_photo_response(use_case.execute(m.to_create_travel_command(req, user_id)))
+
+
+@router.post("/diary", status_code=status.HTTP_201_CREATED, responses=_errors(422, 429, 503))
+def create_diary_project(
+    req: CreateDiaryProjectRequest,
+    user_id: CurrentUserIdDep,
+    use_case: Annotated[CreateDiaryProject, Depends(get_create_diary_project)],
+) -> CreatedPhotoProjectResponse:
+    """사진·영상 클립 3~20개(클립 1개 이상)와 메모로 여행일지 영상·브이로그 프로젝트를 만든다. 입력마다 업로드 URL을 준다."""
+    return m.to_created_photo_response(use_case.execute(m.to_create_diary_command(req, user_id)))
+
+
 @router.get("", responses=_errors(422))
 def list_projects(
     user_id: CurrentUserIdDep,
@@ -148,6 +182,15 @@ def issue_upload_url(
     project_id: UUID, user_id: CurrentUserIdDep, use_case: Annotated[IssueUploadUrl, Depends(get_issue_upload_url)]
 ) -> CreatedProjectResponse:
     return m.to_created_response(use_case.execute(project_id, user_id))
+
+
+@router.post("/{project_id}/input-upload-urls", responses=_errors(404, 409, 422, 503))
+def issue_input_upload_urls(
+    project_id: UUID, req: InputUploadUrlsRequest, user_id: CurrentUserIdDep,
+    use_case: Annotated[IssueInputUploadUrls, Depends(get_issue_input_upload_urls)],
+) -> InputUploadUrlsResponse:
+    """업로드 전인 사진·여행일지·브이로그 프로젝트의 입력 일부에 새 업로드 URL을 준다(만료, 실패한 입력만 다시 올리기)."""
+    return m.to_input_upload_urls_response(use_case.execute(m.to_input_upload_urls_command(project_id, user_id, req)))
 
 
 @router.post("/{project_id}/upload-complete", responses=_errors(404, 409, 422, 429, 503))
@@ -270,6 +313,16 @@ def edit_hook_title(
     use_case: Annotated[EditHookTitle, Depends(get_edit_hook_title)],
 ) -> ProjectResponse:
     return m.to_project_response(use_case.execute(m.to_hook_title_command(project_id, short_id, user_id, req)))
+
+
+@router.put("/{project_id}/shorts/{short_id}/post", responses=_errors(404, 409, 422))
+def edit_post(
+    project_id: UUID, short_id: str, user_id: CurrentUserIdDep,
+    req: EditPostRequest,
+    use_case: Annotated[EditPost, Depends(get_edit_post)],
+) -> PostResponse:
+    """숏폼 하나의 글을 통째로 바꾼다(결과 영상이 있을 때: done, 재렌더 중). 영상은 다시 만들지 않는다."""
+    return use_case.execute(m.to_post_command(project_id, short_id, user_id, req))
 
 
 @router.post("/{project_id}/shorts/{short_id}/style", responses=_errors(404, 409, 422, 429, 503))

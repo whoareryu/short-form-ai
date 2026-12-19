@@ -6,10 +6,15 @@ from apps.editing.adapter.inbound.api.schemas.project_schemas import (
     ConfirmTranscriptRequest,
     CreatedPhotoProjectResponse,
     CreatedProjectResponse,
+    CreateDiaryProjectRequest,
     CreatePhotoProjectRequest,
     CreateProjectRequest,
+    CreateTravelProjectRequest,
     EditHookTitleRequest,
+    EditPostRequest,
     EditSubtitleStyleRequest,
+    InputUploadUrlsRequest,
+    InputUploadUrlsResponse,
     MergePersonsRequest,
     ProjectListResponse,
     ProjectResponse,
@@ -28,10 +33,15 @@ from apps.editing.app.dtos.project_dtos import (
     ConfirmTranscriptCommand,
     CreatedPhotoProjectDto,
     CreatedProjectDto,
+    CreateDiaryProjectCommand,
     CreatePhotoProjectCommand,
     CreateProjectCommand,
+    CreateTravelProjectCommand,
     EditHookTitleCommand,
+    EditPostCommand,
     EditSubtitleStyleCommand,
+    InputUploadUrlsDto,
+    IssueInputUploadUrlsCommand,
     MergePersonsCommand,
     EndCardInput,
     PhotoInput,
@@ -60,6 +70,27 @@ def to_create_photo_command(req: CreatePhotoProjectRequest, owner_id: UUID) -> C
     return CreatePhotoProjectCommand(owner_id=owner_id, prompt=req.prompt, photos=photos)
 
 
+def to_create_travel_command(req: CreateTravelProjectRequest, owner_id: UUID) -> CreateTravelProjectCommand:
+    photos = [PhotoInput(**p.model_dump()) for p in req.photos]
+    return CreateTravelProjectCommand(owner_id=owner_id, prompt=req.prompt, photos=photos,
+                                      show_place=req.show_place, blur_enabled=req.blur)
+
+
+def to_create_diary_command(req: CreateDiaryProjectRequest, owner_id: UUID) -> CreateDiaryProjectCommand:
+    items = [PhotoInput(**p.model_dump()) for p in req.items]
+    return CreateDiaryProjectCommand(owner_id=owner_id, style=req.style, prompt=req.prompt, items=items,
+                                     show_place=req.show_place, blur_enabled=req.blur)
+
+
+def to_input_upload_urls_command(project_id: UUID, owner_id: UUID,
+                                 req: InputUploadUrlsRequest) -> IssueInputUploadUrlsCommand:
+    return IssueInputUploadUrlsCommand(project_id=project_id, owner_id=owner_id, names=req.names)
+
+
+def to_input_upload_urls_response(dto: InputUploadUrlsDto) -> InputUploadUrlsResponse:
+    return InputUploadUrlsResponse.model_validate(dto.model_dump())
+
+
 def to_merge_command(project_id: UUID, owner_id: UUID, req: MergePersonsRequest) -> MergePersonsCommand:
     return MergePersonsCommand(project_id=project_id, owner_id=owner_id, person_ids=req.person_ids)
 
@@ -77,6 +108,10 @@ def to_confirm_command(project_id: UUID, owner_id: UUID, req: ConfirmTranscriptR
     edits = [SegmentEdit(segment_id=e.segment_id, text=e.text) for e in req.edits]
     end_card = EndCardInput(**req.end_card.model_dump()) if req.end_card else None
     return ConfirmTranscriptCommand(project_id=project_id, owner_id=owner_id, edits=edits, end_card=end_card)
+
+
+def to_post_command(project_id: UUID, short_id: str, owner_id: UUID, req: EditPostRequest) -> EditPostCommand:
+    return EditPostCommand(project_id=project_id, owner_id=owner_id, short_id=short_id, post=req)
 
 
 def to_hook_title_command(project_id: UUID, short_id: str, owner_id: UUID,

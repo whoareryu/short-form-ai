@@ -3,14 +3,20 @@
 from abc import ABC, abstractmethod
 from uuid import UUID
 
+from apps.editing.app.dtos.post import PostDto
 from apps.editing.app.dtos.project_dtos import (
     ConfirmTranscriptCommand,
     CreatedPhotoProjectDto,
     CreatedProjectDto,
+    CreateDiaryProjectCommand,
     CreatePhotoProjectCommand,
+    CreateTravelProjectCommand,
     CreateProjectCommand,
     EditHookTitleCommand,
+    EditPostCommand,
     EditSubtitleStyleCommand,
+    InputUploadUrlsDto,
+    IssueInputUploadUrlsCommand,
     MergePersonsCommand,
     ProjectDto,
     ProjectPageDto,
@@ -30,6 +36,21 @@ class CreateProject(ABC):
 class CreatePhotoProject(ABC):
     @abstractmethod
     def execute(self, cmd: CreatePhotoProjectCommand) -> CreatedPhotoProjectDto: ...
+
+
+class CreateTravelProject(ABC):
+    @abstractmethod
+    def execute(self, cmd: CreateTravelProjectCommand) -> CreatedPhotoProjectDto: ...
+
+
+class CreateDiaryProject(ABC):
+    @abstractmethod
+    def execute(self, cmd: CreateDiaryProjectCommand) -> CreatedPhotoProjectDto: ...
+
+
+class IssueInputUploadUrls(ABC):
+    @abstractmethod
+    def execute(self, cmd: IssueInputUploadUrlsCommand) -> InputUploadUrlsDto: ...
 
 
 class CompleteUpload(ABC):
@@ -95,6 +116,11 @@ class IssueUploadUrl(ABC):
 class EditHookTitle(ABC):
     @abstractmethod
     def execute(self, cmd: EditHookTitleCommand) -> ProjectDto: ...
+
+
+class EditPost(ABC):
+    @abstractmethod
+    def execute(self, cmd: EditPostCommand) -> PostDto: ...
 
 
 class EditSubtitleStyle(ABC):
