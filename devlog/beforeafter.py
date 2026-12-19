@@ -5,11 +5,13 @@
 보인다. CutPick이 고른 장면(EDL, 엔진의 고객용 숏폼 고르기는 그대로)에서 시간 순으로 4~6개를 골라 각 4~7초로 넓히고
 (reel_segments) 0.4초 크로스페이드로 잇는다. 첫 화면 한 줄은 무엇을 보는지(TITLES), 끝 마무리 카드는 "N분 원본이 N초
 숏폼이 됐어요"와 CutPick, 그 아래 CC BY 표기(제작자, 제목, 원본 주소, 라이선스, 편집됨, end_credit). 원본은 1.0배를 넘게
-키우지 않는다(demo_reel.fit_filter). 이번 판은 음성을 넣지 않고(VOICED, 음성 엔진 비교 중), 음성이 없는 편에는 원본
-분위기(MOODS)에 맞는 CC0 배경음악(worker render.music)을 반드시 깐다(2026-12-18 사용자 결정, 곡 파일이 없으면 만들지 않는다:
-fail closed). 장면 전환 효과음은 넣지 않는다. −14 LUFS(render.sfx). 원본 소리는 쓰지 않는다(원본마다 음악인지 가릴 수
-없다). 워터마크가 없다고 확인한 원본(sources.WATERMARK)만 쓴다. 게시 전 codex 지적을 받으면 rework가 문구를 다시
-써(claude -p) 같은 원본·구간(대기열 폴더에 복사한 segments.json)으로 다시 만든다. 숫자는 EDL 사실과 대조한다.
+키우지 않는다(demo_reel.fit_filter). 원본 분위기(MOODS)에 맞는 CC0 배경음악(worker render.music)을 반드시 깔고(2026-12-18
+사용자 결정, 곡 파일이 없으면 만들지 않는다: fail closed), 그 위에 릴스 목소리(Qwen3 Sohee)로 첫 한 줄과 마무리 작은 줄
+("CutPick 써 보세요", 컷픽으로 읽는다)만 읽는다(VOICED, 2026-12-20 사용자 결정 "Sohee 내레이션"). 배경음악은 음성 밑에서
+줄인다(덕킹). 릴스는 20초 이하(MAX_REEL)라 장면 구간은 MAX_BODY초 안으로 고른다. 장면 전환 효과음은 넣지 않는다.
+−14 LUFS(render.sfx). 원본 소리는 쓰지 않는다(원본마다 음악인지 가릴 수 없다). 워터마크가 없다고 확인한
+원본(sources.WATERMARK)만 쓴다. 게시 전 codex 지적을 받으면 rework가 문구를 다시 써(claude -p) 같은 원본·구간(대기열
+폴더에 복사한 segments.json)으로 다시 만든다. 숫자는 EDL 사실과 대조한다.
 """
 
 import contextlib
@@ -52,12 +54,19 @@ MOODS = {"silent-camping": "calm", "silent-barcelona": "bright", "ba-wicklow-mou
 # 곡 파일 → 끝 크레딧 음악 줄(CC0라 표기 의무는 없지만 예전 캡션 🎵 줄처럼 밝힌다. 출처는 worker/assets/music/LICENSES.txt)
 MUSIC_CREDITS = {"projector-screen.mp3": "HoliznaCC0, Projector Screen · CC0",
                  "doodles.mp3": "HoliznaCC0, Doodles · CC0", "pop-city.mp3": "Komiku, Pop City · CC0"}
-NO_MUSIC = "배경음악 파일이 없다(worker/scripts/fetch_music.sh). 음성 없는 편은 무음으로 만들지 않는다"
+NO_MUSIC = "배경음악 파일이 없다(worker/scripts/fetch_music.sh). 배경음악 없이 만들지 않는다"
 NATIVE = ("한", "두", "세", "네", "다섯", "여섯", "일곱", "여덟", "아홉", "열", "열한", "열두", "열세", "열네",
           "열다섯", "열여섯", "열일곱", "열여덟", "열아홉", "스무")  # 문구 속 고유어 장면 수(숫자 대조)
 SEG_COUNT = (4, 6)  # 릴스 구간 수
 SEG_LEN = (4.0, 7.0)  # 릴스 구간 길이(초)
-VOICED = False  # 음성 엔진을 고르는 동안 음성 없이(2026-12-18). 켜면 첫 한 줄과 마무리 큰 줄을 읽는다
+VOICED = True  # 첫 한 줄과 마무리 작은 줄(CutPick)을 읽는다(2026-12-20 사용자 결정). 끄면 배경음악만
+VOICE_SEED = 2  # 문장마다 고정 시드(explainer SeededVoice). 0~3 가운데 두 문장을 이은 음성에서 "컷픽"이 받아쓰기로 들린 테이크
+BRAND, BRAND_SAY = "CutPick", "컷픽"  # 음성은 브랜드를 한글로 읽는다
+# 마무리 작은 줄(읽는 끝 문장). "CutPick이 골라 줬어요"는 연음([컷피기])이라 받아쓰기가 시드 16개 모두 "커피기"로 적어
+# 브랜드 뒤에 모음 조사가 없는 문장으로 바꿨다(설명 릴스 끝 문장과 같은 꼴, 2026-12-20)
+CTA = "CutPick 써 보세요"
+MAX_REEL = 20.0  # 릴스 전체 길이 상한(초)
+MAX_BODY = 15.0  # 장면 구간을 이은 길이 상한(초). 마무리 카드(3초 안팎)를 더해도 MAX_REEL 안
 HOOK_AT = 0.15  # 첫 음성 시작
 OUTRO_AT = 0.9  # 마무리 카드가 뜬 뒤 끝 음성까지(ding이 끝난 뒤)
 LINE_PAD = 0.4  # 음성이 끝난 뒤 다음 전환까지
@@ -209,48 +218,66 @@ def scene_facts(segments: list[dict], scan_span: float) -> dict:
             "clean_source_seconds": round(scan_span)}
 
 
+def outro_line(source_seconds: float, reel_seconds: float) -> str:
+    """마무리 카드 큰 줄. 숫자는 손으로 쓰지 않고 원본 길이와 실제 릴스 길이에서 만든다."""
+    return f"{minutes_of(source_seconds)}분 원본이 {round(reel_seconds)}초 숏폼이 됐어요"
+
+
 def default_copy(source_seconds: float, short_seconds: float, title: str | None) -> dict:
-    """처음 만들 때의 문구(LLM 없이). hook은 첫 화면 한 줄(무엇을 보는지), outro는 마무리 카드 두 줄."""
-    return {"hook": title or FALLBACK_TITLE,
-            "outro": [f"{minutes_of(source_seconds)}분 원본이 {round(short_seconds)}초 숏폼이 됐어요",
-                      "CutPick이 골라 줬어요"]}
+    """처음 만들 때의 문구(LLM 없이). hook은 첫 화면 한 줄(무엇을 보는지), outro는 마무리 카드 두 줄. 큰 줄의 초는
+    render가 실제 릴스 길이로 다시 쓴다."""
+    return {"hook": title or FALLBACK_TITLE, "outro": [outro_line(source_seconds, short_seconds), CTA]}
 
 
 def _up(x: float) -> float:
     return math.ceil(round(x, 6) * 10 - 1e-9) / 10
 
 
+def say(text: str) -> str:
+    """음성으로 읽을 글(브랜드만 한글로)."""
+    return text.replace(BRAND, BRAND_SAY)
+
+
 def timing(copy: dict, body: float, seconds=None) -> tuple[float, list[tuple[str, float]]]:
     """(마무리 카드 길이, 읽을 (문장, 시작 초)). 음성이 없으면 기본 길이에 읽을 문장 없음. 있으면 첫 한 줄과
-    마무리 카드 큰 줄만 읽는다(영상 자체를 즐기게)."""
+    마무리 카드 작은 줄(CutPick)만 읽는다(영상 자체를 즐기게). 마무리 카드는 끝 음성이 끝날 만큼 늘린다."""
     if seconds is None:
         return OUTRO_SECONDS, []
-    outro = max(OUTRO_SECONDS, _up(OUTRO_AT + seconds(copy["outro"][0]) + LINE_PAD))
-    return outro, [(copy["hook"], HOOK_AT), (copy["outro"][0], round(body + OUTRO_AT, 3))]
+    outro = max(OUTRO_SECONDS, _up(OUTRO_AT + seconds(say(copy["outro"][1])) + LINE_PAD))
+    return outro, [(copy["hook"], HOOK_AT), (copy["outro"][1], round(body + OUTRO_AT, 3))]
 
 
-def render(source: Path, segments: list[dict], out: Path, copy: dict, credit: str, *, mood: str = "calm",
-           voice_loader=load_reel_voice, lock=gpu_lock_wait, reel=make_reel, music=track_for) -> dict:
-    """릴스 한 편을 out에 그린다. meta에 넣을 문구·음성·장면 목록·소리 표시를 돌려준다. VOICED면 음성(tts.voice 엔진, 기본 Qwen,
-    GPU를 쓸 수 있어 합성하는 동안 GPU 잠금)을 넣는다. 읽을 음성이 없으면(꺼짐, 음성 모델 없음) mood 배경음악을 깔고,
-    곡 파일이 없으면 RuntimeError(무음으로 만들지 않는다)."""
+def render(source: Path, segments: list[dict], out: Path, copy: dict, credit: str, *, source_seconds: float,
+           mood: str = "calm", voice_loader=load_reel_voice, lock=gpu_lock_wait, reel=make_reel,
+           music=track_for) -> dict:
+    """릴스 한 편을 out에 그린다. meta에 넣을 문구·음성·장면 목록·소리 표시를 돌려준다. mood 배경음악을 늘 깔고(곡 파일이
+    없으면 RuntimeError, 무음으로 만들지 않는다), VOICED면 그 위에 음성(tts.voice 엔진, 기본 Qwen, 시드 VOICE_SEED로 고정,
+    GPU를 쓸 수 있어 합성하는 동안 GPU 잠금)을 얹고 배경음악은 음성 밑에서 줄인다. 음성 모델이 없으면 배경음악만.
+    MAX_REEL초를 넘으면 RuntimeError. 마무리 카드 큰 줄은 원본 길이와 실제 릴스 길이(장면 + 마무리 카드)로 다시 쓴다
+    (outro_line, 예전에는 CutPick 숏폼 길이를 적어 18초 릴스에 "30초"가 나왔다)."""
     mod = demo()
     lengths = [round(s["end"] - s["start"], 3) for s in segments]
     body = mod.body_seconds(lengths)
+    bed = music(mood)
+    if bed is None:
+        raise RuntimeError(NO_MUSIC)
     voice = voice_loader() if VOICED else None
     if VOICED and voice is None:
-        print("경고: 음성 모델이 없어 배경음악으로 만든다(worker/scripts/fetch_qwen_tts.sh)", file=sys.stderr)
-    outro, plan = timing(copy, body, voice.seconds if voice else None)
-    bed = None if plan else music(mood)
-    if not plan and bed is None:
-        raise RuntimeError(NO_MUSIC)
+        print("경고: 음성 모델이 없어 배경음악만으로 만든다(worker/scripts/fetch_qwen_tts.sh)", file=sys.stderr)
+    if voice is not None:
+        from devlog.explainer.make import SeededVoice
+        voice = SeededVoice(voice, VOICE_SEED)
     folder = out.parent / f"{out.stem}-work"
     shutil.rmtree(folder, ignore_errors=True)
     folder.mkdir(parents=True)
     spans = folder / "segments.json"
     spans.write_text(json.dumps(segments), encoding="utf-8")
-    with lock() if voice else contextlib.nullcontext():
-        wavs = [(voice.synth(text, folder / f"voice-{k}.wav"), at) for k, (text, at) in enumerate(plan)]
+    with lock() if voice else contextlib.nullcontext():  # 길이 재기도 합성이다
+        outro, plan = timing(copy, body, (lambda text: voice.seconds(say(text))) if voice else None)
+        if body + outro > MAX_REEL + 1e-6:
+            raise RuntimeError(f"릴스가 {MAX_REEL:g}초를 넘는다: {body + outro:.2f}초")
+        copy = {**copy, "outro": [outro_line(source_seconds, round(body + outro, 2)), copy["outro"][1]]}
+        wavs = [(voice.synth(say(text), folder / f"voice-{k}.wav"), at) for k, (text, at) in enumerate(plan)]
     reel(source, spans, out, copy["hook"], credit, outro=copy["outro"], voices=wavs, outro_seconds=outro, music=bed)
     title = mod.TITLE
     # timeline text는 화면에 실제로 나오는 글자만(OCR 대조 대상), 화면 설명은 screen에
@@ -260,7 +287,7 @@ def render(source: Path, segments: list[dict], out: Path, copy: dict, credit: st
                           "screen": f"CutPick이 고른 원본 장면 {len(segments)}개를 크로스페이드로 이음"},
                          {"from": round(body, 2), "to": round(body + outro, 2), "text": " / ".join(copy["outro"])}],
             "audio": {**reel_audio([], voiced=bool(plan)),
-                      "music": {"mood": mood, "file": bed[0].name, "license": "CC0"} if bed else False},
+                      "music": {"mood": mood, "file": bed[0].name, "license": "CC0", "ducked": bool(plan)}},
             "reel_seconds": round(body + outro, 2)}
 
 
@@ -272,7 +299,9 @@ COPY_SYSTEM = (
     "문구 세 가지를 쓴다.\n"
     f"- hook: 첫 화면 한 줄. {MAX_HOOK}자 이하. 영상에 무엇이 나오는지(장소·때·대상). title이 처음 쓴 한 줄이다. "
     "데이터(title, credit의 원본 제목)에 없는 사실은 쓰지 않는다.\n"
-    "- outro: 마무리 카드 두 줄 [큰 줄 20자 이하: 원본 N분이 숏폼 N초가 됐다는 말, 작은 줄 24자 이하: CutPick을 넣는다].\n"
+    "- outro: 마무리 카드 두 줄 [큰 줄 20자 이하: 원본 N분이 숏폼 N초가 됐다는 말, 작은 줄 24자 이하: CutPick을 넣고, "
+    "소리 내 읽으므로 CutPick 바로 뒤에 이·을·으로 같은 모음 조사를 붙이지 않는다"
+    f"(예: '{CTA}')].\n"
     f"- blurb: 캡션 한두 문장({MAX_BLURB}자 이하, 해시태그·멘션 없이). 영상 속 풍경을 즐기게 하는 말.\n"
     "숫자는 데이터의 사실만 쓴다: N분은 source_minutes, N초는 short_seconds. 그 밖의 숫자(화질, 날짜, 배속, 장면 수 등)는 "
     "쓰지 않는다. 데이터에 없는 사실은 지어내지 않는다.\n"
@@ -355,11 +384,11 @@ def rework(folder: Path, notes: list[str], run=subprocess.run, voice_loader=load
     spec = (meta or {}).get("render")
     if not spec or not spec.get("segments"):
         raise RuntimeError("예전 구성으로 만든 전후 비교 편이라 다시 만들 수 없다(devlog.beforeafter로 새로 만든다)")
-    short_seconds = meta["short_seconds"]
+    reel_seconds = meta.get("reel_seconds") or meta["short_seconds"]  # 문구 속 N초는 릴스 길이
     copy = dict(meta["copy"])
     blurb = meta.get("blurb", "")
     if notes:
-        facts = {"source_minutes": minutes_of(meta["source_seconds"]), "short_seconds": round(short_seconds),
+        facts = {"source_minutes": minutes_of(meta["source_seconds"]), "short_seconds": round(reel_seconds),
                  "title": spec.get("title"), "cuts": spec.get("cut_count"), "credit": spec["credit"],
                  "scene_facts": spec.get("facts"), "previous": {**copy, "blurb": blurb}}
         new = write_copy(facts, notes, run)
@@ -371,10 +400,12 @@ def rework(folder: Path, notes: list[str], run=subprocess.run, voice_loader=load
     try:
         segments = json.loads((folder / spec["segments"]).read_text(encoding="utf-8"))
         made = render(Path(spec["source"]), segments, work / "reel.mp4", copy, spec["credit"],
-                      mood=spec.get("mood", "calm"), voice_loader=voice_loader, lock=lock, reel=reel, music=music)
+                      source_seconds=meta["source_seconds"], mood=spec.get("mood", "calm"), voice_loader=voice_loader,
+                      lock=lock, reel=reel, music=music)
         os.replace(work / "reel.mp4", folder / "reel.mp4")
-        (folder / "caption.txt").write_text(caption(meta["label"], blurb, copy["hook"]), encoding="utf-8", newline="")
-        meta.update(made, blurb=blurb, reworks=meta.get("reworks", 0) + 1, notes=notes)
+        text = label(meta["source_seconds"], made["reel_seconds"])
+        (folder / "caption.txt").write_text(caption(text, blurb, made["copy"]["hook"]), encoding="utf-8", newline="")
+        meta.update(made, label=text, blurb=blurb, reworks=meta.get("reworks", 0) + 1, notes=notes)
         reelqueue._write_meta(folder, meta)
     finally:
         shutil.rmtree(work, ignore_errors=True)
@@ -399,7 +430,7 @@ def build(name: str, base: Path, *, root: Path = ROOT, local=_run_local, face=ha
     if not source.is_file():
         raise SystemExit(f"원본 영상이 없다: {source}")
     mood = MOODS.get(name, "calm")
-    if not VOICED and music(mood) is None:  # 음성 없는 편은 배경음악이 꼭 있어야 한다(fail closed)
+    if music(mood) is None:  # 배경음악이 꼭 있어야 한다(fail closed)
         print(f"{name}: {NO_MUSIC}")
         return []
     room = MAX_PER_SOURCE - reelqueue.source_count(base, name)
@@ -433,15 +464,16 @@ def build(name: str, base: Path, *, root: Path = ROOT, local=_run_local, face=ha
             continue
         short_seconds = seconds(short)
         scan = clean or (0.0, source_seconds)
-        segments = reel_segments(picked, scan, short_seconds)
+        segments = reel_segments(picked, scan, min(short_seconds, MAX_BODY))
         if not segments:
             print(f"{name} {short_id}: CutPick이 고른 장면(EDL)이 없어 건너뛴다")
             continue
-        text = label(source_seconds, short_seconds)
         copy = default_copy(source_seconds, short_seconds, title)
         out = work / "reels" / f"{short_id}.mp4"
-        made_parts = render(source, segments, out, copy, credit, mood=mood, voice_loader=voice_loader, lock=lock,
-                            reel=reel, music=music)
+        made_parts = render(source, segments, out, copy, credit, source_seconds=source_seconds, mood=mood,
+                            voice_loader=voice_loader, lock=lock, reel=reel, music=music)
+        copy = made_parts["copy"]
+        text = label(source_seconds, made_parts["reel_seconds"])  # 캡션 숫자도 실제 릴스 길이
         note = blurb(credit, copy["hook"])
         meta = {"source_seconds": source_seconds, "short_seconds": short_seconds, "label": text,
                 "hook_title": item.get("hook_title"), **made_parts, "blurb": note,

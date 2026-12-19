@@ -56,6 +56,17 @@ def test_story_graph_crossfades_in_order_then_outro():
     assert "[main][outro]concat=n=2" in graph and "atrim=duration=20.2,asetpts=PTS-STARTPTS[base]" in graph and graph.endswith("[a]")
     voiced = demo_reel.story_graph([6.0, 6.0], (1920, 1012), 3.0, [0.15])
     assert "[5:a]aresample" in voiced and "amix=inputs=2" in voiced
+    assert "sidechaincompress" not in voiced  # 배경음악이 없으면 덕킹도 없다
+
+
+def test_story_ducks_music_under_voices():
+    """배경음악과 음성이 같이 있으면 음성(옆사슬)이 나오는 동안 배경음악을 줄이고 그 위에 음성을 얹는다."""
+    graph = demo_reel.story_graph([6.0, 6.0], (1920, 1012), 3.0, [0.15, 12.1], music=True)
+    assert "[5:a]aresample" in graph and "adelay=12100" in graph and "amix=inputs=2:normalize=0:duration=longest" in graph
+    assert "apad=whole_dur=14.6,asplit=2[vm][vs];[base]volume=0.125[bed];[bed][vs]sidechaincompress" in graph
+    assert graph.endswith("[duck][vm]amix=inputs=2:normalize=0:duration=first,atrim=duration=14.6[a]")
+    one = demo_reel.story_graph([6.0, 6.0], (1920, 1012), 3.0, [0.15], music=True)
+    assert "[v0]apad" in one and "duration=longest" not in one
 
 
 def test_story_music_fades_in_and_out_and_starts_to_fit():
@@ -112,6 +123,42 @@ def test_script_renders_story_without_enlarging(tmp_path, fake_sfx_dir):
     info = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height",
                            "-of", "csv=p=0", str(out)], capture_output=True, text=True, check=True).stdout.strip()
     assert info == "1080,1920"
+
+
+def _tone_db(path, freq, start, end, sr=16000):
+    """완성 영상 소리에서 [start, end)초의 freq Hz 세기(dB, FFT 크기)."""
+    import numpy as np
+
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-i", str(path), "-ac", "1", "-ar", str(sr), "-f", "s16le", "-"],
+                         capture_output=True, check=True).stdout
+    x = np.frombuffer(raw, np.int16).astype(np.float64)[int(start * sr):int(end * sr)]
+    spec = np.abs(np.fft.rfft(x * np.hanning(len(x))))
+    k = round(freq * len(x) / sr)
+    return 20 * np.log10(spec[k - 2:k + 3].max() + 1e-9)
+
+
+def test_script_ducks_music_under_voice(tmp_path, fake_sfx_dir):
+    """실제 FFmpeg로: 배경음악(440Hz) 위에 음성(1000Hz, 3~5초)을 얹으면 음성이 나오는 동안 배경음악이 6dB 넘게 줄고,
+    음성이 끝나면 돌아온다."""
+    source = _video(tmp_path / "src.mp4", 20, "640x360")
+    track = tmp_path / "track.m4a"
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "sine=frequency=440:duration=30", "-c:a", "aac",
+                    str(track)], check=True)
+    voice = tmp_path / "v.wav"
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "sine=frequency=1000:duration=2",
+                    str(voice)], check=True)
+    segments = tmp_path / "segments.json"
+    segments.write_text(json.dumps([{"start": 1.0, "end": 6.0}, {"start": 8.0, "end": 13.0}]), encoding="utf-8")
+    out = tmp_path / "reel.mp4"
+    subprocess.run([sys.executable, str(ROOT / "devlog/scripts/demo_reel.py"), str(source), str(source), str(out),
+                    "--segments", str(segments), "--title", "시험 화면을 봐요", "--credit", "원본: 시험",
+                    "--outro", "1분 원본이 10초 숏폼이 됐어요", "CutPick이 골라 줬어요", "--outro-seconds", "3",
+                    "--music", str(track), "0", "--voice", str(voice), "3.0"],
+                   check=True, env={**os.environ, "CUTPICK_SFX_DIR": str(fake_sfx_dir)})
+    assert abs(_seconds(out) - (10.0 - 0.4 + 3.0)) < 0.15
+    under, alone = _tone_db(out, 440, 3.5, 4.5), _tone_db(out, 440, 7.0, 8.0)
+    assert alone - under > 6.0, (under, alone)
+    assert _tone_db(out, 1000, 3.5, 4.5) > under  # 음성이 배경음악보다 크다
 
 
 def test_script_demo_mode_still_renders(tmp_path, fake_sfx_dir):

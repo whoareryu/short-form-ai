@@ -84,7 +84,8 @@ PROMPT = """너는 인스타그램 릴스를 게시 직전에 검수하는 한�
 3. 첫 2초: 첫 다섯 칸과 첫 음성 문장만으로 넘기지 않고 멈추게 하는가.
 4. 글자: 오탈자, 화면 밖으로 잘리거나 겹친 글자, 깨진 글자가 있는가.
 5. 소리: audio_json의 music이 "없음"이면 배경음악 없이 음성과 효과음만, "있음(음성 없는 영상의 CC0 배경음악…)"이면
-   음성 없이 배경음악만 깔린 것이 정상이다. 통합 크기는 -14 LUFS 안팎이 정상이다.
+   음성 없이 배경음악만, "있음(음성 밑에 줄여 깐 배경음악…)"이면 배경음악 위에 음성이 나오고 음성이 나오는 동안
+   배경음악이 작아지는 것이 정상이다. 통합 크기는 -14 LUFS 안팎이 정상이다.
 6. 화면 오류: 오류 화면(예: "This page couldn't load", "Application error", "404"), 빈 화면·빈 캡처, 브라우저
    개발자 도구, 영어 오류 문구가 한 칸이라도 보이면 criterion "화면 오류", blocking true로 막는다.
 "AI 생성"·"가상 상품" 같은 표시 배지와 캡션 첫 줄 안내는 법적 표시라 빼라고 하지 않는다.
@@ -203,7 +204,9 @@ def contact_sheet(video: Path, dest: Path, fades: list[tuple[float, float]] = ()
 
 
 def audio_facts(video: Path, music_free: bool, bed: dict | None = None) -> dict:
-    if bed:
+    if bed and bed.get("ducked"):
+        music = f"있음(음성 밑에 줄여 깐 배경음악 {bed.get('file')}, 분위기 {bed.get('mood')})"
+    elif bed:
         music = f"있음(음성 없는 영상의 CC0 배경음악 {bed.get('file')}, 분위기 {bed.get('mood')})"
     else:
         music = "없음(효과음과 음성만)" if music_free else "알 수 없음(예전 방식으로 만든 편, 배경음악이 있을 수 있다)"

@@ -165,6 +165,19 @@ def test_item_with_chosen_music_is_new_style_and_told_to_codex(tmp_path):
     assert "음성 없이 배경음악만" in codexgate.PROMPT
 
 
+def test_ducked_music_under_voice_is_told_to_codex(tmp_path):
+    """음성 밑에 줄여 깐 배경음악(전후 비교 내레이션, 2026-12-20 사용자 결정)은 codex에 그렇게 알린다."""
+    folder = _promo_item(tmp_path)
+    meta = json.loads((folder / "meta.json").read_text())
+    meta["audio"] = {"music": {"mood": "calm", "file": "projector-screen.mp3", "license": "CC0", "ducked": True}}
+    (folder / "meta.json").write_text(json.dumps(meta, ensure_ascii=False))
+    judge = Judge(codexgate.Verdict(True, []))
+    assert codexgate.review(folder, "reel.mp4", "promo", tmp_path, judge=judge,
+                            fixer=lambda i: pytest.fail("다시 만들면 안 된다")).passed
+    assert judge.seen[0][1]["music"].startswith("있음(음성 밑에 줄여 깐 배경음악 projector-screen.mp3")
+    assert "음성 밑에 줄여 깐 배경음악" in codexgate.PROMPT
+
+
 def test_without_fixer_first_failure_is_final(tmp_path):
     folder = _promo_item(tmp_path)
     judge = Judge(codexgate.Verdict(False, ["문제"]))
