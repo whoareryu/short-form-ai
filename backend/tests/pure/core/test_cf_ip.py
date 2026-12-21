@@ -33,9 +33,16 @@ def test_prefix_cuts_ipv4_to_24_and_ipv6_to_48():
     assert ip_prefix("testclient") is None and ip_prefix(None) is None
 
 
-def test_hash_is_keyed_hmac_first_32_chars():
-    expected = hmac.new(b"key", b"203.0.113.77", hashlib.sha256).hexdigest()[:32]
+def _subkeyed(key: bytes, label: bytes, value: bytes) -> str:
+    """용도별 하위 키 = HMAC-SHA256(비밀, 라벨), 해시 = HMAC-SHA256(하위 키, 값) 앞 32자."""
+    subkey = hmac.new(key, label, hashlib.sha256).digest()
+    return hmac.new(subkey, value, hashlib.sha256).hexdigest()[:32]
+
+
+def test_hash_is_keyed_hmac_with_ip_subkey_first_32_chars():
+    expected = _subkeyed(b"key", b"cutpick/ip-hash/v2", b"203.0.113.77")
     assert ip_hash("203.0.113.77", "key") == expected
+    assert ip_hash("203.0.113.77", "key") == expected  # 같은 용도는 결정적이다
     assert ip_hash("203.0.113.77", "other") != expected
     assert ip_hash("203.0.113.77", "") is None  # 키가 없으면 남기지 않는다(키 없는 해시는 되돌릴 수 있다)
     assert ip_hash(None, "key") is None
@@ -44,11 +51,19 @@ def test_hash_is_keyed_hmac_first_32_chars():
 def test_email_detail_has_hash_and_mask_but_not_email():
     detail = email_detail(" Someone@Example.com", "key")
     assert detail == {
-        "email_hash": hmac.new(b"key", b"someone@example.com", hashlib.sha256).hexdigest()[:32],
+        "email_hash": _subkeyed(b"key", b"cutpick/email-hash/v2", b"someone@example.com"),
         "email_masked": "So***@Example.com",
     }
+    assert email_detail(" Someone@Example.com", "key") == detail  # 같은 용도는 결정적이다
     assert email_detail("ab@x.com", "")["email_hash"] is None
     assert email_detail(None, "key") is None
+
+
+def test_ip_and_email_hashes_differ_for_same_input():
+    """같은 비밀이라도 용도별 하위 키가 달라 한 해시를 다른 용도의 해시와 맞춰 볼 수 없다."""
+    value = "someone@example.com"
+    assert ip_hash(value, "key") != email_detail(value, "key")["email_hash"]
+    assert ip_hash(value, "key") != hmac.new(b"key", value.encode(), hashlib.sha256).hexdigest()[:32]  # 예전(v1) 값과도 다르다
 
 
 def test_warns_once_when_ip_key_missing(caplog):
