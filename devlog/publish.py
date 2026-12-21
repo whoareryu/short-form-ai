@@ -35,6 +35,16 @@ class PublishError(RuntimeError):
     pass
 
 
+def graph_error(res: httpx.Response) -> str:
+    """Graph 오류 응답에서 error.code와 error.message(200자)만 남긴다. 본문 원문(추적 id·요청 값)은 싣지 않는다."""
+    try:
+        err = res.json()["error"]
+        code, message = err.get("code"), str(err.get("message", ""))[:200]
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return f"({res.status_code})"
+    return f"({res.status_code}) code={code} {message}".rstrip()
+
+
 @dataclass
 class Config:
     r2_endpoint: str
@@ -113,7 +123,7 @@ def fetch_insights(cfg: Config, client: httpx.Client, media_id: str) -> dict | N
     if res.status_code != 200:
         res = _get_insights(cfg, client, media_id, BASIC_METRICS)
     if res.status_code != 200:
-        raise PublishError(f"인사이트 불러오기 실패({res.status_code}): {res.text[:300]}")
+        raise PublishError(f"인사이트 불러오기 실패{graph_error(res)}")
     found = {}
     for item in res.json().get("data", []):
         values = item.get("values") or [{}]
@@ -148,14 +158,14 @@ def publish(out: Path, cfg: Config, client: httpx.Client, sleep: Callable[[float
         made = client.post(f"{base}/media", headers=auth, json={
             "media_type": "REELS", "video_url": _r2(cfg, "GET", key, now), "caption": caption, "share_to_feed": True})
         if made.status_code != 200:
-            raise PublishError(f"컨테이너 만들기 실패({made.status_code}): {made.text[:300]}")
+            raise PublishError(f"컨테이너 만들기 실패{graph_error(made)}")
         container = made.json()["id"]
         wait_finished(client, auth, container, sleep)
         # 게시 요청 뒤 무슨 일이 나도 다시 올리지 않게 남긴다. 사람이 확인하고 지운다
         pending.write_text(json.dumps({"container": container, "at": now.isoformat()}) + "\n")
         done = client.post(f"{base}/media_publish", headers=auth, json={"creation_id": container})
         if done.status_code != 200:
-            raise PublishError(f"게시 실패({done.status_code}): {done.text[:300]}")
+            raise PublishError(f"게시 실패{graph_error(done)}")
         media_id = done.json()["id"]
     finally:
         _delete(cfg, client, key, now)
@@ -171,7 +181,7 @@ def wait_finished(client: httpx.Client, auth: dict, container: str, sleep: Calla
         sleep(STATUS_EVERY)
         res = client.get(f"{GRAPH}/{VERSION}/{container}", headers=auth, params={"fields": "status_code"})
         if res.status_code != 200 or "error" in res.json():
-            raise PublishError(f"컨테이너 상태 조회 실패({res.status_code}): {res.text[:300]}")
+            raise PublishError(f"컨테이너 상태 조회 실패{graph_error(res)}")
         status = res.json().get("status_code")
         if status == "FINISHED":
             return

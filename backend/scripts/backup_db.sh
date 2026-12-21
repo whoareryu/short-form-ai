@@ -5,6 +5,7 @@
 # 매일 실행: backend/deploy/cutpick-db-backup.timer(systemd). 끝에 보관 기간이 지난 기록(방문 로그 90일, 만료된 로그인 세션, 관리자 열람 기록 2년)을 지운다
 # 되살리기: backend/scripts/restore_db.sh <파일 | r2:backups/db/<이름>> (기본은 임시 컨테이너 확인, 운영은 --into-prod)
 set -euo pipefail
+umask 077  # 덤프(사용자 개인정보)는 이 계정만 읽게 만든다
 
 DIR="${1:-$HOME/Backups/cutpick-db}"
 KEEP="${KEEP:-14}"
