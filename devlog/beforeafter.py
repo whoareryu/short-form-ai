@@ -5,8 +5,9 @@
 보인다. CutPick이 고른 장면(EDL, 엔진의 고객용 숏폼 고르기는 그대로)에서 시간 순으로 4~6개를 골라 각 4~7초로 넓히고
 (reel_segments) 0.4초 크로스페이드로 잇는다. 첫 화면 한 줄은 무엇을 보는지(TITLES), 끝 마무리 카드는 "N분 원본이 N초
 숏폼이 됐어요"와 CutPick, 그 아래 CC BY 표기(제작자, 제목, 원본 주소, 라이선스, 편집됨, end_credit). 원본은 1.0배를 넘게
-키우지 않는다(demo_reel.fit_filter). 원본 분위기(MOODS)에 맞는 CC0 배경음악(worker render.music)을 반드시 깔고(2026-12-18
-사용자 결정, 곡 파일이 없으면 만들지 않는다: fail closed), 그 위에 릴스 목소리(Qwen3 Sohee)로 첫 한 줄과 마무리 작은 줄
+키우지 않는다(demo_reel.fit_filter). 원본 분위기(MOODS)에 맞는 새 배경음악(worker render.music에서 예전 곡 OLD_TRACKS를
+뺀 첫 곡, new_track, 사용자 결정 2026-12-21. CC BY 곡은 끝 카드에 credit_for 출처)을 깔고(새 곡이 없으면 음성만, 음성도
+없으면 만들지 않는다: fail closed), 그 위에 릴스 목소리(Qwen3 Sohee)로 첫 한 줄과 마무리 작은 줄
 ("CutPick 써 보세요", 컷픽으로 읽는다)만 읽는다(VOICED, 2026-12-20 사용자 결정 "Sohee 내레이션"). 배경음악은 음성 밑에서
 줄인다(덕킹). 릴스는 20초 이하(MAX_REEL)라 장면 구간은 MAX_BODY초 안으로 고른다. 장면 전환 효과음은 넣지 않는다.
 −14 LUFS(render.sfx). 원본 소리는 쓰지 않는다(원본마다 음악인지 가릴 수 없다). 워터마크가 없다고 확인한
@@ -29,7 +30,8 @@ from pathlib import Path
 from devlog import ROOT, reelqueue
 from devlog.sources import SOURCE_CREDITS, WATERMARK, watermark_free
 from llm.claude_cli import LlmError, LlmOutputError, run_claude
-from render.music import credit_for, track_for
+from render import music as music_lib
+from render.music import credit_for
 from runner.gpu_lock import gpu_lock_wait
 from studio.wording import COPY_RULES, MAX_HOOK, body_problems, line_problems, reel_audio
 from tts.voice import load_reel_voice
@@ -54,7 +56,19 @@ MOODS = {"silent-camping": "calm", "silent-barcelona": "bright", "ba-wicklow-mou
 # 곡 파일 → 끝 크레딧 음악 줄(CC0라 표기 의무는 없지만 예전 캡션 🎵 줄처럼 밝힌다. 출처는 worker/assets/music/LICENSES.txt)
 MUSIC_CREDITS = {"projector-screen.mp3": "HoliznaCC0, Projector Screen · CC0",
                  "doodles.mp3": "HoliznaCC0, Doodles · CC0", "pop-city.mp3": "Komiku, Pop City · CC0"}
-NO_MUSIC = "배경음악 파일이 없다(worker/scripts/fetch_music.sh). 배경음악 없이 만들지 않는다"
+# 예전 곡(위 세 곡)은 쓰지 않는다(사용자 결정 2026-12-21). 새 곡이 없으면 배경음악 없이(음성만) 만든다
+OLD_TRACKS = frozenset(MUSIC_CREDITS)
+NO_MUSIC = "새 배경음악 파일이 없다(worker/scripts/fetch_music.sh). 음성도 배경음악도 없이 만들지 않는다"
+
+
+def new_track(mood: str, music_dir: Path | None = None) -> tuple[Path, float] | None:
+    """분위기(MOODS) 곡 목록(worker render.music)에서 예전 곡(OLD_TRACKS)을 뺀, 파일이 있는 첫 곡 (경로, 시작 초).
+    없으면 None."""
+    folder = music_dir or music_lib.MUSIC_DIR
+    for t in music_lib._TRACKS[mood]:
+        if t.name not in OLD_TRACKS and (folder / t.name).is_file():
+            return folder / t.name, t.start
+    return None
 NATIVE = ("한", "두", "세", "네", "다섯", "여섯", "일곱", "여덟", "아홉", "열", "열한", "열두", "열세", "열네",
           "열다섯", "열여섯", "열일곱", "열여덟", "열아홉", "스무")  # 문구 속 고유어 장면 수(숫자 대조)
 SEG_COUNT = (4, 6)  # 릴스 구간 수
@@ -249,9 +263,9 @@ def timing(copy: dict, body: float, seconds=None) -> tuple[float, list[tuple[str
 
 def render(source: Path, segments: list[dict], out: Path, copy: dict, credit: str, *, source_seconds: float,
            mood: str = "calm", voice_loader=load_reel_voice, lock=gpu_lock_wait, reel=make_reel,
-           music=track_for) -> dict:
-    """릴스 한 편을 out에 그린다. meta에 넣을 문구·음성·장면 목록·소리 표시를 돌려준다. mood 배경음악을 늘 깔고(곡 파일이
-    없으면 RuntimeError, 무음으로 만들지 않는다), VOICED면 그 위에 음성(tts.voice 엔진, 기본 Qwen, 시드 VOICE_SEED로 고정,
+           music=new_track) -> dict:
+    """릴스 한 편을 out에 그린다. meta에 넣을 문구·음성·장면 목록·소리 표시를 돌려준다. mood 새 배경음악(new_track)을 깔고
+    (새 곡이 없으면 음성만, 음성도 없으면 RuntimeError, 무음으로 만들지 않는다), VOICED면 그 위에 음성(tts.voice 엔진, 기본 Qwen, 시드 VOICE_SEED로 고정,
     GPU를 쓸 수 있어 합성하는 동안 GPU 잠금)을 얹고 배경음악은 음성 밑에서 줄인다. 음성 모델이 없으면 배경음악만.
     MAX_REEL초를 넘으면 RuntimeError. 마무리 카드 큰 줄은 원본 길이와 실제 릴스 길이(장면 + 마무리 카드)로 다시 쓴다
     (outro_line, 예전에는 CutPick 숏폼 길이를 적어 18초 릴스에 "30초"가 나왔다)."""
@@ -259,11 +273,11 @@ def render(source: Path, segments: list[dict], out: Path, copy: dict, credit: st
     lengths = [round(s["end"] - s["start"], 3) for s in segments]
     body = mod.body_seconds(lengths)
     bed = music(mood)
-    if bed is None:
-        raise RuntimeError(NO_MUSIC)
     voice = voice_loader() if VOICED else None
     if VOICED and voice is None:
         print("경고: 음성 모델이 없어 배경음악만으로 만든다(worker/scripts/fetch_qwen_tts.sh)", file=sys.stderr)
+    if bed is None and voice is None:
+        raise RuntimeError(NO_MUSIC)
     if voice is not None:
         from devlog.explainer.make import SeededVoice
         voice = SeededVoice(voice, VOICE_SEED)
@@ -287,7 +301,8 @@ def render(source: Path, segments: list[dict], out: Path, copy: dict, credit: st
                           "screen": f"CutPick이 고른 원본 장면 {len(segments)}개를 크로스페이드로 이음"},
                          {"from": round(body, 2), "to": round(body + outro, 2), "text": " / ".join(copy["outro"])}],
             "audio": {**reel_audio([], voiced=bool(plan)),
-                      "music": {"mood": mood, "file": bed[0].name, "license": "CC0", "ducked": bool(plan)}},
+                      "music": {"mood": mood, "file": bed[0].name, "license": "CC BY" if credit_for(bed[0]) else "CC0",
+                                "ducked": bool(plan)} if bed else False},
             "reel_seconds": round(body + outro, 2)}
 
 
@@ -376,7 +391,7 @@ def write_copy(facts: dict, notes: list[str], run=subprocess.run) -> dict:
 
 
 def rework(folder: Path, notes: list[str], run=subprocess.run, voice_loader=load_reel_voice, lock=gpu_lock_wait,
-           reel=make_reel, music=track_for) -> None:
+           reel=make_reel, music=new_track) -> None:
     """대기열 항목을 고칠 점을 넣어 다시 만든다(같은 원본·구간, 문구만 새로). reel.mp4·caption.txt·meta를 바꾼다.
     구간은 대기열 폴더의 segments.json(spec["segments"], 폴더 기준 경로)을 쓴다. notes가 비면 있던 문구 그대로 다시
     그린다. 구간이 없는 예전 구성 편은 다시 만들 수 없다."""
@@ -418,7 +433,7 @@ def _run_local(video: Path, out_dir: Path):
 
 def build(name: str, base: Path, *, root: Path = ROOT, local=_run_local, face=has_face, reel=make_reel,
           blurb=write_blurb, seconds=duration, voice_loader=load_reel_voice, lock=gpu_lock_wait,
-          music=track_for) -> list[Path]:
+          music=new_track) -> list[Path]:
     """원본 하나에서 남은 몫만큼 릴스를 대기열에 넣는다. 넣은 항목 폴더를 돌려준다."""
     if name not in SOURCE_CREDITS:
         raise SystemExit(f"{name}은 출처 목록(devlog/sources.py의 SOURCE_CREDITS)에 없다. 라이선스를 확인하고 먼저 적는다")
@@ -430,7 +445,7 @@ def build(name: str, base: Path, *, root: Path = ROOT, local=_run_local, face=ha
     if not source.is_file():
         raise SystemExit(f"원본 영상이 없다: {source}")
     mood = MOODS.get(name, "calm")
-    if music(mood) is None:  # 배경음악이 꼭 있어야 한다(fail closed)
+    if not VOICED and music(mood) is None:  # 음성이 없으면 배경음악이 꼭 있어야 한다(fail closed)
         print(f"{name}: {NO_MUSIC}")
         return []
     room = MAX_PER_SOURCE - reelqueue.source_count(base, name)

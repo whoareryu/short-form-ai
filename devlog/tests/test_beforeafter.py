@@ -83,7 +83,7 @@ class Env:
         self.local_calls = 0
         self.reels = []
         self.edl = {s: 9 for s in shorts}  # short_id -> 구간 수(있으면 EDL 파일을 만든다)
-        self.track = tmp_path / "music" / "projector-screen.mp3"  # 가짜 배경음악(경로만 넘긴다)
+        self.track = tmp_path / "music" / "day-bird.mp3"  # 가짜 배경음악(경로만 넘긴다, 새 CC BY 곡)
         self.moods = []
 
     def music(self, mood):
@@ -148,9 +148,9 @@ def test_build_makes_one_and_skips_faces(tmp_path, capsys):
     meta = reelqueue._meta(made[0])
     # 끝 카드·캡션의 초는 CutPick 숏폼(30초)이 아니라 실제 릴스 길이(18초)
     assert meta["label"] == "원본 10분 → 숏폼 18초" and meta["hook_title"] == "훅 short-2"
-    # 음성 모델이 없으면 배경음악만: 원본 분위기(calm) CC0 배경음악, 장면 전환·끝 화면 효과음 없음(2026-12-18 사용자 결정)
+    # 음성 모델이 없으면 배경음악만: 원본 분위기(calm) 새 곡, 장면 전환·끝 화면 효과음 없음(2026-12-18 사용자 결정)
     assert meta["audio"]["voice"] is None and meta["narration"] == [] and meta["audio"]["sfx"] == []
-    assert meta["audio"]["music"] == {"mood": "calm", "file": "projector-screen.mp3", "license": "CC0", "ducked": False}
+    assert meta["audio"]["music"] == {"mood": "calm", "file": "day-bird.mp3", "license": "CC BY", "ducked": False}
     from devlog import codexgate
     assert codexgate.new_audio(made[0], "beforeafter")
     caption = (made[0] / "caption.txt").read_text(encoding="utf-8")
@@ -193,7 +193,7 @@ def test_build_voices_only_title_and_outro_when_voiced(tmp_path):
     assert meta["audio"]["voice"]["style"] == REEL_STYLE
     assert meta["narration"] == ["조용한 캠핑과 해돋이 산행이에요", "CutPick 써 보세요"]  # 화면 글 그대로
     assert call["music"] == (env.track, 6.0)
-    assert meta["audio"]["music"] == {"mood": "calm", "file": "projector-screen.mp3", "license": "CC0", "ducked": True}
+    assert meta["audio"]["music"] == {"mood": "calm", "file": "day-bird.mp3", "license": "CC BY", "ducked": True}
     assert meta["reel_seconds"] == pytest.approx(18.3, abs=0.02) and meta["reel_seconds"] <= beforeafter.MAX_REEL
 
 
@@ -243,18 +243,46 @@ def test_render_refuses_reels_over_max(tmp_path, monkeypatch):
     assert env.reels == []
 
 
-def test_build_fails_closed_without_music(tmp_path, capsys):
+def test_build_fails_closed_without_music(tmp_path, capsys, monkeypatch):
     """음성 없는 편은 곡 파일이 없으면 무음으로 만들지 않는다(엔진도 돌리지 않는다)."""
+    monkeypatch.setattr(beforeafter, "VOICED", False)
     env = Env(tmp_path)
     env.track = None
     assert env.run() == [] and env.local_calls == 0 and reelqueue.items(env.base) == []
     assert "배경음악 파일이 없다" in capsys.readouterr().out
 
 
-def test_rework_fails_closed_when_music_is_gone(tmp_path):
+def test_voiced_without_new_track_has_no_music(tmp_path):
+    """새 곡이 없으면 예전 곡으로 돌아가지 않고 배경음악 없이 음성만 넣는다(사용자 결정 2026-12-21)."""
+    env = Env(tmp_path, shorts=("short-1",))
+    env.track = None
+    folder = env.run(voice_loader=lambda: FakeVoice())[0]
+    meta = reelqueue._meta(folder)
+    assert env.reels[0]["music"] is None and meta["audio"]["music"] is False and meta["narration"]
+
+
+def test_new_track_skips_old_tracks(tmp_path):
+    """분위기 곡 목록에서 예전 곡(OLD_TRACKS)을 빼고 파일이 있는 첫 곡을 고른다. 예전 곡만 있으면 None."""
+    assert beforeafter.OLD_TRACKS == {"projector-screen.mp3", "doodles.mp3", "pop-city.mp3"}
+    (tmp_path / "projector-screen.mp3").write_bytes(b"m")
+    assert beforeafter.new_track("calm", tmp_path) is None
+    (tmp_path / "sluice.mp3").write_bytes(b"m")
+    (tmp_path / "day-bird.mp3").write_bytes(b"m")
+    assert beforeafter.new_track("calm", tmp_path) == (tmp_path / "day-bird.mp3", 148.0)
+    line = beforeafter.end_credit(beforeafter.SOURCE_CREDITS["ba-namsan-timelapse"], tmp_path / "day-bird.mp3")
+    assert line.splitlines()[-1] == '음악: "Day Bird" by Broke For Free (CC BY 3.0, 편집됨) · freemusicarchive.org'
+    for mood in set(beforeafter.MOODS.values()):  # 쓰는 모든 분위기에 새 곡이 있다
+        (tmp_path / mood).mkdir()
+        for t in __import__("render.music", fromlist=["_TRACKS"])._TRACKS[mood]:
+            (tmp_path / mood / t.name).write_bytes(b"m")
+        assert beforeafter.new_track(mood, tmp_path / mood)[0].name not in beforeafter.OLD_TRACKS
+
+
+def test_rework_fails_closed_when_music_is_gone(tmp_path, monkeypatch):
     """게시 전 다시 만들 때 곡 파일이 사라졌으면 실패(예외)로 두어 올리지 않는다."""
     env = Env(tmp_path, shorts=("short-1",))
     folder = env.run()[0]
+    monkeypatch.setattr(beforeafter, "VOICED", False)
     with pytest.raises(RuntimeError, match="배경음악 파일이 없다"):
         beforeafter.rework(folder, [], FakeRun(), voice_loader=lambda: None, lock=contextlib.nullcontext,
                            reel=env.reel, music=lambda mood: None)
@@ -267,8 +295,6 @@ def test_moods_cover_every_source_and_exist():
     assert set(beforeafter.MOODS.values()) <= set(_TRACKS)
     names = {t.name for tracks in _TRACKS.values() for t in tracks}
     assert set(beforeafter.MUSIC_CREDITS) <= names  # 크레딧 목록의 곡이 모두 worker 곡 목록에 있다
-    # 열쇠 없이 부르면 분위기의 첫 곡: 쓰는 모든 분위기의 첫 곡에 크레딧이 있다
-    assert {_TRACKS[mood][0].name for mood in beforeafter.MOODS.values()} <= set(beforeafter.MUSIC_CREDITS)
     # 목록에 없는 CC BY 곡(첫 곡 파일이 없을 때)은 worker 표기를 쓰고 CC0로 적지 않는다
     line = beforeafter.end_credit("A, B · https://x · CC BY 4.0", Path("/m/day-bird.mp3")).splitlines()[-1]
     assert line.startswith('음악: "Day Bird" by Broke For Free (CC BY 3.0') and "CC0" not in line
