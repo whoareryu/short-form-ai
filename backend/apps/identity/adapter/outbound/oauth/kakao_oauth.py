@@ -20,7 +20,8 @@ class KakaoOAuth(OAuthProvider):
         self._redirect_uri = redirect_uri
         self._http = http
 
-    def authorize_url(self, state: str) -> str:
+    # code_verifier는 쓰지 않는다. 카카오 공식 REST API 문서에 PKCE 파라미터가 없다(2026-12-21 확인)
+    def authorize_url(self, state: str, code_verifier: str) -> str:
         # scope를 적지 않는다. 동의항목은 카카오 콘솔 설정을 따른다(설정하지 않은 항목을 적으면 오류가 난다)
         return AUTHORIZE_URL + "?" + urlencode({
             "client_id": self._client_id,
@@ -29,7 +30,7 @@ class KakaoOAuth(OAuthProvider):
             "state": state,
         })
 
-    def fetch_profile(self, code: str) -> ProviderProfile:
+    def fetch_profile(self, code: str, code_verifier: str) -> ProviderProfile:
         try:
             token = self._http.post(TOKEN_URL, data={
                 "grant_type": "authorization_code",

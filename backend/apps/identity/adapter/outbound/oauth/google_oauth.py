@@ -1,6 +1,7 @@
 """구글 OAuth(OpenID Connect) 구현."""
 
 import base64
+import hashlib
 import json
 import time
 from urllib.parse import urlencode
@@ -32,7 +33,9 @@ class GoogleOAuth(OAuthProvider):
         self._redirect_uri = redirect_uri
         self._http = http
 
-    def authorize_url(self, state: str) -> str:
+    def authorize_url(self, state: str, code_verifier: str) -> str:
+        # PKCE S256(RFC 7636 4.2): 가로챈 code만으로는 토큰을 받지 못한다
+        challenge = base64.urlsafe_b64encode(hashlib.sha256(code_verifier.encode()).digest()).rstrip(b"=").decode()
         return AUTHORIZE_URL + "?" + urlencode({
             "client_id": self._client_id,
             "redirect_uri": self._redirect_uri,
@@ -40,12 +43,15 @@ class GoogleOAuth(OAuthProvider):
             "scope": "openid email profile",
             "state": state,
             "prompt": "select_account",
+            "code_challenge": challenge,
+            "code_challenge_method": "S256",
         })
 
-    def fetch_profile(self, code: str) -> ProviderProfile:
+    def fetch_profile(self, code: str, code_verifier: str) -> ProviderProfile:
         try:
             res = self._http.post(TOKEN_URL, data={
                 "code": code,
+                "code_verifier": code_verifier,
                 "client_id": self._client_id,
                 "client_secret": self._client_secret,
                 "redirect_uri": self._redirect_uri,
