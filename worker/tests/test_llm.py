@@ -906,3 +906,53 @@ def test_output_error_message_has_no_model_text(answer):
     assert "JSON이 아니다" in message or "형식 오류" in message
     if isinstance(answer, dict):
         assert "'loc'" in message and "'type'" in message
+
+
+# --- 자식 환경 허용 목록, 오류 문구 줄이기 ---
+
+SECRETS = {"WORKER_TOKEN": "w", "R2_ACCESS_KEY_ID": "r", "R2_SECRET_ACCESS_KEY": "s", "IG_ACCESS_TOKEN": "i",
+           "SLACK_REPORT_WEBHOOK": "h", "DATABASE_URL": "d", "CUTPICK_LLM_ROUTE": "claude"}
+
+
+@pytest.mark.parametrize("auth", ["api_key", "login"])
+def test_child_env_passes_only_allowlist(monkeypatch, auth):
+    monkeypatch.setenv("CUTPICK_LLM_AUTH", auth)
+    for k, v in {**SECRETS, "PATH": "/usr/bin", "HOME": "/home/u", "LANG": "ko_KR.UTF-8", "LC_ALL": "C.UTF-8",
+                 "HTTPS_PROXY": "http://proxy:3128", "no_proxy": "localhost"}.items():
+        monkeypatch.setenv(k, v)
+    run = FakeRun({"mood": "fun"})
+    run_claude("자막", "지시", run=run)
+    env = run.calls[0][1]["env"]
+    assert not [k for k in SECRETS if k in env]
+    for k in ("PATH", "HOME", "LANG", "LC_ALL", "HTTPS_PROXY", "no_proxy"):
+        assert k in env
+    assert ("ANTHROPIC_API_KEY" in env) == (auth == "api_key")
+    if auth == "api_key":
+        assert env["ANTHROPIC_API_KEY"] == "sk-test"
+
+
+def test_child_env_from_given_mapping():
+    from llm.claude_cli import child_env
+    assert child_env(True, {"PATH": "/bin", "ANTHROPIC_BASE_URL": "x", "WORKER_TOKEN": "w"}) == {"PATH": "/bin"}
+    assert child_env(False, {"ANTHROPIC_API_KEY": " k ", "ANTHROPIC_AUTH_TOKEN": "t"}) == {"ANTHROPIC_API_KEY": "k"}
+
+
+def test_non_json_output_error_shows_only_stderr_excerpt():
+    script = "사용자 대본 " + "가" * 600 + " 끝부분비밀"
+
+    def run(command, **kwargs):
+        return subprocess.CompletedProcess(command, 1, stdout="not json", stderr=script)
+    with pytest.raises(LlmError) as e:
+        run_claude("자막", "지시", run=run)
+    text = str(e.value)
+    assert f"{len(script)}자" in text and "끝부분비밀" not in text and len(text) < 200
+
+
+def test_failed_envelope_error_shows_only_result_excerpt():
+    answer = "모델 응답 " + "나" * 600 + " 끝부분비밀"
+    run = FakeRun(envelope={"type": "result", "subtype": "error_during_execution", "is_error": True,
+                            "result": answer}, returncode=1)
+    with pytest.raises(LlmError) as e:
+        run_claude("자막", "지시", run=run)
+    text = str(e.value)
+    assert f"{len(answer)}자" in text and "끝부분비밀" not in text and len(text) < 200

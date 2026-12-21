@@ -7,7 +7,10 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-exec 9> /tmp/cutpick-autodeploy.lock
+# 잠금 파일은 남이 미리 만들거나 바꿔치기할 수 있는 /tmp가 아니라 이 계정 폴더에 둔다(서비스와 손 실행이 같은 파일을 쓰도록 한 곳에 고정)
+lockdir="$HOME/.local/state"
+mkdir -p "$lockdir"
+exec 9> "$lockdir/cutpick-autodeploy.lock"
 flock -n 9 || { echo "이미 배포 중이다"; exit 0; }
 
 git fetch -q origin main
