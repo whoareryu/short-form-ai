@@ -17,8 +17,6 @@ lines:
   - text: 둘, 잘못 들린 단어만 고쳐 주세요
   - text: 그대로 넘어가도 괜찮아요
   - text: 고친 문장은 따로 모아 보여 줘요
-  - text: 댓글에 '자막' 남기면 자료 드려요
-    say: 댓글에 자막 남기면 자료 드려요
   - text: 프로필 링크에서 CutPick 써 보세요
 scenes:
   - kind: title
@@ -57,21 +55,19 @@ scenes:
     scroll: 1.0
     y: 820
   - kind: screen
-    lines: [5, 6]
+    lines: [5]
     image: capture:c-shorts
     width: 600
     view_h: 860
     scroll: 0
     y: 760
     chips:
-      - {text: 댓글 키워드 · 자막, x: 330, y: 1258, at: [5, 0.0]}
-      - {text: 프로필 링크 · cutpick.co.kr, x: 720, y: 1258, at: [6, 0.0], accent: true}
+      - {text: 프로필 링크 · cutpick.co.kr, x: 540, y: 1258, at: [5, 0.0], accent: true}
 caption: |
   자막 검토는 두 가지만 알면 돼요.
   1. 문장을 누르면 영상이 그 장면으로 가요.
   2. 잘못 들린 단어만 고쳐 주세요.
   고칠 게 없으면 그대로 넘어가도 괜찮아요. 고친 문장은 '수정됨'으로 따로 모아 볼 수 있어요.
-  댓글에 '자막'이라고 남기면 정리한 자료를 DM으로 보내 드려요.
   바로 써 보려면 프로필 링크에서 CutPick을 열어 보세요.
 keyword: 자막
 dm: |

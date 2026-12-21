@@ -16,8 +16,6 @@ lines:
   - text: 둘, 화질이 높으면 낮춰서 내보내요
   - text: 안 맞으면 올리기 전에 알려 줘요
   - text: 맞으면 숏폼 여러 편이 나와요
-  - text: 댓글에 '영상' 남기면 자료 드려요
-    say: 댓글에 영상 남기면 자료 드려요
   - text: 프로필 링크에서 CutPick 써 보세요
 scenes:
   - kind: title
@@ -60,22 +58,20 @@ scenes:
     scroll: 0
     y: 820
   - kind: screen
-    lines: [5, 6]
+    lines: [5]
     image: capture:c-shorts
     width: 600
     view_h: 860
     scroll: 0
     y: 760
     chips:
-      - {text: 댓글 키워드 · 영상, x: 330, y: 1258, at: [5, 0.0]}
-      - {text: 프로필 링크 · cutpick.co.kr, x: 720, y: 1258, at: [6, 0.0], accent: true}
+      - {text: 프로필 링크 · cutpick.co.kr, x: 540, y: 1258, at: [5, 0.0], accent: true}
 caption: |
   영상 올리기 전, 두 가지만 보세요.
   1. 길이는 30분 이하예요. 길면 편집 앱에서 잘라서 올려요.
   2. 화질은 1080p 이하예요. 높으면 1080p로 내보내서 올려요.
   안 맞으면 올리기 전에 무엇이 안 맞는지 알려 줘요.
   맞으면 9:16 숏폼 2~5편이 자막과 함께 나와요.
-  댓글에 '영상'이라고 남기면 정리한 자료를 DM으로 보내 드려요.
   바로 써 보려면 프로필 링크에서 CutPick을 열어 보세요.
 keyword: 영상
 dm: |

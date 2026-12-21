@@ -35,10 +35,10 @@ slides:
     sub: editing · identity · admin · instagram
     body: 칸마다 domain → app → adapter 층을 두고, 칸끼리는 코드를 import하지 않아요. 계층 규칙은 테스트가 검사해요.
     diagram: {reel: reel-03-architecture, scene: 2, crop: [0, 590, 1080, 1150]}
-  - badge: 댓글
-    title: 댓글에 '구조' 남겨 주세요
-    sub: 정리한 자료를 DM으로 보내 드려요
-    body: 바로 써 보려면 프로필 링크에서 CutPick을 열어 보세요.
+  - badge: 링크
+    title: 자세한 건 프로필 링크에서 봐요
+    sub: CutPick을 바로 열어 보세요
+    body: 링크를 누르면 cutpick.co.kr에서 바로 써 볼 수 있어요.
     image: capture:video
 caption: |
   CutPick 백엔드는 PC 1대에서 돌아요.
@@ -46,7 +46,6 @@ caption: |
   2. 할 일은 Postgres 표 하나(editing_jobs)에 줄 서고, GPU 작업자가 HTTP로 물어 가져가요
   3. 영상은 R2 서명 주소로 바로 주고받아요
   올린 영상은 preprocess → analyze → plan → render 4번 처리되고, 실패하면 그 단계부터 다시 해요.
-  댓글에 '구조'라고 남기면 정리한 자료를 DM으로 보내 드려요.
   바로 써 보려면 프로필 링크에서 CutPick을 열어 보세요.
 keyword: 구조
 dm: |

@@ -17,8 +17,6 @@ lines:
   - text: 둘, 첫 화면 제목은 여기서 고쳐요
   - text: 셋, 마음에 드는 것만 내려받아요
   - text: 파일은 두 주 뒤 지워져요
-  - text: 댓글에 '결과' 남기면 자료 드려요
-    say: 댓글에 결과 남기면 자료 드려요
   - text: 프로필 링크에서 CutPick 써 보세요
 scenes:
   - kind: title
@@ -59,22 +57,20 @@ scenes:
     chips:
       - {text: 14일 뒤 자동 삭제, x: 540, y: 1258, at: [4, 0.2], accent: true}
   - kind: screen
-    lines: [5, 6]
+    lines: [5]
     image: capture:c-shorts
     width: 600
     view_h: 860
     scroll: 0
     y: 760
     chips:
-      - {text: 댓글 키워드 · 결과, x: 330, y: 1258, at: [5, 0.0]}
-      - {text: 프로필 링크 · cutpick.co.kr, x: 720, y: 1258, at: [6, 0.0], accent: true}
+      - {text: 프로필 링크 · cutpick.co.kr, x: 540, y: 1258, at: [5, 0.0], accent: true}
 caption: |
   숏폼 받을 때, 세 가지 보세요.
   1. 숏폼마다 원본 어느 구간에서 가져왔는지 막대로 보여 줘요.
   2. 첫 화면 제목과 자막 스타일은 결과 화면에서 고칠 수 있어요. 자막 문장은 자막 검토 화면에서 고쳐요.
   3. 마음에 드는 것만 골라 내려받아요.
   파일은 14일 뒤 자동으로 지워지니 그 전에 받아 두세요.
-  댓글에 '결과'라고 남기면 정리한 자료를 DM으로 보내 드려요.
   바로 써 보려면 프로필 링크에서 CutPick을 열어 보세요.
 keyword: 결과
 dm: |

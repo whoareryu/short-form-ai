@@ -11,7 +11,8 @@ import pytest
 from PIL import Image, ImageDraw
 
 from devlog.explainer import blender, cards, compose, judge, timeline
-from devlog.explainer.topic import SITE, TOPICS, caption_text, dm_text, keyword_problems, load, problems
+from devlog.explainer.topic import (SITE, TOPICS, caption_text, dm_text, keyword_problems, load, problems,
+                                    promise_problems)
 
 
 def reel_topic(**kw) -> dict:
@@ -45,24 +46,47 @@ def test_reel_topics_have_number_hook_progress_and_profile_cta():
         assert "프로필 링크" in t["lines"][-1]["text"], f.name
 
 
-def test_topics_have_comment_keyword_and_dm():
-    """끝 행동 유도는 댓글 키워드 → DM 자료와 프로필 링크를 함께(사용자 결정 2026-12-18)."""
+def test_topics_have_keyword_and_dm_for_auto_reply():
+    """keyword·dm은 DM 자동 응답 문안으로 dm.txt에만 남는다. 끝 행동 유도는 프로필 링크(2026-12-21)."""
     words = {}
     for f in sorted(TOPICS.glob("*.yaml")):
         t = load(f)
         words[f.stem] = t["keyword"]
         assert SITE in t["dm"] and dm_text(t).startswith(f"댓글 키워드: {t['keyword']}\n"), f.name
+        assert "프로필 링크" in t["caption"], f.name
         if t["kind"] == "reel":
-            assert "댓글" in t["lines"][-2]["text"] and "프로필 링크" in t["lines"][-1]["text"], f.name
+            assert "프로필 링크" in t["lines"][-1]["text"], f.name
+        else:
+            last = t["slides"][-1]
+            assert "프로필 링크" in last["title"] + last["sub"] + last["body"], f.name
     reels = [w for k, w in words.items() if k.startswith("reel-")]
     assert len(set(reels)) == len(reels)  # 릴스마다 다른 키워드
 
 
 def test_keyword_problems_catch_missing_parts():
-    t = {"keyword": "구조", "dm": "짧아요", "caption": "프로필 링크로 오세요."}
+    t = {"keyword": "구조", "dm": "짧아요", "caption": "링크로 오세요."}
     found = " ".join(keyword_problems(t))
-    assert SITE in found and "길이" in found and "캡션" in found
+    assert SITE in found and "길이" in found and "캡션에 프로필 링크" in found
     assert keyword_problems({"keyword": "두 단어"}) == ["댓글 키워드(keyword)는 한 단어여야 한다"]
+
+
+def test_no_comment_dm_promise_in_generated_caption_and_last_slide():
+    """자동 DM은 메타 앱 검수 전이라 테스터 계정에만 간다(2026-12-21). 만든 캡션·끝 장·자막에 DM 약속을 넣지 않는다."""
+    for f in sorted(TOPICS.glob("*.yaml")) + sorted((TOPICS / "evergreen").glob("*.yaml")):
+        t = load(f)
+        assert promise_problems(t) == [], f.name
+        assert "DM" not in caption_text(t) and "댓글에" not in caption_text(t), f.name
+        if t["kind"] == "cards":
+            last = t["slides"][-1]
+            assert not re.search(r"DM|댓글", " ".join(last.get(k, "") for k in ("badge", "title", "sub", "body"))), f.name
+    bad_card = load(TOPICS / "cards-01-what.yaml")
+    bad_card["slides"][-1].update(title="댓글에 '기능' 남겨 주세요", sub="정리한 자료를 DM으로 보내 드려요")
+    bad_card["caption"] += "댓글에 '기능'이라고 남기면 정리한 자료를 DM으로 보내 드려요.\n"
+    found = " ".join(problems(bad_card))
+    assert "8장 title" in found and "8장 sub" in found and "캡션에 댓글·DM 약속" in found
+    bad_reel = reel_topic(lines=[{"text": "이 3가지, 직접 하지 마세요"}, {"text": "댓글에 '기능' 남기면 자료 드려요"},
+                                 {"text": "프로필 링크에서 CutPick 써 보세요"}])
+    assert any("1번 문장" in p for p in promise_problems(bad_reel))
 
 
 def test_problems_catch_rule_breaks():

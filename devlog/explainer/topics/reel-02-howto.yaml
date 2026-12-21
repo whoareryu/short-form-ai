@@ -18,8 +18,6 @@ lines:
   - text: 둘, 만드는 동안 진행 단계가 보여요
   - text: 셋, 숏폼 여러 편을 받아요
   - text: 제목은 결과 화면에서 고쳐요
-  - text: 댓글에 '사용법' 남기면 자료 드려요
-    say: 댓글에 사용법 남기면 자료 드려요
   - text: 프로필 링크에서 CutPick 써 보세요
 scenes:
   - kind: title
@@ -68,21 +66,19 @@ scenes:
     scroll: 0
     y: 820
   - kind: screen
-    lines: [6, 7]
+    lines: [6]
     image: capture:c-shorts
     width: 600
     view_h: 860
     scroll: 0
     y: 760
     chips:
-      - {text: 댓글 키워드 · 사용법, x: 330, y: 1258, at: [6, 0.0]}
-      - {text: 프로필 링크 · cutpick.co.kr, x: 720, y: 1258, at: [7, 0.0], accent: true}
+      - {text: 프로필 링크 · cutpick.co.kr, x: 540, y: 1258, at: [6, 0.0], accent: true}
 caption: |
   숏폼 만들기, 딱 3단계예요.
   1. 만들 것을 고르고 영상을 올려요. 주인공을 고르면 다른 얼굴은 흐리게 가려 줘요.
   2. 만드는 동안 전처리, 분석, 숏폼 구성, 렌더링 중 어디쯤인지 보여요.
   3. 다 되면 숏폼 여러 편을 받아요. 첫 화면 제목은 결과 화면에서 고칠 수 있어요.
-  댓글에 '사용법'이라고 남기면 정리한 자료를 DM으로 보내 드려요.
   바로 써 보려면 프로필 링크에서 CutPick을 열어 보세요.
 keyword: 사용법
 dm: |

@@ -18,8 +18,6 @@ lines:
   - text: 작업자가 일을 물어 가져가요
   - text: 셋, 영상은 저장소와 바로 오가요
   - text: 기능별로 코드를 나눴어요
-  - text: 댓글에 '구조' 남기면 자료 드려요
-    say: 댓글에 구조 남기면 자료 드려요
   - text: 프로필 링크에서 CutPick 써 보세요
 scenes:
   - kind: title
@@ -56,7 +54,7 @@ scenes:
       - {path: [wk, api, wk], at: [4, 0.6], dur: 1.1, color: "#D9825B", size: 0.13}
       - {path: [web, wa, wb, r2], at: [5, 1.0], dur: 0.9, color: "#D9825B", size: 0.13}
   - kind: diagram
-    lines: [6, 7, 8]
+    lines: [6, 7]
     camera:
       - {at: start, loc: [0.0, -21.5, 2.3], look: [0, 0, 0.45], lens: 60}
       - {at: end, loc: [0.3, -22.3, 2.5], look: [0, 0, 0.45], lens: 60}
@@ -76,15 +74,13 @@ scenes:
     chips:
       - {text: "BC마다 domain → app → adapter", x: 540, y: 400, at: 1.2}
       - {text: BC끼리 코드를 import하지 않아요, x: 540, y: 470, at: [7, 0.0]}
-      - {text: 댓글 키워드 · 구조, x: 330, y: 1258, at: [7, 0.0]}
-      - {text: 프로필 링크 · cutpick.co.kr, x: 720, y: 1258, at: [8, 0.0], accent: true}
+      - {text: 프로필 링크 · cutpick.co.kr, x: 540, y: 1258, at: [7, 0.0], accent: true}
 caption: |
   CutPick 백엔드는 PC 1대에서 돌아요. 구조를 3가지로 나눠 볼게요.
   1. 화면은 Vercel에 올린 Next.js이고, 요청은 Cloudflare Tunnel을 지나 이 PC의 FastAPI로 와요.
   2. 할 일은 Postgres 표 하나(editing_jobs)에 줄을 서고, GPU 작업자가 HTTP로 물어보고 가져가요.
   3. 영상은 백엔드를 거치지 않고 R2 서명 주소로 바로 올리고 받아요.
   백엔드 코드는 기능마다 칸(BC)을 나눠 서로 import하지 않아요.
-  댓글에 '구조'라고 남기면 정리한 자료를 DM으로 보내 드려요.
   바로 써 보려면 프로필 링크에서 CutPick을 열어 보세요.
 keyword: 구조
 dm: |
