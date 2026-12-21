@@ -1,15 +1,8 @@
-import { createHash } from "node:crypto";
 import type { NextConfig } from "next";
-import { INTRO_INIT } from "./components/landing/introInit";
 
 // 전체 CSP. 2026-12-21부터 Report-Only로 위반만 브라우저 콘솔에 남기고, 2026-12-28에 강제로 바꾼다.
 // 강제 전환은 아래 이름 하나를 "Content-Security-Policy"로 바꾸면 된다(정책 설명은 docs/design/frontend-screens.md 8절).
-// 주의: Next가 페이지마다 넣는 인라인 스크립트는 hash로 미리 적을 수 없어 지금 정책 그대로 강제하면 화면이 멈춘다.
-// 강제 전에 nonce(proxy.ts) 또는 script-src 'unsafe-inline' 중 하나를 정한다.
 const CSP_HEADER = "Content-Security-Policy-Report-Only";
-
-/** 우리가 넣는 인라인 스크립트의 sha256. 문자열이 바뀌면 빌드 때 hash도 따라 바뀐다. */
-const inlineHash = (code: string) => `'sha256-${createHash("sha256").update(code).digest("base64")}'`;
 
 // 화면이 부르는 백엔드(빌드 때 값). 영상·사진은 R2 presigned URL로 브라우저가 직접 올리고 받는다.
 const API_ORIGIN = new URL(process.env.NEXT_PUBLIC_API_BASE ?? "http://localhost:8000").origin;
@@ -18,7 +11,9 @@ const FONT_CDN = "https://cdn.jsdelivr.net"; // Pretendard 글꼴 CSS·파일(ap
 
 const csp = [
   "default-src 'self'",
-  `script-src 'self' ${inlineHash(INTRO_INIT)}`,
+  // Next가 페이지마다 넣는 인라인 스크립트(청크 목록, RSC 데이터)는 hash로 미리 적을 수 없다.
+  // nonce는 모든 화면을 동적 렌더링으로 만들어 정적 생성·CDN 캐시를 잃으므로 인라인을 허용한다(2026-12-21 결정).
+  "script-src 'self' 'unsafe-inline'",
   // React style 속성(진행 막대 폭 등)이 많아 인라인 style은 허용한다.
   `style-src 'self' 'unsafe-inline' ${FONT_CDN}`,
   `font-src 'self' ${FONT_CDN}`,

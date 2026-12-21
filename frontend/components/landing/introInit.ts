@@ -1,7 +1,4 @@
-/**
- * 첫 화면 인트로를 그리기 전에 정하는 인라인 스크립트(IntroPlayer). JSX가 없는 파일로 둔 것은 next.config.ts가
- * 이 문자열에서 CSP용 sha256 hash를 계산하기 때문이다. 문자열을 바꾸면 hash도 빌드 때 따라 바뀐다.
- */
+/** 첫 화면 인트로를 그리기 전에 정하는 인라인 스크립트(IntroPlayer)와 그 저장소 키. */
 export const SEEN_KEY = "cutpick.introSeen";
 
 /**
