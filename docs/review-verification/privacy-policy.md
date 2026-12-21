@@ -17,7 +17,7 @@
 | 브라우저 저장소 값(소개 영상을 봤는지)은 서버로 보내지 않는다 | `components/landing/IntroPlayer.tsx`(2026-12-16 테마 선택 저장을 없앴다) |
 | 얼굴 특징값은 저장하지 않는다. 썸네일과 위치는 저장한다 | `worker/faces/persons.py`(`faces.json`에 벡터 없음), `runner/handlers/preprocess.py`(`persons/pN.jpg`, 임시 폴더) |
 | 영상·사진 14일, DB 백업 30일·로컬 14개 | `backend/scripts/setup_r2_bucket.py`, `backend/scripts/backup_db.sh` |
-| DB 기록은 지우는 코드가 없다 | 라우터에 DELETE 경로 없음. `docs/plans/ops-readiness-2026-12.md` P1 |
+| (당시) DB 기록은 지우는 코드가 없다. 탈퇴·90일·1년 파기가 생긴 뒤의 문장은 8절 | 라우터에 DELETE 경로 없음. `docs/plans/ops-readiness-2026-12.md` P1 |
 | Anthropic에 보내는 것: 기본 경로에서 `split`(자막 문장·시각), `scenes`(대표 화면) | `worker/llm/tasks.py`(기본 경로), `worker/.env.example` |
 | 사진·요청문(`compose`)은 기본 로컬 | 같은 파일. 운영 `worker/.env`의 `CUTPICK_LLM_ROUTE`는 읽지 않았다 |
 | 분석·광고 스크립트 없음, 외부 요청은 jsDelivr 글꼴 | `frontend/package.json`, `frontend/app/layout.tsx` |
@@ -53,7 +53,7 @@
 5. Vercel 요금제(런타임 로그 보관 기간이 달라진다)
 6. 개인정보 보호책임자 실명 기재 여부(제30조 제1항 6호는 성명 또는 부서명과 연락처. 지금은 "컷픽"과 문의 메일)
 7. 도커 로그 상한(`max-size`·`max-file`) 설정 필요(`docs/plans/ops-readiness-2026-12.md` P2, sudo)
-8. 자동 삭제 기능: 만료된 로그인 세션 기록, 관리자 열람 기록(2년 뒤)은 해결(이 PR): `backend/scripts/prune_expired_records.py`가 매일 백업 뒤 방문 로그(90일)와 함께 지운다(세션은 `expires_at`이 지난 행, 열람 기록은 `at`이 730일 넘은 행). 회원 정보·프로젝트 기록(탈퇴 기능)은 남았다. 화면 문장은 7절에서 고쳤다
+8. 자동 삭제 기능: 만료된 로그인 세션 기록, 관리자 열람 기록(2년 뒤)은 해결(이 PR): `backend/scripts/prune_expired_records.py`가 매일 백업 뒤 방문 로그(90일)와 함께 지운다(세션은 `expires_at`이 지난 행, 열람 기록은 `at`이 730일 넘은 행). 회원 정보·프로젝트 기록(탈퇴 기능)은 8절에서 해결했다. 화면 문장은 7·8절에서 고쳤다
 9. 관리자 기록의 `ip_hash`: 관리자 PR 3(방문 기록)에서 채운다(아래 6절). 같은 PR에서 구현했다(`admin_audit_middleware.py`)
 10. 법령 문구 law.go.kr 대조
 11. 위탁 계약(각사 약관·DPA) 체결 여부 확인
@@ -61,7 +61,7 @@
 
 정한 것(2026-12-16, 사용자):
 - 회원 정보·프로젝트 기록은 삭제를 요청할 때까지 보관하고, 요청하면 지체 없이 지운다. 탈퇴 기능은 나중에 만든다
-- 만 14세 미만 가입 제한 문구는 넣지 않는다. 참고: 만 14세 미만의 개인정보를 처리하려면 법정대리인 동의가 필요하다(개인정보 보호법 제22조의2). 초대한 사람만 쓰는 지금과 달리, 일반에 열 때는 다시 본다
+- (12-21에 바뀜, 8절) 만 14세 미만 가입 제한 문구는 넣지 않는다. 참고: 만 14세 미만의 개인정보를 처리하려면 법정대리인 동의가 필요하다(개인정보 보호법 제22조의2). 초대한 사람만 쓰는 지금과 달리, 일반에 열 때는 다시 본다
 
 ## 5. 확인
 - 처음 초안: `npm run typecheck` 통과. 로컬 `next dev`에서 `/privacy`를 390·1440 크기로 찍어 봤다. `scripts/check.sh` 통과.
@@ -92,3 +92,26 @@
 | 3절 관리자 열람 기록: 2년(법정 최소 1년), 지나면 매일 백업 뒤 자동 삭제. 7절도 "최소 2년"을 "2년"으로 | `prune_admin_audit_logs`가 730일 넘은 행을 지운다 |
 | 5절: "자동 삭제 기능은 준비 중" 두 문장을 지우고, 목록에 만료 세션·2년 지난 열람 기록 자동 삭제 추가 | 위 두 단계 |
 | 2·3절 "서버 접속 기록"을 "서버 오류 기록"으로 좁혔다(오류 내용, 재배포까지 보관). 요청마다 남는 접속 기록은 남기지 않는다고 적었다 | `--no-access-log`. 오류 로그는 남고, 요청 기록은 `access_logs`(쿼리 제외)가 맡는다 |
+
+## 8. 화면 탈퇴, 보관 기간, 만 14세, 로그인 보안 쿠키 반영
+2026-12-21. 탈퇴 기능(브랜치 `feat/account-withdraw`, PR #211)과 PKCE(PR #189 `fix/backend-pkce-origin`)를 근거로 화면 2·3·5·6·8·10절을 고쳤다. 시행일은 기존처럼 10절에 날짜 줄을 더했다.
+
+| 화면 문장 | 근거 |
+|---|---|
+| 계정 메뉴 [탈퇴하기]에서 확인 문구 '탈퇴'를 입력하면 바로 탈퇴, 되돌릴 수 없음 | `frontend/components/AuthMenu.tsx`, `frontend/components/WithdrawDialog.tsx`, `frontend/lib/auth.ts`(`WITHDRAW_PHRASE`), `DELETE /api/v1/auth/me`(`auth_router.py`) |
+| 탈퇴하면 계정 정보, 세션, 프로젝트(받아쓰기·요청문·인물 정보·평가·다운로드 기록), 원본·결과 영상을 바로 지운다 | `backend/apps/identity/app/use_cases/account_use_cases.py`(`_delete`), `backend/core/matrix/grid_smith_erasure_manager.py`(`CoreRecordsEraser`가 `auth_sessions` 삭제), `backend/apps/editing/adapter/outbound/repositories/sqlalchemy_project_data_store.py`(평가·다운로드·작업·프로젝트 행), `r2_prefix_storage.py`(R2 `projects/{id}/`) |
+| 처리 중 작업이 있으면 끝난 뒤 탈퇴할 수 있다 | `AccountBusy`(409), 작업 상태 `queued`·`running` |
+| 방문 기록은 기간까지 남기고 회원 번호만 끊는다 | `CoreRecordsEraser.erase`가 `access_logs.user_id`를 NULL로 바꾼다 |
+| 관리자 열람 기록은 기간까지 남기고 회원 계정 연결을 끊는다. 탈퇴·파기 기록(시각, 지운 개수, 지운 회원 번호)도 남긴다 | `sqlalchemy_audit_log.py`(`unlink_actor`가 `actor_user_id`를 NULL로), `backend/apps/admin/app/use_cases/deletion_use_cases.py`(`user_delete`, `target=user:<id>`, 지운 수 요약). 이메일 원문 보기 기록의 `target=user:<id>`는 그대로 남지만 사용자 행이 지워져 어느 계정과도 이어지지 않는다. 그래서 "연결을 끊는다"로 쓰고 탈퇴 기록이 회원 번호를 담는다고 따로 적었다 |
+| 프로젝트 기록은 만든 날부터 90일 뒤 지운다(처리 중은 건너뜀) | `backend/scripts/prune_expired_records.py`(`PROJECT_DAYS = 90`, `created_at` 기준, 매일 백업 뒤) |
+| 원본·결과 영상 파일은 그보다 이른 14일 뒤 지워진다 | `backend/scripts/setup_r2_bucket.py`(`--retention-days` 기본값 14, `projects/` 수명주기 규칙). 운영 버킷 적용 여부는 4절 3번 그대로 |
+| 1년 동안 로그인하지 않은 계정은 탈퇴와 같은 방식으로 지운다. 미리 알리는 메일은 없다 | `prune_expired_records.py`(`INACTIVE_ACCOUNT_DAYS = 365`, `last_login_at` 기준, `DeleteAccount`와 같은 `_delete`). 메일 보내기 기능이 없어 사전 통지를 약속하지 않았다 |
+| 평가·이유·다운로드 기록, AI 개선 동의 여부는 프로젝트 기록과 같이 지운다(예전 "삭제를 요청할 때까지"를 바로잡음) | `sqlalchemy_project_data_store.py`(`_TABLES`) |
+| 회원 정보는 탈퇴할 때까지(예전 "삭제를 요청할 때까지"를 바로잡음). 6절 "화면에 탈퇴 기능이 없어요"를 지웠다. 프로젝트 하나만 지우는 화면 기능은 아직 없어 메일 요청으로 둔다 | 위 탈퇴 기능. 화면에 프로젝트 삭제 호출 없음(`frontend/lib/editing.ts`) |
+| 만 14세 미만은 가입할 수 없다. 로그인 화면에서 확인하고 저장하지 않는다 | `frontend/components/screens/LoginScreen.tsx`(체크해야 구글·카카오 버튼이 켜진다, 서버 저장 없음). 사용자 결정(2026-12-21) |
+| 개인정보 보호 담당: "컷픽 개인정보 보호 담당", 연락처는 기존 문의 메일 | 사용자 결정(2026-12-21). `frontend/lib/brand.ts`의 `CONTACT_EMAIL`은 바꾸지 않았다(privacy@ 주소 라우팅 전) |
+| 쿠키 `cutpick_oauth_verifier`(10분): 구글 로그인 보안 확인(PKCE). 카카오 로그인 때도 만들어지지만 쓰지 않는다 | PR #189 `auth_router.py`(`VERIFIER_COOKIE`, `STATE_SECONDS = 600`, 제공자와 상관없이 state와 함께 설정·삭제), `google_oauth.py`(S256), `kakao_oauth.py`(쓰지 않음). PR #189 머지 뒤에야 실제로 생긴다 |
+
+남은 것: 탈퇴·파기 뒤에도 DB 백업에는 최대 30일 남는다(5절 기존 문장). AI 개선용으로 따로 보관한 사본이 탈퇴 때 지워지는지는 코드에서 확인하지 못해 화면에 새로 약속하지 않았다.
+
+확인: `npm run typecheck`, `scripts/check.sh` 통과. 로컬 `next dev`로 로그인 화면(체크 전·후)과 `/privacy` 3·5·6절을 찍어 봤다.

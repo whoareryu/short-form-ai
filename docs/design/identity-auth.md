@@ -26,14 +26,14 @@
 
 | 요청 | 동작 |
 | --- | --- |
-| `GET /{provider}/login?next=/...` | `state` 난수와 `next`를 쿠키(`cutpick_oauth_state`·`cutpick_oauth_next`, 10분, `Path=/api/v1/auth`)에 넣고 제공자 동의 화면으로 302 |
-| `GET /{provider}/callback?code&state` | 쿠키의 `state` 확인 → code를 토큰으로 교환 → 사용자 조회·생성 → 세션 발급 → `cutpick_session` 쿠키 → 화면 `next`로 302. 실패하면 `/login?error=cancelled|expired|failed`로 302 |
+| `GET /{provider}/login?next=/...` | `state` 난수, `next`, PKCE `code_verifier`(86자 난수)를 쿠키(`cutpick_oauth_state`·`cutpick_oauth_next`·`cutpick_oauth_verifier`, 10분, `HttpOnly`, `Path=/api/v1/auth`)에 넣고 제공자 동의 화면으로 302. verifier 쿠키는 제공자와 상관없이 만들지만 구글만 쓴다 |
+| `GET /{provider}/callback?code&state` | 쿠키의 `state` 확인(verifier 쿠키가 없어도 `expired`) → code를 토큰으로 교환(구글은 `code_verifier`를 함께 보낸다) → 사용자 조회·생성 → 세션 발급 → `cutpick_session` 쿠키 → 화면 `next`로 302. 실패하면 `/login?error=cancelled|expired|failed`로 302 |
 | `GET /me` | `{id, provider, name, nickname, email}`. 세션이 없으면 401 `Unauthenticated` |
 | `PUT /me/nickname` | `{nickname}`. 2~12자 한글·영문·숫자·`_`(422 `InvalidNickname`), 대소문자 무시 중복 금지(409 `NicknameTaken`) |
 | `POST /logout` | 세션 폐기, 쿠키 삭제, 204 |
 
-- 구글: `accounts.google.com/o/oauth2/v2/auth`(`openid email profile`) → `oauth2.googleapis.com/token`. `id_token`은 토큰 엔드포인트에서 TLS로 직접 받았으므로 서명 대신 `iss`·`aud`·`exp`만 확인한다(OIDC Core 3.1.3.7).
-- 카카오: `kauth.kakao.com/oauth/authorize` → `kauth.kakao.com/oauth/token`(client secret 포함) → `kapi.kakao.com/v2/user/me`.
+- 구글: `accounts.google.com/o/oauth2/v2/auth`(`openid email profile`, PKCE `code_challenge`=S256(verifier)) → `oauth2.googleapis.com/token`(`code_verifier` 포함, RFC 7636). 가로챈 code만으로는 토큰을 받지 못한다. `id_token`은 토큰 엔드포인트에서 TLS로 직접 받았으므로 서명 대신 `iss`·`aud`·`exp`만 확인한다(OIDC Core 3.1.3.7).
+- 카카오: `kauth.kakao.com/oauth/authorize` → `kauth.kakao.com/oauth/token`(client secret 포함) → `kapi.kakao.com/v2/user/me`. PKCE는 적용하지 않는다(카카오 공식 REST API 문서에 PKCE 파라미터가 없다, 2026-12-21 확인).
 - 제공자 호출은 identity의 output port(`OAuthProvider`)로 두고 httpx 어댑터로 구현한다. 테스트는 가짜 provider로 돈다.
 - `next`는 `/`로 시작하고 `//`·`\\`가 없는 출력 가능한 ASCII일 때만 받는다(오픈 리다이렉트 방지, 쿠키에 담을 수 있는 값).
 - 같은 계정의 첫 로그인이 동시에 들어와 유일 키에 걸리면(`UserAlreadyExists`) 먼저 만든 사용자로 로그인한다. 제공자 응답 형식이 어긋나면 `OAuthFailed`로 `/login?error=failed`.
@@ -43,7 +43,7 @@
 - `cutpick_session`: `HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=30일`, Domain은 두지 않는다(운영·로컬 모두, 결정 2026-12-04). 쿠키는 API 호스트에만 묶이고, 화면은 쿠키를 읽지 않고 `credentials: "include"`로 API에 실어 보내기만 한다. 화면·API가 같은 사이트(`cutpick.co.kr`)라 SameSite=Lax로도 실린다. 다른 하위 도메인으로 세션이 새지 않는다. 로컬은 Secure 끔.
 - CORS `allow_credentials=True`. 허용 출처는 지금처럼 목록·정규식으로만 연다(`*` 금지는 이미 검사).
 - 화면 `lib/api.ts`는 `credentials: "include"`로 보낸다.
-- CSRF: `SameSite=Lax`가 다른 사이트의 POST에 쿠키를 싣지 않는다. 같은 사이트(`*.cutpick.co.kr`)는 운영자 소유라 추가 Origin 검사는 두지 않는다.
+- CSRF: `SameSite=Lax`가 다른 사이트의 POST에 쿠키를 싣지 않는다. 여기에 더해 `core/matrix/grid_sentinel_http_manager.py`의 `OriginCheckMiddleware`가 `cutpick_session` 쿠키가 실린 상태 변경 요청(POST·PUT·PATCH·DELETE)의 `Origin`(없으면 `Referer`의 출처)을 CORS와 같은 허용 출처로 검사해 아니면 403 `origin_forbidden`을 돌려준다. 세션 쿠키가 없는 요청(Bearer 앱, 로그인 전), `Origin`·`Referer`가 둘 다 없는 요청, 작업자(`/api/v1/internal/`)와 인스타 웹훅은 보지 않는다.
 - login·callback은 브라우저 이동 주소라 OpenAPI 문서에서 뺀다.
 
 ## 5. editing 변경
