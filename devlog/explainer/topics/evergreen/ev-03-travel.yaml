@@ -17,8 +17,6 @@ lines:
   - text: 둘, 날짜별로 여행 일기를 써요
   - text: 셋, 위치는 도시 이름만 써요
   - text: 주인공 말고 다른 얼굴은 흐려 줘요
-  - text: 댓글에 '여행' 남기면 자료 드려요
-    say: 댓글에 여행 남기면 자료 드려요
   - text: 프로필 링크에서 CutPick 써 보세요
 scenes:
   - kind: title
@@ -59,22 +57,20 @@ scenes:
     scroll: 0
     y: 820
   - kind: screen
-    lines: [5, 6]
+    lines: [5]
     image: capture:c-travel
     width: 600
     view_h: 860
     scroll: 0
     y: 760
     chips:
-      - {text: 댓글 키워드 · 여행, x: 330, y: 1258, at: [5, 0.0]}
-      - {text: 프로필 링크 · cutpick.co.kr, x: 720, y: 1258, at: [6, 0.0], accent: true}
+      - {text: 프로필 링크 · cutpick.co.kr, x: 540, y: 1258, at: [5, 0.0], accent: true}
 caption: |
   여행 사진을 올리면 세 가지가 끝나요.
   1. 찍은 순서대로 이은 15~60초 세로 영상이 나와요.
   2. 날짜별로 정리한 여행 일기를 써요.
   3. 위치는 도시 이름만 쓰고 좌표는 저장하지 않아요.
   주인공이 아닌 얼굴은 기본으로 흐리게 가려요.
-  댓글에 '여행'이라고 남기면 정리한 자료를 DM으로 보내 드려요.
   바로 써 보려면 프로필 링크에서 CutPick을 열어 보세요.
 keyword: 여행
 dm: |

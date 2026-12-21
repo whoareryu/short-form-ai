@@ -30,10 +30,10 @@ slides:
     sub: 주인공만 또렷하게
     body: 영상에서 찾은 사람 가운데 주인공을 고르면, 주인공이 아닌 얼굴은 기본으로 흐리게 가려요.
     image: worker/out/screens/auto/protagonist.png
-  - badge: 댓글
-    title: 댓글에 '기능' 남겨 주세요
-    sub: 정리한 자료를 DM으로 보내 드려요
-    body: 바로 써 보려면 프로필 링크에서 CutPick을 열어 보세요.
+  - badge: 링크
+    title: 자세한 건 프로필 링크에서 봐요
+    sub: CutPick을 바로 열어 보세요
+    body: 링크를 누르면 cutpick.co.kr에서 바로 써 볼 수 있어요.
     image: capture:vlog
 caption: |
   이 4가지, 직접 편집하지 마세요.
@@ -42,7 +42,6 @@ caption: |
   3. 여행 사진과 짧은 영상은 여행 영상과 일기로
   4. 하루 찍은 짧은 영상은 브이로그와 일기로
   올릴 글도 같이 써 주고, 주인공이 아닌 얼굴은 흐려 줘요.
-  댓글에 '기능'이라고 남기면 정리한 자료를 DM으로 보내 드려요.
   바로 써 보려면 프로필 링크에서 CutPick을 열어 보세요.
 keyword: 기능
 dm: |

@@ -42,17 +42,16 @@ slides:
     sub: 제목은 결과 화면에서 고쳐요
     body: 숏폼마다 첫 화면 제목과 자막이 들어가 있어요. 제목을 고치면 그 숏폼만 다시 만들어요.
     image: worker/out/screens/auto/result.png
-  - badge: 댓글
-    title: 댓글에 '사용법' 남겨 주세요
-    sub: 정리한 자료를 DM으로 보내 드려요
-    body: 바로 써 보려면 프로필 링크에서 CutPick을 열어 보세요.
+  - badge: 링크
+    title: 자세한 건 프로필 링크에서 봐요
+    sub: CutPick을 바로 열어 보세요
+    body: 링크를 누르면 cutpick.co.kr에서 바로 써 볼 수 있어요.
     image: worker/out/screens/auto/login.png
 caption: |
   숏폼 만들기, 딱 3단계예요.
   1. 올리기: 만들 것을 고르고 영상을 올려요. 주인공을 고르면 다른 얼굴은 흐려 줘요.
   2. 기다리기: 진행 단계가 보이고, 말이 있는 영상은 자막을 한 번 검토해요.
   3. 받기: 숏폼 여러 편이 나오고, 제목은 결과 화면에서 고칠 수 있어요.
-  댓글에 '사용법'이라고 남기면 정리한 자료를 DM으로 보내 드려요.
   바로 써 보려면 프로필 링크에서 CutPick을 열어 보세요.
 keyword: 사용법
 dm: |

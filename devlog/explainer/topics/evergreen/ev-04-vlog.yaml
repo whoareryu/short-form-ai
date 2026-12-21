@@ -17,8 +17,6 @@ lines:
   - text: 둘, 아침과 낮과 저녁 일기를 써요
   - text: 사진을 섞어 올려도 돼요
   - text: 위치는 기본으로 쓰지 않아요
-  - text: 댓글에 '하루' 남기면 자료 드려요
-    say: 댓글에 하루 남기면 자료 드려요
   - text: 프로필 링크에서 CutPick 써 보세요
 scenes:
   - kind: title
@@ -59,22 +57,20 @@ scenes:
     scroll: 0.7
     y: 820
   - kind: screen
-    lines: [5, 6]
+    lines: [5]
     image: capture:c-vlog
     width: 600
     view_h: 860
     scroll: 0
     y: 760
     chips:
-      - {text: 댓글 키워드 · 하루, x: 330, y: 1258, at: [5, 0.0]}
-      - {text: 프로필 링크 · cutpick.co.kr, x: 720, y: 1258, at: [6, 0.0], accent: true}
+      - {text: 프로필 링크 · cutpick.co.kr, x: 540, y: 1258, at: [5, 0.0], accent: true}
 caption: |
   하루 찍은 영상이 두 가지가 돼요.
   1. 찍은 순서대로 이은 15~60초 세로 브이로그 한 편.
   2. 아침·낮·저녁으로 정리한 그날의 일기와 함께 올릴 글.
   짧은 영상 3~20개를 올리면 되고, 사진을 섞어도 돼요.
   위치는 기본으로 쓰지 않고, 주인공이 아닌 얼굴은 기본으로 흐리게 가려요.
-  댓글에 '하루'라고 남기면 정리한 자료를 DM으로 보내 드려요.
   바로 써 보려면 프로필 링크에서 CutPick을 열어 보세요.
 keyword: 하루
 dm: |

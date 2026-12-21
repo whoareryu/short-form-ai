@@ -17,8 +17,6 @@ lines:
   - text: 둘, 차 번호판도 같이 흐려요
   - text: 셋, 놓칠 수 있으니 결과를 봐 주세요
   - text: 올린 파일은 두 주 뒤 지워져요
-  - text: 댓글에 '흐림' 남기면 자료 드려요
-    say: 댓글에 흐림 남기면 자료 드려요
   - text: 프로필 링크에서 CutPick 써 보세요
 scenes:
   - kind: title
@@ -59,22 +57,20 @@ scenes:
     chips:
       - {text: 14일 뒤 자동 삭제, x: 540, y: 1258, at: [4, 0.2], accent: true}
   - kind: screen
-    lines: [5, 6]
+    lines: [5]
     image: capture:c-shorts
     width: 600
     view_h: 860
     scroll: 0
     y: 760
     chips:
-      - {text: 댓글 키워드 · 흐림, x: 330, y: 1258, at: [5, 0.0]}
-      - {text: 프로필 링크 · cutpick.co.kr, x: 720, y: 1258, at: [6, 0.0], accent: true}
+      - {text: 프로필 링크 · cutpick.co.kr, x: 540, y: 1258, at: [5, 0.0], accent: true}
 caption: |
   얼굴 흐림, 세 가지만 알면 돼요.
   1. 얼굴 목록에서 주인공을 고르면 나머지 얼굴은 흐리게 가려요.
   2. 차 번호판도 같이 흐려요.
   3. 놓칠 수 있으니 결과를 꼭 확인해 주세요.
   올린 영상·사진은 14일 뒤 자동으로 지워져요.
-  댓글에 '흐림'이라고 남기면 정리한 자료를 DM으로 보내 드려요.
   바로 써 보려면 프로필 링크에서 CutPick을 열어 보세요.
 keyword: 흐림
 dm: |

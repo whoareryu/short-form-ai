@@ -4,7 +4,7 @@
 
 CutPick 인스타 계정에 온 릴스 댓글과 DM에 안내 문구로 자동 답한다. 코드는 `backend/apps/instagram/`, 문구와 키워드는 `backend/apps/instagram/replies.json` 한 파일에 둔다.
 
-`replies.json`은 `keyword_replies`(키워드 묶음과 그 문구의 목록)와 `default_dm_reply`(키워드 없는 DM 문구)로 이뤄진다. 지금 항목은 순서대로 `기능`, `사용법`, `구조`(카드뉴스 세 세트가 캡션에서 약속한 DM, 원문은 각 세트 캡션의 `[댓글 키워드와 DM 문안]`), `컷픽`·`자료`(공통 안내)다.
+`replies.json`은 `keyword_replies`(키워드 묶음과 그 문구의 목록)와 `default_dm_reply`(키워드 없는 DM 문구)로 이뤄진다. 지금 항목은 순서대로 `기능`, `사용법`, `구조`(카드뉴스 세 세트의 주제 키워드, 원문은 각 세트 캡션 파일의 `[댓글 키워드와 DM 문안]`. 2026-12-21부터 게시 캡션·카드에는 DM 약속을 쓰지 않는다: 앱 검수 전이라 테스터에게만 답장이 간다), `컷픽`·`자료`(공통 안내)다.
 
 ## 1. 흐름
 1. 메타가 `POST /api/instagram/webhook`으로 이벤트를 보낸다. 원본 바디의 `X-Hub-Signature-256`(sha256 HMAC, 키는 앱 시크릿)을 `hmac.compare_digest`로 확인하고 틀리거나 없으면 403.
@@ -47,5 +47,6 @@ CutPick 인스타 계정에 온 릴스 댓글과 DM에 안내 문구로 자동 �
 1. 기존 앱의 비즈니스용 Facebook 로그인 구성(Instagram API 통합 로그인)에 권한 `instagram_basic`, `instagram_manage_comments`, `instagram_manage_messages`, `pages_manage_metadata`를 더하고 시스템 사용자 토큰을 새로 받아 `IG_MESSAGING_TOKEN`에 넣는다.
 2. 인스타 앱 설정에서 "연결된 도구 → 메시지 접근 허용"을 켠다(꺼져 있으면 DM 웹훅이 오지 않는다).
 3. 웹훅: 콜백 주소 `https://api.cutpick.co.kr/api/instagram/webhook`, 확인 토큰은 `IG_WEBHOOK_VERIFY_TOKEN`. 인스타 객체의 필드 `comments`, `messages`를 구독한다.
-4. 앱이 개발 모드이거나 표준 액세스이면 앱 역할(관리자·개발자·테스터)이 있는 사람의 댓글·DM에만 웹훅이 오고 답할 수 있다. 테스터 계정으로 먼저 시험한다. 이때 우리 계정이 단 댓글의 웹훅에서 `from.id`가 `IG_USER_ID`와 같은지 확인한다(다르면 우리 댓글을 무시하지 못한다).
-5. 일반 사용자에게 보내려면 위 권한의 고급 액세스(앱 검수)가 필요하다. 검수가 끝나면 `IG_AUTOREPLY_ENABLED=true`로 연다.
+4. 계정 단위 구독을 등록한다: 메시지 토큰으로 `POST /{IG_USER_ID}/subscribed_apps?subscribed_fields=comments,messages` → `{"success":true}`, 같은 주소 GET에 두 필드가 보이는지 확인한다. 앱 웹훅 설정만으로는 이벤트가 오지 않는다(2026-12-21 운영에서 확인).
+5. 앱은 게시(라이브) 상태여야 한다. 개발 모드에서는 앱 역할 계정의 실제 댓글·DM도 웹훅이 오지 않는다(메타 앱 화면 안내). 라이브라도 표준 액세스이면 앱 역할(관리자·개발자·테스터)이 있는 사람의 댓글·DM에만 웹훅이 오고 답할 수 있다. 테스터 계정으로 먼저 시험한다. 이때 우리 계정이 단 댓글의 웹훅에서 `from.id`가 `IG_USER_ID`와 같은지 확인한다(다르면 우리 댓글을 무시하지 못한다).
+6. 일반 사용자에게 보내려면 위 권한의 고급 액세스(앱 검수)가 필요하고, 검수 전에 메타 비즈니스 인증(사업자등록증)이 있어야 한다. 2026-12-21 현재 `IG_AUTOREPLY_ENABLED=true`로 운영 중이며 테스터 계정에서 DM·댓글 키워드 답장을 확인했다. 사업자등록이 없어 검수는 보류했다.

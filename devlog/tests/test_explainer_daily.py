@@ -417,17 +417,16 @@ def test_all_used_fails_with_message(env, tmp_path):
 
 # ---- 사전 검사 ----
 
-def cta_topic(keyword: str) -> dict:
+def cta_topic(text: str) -> dict:
     t = load(daily.EVERGREEN / "ev-01-video-check.yaml")
-    t["lines"][-2] = {"text": f"댓글에 '{keyword}' 남기면 자료 드려요", "say": f"댓글에 {keyword} 남기면 자료 드려요"}
-    t["scenes"][-1]["chips"][0]["text"] = f"댓글 키워드 · {keyword}"
+    t["lines"][-1] = {"text": text, "say": text}
     return t
 
 
 def test_layout_catches_subtitle_over_chip():
-    assert daily.layout_problems(cta_topic("영상")) == []
-    found = daily.layout_problems(cta_topic("브이로그"))
-    assert len(found) == 1 and "겹친다" in found[0] and "브이로그" in found[0]
+    assert daily.layout_problems(cta_topic("프로필 링크에서 CutPick 써 보세요")) == []
+    found = daily.layout_problems(cta_topic("프로필 링크에서 CutPick을 바로 열어 써 보세요"))
+    assert len(found) == 1 and "겹친다" in found[0] and "바로 열어" in found[0]
 
 
 def test_existing_reels_pass_layout():
@@ -516,6 +515,7 @@ def test_too_many_spoken_chars_is_rewritten():
     assert any("16자" in i for i in daily.feat_problems(t, []))
     t["lines"][3]["text"] = "안 맞으면 올리기 전에 미리 알려 줘요"  # 16자, 합계 95자 넘음
     t["lines"][4]["text"] = "맞으면 숏폼 여러 편이 바로 나와요"
+    t["lines"].insert(5, {"text": "올리기 전에 영상을 한 번 더 살펴봐요"})  # 문장 7개(8개 이하)
     assert sum(daily.spoken_chars(x.get("say") or x["text"]) for x in t["lines"]) > daily.MAX_SAY_CHARS
     assert any(f"{daily.MAX_SAY_CHARS}자 이하" in i for i in daily.feat_problems(t, []))
     assert daily.spoken_chars("프로필 링크에서 CutPick 써 보세요") == 13
