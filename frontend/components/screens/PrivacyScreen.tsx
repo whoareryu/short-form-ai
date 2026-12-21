@@ -461,8 +461,8 @@ export function PrivacyScreen() {
             방법을 더했어요.
           </p>
           <p className={P}>
-            2026년 12월 21일: 화면 탈퇴, 프로젝트 기록 90일 보관, 1년 미접속 계정 파기, 만 14세 미만 가입 제한, 개인정보 보호
-            담당 표기, 로그인 보안 쿠키(<code>cutpick_oauth_verifier</code>)를 더했어요.
+            2026년 12월 28일 시행(12월 21일 공지): 화면 탈퇴, 프로젝트 기록 90일 보관, 1년 미접속 계정 파기, 만 14세 미만 가입
+            제한, 개인정보 보호 담당 표기, 로그인 보안 쿠키(<code>cutpick_oauth_verifier</code>)를 더했어요.
           </p>
         </Section>
       </main>
