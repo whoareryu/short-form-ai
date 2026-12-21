@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { NicknameDialog } from "@/components/NicknameDialog";
+import { WithdrawDialog } from "@/components/WithdrawDialog";
 import { logoutAndGo, useMe } from "@/lib/auth";
 
 // 헤더 오른쪽 칩: 로고와 같은 줄 가운데에 서는 44px 높이(터치 대상). 마우스가 있는 기기에서만 hover 색이 바뀐다.
@@ -11,13 +12,14 @@ const CHIP =
 const ITEM = "flex h-11 w-full items-center rounded-lg px-3 text-left text-sm font-semibold text-fg [@media(hover:hover)]:hover:bg-raised";
 
 /**
- * 헤더 오른쪽 계정 영역. 로그인했으면 닉네임 버튼 하나(누르면 [닉네임 바꾸기]·[로그아웃] 메뉴), 아니면 [로그인].
+ * 헤더 오른쪽 계정 영역. 로그인했으면 닉네임 버튼 하나(누르면 [닉네임 바꾸기]·[로그아웃]·[탈퇴하기] 메뉴), 아니면 [로그인].
  * 버튼 하나로 합쳐 좁은 화면에서도 헤더가 넘치지 않게 한다. 읽는 동안에는 비워 둔다.
  */
 export function AuthMenu() {
   const me = useMe();
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState(false);
+  const [withdrawing, setWithdrawing] = useState(false);
   const box = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -87,9 +89,22 @@ export function AuthMenu() {
           <button type="button" role="menuitem" className={ITEM} onClick={() => void logoutAndGo()}>
             로그아웃
           </button>
+          <div aria-hidden="true" className="my-1 h-px bg-line" />
+          <button
+            type="button"
+            role="menuitem"
+            className={ITEM}
+            onClick={() => {
+              setOpen(false);
+              setWithdrawing(true);
+            }}
+          >
+            탈퇴하기
+          </button>
         </div>
       )}
       {editing && me.nickname && <NicknameDialog current={me.nickname} required={false} onClose={() => setEditing(false)} />}
+      {withdrawing && <WithdrawDialog onClose={() => setWithdrawing(false)} />}
     </div>
   );
 }

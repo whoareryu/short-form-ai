@@ -34,3 +34,8 @@ class TokenLoginResponse(BaseModel):
     session_token: str = Field(description="이후 요청에 `Authorization: Bearer <session_token>`으로 보낸다")
     expires_at: datetime
     user: MeResponse
+
+
+
+class DeleteMeRequest(BaseModel):
+    confirm: Literal["탈퇴"] = Field(description="확인 문구. 정확히 '탈퇴'여야 지운다")

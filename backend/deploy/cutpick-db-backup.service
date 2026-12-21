@@ -1,4 +1,4 @@
-# 운영 Postgres를 ~/Backups/cutpick-db에 덤프하고 R2 backups/db/에 올린다(backend/scripts/backup_db.sh). 맥 launchd에서 옮김.
+# 운영 Postgres를 age로 암호화해 ~/Backups/cutpick-db에 두고 R2 backups/db/에 올린다(30일 지난 R2 백업은 지운다, backend/scripts/backup_db.sh). 맥 launchd에서 옮김.
 # 설치: /etc/systemd/system/에 .service·.timer를 복사 → sudo systemctl daemon-reload → sudo systemctl enable --now cutpick-db-backup.timer
 # 로그: journalctl -u cutpick-db-backup. 손으로 한 번: sudo systemctl start cutpick-db-backup
 [Unit]
@@ -12,4 +12,6 @@ OnFailure=cutpick-notify@%n.service
 Type=oneshot
 User=whoareryu
 WorkingDirectory=/home/whoareryu/srv/short-form
+# 암호화 실패 경고(scripts/notify.sh)가 알림 주소로 가도록 alerts.env를 읽는다. BACKUP_AGE_RECIPIENT는 backend/.env에서 스크립트가 읽는다
+EnvironmentFile=-/home/whoareryu/srv/short-form/alerts.env
 ExecStart=/home/whoareryu/srv/short-form/backend/scripts/backup_db.sh

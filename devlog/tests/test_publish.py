@@ -293,3 +293,12 @@ def test_check_token_failure_raises_without_token(tmp_path):
     with pytest.raises(PublishError) as e:
         publish.check_token(_config(tmp_path), client)
     assert "400" in str(e.value) and "Session has expired" in str(e.value) and "T0" not in str(e.value)
+
+
+def test_graph_error_keeps_only_code_and_message():
+    res = httpx.Response(400, json={"error": {"code": 190, "message": "토큰이 만료됐다", "fbtrace_id": "AbC123",
+                                              "error_user_msg": "access_token=EAAsecret"}})
+    text = publish.graph_error(res)
+    assert text == "(400) code=190 토큰이 만료됐다"
+    assert "fbtrace" not in text and "EAA" not in text
+    assert publish.graph_error(httpx.Response(502, text="<html>access_token=EAAsecret</html>")) == "(502)"

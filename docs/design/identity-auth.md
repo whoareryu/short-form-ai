@@ -117,4 +117,4 @@
 
 - 오류 이름은 다른 오류와 달리 클래스 이름이 아니라 `access_restricted`다. 웹 리다이렉트 코드와 맞춰 화면이 한 이름으로 처리한다.
 - 화면: 로그인 화면이 `?error=access_restricted`에 "지금은 개발 중이라 초대된 사용자만 이용할 수 있어요."를 보인다. `lib/api.ts`는 어느 요청이든 403 `access_restricted`를 받으면 그 안내로 보내고, `getMe`는 null(로그인 안 함)로 다룬다. 다른 계정으로 다시 로그인할 수 있다.
-- 운영 반영: 운영 `backend/.env`에 값을 넣은 뒤 `docker compose -f docker-compose.prod.yml up -d`로 다시 띄운다(Watchtower는 예전 환경 값을 그대로 쓴다). 제한을 풀 때는 값을 비우고 같은 명령.
+- 운영 반영: 운영 `backend/.env`에 값을 넣은 뒤 `docker compose -f docker-compose.prod.yml up -d`로 다시 띄운다(자동 배포는 새 커밋이 있을 때만 다시 띄운다). 제한을 풀 때는 값을 비우고 같은 명령.

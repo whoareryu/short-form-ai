@@ -13,7 +13,7 @@ MAX_PATH = 512
 class AuditEntry:
     id: UUID
     at: datetime
-    actor_user_id: UUID  # 거절이면 거절된 사용자
+    actor_user_id: UUID | None  # 거절이면 거절된 사용자. 회원 삭제 기록과 삭제로 끊은 행은 None
     action: AuditAction
     path: str  # 질의 문자열 제외
     status: int

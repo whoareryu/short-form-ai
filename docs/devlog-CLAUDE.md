@@ -36,6 +36,7 @@
 - `publish.py`: 인스타그램 릴스 게시(R2 서명 주소 → 컨테이너 → 상태 확인 → 게시), 인사이트 조회, 만료 없는 시스템 사용자 토큰
 - `carousel.py`: 카드뉴스 캐러셀 게시(R2 → 자식 컨테이너 → 동영상 자식 대기 → CAROUSEL 부모 → 대기 → 게시 → R2 정리, `publish.py`의 서명·상태 대기 재사용)
 - `unpublish.py`: 계정 릴스 목록에서 중복 후보 찾기(`posts.json` 같은 kind+source, 캡션 첫 줄), 지정한 릴스 지우기(`DELETE /<IG_MEDIA_ID>`)
+- `tokenage.py`: 인스타 토큰 교체 알림(`devlog/.env`의 `IG_TOKEN_ISSUED`=YYYY-MM-DD로 발급 뒤 80일부터 하루 한 번, 비었거나 형식이 틀리면 한 번. 09:00 인사이트 보고가 슬랙 맨 앞 줄과 `scripts/notify.sh`로 보낸다, 기록 `out/token-age.json`)
 - `daily.py`: 매일 만들기(인사이트 모으기 → 만들기, 이미 게시한 날·커밋 없는 날 건너뜀)
 - `variantqueue.py`: 변형 편 게시 전 검사(하위 프로세스) → 대기열 넣기, `gate.json`·`gate.jsonl` 기록, 게시 직전 재확인 함수 `gate_problem`
 - `post.py`: 종류별 하루 한 편 게시(19:00 그날 개발 일지, 12:00 전후 비교 대기열(`var-` 항목 먼저, 올리기 전 `gate.json` 재확인, 전후 비교 편은 워터마크 확인 기록과 `render` 스펙이 없으면 `queue/failed/`로), `posts.json` 기록. 대기열 `meta.json`의 `plan_id`·`tags`가 있으면 기록에 옮긴다)

@@ -5,6 +5,7 @@ from fastapi.responses import JSONResponse
 
 from apps.identity.domain.errors import (
     AccessRestricted,
+    AccountBusy,
     IdentityError,
     InvalidNickname,
     InvalidProviderToken,
@@ -20,6 +21,7 @@ _STATUS = {
     ProviderNotConfigured: status.HTTP_503_SERVICE_UNAVAILABLE,  # 서버에 그 제공자의 앱 설정이 없다
     InvalidNickname: status.HTTP_422_UNPROCESSABLE_CONTENT,
     NicknameTaken: status.HTTP_409_CONFLICT,
+    AccountBusy: status.HTTP_409_CONFLICT,  # 처리 중 작업이 있어 탈퇴를 막는다
     UserNotFound: status.HTTP_401_UNAUTHORIZED,  # 세션은 있는데 사용자가 없다
     AccessRestricted: status.HTTP_403_FORBIDDEN,  # 개발 중 허용 목록에 없는 계정
 }

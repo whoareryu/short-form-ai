@@ -9,6 +9,7 @@ EDL reframe가 있으면 흐린 배경 대신 주인공을 따라 움직이는 9
 """
 
 import json
+import re
 import shutil
 import subprocess
 import tempfile
@@ -31,6 +32,7 @@ from runner.io import download_source, get_artifact, put_artifact
 from runner.jobs import Context, Job
 
 END_CARD_SECONDS = 2.0
+SHORT_ID = re.compile(r"[A-Za-z0-9_-]{1,64}")  # 작업 폴더·산출물 이름에 쓰므로 경로 문자를 받지 않는다
 BLUR_WORKERS = 4  # 얼굴 흐림을 동시에 하는 프레임 수(스레드 2·4·8개에 장당 10.1·5.0·4.0ms, 2026-12-14 측정)
 REFRAME_HOOK_SECONDS = 3.0  # 리프레이밍은 얼굴이 크게 차 훅 띠가 눈을 가리므로 처음 몇 초만 보인다
 
@@ -199,15 +201,25 @@ def load_blur_tracks(ctx: Context, payload: dict, work: Path) -> list[Boxes]:
                        payload.get("protagonist_track_ids") or [])  # 예전 payload는 키가 없다(계약 3장)
 
 
+def short_work_dir(tmp: Path, short_id: object) -> Path:
+    """payload의 short_id로 만든 작업 폴더. 경로 문자가 섞이거나 tmp 밖을 가리키면 작업 실패(ValueError)."""
+    if not isinstance(short_id, str) or not SHORT_ID.fullmatch(short_id):
+        raise ValueError(f"short_id 형식이 틀렸다: {str(short_id)[:80]!r}")
+    work = (tmp / short_id).resolve()
+    if not work.is_relative_to(tmp.resolve()):
+        raise ValueError(f"short_id가 작업 폴더 밖을 가리킨다: {short_id!r}")
+    return work
+
+
 def handle_render(job: Job, ctx: Context) -> dict:
     outputs = []
     with tempfile.TemporaryDirectory(prefix="cutpick-render-") as tmp:
+        works = [short_work_dir(Path(tmp), short["short_id"]) for short in job.payload["shorts"]]  # 받기 전에 확인
         src = download_source(ctx, Path(tmp) / "source")
         info = probe(src)
         blur = load_blur_tracks(ctx, job.payload, Path(tmp))
-        for short in job.payload["shorts"]:
+        for short, work in zip(job.payload["shorts"], works):
             short_id = short["short_id"]
-            work = Path(tmp) / short_id
             name = f"shorts/{short_id}.mp4"
             out = render_short(src, info, short["edl"], work, blur, short.get("style"))
             put_artifact(ctx, name, out, "video/mp4")
