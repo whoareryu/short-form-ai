@@ -170,3 +170,16 @@ def test_entity_only_leaves_pending_once(log):
     reply.mark_sent()
     with pytest.raises(ValueError):
         reply.mark_failed()
+
+
+LONG_ID = "18012345678901234"
+
+
+def test_failure_logs_do_not_contain_full_source_id(log, caplog):
+    send(log, FakeSender(fail=True)).execute(receive(log, [comment(LONG_ID, "컷픽")]))
+    assert LONG_ID not in caplog.text and "180123…" in caplog.text
+
+
+def test_crash_logs_do_not_contain_full_source_id(log, caplog):
+    send(log, FakeSender(crash_on=LONG_ID)).execute(receive(log, [comment(LONG_ID, "컷픽")]))
+    assert LONG_ID not in caplog.text and "180123…" in caplog.text

@@ -15,6 +15,7 @@ from runner.client import ApiError, JobsClient, LeaseLost
 from runner.gpu_lock import gpu_lock
 from runner.handlers import Handler
 from runner.jobs import Context, Job, Rejected, Retryable
+from runner.redact import redact_urls
 
 log = logging.getLogger("runner")
 
@@ -162,7 +163,7 @@ class Worker:
         beat.start()
         take_llm_cost()  # 앞 작업에서 남은 값을 비운다
         try:
-            ctx = Context(job, lambda put, get: self.client.artifact_urls(job.job_id, put, get))
+            ctx = Context(job, lambda put, get: self.client.artifact_urls(job.job_id, put, get), remote=True)
             with self._lock():  # 잠금을 기다리는 동안에도 heartbeat와 기한은 돈다
                 result = self.handlers[job.kind](job, ctx)
         except LeaseLost:
@@ -256,5 +257,6 @@ class Worker:
             log.error("fail 보내기도 실패(%s). 리스 만료 뒤 다시 처리된다: %s", e, job.job_id)
 
     def _fail(self, job: Job, error: str, *, retryable: bool, reason: str | None = None) -> None:
+        error = redact_urls(error)  # 오류 문구에 섞인 서명 주소의 쿼리를 백엔드·로그로 내보내지 않는다
         log.warning("작업 실패 보고: %s retryable=%s reason=%s %s", job.job_id, retryable, reason, error[:200])
         self.client.fail(job.job_id, error, retryable, reason)

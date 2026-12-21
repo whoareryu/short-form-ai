@@ -15,6 +15,10 @@ from devlog.privacy import inside, redact
     "Bearer abcdefghijkl",
     "https://r2.example/x.mp4?X-Amz-Signature=deadbeef",
     "84db72387b14fa51294ba76a0bb3f72f39172527e5eb7964da8567596561ae72",
+    "EAA" + "BwzLixnjYBOabcdefghijkl",  # Meta 토큰(숫자 없어도)
+    "IGAA" + "QkhZaBcDeFgHiJkLmNoPqRs",  # 인스타그램 토큰(숫자 없어도)
+    "xoxb-1234567890-abcdefghij",
+    "xoxp-abcdefghij-klmnop",
 ])
 def test_secret_is_removed(secret):
     text, found = redact(f"오늘 고친 것 {secret} 끝")
