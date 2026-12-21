@@ -1,6 +1,6 @@
-"""회원 삭제 스크립트의 R2 접두어 어댑터. boto3 클라이언트를 대역으로 둔다(네트워크 없음)."""
+"""회원 삭제·프로젝트 정리가 쓰는 R2 접두어 어댑터. boto3 클라이언트를 대역으로 둔다(네트워크 없음)."""
 
-from scripts.delete_user import R2Prefixes
+from apps.editing.adapter.outbound.storage.r2_prefix_storage import R2Prefixes
 
 
 class FakeClient:

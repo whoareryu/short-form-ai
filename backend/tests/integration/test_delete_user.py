@@ -156,3 +156,14 @@ def test_same_email_on_two_accounts_asks_for_user_id(db_session, capsys):
     assert str(first) in err and str(second) in err
     assert db_session.scalar(text("SELECT count(*) FROM identity_users WHERE id IN (:a, :b)"),
                              {"a": first, "b": second}) == 2
+
+
+def test_busy_job_stops_without_deleting(db_session, capsys):
+    """처리 중 작업이 있으면 탈퇴 API와 같이 멈춘다(종료 코드 3). 작업이 끝난 뒤 다시 돌린다."""
+    user_id, projects, _, _ = _seed(db_session)
+    db_session.execute(text("UPDATE editing_jobs SET status = 'running' WHERE project_id = :p"), {"p": projects[0]})
+    storage = FakePrefixes({f"projects/{projects[0]}/": 3})
+    assert _run(db_session, [EMAIL, "--yes"], storage) == 3
+    assert "끝난 뒤" in capsys.readouterr().err
+    assert storage.deleted == []
+    assert _owned(db_session, user_id, projects)["identity_users"] == 1

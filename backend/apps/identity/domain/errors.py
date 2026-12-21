@@ -44,5 +44,9 @@ class NicknameTaken(IdentityError):
     """다른 사용자가 이미 쓰는 닉네임이다."""
 
 
+class AccountBusy(IdentityError):
+    """처리 중인 영상 작업이 있어 지금은 계정을 지울 수 없다. 작업이 끝난 뒤 다시 시도한다."""
+
+
 class UserAlreadyExists(IdentityError):
     """같은 제공자 계정(provider, subject)의 사용자가 이미 있다. 첫 로그인이 동시에 들어오면 난다."""
