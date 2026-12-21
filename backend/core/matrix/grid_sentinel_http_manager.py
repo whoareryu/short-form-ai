@@ -1,4 +1,4 @@
-"""전역 HTTP 매니저. 오류 본문 형식, 본문 크기 상한, CORS, 처리되지 않은 오류를 맡는다."""
+"""전역 HTTP 매니저. 오류 본문 형식, 본문 크기 상한, CORS, 처리되지 않은 오류, 보안 머리말을 맡는다."""
 
 import hmac
 import logging
@@ -9,7 +9,7 @@ from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from starlette.datastructures import Headers
+from starlette.datastructures import Headers, MutableHeaders
 from starlette.exceptions import HTTPException
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
@@ -17,6 +17,15 @@ from core.matrix.grid_keymaker_secret_manager import Settings
 from core.matrix.grid_zion_session_manager import AccessRestricted, AdminOnly, Unauthenticated
 
 INTERNAL_PREFIX = "/api/v1/internal/"
+SECURITY_HEADERS = {
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "no-referrer",
+    # 브라우저는 http 응답의 HSTS를 무시하므로 로컬 http 개발에는 영향이 없다
+    "Strict-Transport-Security": "max-age=63072000",
+}
+NO_STORE_PATHS = ("/api/v1/auth/me",)
+NO_STORE_PREFIXES = ("/api/v1/admin/",)
 logger = logging.getLogger(__name__)
 
 
@@ -120,8 +129,35 @@ class BodyLimitMiddleware:
         await self.app(scope, limited_receive, send)
 
 
+class SecurityHeadersMiddleware:
+    """모든 응답에 보안 머리말을, 로그인 정보·관리 응답에는 Cache-Control: no-store를 붙인다.
+
+    라우트가 이미 정한 머리말은 덮어쓰지 않는다.
+    """
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        path = scope["path"]
+        no_store = path in NO_STORE_PATHS or path.startswith(NO_STORE_PREFIXES)
+
+        async def send_with_headers(message: Message) -> None:
+            if message["type"] == "http.response.start":
+                headers = MutableHeaders(scope=message)
+                for name, value in SECURITY_HEADERS.items():
+                    headers.setdefault(name, value)
+                if no_store:
+                    headers.setdefault("Cache-Control", "no-store")
+            await send(message)
+
+        await self.app(scope, receive, send_with_headers)
+
+
 def install_http(app: FastAPI, settings: Settings) -> None:
-    """나중에 추가한 미들웨어가 바깥쪽이다: CORS → 본문 상한 → 예외 → 라우터."""
+    """나중에 추가한 미들웨어가 바깥쪽이다: 보안 머리말 → CORS → 본문 상한 → 예외 → 라우터."""
     app.add_exception_handler(RequestValidationError, _validation_error)
     app.add_exception_handler(HTTPException, _http_error)
     app.add_exception_handler(Unauthenticated, _unauthenticated)
@@ -142,3 +178,4 @@ def install_http(app: FastAPI, settings: Settings) -> None:
         allow_methods=["*"],
         allow_headers=["*"],
     )
+    app.add_middleware(SecurityHeadersMiddleware)  # 가장 바깥: CORS 사전 요청과 500 응답에도 붙는다
