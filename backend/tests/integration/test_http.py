@@ -183,3 +183,93 @@ def test_plain_path_has_no_cache_control():
 def test_existing_headers_are_not_overwritten():
     res = TestClient(build_header_app()).get("/api/v1/admin/own")
     assert res.headers["cache-control"] == "private, max-age=5" and res.headers["x-frame-options"] == "SAMEORIGIN"
+
+
+# Origin 검사: 쿠키 세션으로 상태를 바꾸는 요청은 허용 출처에서만 받는다(CSRF 방어)
+COOKIE = {"cutpick_session": "s"}
+EVIL = "https://evil.example.com"
+
+
+def build_origin_app() -> FastAPI:
+    app = FastAPI()
+    install_http(app, SETTINGS)
+    for path in ("/api/v1/projects", "/api/v1/internal/jobs/claim", "/api/instagram/webhook"):
+        app.add_api_route(path, lambda: {"ok": True}, methods=["GET", "POST", "PUT", "PATCH", "DELETE"])
+    return app
+
+
+@pytest.fixture
+def origin_client() -> TestClient:
+    return TestClient(build_origin_app())
+
+
+@pytest.mark.parametrize("method", ["POST", "PUT", "PATCH", "DELETE"])
+@pytest.mark.parametrize("origin", [ORIGIN, "http://localhost:3000", "https://pr-1.vercel.app"])
+def test_cookie_write_from_allowed_origin_passes(origin_client, method, origin):
+    origin_client.cookies.update(COOKIE)
+    res = origin_client.request(method, "/api/v1/projects", headers={"Origin": origin})
+    assert res.status_code == 200
+
+
+@pytest.mark.parametrize("method", ["POST", "PUT", "PATCH", "DELETE"])
+@pytest.mark.parametrize("origin", [EVIL, "null", "https://pr-1.vercel.app.evil.com", f"{ORIGIN}.evil.com"])
+def test_cookie_write_from_other_origin_is_403(origin_client, method, origin):
+    origin_client.cookies.update(COOKIE)
+    res = origin_client.request(method, "/api/v1/projects", headers={"Origin": origin})
+    assert res.status_code == 403 and res.json()["error"] == "origin_forbidden"
+
+
+@pytest.mark.parametrize("referer, status", [
+    (f"{ORIGIN}/projects/1?x=y", 200),
+    (f"{EVIL}/page", 403),
+    ("not a url", 403),
+])
+def test_referer_is_checked_when_origin_missing(origin_client, referer, status):
+    origin_client.cookies.update(COOKIE)
+    assert origin_client.post("/api/v1/projects", headers={"Referer": referer}).status_code == status
+
+
+def test_origin_wins_over_referer(origin_client):
+    origin_client.cookies.update(COOKIE)
+    res = origin_client.post("/api/v1/projects", headers={"Origin": EVIL, "Referer": f"{ORIGIN}/"})
+    assert res.status_code == 403
+
+
+def test_cookie_write_without_origin_or_referer_passes(origin_client):
+    """브라우저는 교차 출처 POST에 Origin을 늘 붙인다. 둘 다 없으면 브라우저 밖 클라이언트로 보고 통과시킨다."""
+    origin_client.cookies.update(COOKIE)
+    assert origin_client.post("/api/v1/projects").status_code == 200
+
+
+def test_safe_methods_are_not_checked(origin_client):
+    origin_client.cookies.update(COOKIE)
+    assert origin_client.get("/api/v1/projects", headers={"Origin": EVIL}).status_code == 200
+
+
+def test_bearer_only_request_is_not_checked(origin_client):
+    res = origin_client.post("/api/v1/projects", headers={"Origin": EVIL, "Authorization": "Bearer t"})
+    assert res.status_code == 200
+
+
+def test_request_without_session_cookie_is_not_checked(origin_client):
+    origin_client.cookies.update({"other": "x"})
+    assert origin_client.post("/api/v1/projects", headers={"Origin": EVIL}).status_code == 200
+
+
+def test_cookie_with_bearer_is_still_checked(origin_client):
+    """쿠키가 있으면 세션은 쿠키로 확인된다(session_token이 쿠키를 먼저 본다)."""
+    origin_client.cookies.update(COOKIE)
+    res = origin_client.post("/api/v1/projects", headers={"Origin": EVIL, "Authorization": "Bearer t"})
+    assert res.status_code == 403
+
+
+@pytest.mark.parametrize("path", ["/api/v1/internal/jobs/claim", "/api/instagram/webhook"])
+def test_worker_and_webhook_paths_are_excluded(origin_client, path):
+    origin_client.cookies.update(COOKIE)
+    assert origin_client.post(path, headers={"Origin": EVIL}).status_code == 200
+
+
+def test_origin_403_has_security_headers(origin_client):
+    origin_client.cookies.update(COOKIE)
+    res = origin_client.post("/api/v1/projects", headers={"Origin": EVIL})
+    assert res.status_code == 403 and res.headers["X-Content-Type-Options"] == "nosniff"
