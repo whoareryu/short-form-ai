@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # 자동 배포: origin/main이 운영 폴더보다 앞서고 그 커밋의 CI가 성공했으면 scripts/deploy.sh를 돌린다.
+# 백엔드 이미지 갱신(그 커밋의 :<SHA> 이미지로 backend 다시 만들기)도 deploy.sh가 한다(Watchtower는 2026-12-21에 뺐다).
 # cutpick-autodeploy.timer가 5분마다 부른다(scripts/deploy/). 손으로: sudo systemctl start cutpick-autodeploy
 # - CI가 아직이거나 실패한 커밋은 건너뛴다(조용히 0으로 끝난다. CI 실패는 GitHub에서 보인다).
 # - deploy.sh가 실패하면 그 커밋을 기록하고 1로 끝나 알림이 한 번 간다. 같은 커밋은 다시 시도하지 않고 다음 커밋을 기다린다.
