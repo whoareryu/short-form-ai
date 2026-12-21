@@ -37,7 +37,7 @@ CutPick의 구성 요소, 배포, 작업 흐름, 코드 계층을 한곳에 모�
 | 백엔드 | `backend/docker-compose.prod.yml`(postgres, backend, cloudflared). 운영 장비는 온프레미스 WSL PC(`~/srv/short-form`, 2026-12-14 맥에서 옮김). CI가 GHCR에 arm64·amd64 이미지를 올리면 자동 배포(`scripts/deploy.sh`)가 그 커밋의 `:<SHA>` 이미지를 받아 다시 띄우고(Watchtower는 2026-12-21에 뺐다), 백엔드는 시작할 때 `alembic upgrade head`를 적용한다. 작업자·개발 일지·DB 백업은 systemd(`scripts/deploy.sh`) |
 | 저장소 | R2 버킷 `cutpick-media`. `projects/` 아래 객체는 14일 뒤 수명 주기 규칙으로 지운다 |
 | 검사 | `.github/workflows/ci.yml`이 `scripts/check.sh`를 돌린다(문서 그래프, 백엔드·작업자 테스트, 프론트 타입). `main`은 보호 규칙으로 `check` 통과를 요구하고, PR은 자동 머지(squash)를 걸어 두면 통과할 때 머지되고 브랜치가 지워진다(2026-12-15, 사용자 결정) |
-| 작업자·개발 일지·studio | `cutpick-autodeploy.timer`(`scripts/deploy/`)가 5분마다 `scripts/autodeploy.sh`를 돌린다. origin/main이 앞서고 그 커밋의 CI가 성공했으면 `scripts/deploy.sh --wait 20`을 실행한다. 실패한 커밋은 한 번 알리고 다시 시도하지 않는다 |
+| 작업자·개발 일지·studio | `cutpick-autodeploy.timer`(`scripts/deploy/`)가 5분마다 `scripts/autodeploy.sh`를 돌린다. origin/main이 앞서고 그 커밋의 CI가 성공했으면 `scripts/deploy.sh --wait 20`을 실행한다. 실패한 커밋은 한 번 알리고 다시 시도하지 않는다. CI·이미지가 아직이면(`deploy.sh` 종료 코드 75) 실패로 적지 않고 다음 주기에 다시 본다. 운영 폴더가 최신이어도 backend 컨테이너의 revision 라벨이 다르면(`BACKEND_TAG` 고정이 아닐 때) 다시 배포한다 |
 
 운영 절차(WSL PC, `~/srv/short-form`):
 - **갱신은 `scripts/deploy.sh`로만 한다.** 자동 배포 타이머도 이 스크립트를 부른다. 다른 예약 단위는 `git pull`을 하지 않는다. 작업자 재시작 한 명령만 `scripts/deploy/cutpick-autodeploy.sudoers`로 비밀번호 없이 허용한다. 단위 파일이 설치본과 다르면 `deploy.sh`가 알리고, 복사와 `daemon-reload`는 사람이 한다.

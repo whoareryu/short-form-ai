@@ -2,7 +2,8 @@
 # 운영 폴더(~/srv/short-form)를 main 최신으로 올리고, 작업자 의존성을 맞춘 뒤, 이미 떠 있는 서비스만 다시 띄운다.
 # 사용: ~/srv/short-form/scripts/deploy.sh [--wait [분]]
 # 무엇이든 바꾸기 전에 origin/main 최신 커밋의 CI가 성공했고 그 커밋의 백엔드 이미지(:<SHA>)가 GHCR에 있는지 본다.
-# 아니면 아무것도 바꾸지 않고 1로 끝난다. --wait면 CI·이미지를 최대 N분(기본 30) 기다린다. gh(로그인)와 docker가 필요하다.
+# 아니면 아무것도 바꾸지 않고 끝난다: CI 실패는 1, CI·이미지가 아직이면 75(autodeploy.sh가 실패로 적지 않고 다음 주기에 다시 본다).
+# --wait면 CI·이미지를 최대 N분(기본 30) 기다린다. gh(로그인)와 docker가 필요하다.
 # 백엔드 이미지 갱신도 여기서만 한다(Watchtower 없음): 이 커밋의 :<SHA> 이미지를 받아 backend를 다시 만든다.
 # 떠 있지 않은 것은 켜지 않는다: compose 묶음은 떠 있을 때만 pull·up, 작업자는 try-restart.
 # 그래서 맥에서 넘어오기 전에 돌려도 이 PC에 터널이 생기지 않는다(같은 터널에 둘이 붙으면 요청이 두 DB로 갈라진다).
@@ -42,7 +43,7 @@ while :; do
     *) why="CI가 아직이다($ci)" ;;
   esac
   if [ "$(date +%s)" -ge "$deadline" ]; then
-    echo "${sha:0:7}: $why. CI·이미지가 아직이다, 아무것도 바꾸지 않았다(--wait로 기다릴 수 있다)"; exit 1
+    echo "${sha:0:7}: $why. CI·이미지가 아직이다, 아무것도 바꾸지 않았다(--wait로 기다릴 수 있다)"; exit 75
   fi
   echo "${sha:0:7}: $why, 30초 뒤 다시 본다"; sleep 30
 done
@@ -62,6 +63,7 @@ if [ "$stack_up" = 1 ]; then
     rev=$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$image_repo:$sha")
     [ "$rev" = "$sha" ] || { echo "받은 $image_repo:${sha:0:7}의 커밋($rev)이 ${sha:0:7}가 아니다(아무것도 바꾸지 않았다)"; exit 1; }
   fi
+  "${compose[@]}" pull -q postgres cloudflared  # 태그@digest 고정이라 이미 있으면 받지 않는다. 실패하면 git을 바꾸기 전에 멈춘다
 fi
 
 git merge --ff-only -q "$sha"
@@ -77,7 +79,6 @@ if [ "$stack_up" = 1 ]; then
     echo "백엔드는 BACKEND_TAG로 고정 중: $backend_image"
     "${compose[@]}" pull -q backend
   fi
-  "${compose[@]}" pull -q postgres cloudflared  # 태그@digest 고정이라 이미 있으면 받지 않는다
   "${compose[@]}" up -d
   # 예전 백엔드 이미지를 지운다(Watchtower --cleanup이 하던 일). 아직 쓰는 컨테이너가 있으면 지워지지 않고 넘어간다
   new_id=$(docker image inspect --format '{{.Id}}' "$backend_image")
