@@ -73,7 +73,7 @@
 | 화면 문장 | 근거 |
 |---|---|
 | 서비스 이용 기록: 시각, 경로(쿼리 제외), 응답 결과, 처리 시간, User-Agent 200자, 국가, 회원 번호 | 설계 4.1 `access_logs` 열(`at`, `path`, `status`, `duration_ms`, `ua`, `country`=`CF-IPCountry`, `user_id`는 세션이 확인된 경우만) |
-| IP 앞부분(IPv4 /24, IPv6 /48)과 열쇠를 쓴 해시, 원래 IP는 저장 안 함 | 설계 4.3(`ip_prefix`, `ip_hash`=HMAC-SHA256(`ACCESS_LOG_IP_KEY`)) |
+| IP 앞부분(IPv4 /24, IPv6 /48)과 열쇠를 쓴 해시, 원래 IP는 저장 안 함 | 설계 4.3(`ip_prefix`, `ip_hash`=HMAC-SHA256(`ACCESS_LOG_IP_KEY`에서 유도한 IP 전용 하위 키), 2026-12-21부터 이메일 해시와 하위 키를 나눔) |
 | 로그인 거절 시 이메일의 가린 값과 바꾼 값 | 설계 4.1 `event=login_denied`, `email_hash`(HMAC)와 가린 이메일을 `detail`에. 그래서 "초대 목록 밖 계정은 정보를 저장하지 않는다"를 "회원 정보를 저장하지 않는다 + 이용 기록에 남긴다"로 고쳤다 |
 | 화면 방문 기록: 페이지 경로와 들어온 사이트 도메인, 쿠키·외부 분석 도구 없음 | 설계 4.2 자체 비콘 `{path, referrer_host}`. 화면 `frontend/components/VisitBeacon.tsx`는 쿠키·브라우저 저장소를 만들지 않고 로그인 쿠키도 보내지 않는다(`credentials: "omit"`). 들어온 사이트는 첫 방문에만, 같은 사이트면 비운다 |
 | 목적: 부정 이용 방지, 보안 사고 확인, 서비스 개선(방문 통계) | 설계 4.6, 감지 규칙(5장) |
