@@ -144,12 +144,24 @@ def test_split_prompt_forbids_spoilers_and_summaries():
         assert phrase in system
 
 
+def test_split_prompt_follows_reference_hook_grammar():
+    """첫 문장·훅 제목은 단정·숫자·구체 장면을 먼저, 고민 공감형·일반론은 쓰지 않는다(docs/design/worker-llm.md 7장)."""
+    run = FakeRun(VALID_SPLIT)
+    split_shorts(SEGMENTS, run=run)
+    system = _flag(run.calls[0][0], "--system-prompt")
+    for phrase in ("뒤집는", "단정", "숫자", "구체적인 장면", "고민에 공감", "일반론", "입말 한 줄"):
+        assert phrase in system
+    # 예고편 원칙(결말·답을 밝히지 않음)은 그대로다
+    assert "결과·답·펀치라인(웃음 포인트)을 미리 말하지 않는다" in system
+
+
 def test_split_one_prompt_keeps_hook_title_rules():
     segments = [{"segment_id": "a", "start": 0, "end": 10, "text": "짧은 영상"}]
     run = FakeRun({"shorts": [{"title": "t", "hook_title": "h", "segment_ids": ["a"]}]})
     split_shorts(segments, run=run)
     system = _flag(run.calls[0][0], "--system-prompt")
     assert "펀치라인" in system
+    assert "고민에 공감하는 문구" in system and "단정" in system
 
 
 def test_split_accepts_fenced_json():

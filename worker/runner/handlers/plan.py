@@ -52,6 +52,8 @@ from stt.whisper import Word
 log = logging.getLogger(__name__)
 
 STYLE_BY_MOOD = {"serious": "full_subtitle", "fun": "highlight"}
+# 자막은 한 구절 한 줄(한글 2~6어절 안팎)로 말과 함께 자주 바꾼다. 컷 대신 글자로 리듬을 만든다(docs/design/worker-llm.md 7장)
+SUBTITLE_LINES = 1
 FILTER_BY_MOOD = {"serious": None, "fun": "warm"}  # 색감 프리셋(render/luts.py)
 STT_ARTIFACT = "analysis/stt.json"
 # 스티커 고정 자리(화면 비율, 그림 가운데)와 크기: 훅 띠(160~460px) 아래 오른쪽. 179px 그림이 y 467~646에 놓여
@@ -264,7 +266,8 @@ def handle_plan(job: Job, ctx: Context, *, run: Runner = subprocess.run) -> dict
             stt_text, words = stt.get(s.segment_id, (None, None))
             if stt_text is None or stt_text.strip() != s.text.strip():
                 words = None  # 고친 문장은 단어 시각과 맞지 않는다
-            for cue in chunk_sentence(s.text, s.start, s.end, words, emphasis=plan.emphasis.get(s.segment_id, [])):
+            for cue in chunk_sentence(s.text, s.start, s.end, words, max_lines=SUBTITLE_LINES,
+                                      emphasis=plan.emphasis.get(s.segment_id, [])):
                 # 출력 영상 기준 초. 숏폼 범위 밖으로 나간 단어 시각은 자른다
                 cue_start, cue_end = max(0.0, cue.start - start), min(length, cue.end - start)
                 if cue_end > cue_start:
