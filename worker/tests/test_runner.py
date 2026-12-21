@@ -464,3 +464,46 @@ def test_require_gpu_fails_when_cuda_cannot_be_read():
 
     with pytest.raises(ConfigError, match="확인하지 못했다"):
         require_gpu(broken, {"CUTPICK_REQUIRE_GPU": "1"})
+
+
+def test_loop_context_is_remote_and_refuses_file_urls(tmp_path):
+    from runner.io import download_source
+    secret = tmp_path / "secret.txt"
+    secret.write_text("x")
+    server = FakeServer(claims=[{**JOB, "source_url": secret.as_uri()}])
+    seen = {}
+
+    def handler(job, ctx):
+        seen["remote"] = ctx.remote
+        download_source(ctx, tmp_path / "out")
+        return {}
+
+    make_worker(server, handler).run_once()
+    body = server.body("/j1/fail")
+    assert seen == {"remote": True}
+    assert body["retryable"] is False and "UnsafeUrl" in body["error"]
+    assert not (tmp_path / "out").exists()
+
+
+def test_fail_report_drops_signed_query():
+    server = FakeServer(claims=[JOB])
+    signed = "https://acct.r2.cloudflarestorage.com/b/k?X-Amz-Credential=AKIAX&X-Amz-Signature=deadbeef"
+
+    def handler(job, ctx):
+        raise RuntimeError(f"Client error '403 Forbidden' for url '{signed}'")
+
+    make_worker(server, handler).run_once()
+    error = server.body("/j1/fail")["error"]
+    assert "deadbeef" not in error and "X-Amz" not in error and "AKIAX" not in error
+    assert "https://acct.r2.cloudflarestorage.com/b/k" in error
+
+
+@pytest.mark.parametrize("base", ["http://api.cutpick.co.kr", "http://192.168.0.10:8000", "ftp://x"])
+def test_config_refuses_plain_http_except_localhost(base):
+    with pytest.raises(ConfigError, match="https"):
+        from_env({"CUTPICK_API_BASE": base, "WORKER_TOKEN": "t"})
+
+
+@pytest.mark.parametrize("base", ["http://localhost:8001", "http://127.0.0.1:8001", "https://api.cutpick.co.kr"])
+def test_config_allows_https_and_local_http(base):
+    assert from_env({"CUTPICK_API_BASE": base, "WORKER_TOKEN": "t"}).api_base == base

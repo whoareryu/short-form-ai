@@ -1,6 +1,6 @@
 """보관 기간이 지난 기록 정리. 백업 스크립트가 백업 뒤에 부른다.
 
-방문 로그 90일(docs/design/admin-dashboard.md 4.4), 만료된 로그인 세션, 관리자 열람 기록 730일(설계 2.4), 평가 메모 90일(결정 2026-12-17).
+방문 로그 90일(docs/design/admin-dashboard.md 4.4), 만료된 로그인 세션, 관리자 열람 기록 730일(설계 2.4), 평가 메모 90일(결정 2026-12-17), 인스타 자동 응답 기록 30일.
 """
 
 from contextlib import nullcontext
@@ -11,11 +11,14 @@ from uuid import uuid4
 import pytest
 from sqlalchemy import text
 
+from apps.instagram.app.use_cases.autoreply_use_cases import DM_EVERY
 from scripts.prune_expired_records import (
+    INSTAGRAM_REPLY_DAYS,
     prune_access_logs,
     prune_admin_audit_logs,
     prune_expired_sessions,
     prune_feedback_notes,
+    prune_instagram_auto_replies,
     run,
 )
 
@@ -120,7 +123,34 @@ def test_clears_only_feedback_notes_older_than_90_days(db_session):
                                         ("old", "bad", ["boring"], None)]
 
 
-@pytest.mark.parametrize("name", ["방문 로그", "만료된 로그인 세션", "관리자 열람 기록", "평가 메모"])
+def _add_reply(db_session, source_id: str, created_at: datetime) -> None:
+    db_session.execute(text(
+        "INSERT INTO instagram_auto_replies (id, kind, source_id, sender_id, result, created_at) "
+        "VALUES (:id, 'dm', :s, 'prune-sender', 'sent', :at)"), {"id": uuid4(), "s": source_id, "at": created_at})
+
+
+def test_deletes_only_instagram_replies_older_than_30_days(db_session):
+    _add_reply(db_session, "prune-old", NOW - timedelta(days=30, seconds=1))
+    _add_reply(db_session, "prune-new", NOW - timedelta(days=29, hours=23))
+    assert prune_instagram_auto_replies(db_session, NOW) >= 1
+    left = db_session.scalars(text(
+        "SELECT source_id FROM instagram_auto_replies WHERE source_id LIKE 'prune-%'")).all()
+    assert left == ["prune-new"]
+
+
+# 메타 웹훅은 실패한 전송을 최대 36시간 동안 다시 보낸다. 그 안의 같은 source_id는 유일 키가 막는다
+META_WEBHOOK_RETRY = timedelta(hours=36)
+
+
+def test_instagram_reply_retention_outlasts_dm_window_and_webhook_retries():
+    """지운 뒤에 온 이벤트가 24시간 한 번 판정이나 source_id 중복 방지를 빠져나가지 않게 넉넉히 둔다."""
+    kept = timedelta(days=INSTAGRAM_REPLY_DAYS)
+    assert kept >= 10 * DM_EVERY
+    assert kept >= 10 * META_WEBHOOK_RETRY
+
+
+@pytest.mark.parametrize("name", ["방문 로그", "만료된 로그인 세션", "관리자 열람 기록", "평가 메모",
+                                  "인스타 자동 응답 기록"])
 def test_default_steps_cover_all_records(name):
     from scripts.prune_expired_records import STEPS
     assert name in [label for label, _, _ in STEPS]
