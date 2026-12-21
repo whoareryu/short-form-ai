@@ -3,7 +3,7 @@
 import logging
 
 import pytest
-from fastapi import FastAPI
+from fastapi import FastAPI, Response
 from fastapi.testclient import TestClient
 from pydantic import BaseModel
 
@@ -119,3 +119,67 @@ def test_preflight_rejects_other_origins(client):
     res = client.options("/echo", headers={"Origin": "https://evil.example.com", "Access-Control-Request-Method": "POST"})
     assert res.status_code == 400
     assert "access-control-allow-origin" not in res.headers
+
+
+SECURITY_HEADERS = {
+    "x-content-type-options": "nosniff",
+    "x-frame-options": "DENY",
+    "referrer-policy": "no-referrer",
+    "strict-transport-security": "max-age=63072000",
+}
+
+
+def build_header_app() -> FastAPI:
+    app = FastAPI()
+    install_http(app, SETTINGS)
+
+    @app.get("/plain")
+    def plain() -> dict:
+        return {}
+
+    @app.get("/api/v1/auth/me")
+    def me() -> dict:
+        return {}
+
+    @app.get("/api/v1/admin/stats")
+    def admin_stats() -> dict:
+        return {}
+
+    @app.get("/api/v1/admin/own")
+    def own_headers(response: Response) -> dict:
+        response.headers["Cache-Control"] = "private, max-age=5"
+        response.headers["X-Frame-Options"] = "SAMEORIGIN"
+        return {}
+
+    return app
+
+
+@pytest.mark.parametrize("path", ["/plain", "/api/v1/auth/me", "/api/v1/admin/stats", "/missing"])
+def test_security_headers_on_every_response(path):
+    res = TestClient(build_header_app()).get(path)
+    for name, value in SECURITY_HEADERS.items():
+        assert res.headers[name] == value
+
+
+def test_security_headers_on_unhandled_error():
+    res = TestClient(build_app(), raise_server_exceptions=False).get("/boom")
+    assert res.status_code == 500 and res.headers["x-frame-options"] == "DENY"
+
+
+def test_security_headers_harmless_on_local_http():
+    res = TestClient(build_header_app(), base_url="http://localhost:8000").get("/plain")
+    assert res.status_code == 200 and res.headers["strict-transport-security"] == "max-age=63072000"
+
+
+@pytest.mark.parametrize("path", ["/api/v1/auth/me", "/api/v1/admin/stats"])
+def test_private_paths_are_no_store(path):
+    assert TestClient(build_header_app()).get(path).headers["cache-control"] == "no-store"
+
+
+def test_plain_path_has_no_cache_control():
+    assert "cache-control" not in TestClient(build_header_app()).get("/plain").headers
+
+
+def test_existing_headers_are_not_overwritten():
+    res = TestClient(build_header_app()).get("/api/v1/admin/own")
+    assert res.headers["cache-control"] == "private, max-age=5" and res.headers["x-frame-options"] == "SAMEORIGIN"
