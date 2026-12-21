@@ -5,7 +5,7 @@
 2026-12-16, 개발 폴더. 법률 검토 전 초안이다.
 - 운영자 이름 "컷픽"과 문의 메일은 사용자가 정했다. 문의 메일은 임시다.
 - 예전 초안 PR #27(12-15 닫힘)을 바탕으로, 지금 코드에서 다시 확인한 사실만 화면에 적었다.
-- 시행일은 머지한 날(2026-12-16)로 넣었다. 화면에 남은 `[확인 필요]` 표시는 없다.
+- 처음 시행일은 머지한 날(2026-12-16)로 넣었다. 지금 화면의 시행일은 2026-12-21이고, 그 전 판은 화면 10절 변경 이력에 적었다(8절). 화면에 남은 `[확인 필요]` 표시는 없다.
 
 ## 1. 코드에서 확인한 사실(화면 문장의 근거)
 | 화면 문장 | 근거 |
@@ -47,7 +47,7 @@
 
 ## 4. 사람이 정하거나 확인할 것
 1. R2 버킷 위치: 사용자가 대시보드에서 Asia-Pacific (APAC)으로 확인했다(2026-12-16). Cloudflare는 APAC 안의 국가를 공개하지 않아, 제28조의8 제2항 2호의 "국가" 기재로 충분한지는 법률 확인이 필요하다.
-2. 시행일: 2026-12-16(사용자 승인으로 머지하는 날 넣음)
+2. 시행일: 처음 2026-12-16(사용자 승인으로 머지하는 날 넣음). 이후 판은 12-17, 12-18, 2026-12-21(8절)
 3. `backend/scripts/setup_r2_bucket.py`의 14일 삭제 규칙이 운영 버킷에 실제로 적용됐는지(저장소로는 확인할 수 없다)
 4. 운영 `CUTPICK_LLM_ROUTE` 값. 화면은 다른 단계도 갈 수 있다고 넓게 고지했다
 5. Vercel 요금제(런타임 로그 보관 기간이 달라진다)
@@ -92,3 +92,20 @@
 | 3절 관리자 열람 기록: 2년(법정 최소 1년), 지나면 매일 백업 뒤 자동 삭제. 7절도 "최소 2년"을 "2년"으로 | `prune_admin_audit_logs`가 730일 넘은 행을 지운다 |
 | 5절: "자동 삭제 기능은 준비 중" 두 문장을 지우고, 목록에 만료 세션·2년 지난 열람 기록 자동 삭제 추가 | 위 두 단계 |
 | 2·3절 "서버 접속 기록"을 "서버 오류 기록"으로 좁혔다(오류 내용, 재배포까지 보관). 요청마다 남는 접속 기록은 남기지 않는다고 적었다 | `--no-access-log`. 오류 로그는 남고, 요청 기록은 `access_logs`(쿼리 제외)가 맡는다 |
+
+## 8. 2026-12-21 판: 개인정보 보호법 점검에서 빠진 기재 보완
+코드에서 확인한 사실만 적었다. 보호책임자 성명·메일, DB 기록 보유기간, 탈퇴 기능, 만 14세 미만 문구, R2 국가는 사용자 결정을 기다려 바꾸지 않았다.
+
+| 화면 문장 | 근거 |
+|---|---|
+| 2절 인스타그램 자동 답장: @cutpick.ai에 키워드 댓글·DM을 보내면 자동 답장, 저장은 IGSID·댓글·메시지 id·시각·처리 결과, 본문은 저장 안 함, DM은 같은 사람에게 24시간에 한 번 | `backend/apps/instagram/adapter/outbound/orms/auto_reply_orm.py`(`kind`, `source_id`, `sender_id`, `result`, `created_at`), `backend/apps/instagram/app/use_cases/autoreply_use_cases.py`(`DM_EVERY`, 본문은 `reply_for`로 키워드만 본다), 계정 이름은 `devlog/frames.py`(`ACCOUNT`) |
+| 3·5절 인스타그램 자동 답장 기록 30일 뒤 자동 삭제 | 같은 날 백엔드 변경에서 `backend/scripts/prune_expired_records.py`에 30일 정리 단계를 넣는다(이 화면 변경과 함께 머지해야 사실이 된다) |
+| 4절 Meta: 보내는 것은 댓글 id 또는 IGSID와 답장 문구 | `backend/apps/instagram/adapter/outbound/graph/graph_message_sender.py`(`recipient`, `message.text`) |
+| 4절 Slack: 규칙 이름·등급, IP 대역, 국가, 횟수, 처음·마지막 시각, 경로 예시, 관리자 화면 주소. 원래 IP·IP 해시·이메일 없음, 6시간에 한 번 | `backend/apps/admin/app/use_cases/alert_use_cases.py`(`alert_text`, `REPEAT`), `backend/apps/admin/adapter/outbound/notify/slack_webhook_sender.py`. 경로는 `access_logs.path`(쿼리 제외) |
+| 4절 Anthropic: 기본으로 claude에 가는 단계는 `split`·`scenes`·`caption`·`diary` | `worker/llm/tasks.py`(`ROUTE_DEFAULTS`). 글 쓰기 입력은 `worker/llm/caption.py`(`ShortPosts.write`, `write_promo_post`, `write_travel_post`, `write_diary_post`: 이미지·소리 없음), 브이로그 장면 고르기 입력은 `worker/llm/diary.py` 첫 설명 |
+| 4절 알림 서비스 이름: ntfy, Discord, Slack 중 설정한 한 곳 | `scripts/notify.sh`(`CUTPICK_ALERT_URL`, `CUTPICK_ALERT_FORMAT`: plain·discord·slack) |
+| 4절 제3자 제공 없음, 가명정보 처리 없음 | 위탁 표 밖으로 개인정보를 넘기는 코드가 없다. 가명처리 기능이 없다 |
+| 2절 쿠키 거부 방법과 효과 | 로그인은 `cutpick_session`·`cutpick_oauth_*` 쿠키로만 유지한다(1절 근거) |
+| 6절 본인 확인(가입한 계정 이메일), 대리인(위임장), 처리 정지 거절 사유와 이의제기 | 개인정보 보호법 제35조~제38조. 화면에 요청 기능이 없어 메일로 받는다 |
+| 9절 대검찰청(1301, spo.go.kr), 경찰청(182, ecrm.police.go.kr) | 처리방침 작성지침의 권익침해 구제 기관 |
+| 10절 시행일 2026-12-21, 변경은 시행 7일 전 이 페이지에 알림, 변경 이력 | 이전 판 시행일은 `git log -- frontend/components/screens/PrivacyScreen.tsx`(12-16 처음, 12-17, 12-18) |
