@@ -70,6 +70,12 @@ class InMemoryUserRepository(UserRepository):
     def nickname_taken(self, key: str, except_user_id: UUID) -> bool:
         return any(u.nickname and u.nickname.key == key and u.id != except_user_id for u in self.items.values())
 
+    def delete(self, user_id: UUID) -> None:
+        self.items.pop(user_id, None)
+
+    def ids_last_login_before(self, cutoff: datetime) -> list[UUID]:
+        return [u.id for u in self.items.values() if u.last_login_at < cutoff]
+
 
 class FakeSessionStore(SessionStore):
     def __init__(self) -> None:

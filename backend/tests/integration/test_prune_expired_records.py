@@ -13,14 +13,19 @@ from sqlalchemy import text
 
 from apps.instagram.app.use_cases.autoreply_use_cases import DM_EVERY
 from scripts.prune_expired_records import (
+    INACTIVE_ACCOUNT_DAYS,
     INSTAGRAM_REPLY_DAYS,
+    PROJECT_DAYS,
     prune_access_logs,
     prune_admin_audit_logs,
     prune_expired_sessions,
     prune_feedback_notes,
+    prune_inactive_accounts,
     prune_instagram_auto_replies,
+    prune_old_projects,
     run,
 )
+from tests.integration.test_delete_user import FakePrefixes
 
 BACKEND = Path(__file__).resolve().parents[2]
 NOW = datetime(2027, 3, 31, tzinfo=UTC)
@@ -150,7 +155,7 @@ def test_instagram_reply_retention_outlasts_dm_window_and_webhook_retries():
 
 
 @pytest.mark.parametrize("name", ["방문 로그", "만료된 로그인 세션", "관리자 열람 기록", "평가 메모",
-                                  "인스타 자동 응답 기록"])
+                                  "인스타 자동 응답 기록", "프로젝트 기록", "장기 미접속 계정"])
 def test_default_steps_cover_all_records(name):
     from scripts.prune_expired_records import STEPS
     assert name in [label for label, _, _ in STEPS]
@@ -160,3 +165,77 @@ def test_backup_script_calls_prune_after_backup():
     script = (BACKEND / "scripts" / "backup_db.sh").read_text(encoding="utf-8")
     assert "python -m scripts.prune_expired_records" in script
     assert script.index("pg_dump") < script.index("scripts.prune_expired_records")
+
+
+def _project(db_session, owner, created_at: datetime, job_status: str = "succeeded"):
+    project_id = uuid4()
+    db_session.execute(text(
+        "INSERT INTO editing_projects (id, owner_id, filename, content_type, size_bytes, status, persons, "
+        "protagonist_person_ids, blur_enabled, transcript, shorts, retry_count, created_at, updated_at) "
+        "VALUES (:id, :owner, 'a.mp4', 'video/mp4', 1, 'done', '[]', '[]', false, '[{\"text\": \"받아쓰기\"}]', "
+        "'[]', 0, :at, :at)"), {"id": project_id, "owner": owner, "at": created_at})
+    db_session.execute(text(
+        "INSERT INTO editing_jobs (id, project_id, kind, status, payload, attempts, max_attempts, available_at, "
+        "created_at, updated_at) VALUES (:id, :p, 'render', :st, '{}', 1, 3, :at, :at, :at)"),
+        {"id": uuid4(), "p": project_id, "st": job_status, "at": created_at})
+    _add_feedback(db_session, "s1", "메모", created_at, project_id)
+    db_session.execute(text(
+        "INSERT INTO editing_short_downloads (project_id, short_id, count, first_at, last_at) "
+        "VALUES (:p, 's1', 1, :at, :at)"), {"p": project_id, "at": created_at})
+    return project_id
+
+
+def _rows(db_session, project_id) -> int:
+    return sum(db_session.scalar(text(f"SELECT count(*) FROM {table} WHERE {col} = :p"), {"p": project_id})
+               for table, col in (("editing_projects", "id"), ("editing_jobs", "project_id"),
+                                  ("editing_short_feedback", "project_id"),
+                                  ("editing_short_downloads", "project_id")))
+
+
+def test_deletes_projects_older_than_90_days_with_their_rows_and_files(db_session):
+    """프로젝트 기록(받아쓰기·요청문 등) 90일 보유(결정 2026-12-21). 처리 중 작업이 있으면 건너뛴다."""
+    assert PROJECT_DAYS == 90
+    owner = uuid4()
+    old = _project(db_session, owner, NOW - timedelta(days=90, seconds=1))
+    new = _project(db_session, owner, NOW - timedelta(days=89, hours=23))
+    busy = _project(db_session, owner, NOW - timedelta(days=200), job_status="running")
+    storage = FakePrefixes({f"projects/{old}/": 2, f"projects/{new}/": 1, f"projects/{busy}/": 1})
+
+    assert prune_old_projects(db_session, NOW, storage) >= 1
+
+    assert _rows(db_session, old) == 0
+    assert _rows(db_session, new) == 4 and _rows(db_session, busy) == 4
+    assert f"projects/{old}/" in storage.deleted
+    assert f"projects/{new}/" not in storage.deleted and f"projects/{busy}/" not in storage.deleted
+
+
+def _account(db_session, subject: str, last_login_at: datetime):
+    user_id = uuid4()
+    db_session.execute(text(
+        "INSERT INTO identity_users (id, provider, provider_subject, email, name, nickname, nickname_key, "
+        "created_at, last_login_at) VALUES (:id, 'google', :s, NULL, '이름', NULL, NULL, :at, :at)"),
+        {"id": user_id, "s": subject, "at": last_login_at})
+    return user_id
+
+
+def _exists(db_session, user_id) -> bool:
+    return db_session.scalar(text("SELECT count(*) FROM identity_users WHERE id = :u"), {"u": user_id}) == 1
+
+
+def test_deletes_accounts_not_logged_in_for_a_year_like_withdrawal(db_session):
+    """1년 미접속 계정 파기(결정 2026-12-21). 탈퇴와 같은 삭제를 쓰고, 처리 중 작업이 있으면 건너뛴다."""
+    assert INACTIVE_ACCOUNT_DAYS == 365
+    gone = _account(db_session, "prune-gone", NOW - timedelta(days=365, seconds=1))
+    stay = _account(db_session, "prune-stay", NOW - timedelta(days=364, hours=23))
+    busy = _account(db_session, "prune-busy", NOW - timedelta(days=400))
+    busy_project = _project(db_session, busy, NOW - timedelta(days=10), job_status="queued")
+    db_session.execute(text("INSERT INTO auth_sessions (token_hash, user_id, created_at, expires_at) "
+                            "VALUES (:t, :u, :at, :at)"), {"t": "g" * 64, "u": gone, "at": NOW})
+
+    assert prune_inactive_accounts(db_session, NOW, FakePrefixes({})) >= 1
+
+    assert not _exists(db_session, gone)
+    assert _exists(db_session, stay) and _exists(db_session, busy) and _rows(db_session, busy_project) == 4
+    assert db_session.scalar(text("SELECT count(*) FROM auth_sessions WHERE user_id = :u"), {"u": gone}) == 0
+    path = db_session.scalar(text("SELECT path FROM admin_audit_logs WHERE target = :t"), {"t": f"user:{gone}"})
+    assert path == "scripts/prune_expired_records"
