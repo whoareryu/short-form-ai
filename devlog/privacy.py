@@ -18,6 +18,8 @@ SECRET_PATTERNS = [
     re.compile(r"\b(?:sk|pk|rk)-[A-Za-z0-9_-]{8,}"),  # OpenAI·Anthropic·Stripe 꼴 키
     re.compile(r"\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,}|\bgithub_pat_[A-Za-z0-9_]{20,}"),
     re.compile(r"\bxox[abprs]-[A-Za-z0-9-]{10,}"),  # Slack
+    re.compile(r"\bEAA[A-Za-z0-9]{20,}"),  # Meta(페이스북) 접근 토큰
+    re.compile(r"\bIGAA[A-Za-z0-9]{20,}"),  # 인스타그램 접근 토큰
     re.compile(r"\bAKIA[0-9A-Z]{16}\b"),  # AWS
     re.compile(r"\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}(?:\.[A-Za-z0-9_-]+)?"),  # JWT
     re.compile(r"(?i)\bbearer\s+[A-Za-z0-9._~+/-]{8,}"),

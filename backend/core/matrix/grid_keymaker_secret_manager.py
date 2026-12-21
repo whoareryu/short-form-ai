@@ -55,7 +55,8 @@ class Settings(BaseSettings):
     admin_emails: str = ""
     # devlog 주간 보고 폴더(weekly-*.json). 운영은 읽기 전용 볼륨 /data/devlog-reports. 비우면 관리자 화면에 "연결 안 됨"
     devlog_reports_dir: str = ""
-    # 방문 로그(access_logs)·관리자 감사 로그의 ip_hash = HMAC-SHA256(이 키, IP) 앞 32자. 비우면 ip_hash를 남기지 않는다
+    # 방문 로그(access_logs)·관리자 감사 로그의 ip_hash, 로그인 거절 email_hash의 비밀. 용도별 하위 키로 나눠 쓴다
+    # (grid_operator_access_log_manager). 비우면 ip_hash를 남기지 않는다
     access_log_ip_key: SecretStr = SecretStr("")
     # 관리자 슬랙 알림(감지 높음 등급, systemd 타이머가 scripts/send_admin_alerts.py를 부른다). 슬랙 incoming webhook 주소.
     # 비우면 알림이 꺼진다. 실패 알림 CUTPICK_ALERT_URL(alerts.env)과 따로 둔다
