@@ -154,3 +154,12 @@ failed ─retry→ 실패한 단계의 상태
 - `/travel`은 DiaryScreen mode travel이 된다. 사진만이면 지금처럼 `createTravelProject`, 클립이 섞이면 `createDiaryProject`. 새 `/vlog`(mode vlog). `PhotoPromoScreen`은 `/photo` 전용으로 남는다.
 - `categories.ts`: 브이로그를 "지금 만들 수 있음"(href `/vlog`, "브이로그 만들기")으로, 여행일지 올리는 것을 "여행 사진·짧은 영상 3~20개와 짧은 메모"로.
 - 처리방침에 영상 클립 정보, 촬영 시각, 도시 이름(좌표 없음), 말소리 장면에 다른 사람 목소리가 남을 수 있다는 안내를 더한다.
+
+## 8. 보안 머리말과 CSP (2026-12-21)
+
+`frontend/next.config.ts`가 모든 응답에 `X-Frame-Options`·`X-Content-Type-Options`·`Referrer-Policy`·`Permissions-Policy`와 전체 CSP를 붙인다. CSP는 hash 방식으로 `Content-Security-Policy-Report-Only`부터 붙였고(위반은 브라우저 콘솔에만 남는다, 보고 받는 곳은 아직 없다), **2026-12-28 강제 전환 예정**이다. 전환은 `CSP_HEADER` 상수 하나를 `Content-Security-Policy`로 바꾸면 된다. 단 아래 막힌 점을 먼저 정해야 한다.
+
+- 정책: `default-src 'self'`, `script-src 'self' 'sha256-<INTRO_INIT>'`, `style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net`, `font-src 'self' https://cdn.jsdelivr.net`, `img-src 'self' blob: data: https://*.r2.cloudflarestorage.com`, `media-src 'self' blob: https://*.r2.cloudflarestorage.com`, `connect-src 'self' <NEXT_PUBLIC_API_BASE 출처> https://*.r2.cloudflarestorage.com`, `object-src 'none'`, `base-uri 'self'`, `form-action 'self'`, `frame-ancestors 'none'`.
+- 우리 인라인 스크립트는 첫 화면 `INTRO_INIT` 하나다. `components/landing/introInit.ts`의 문자열에서 빌드 때 sha256을 계산하므로 문자열을 바꾸면 hash도 따라 바뀐다.
+- `style-src 'unsafe-inline'`은 React `style` 속성(진행 막대 폭, 등장 지연 변수 등)이 많아 남긴다. 구글·카카오 로그인은 폼이 아니라 백엔드 주소로 이동이라 `form-action`에 넣지 않는다.
+- 막힌 점: Next가 페이지마다 넣는 인라인 스크립트 셋(Turbopack 청크 목록, `self.__next_f` 시작, RSC 데이터)은 빌드·페이지·요청마다 내용이 달라 hash로 미리 적을 수 없다. 지금 정책 그대로 강제하면 하이드레이션이 막혀 화면이 멈춘다. 강제 전 둘 중 하나를 고른다: (가) `proxy.ts`에서 요청마다 nonce를 만들어 넣기(모든 화면이 동적 렌더링이 되어 정적·CDN 캐시를 잃는다), (나) `script-src`를 `'self' 'unsafe-inline'`으로 두기(hash와 함께 쓰면 `'unsafe-inline'`이 무시되므로 hash는 뺀다).
