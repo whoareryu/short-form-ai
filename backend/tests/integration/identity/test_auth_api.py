@@ -9,7 +9,12 @@ from apps.identity.app.dtos.auth_dtos import ProviderProfile
 from sqlalchemy import select
 
 from apps.identity.adapter.outbound.orms.user_orm import UserOrm
-from apps.identity.dependencies.identity_dependencies import get_frontend_url, get_providers, get_token_verifiers
+from apps.identity.dependencies.identity_dependencies import (
+    get_frontend_url,
+    get_providers,
+    get_secure_cookies,
+    get_token_verifiers,
+)
 from apps.identity.domain.value_objects.provider import Provider
 from core.matrix.grid_keymaker_secret_manager import get_settings
 from core.matrix.grid_oracle_database_manager import get_session
@@ -107,6 +112,42 @@ def test_callback_failures_redirect_to_login(client, case, expected):
     assert SESSION_COOKIE not in client.cookies
     if case != "no_state_cookie":
         assert "next=/projects/x" in location
+
+
+VERIFIER_COOKIE = "cutpick_oauth_verifier"
+
+
+def test_login_sets_pkce_verifier_cookie(client, providers):
+    app.dependency_overrides[get_secure_cookies] = lambda: True
+    res = client.get(f"{AUTH}/google/login")
+    cookies = [c for c in res.headers.get_list("set-cookie") if c.startswith(VERIFIER_COOKIE + "=")]
+    assert len(cookies) == 1
+    attrs = cookies[0].lower()
+    assert "httponly" in attrs and "secure" in attrs and "samesite=lax" in attrs
+    assert "max-age=600" in attrs and "path=/api/v1/auth" in attrs
+    verifier = client.cookies.get(VERIFIER_COOKIE)
+    assert verifier and len(verifier) >= 43  # RFC 7636: 43~128자
+    assert providers[Provider.GOOGLE].verifiers == [verifier]  # 인가 주소의 code_challenge 재료
+
+
+def test_callback_sends_verifier_and_clears_cookie(client, providers):
+    state = start(client, "google")
+    verifier = client.cookies.get(VERIFIER_COOKIE)
+    res = finish(client, "google", "g", state)
+    assert res.status_code == 302 and res.headers["location"] == f"{FRONT}/"
+    assert providers[Provider.GOOGLE].verifiers == [verifier, verifier]  # 토큰 교환에 같은 값
+    cleared = [c for c in res.headers.get_list("set-cookie") if c.startswith(VERIFIER_COOKIE + "=")]
+    assert cleared and "max-age=0" in cleared[0].lower()
+    assert VERIFIER_COOKIE not in client.cookies
+
+
+def test_callback_without_verifier_fails(client, providers):
+    state = start(client, "google", "/projects/x")
+    client.cookies.delete(VERIFIER_COOKIE, path="/api/v1/auth")
+    res = finish(client, "google", "g", state)
+    assert res.headers["location"].startswith(f"{FRONT}/login?error=expired")
+    assert len(providers[Provider.GOOGLE].verifiers) == 1  # 토큰 교환을 하지 않는다
+    assert SESSION_COOKIE not in client.cookies
 
 
 def test_login_ignores_external_next(client):

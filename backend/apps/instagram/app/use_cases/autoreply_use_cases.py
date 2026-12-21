@@ -16,6 +16,7 @@ from apps.instagram.domain.entities.auto_reply import AutoReply
 from apps.instagram.domain.errors import ReplySendFailed
 from apps.instagram.domain.value_objects.reply_kind import ReplyKind
 from apps.instagram.domain.value_objects.reply_texts import ReplyTexts
+from apps.instagram.domain.value_objects.short_id import short_id
 
 DM_EVERY = timedelta(hours=24)
 logger = logging.getLogger(__name__)
@@ -64,10 +65,10 @@ class SendRepliesService(SendReplies):
             else:
                 self._sender.send_message(out.sender_id, out.text)
         except ReplySendFailed as e:
-            logger.warning("인스타 자동 응답 실패: %s %s (%s)", out.kind, out.source_id, e)
+            logger.warning("인스타 자동 응답 실패: %s %s (%s)", out.kind, short_id(out.source_id), e)
             return False
         except Exception:
-            logger.exception("인스타 자동 응답 중 예상 못 한 오류: %s %s", out.kind, out.source_id)
+            logger.exception("인스타 자동 응답 중 예상 못 한 오류: %s %s", out.kind, short_id(out.source_id))
             return False
         return True
 
@@ -85,4 +86,4 @@ class SendRepliesService(SendReplies):
                         reply.mark_failed()
                     log.update(reply)
             except Exception:
-                logger.exception("인스타 자동 응답 결과를 기록하지 못했다: %s %s", out.kind, out.source_id)
+                logger.exception("인스타 자동 응답 결과를 기록하지 못했다: %s %s", out.kind, short_id(out.source_id))

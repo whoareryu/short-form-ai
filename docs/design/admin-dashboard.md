@@ -146,6 +146,7 @@ API 요청 기록 미들웨어(`core/matrix/grid_..._access_log_manager.py`, 이
 
 ### 4.3 IP 저장 방식
 - **추천: HMAC 해시 + 잘라 저장.** `ip_hash` = HMAC-SHA256(`ACCESS_LOG_IP_KEY`, 원문 IP) 앞 32자. `ip_prefix` = IPv4는 /24(`203.0.113.0/24`), IPv6는 /48. 원문 IP는 저장하지 않는다.
+- 2026-12-21부터 용도별 하위 키를 쓴다: 하위 키 = HMAC-SHA256(`ACCESS_LOG_IP_KEY`, 라벨), `ip_hash`는 `cutpick/ip-hash/v2`, 로그인 거절 `email_hash`는 `cutpick/email-hash/v2` 라벨. 같은 값이라도 IP 해시와 이메일 해시가 달라 서로 맞춰 볼 수 없다. 새 환경 변수는 없고, 그 전 해시와는 이어지지 않는다(감지 창이 짧아 감수, 형식이 같아 버전 접두어는 두지 않는다).
 - 해시는 같은 IP의 반복을 세는 데(감지 R1~R4), 앞자리는 Cloudflare 규칙으로 대역을 막을 때 쓴다. 정확한 IP가 필요하면 Cloudflare 대시보드의 보안 이벤트에서 본다.
 - 키 없는 SHA-256은 IPv4 전체(약 43억 개)를 다 해시해 되돌릴 수 있어 쓰지 않는다. 키는 운영 `backend/.env`에만 둔다. 키를 바꾸면 이전 해시와 이어지지 않는다(감지 창이 길어야 하루라 문제없음).
 - User-Agent는 200자로 자르고 그대로 둔다(규칙 R6에 필요, 단독으로 사람을 가리키기 어렵다).

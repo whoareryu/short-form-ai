@@ -1,13 +1,14 @@
 """그래프 API로 인스타 메시지를 보낸다(Instagram API 통합 로그인 구성, 비즈니스용 Facebook 로그인).
 
 비공개 답장과 DM 모두 POST graph.facebook.com/v27.0/{IG_USER_ID}/messages, Bearer 토큰.
-토큰은 오류 메시지와 로그에 넣지 않는다. 재시도하지 않는다.
+토큰과 받는 쪽 id 원문은 오류 메시지와 로그에 넣지 않는다. 재시도하지 않는다.
 """
 
 import httpx
 
 from apps.instagram.app.ports.output.message_sender import MessageSender
 from apps.instagram.domain.errors import ReplySendFailed
+from apps.instagram.domain.value_objects.short_id import short_id
 
 GRAPH = "https://graph.facebook.com"
 VERSION = "v27.0"
@@ -34,7 +35,10 @@ class GraphMessageSender(MessageSender):
             raise ReplySendFailed(f"그래프 연결 실패({type(e).__name__})") from None
         if res.status_code != 200:
             try:
-                reason = str(res.json()["error"]["message"])[:200]
+                reason = str(res.json()["error"]["message"])
             except (ValueError, KeyError, TypeError):
                 reason = ""
+            for raw in recipient.values():  # 그래프가 받는 쪽 id를 메시지에 되돌려 줄 수 있다
+                reason = reason.replace(raw, short_id(raw))
+            reason = reason[:200]
             raise ReplySendFailed(f"그래프 응답 {res.status_code} {reason}".strip())
