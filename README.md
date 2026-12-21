@@ -60,26 +60,26 @@
 <!-- progress:start -->
 ## 진행 현황
 
-2026-12-01에 시작해 2026-12-18 기준 18일째, 머지된 PR 144개.
+2026-12-01에 시작해 2026-12-21 기준 21일째, 머지된 PR 171개.
 
-최근 7일(2026-12-12 ~ 2026-12-18) 머지된 PR 144개:
+최근 7일(2026-12-15 ~ 2026-12-21) 머지된 PR 154개:
 
-- [#146](https://github.com/whoareryu/short-form-ai/pull/146) docs: 인스타 릴스·카드뉴스 레퍼런스 분석
-- [#145](https://github.com/whoareryu/short-form-ai/pull/145) chore: README 주간 갱신을 운영 PC 사용자 타이머로 옮김
-- [#143](https://github.com/whoareryu/short-form-ai/pull/143) fix\(worker\): /video 숏폼 결과에 원본 위치·촬영 시각·챕터를 옮기지 않기
-- [#142](https://github.com/whoareryu/short-form-ai/pull/142) docs: 영상 여행일지·브이로그\(③\) 설계 문서
-- [#141](https://github.com/whoareryu/short-form-ai/pull/141) docs: README를 지금 기능에 맞게 고치고 진행 현황 매주 자동 갱신
-- [#140](https://github.com/whoareryu/short-form-ai/pull/140) feat\(frontend\): 여행일지\(사진만\) 열기 — /travel 업로드, 일기 카드, 처리방침
-- [#139](https://github.com/whoareryu/short-form-ai/pull/139) feat\(worker\): 여행일지 compose\(EXIF·도시 이름·흐림·EXIF 지움·일기\)와 음성 없는 promo\_render
-- [#138](https://github.com/whoareryu/short-form-ai/pull/138) feat\(editing\): 여행일지\(사진만\) 프로젝트 만들기·compose·렌더 payload \(백엔드\)
-- [#137](https://github.com/whoareryu/short-form-ai/pull/137) docs: 여행일지\(사진만\) 설계 문서와 진행 표
-- [#136](https://github.com/whoareryu/short-form-ai/pull/136) fix\(frontend\): 처리방침에 누구나 가입 가능하다고 안내
-- [#135](https://github.com/whoareryu/short-form-ai/pull/135) feat\(frontend\): 결과 화면에 함께 올릴 글 카드\(보기·복사·고치기\)
-- [#134](https://github.com/whoareryu/short-form-ai/pull/134) feat\(worker\): 숏폼·사진 홍보 결과에 글\(제목·캡션·해시태그\) 만들어 보내기
-- [#133](https://github.com/whoareryu/short-form-ai/pull/133) feat\(editing\): 숏폼·사진 홍보 결과에 글\(제목·캡션·해시태그\) 저장·조회·고치기
-- [#132](https://github.com/whoareryu/short-form-ai/pull/132) feat\(frontend\): 카테고리 메뉴와 첫 화면 개편\(숏폼·릴스, 마케팅 영상, 브이로그, 여행일지\)
-- [#131](https://github.com/whoareryu/short-form-ai/pull/131) feat\(devlog\): 전후 비교 릴스 다시 짜기\(첫 2초 화면 가득·숫자 대조·워터마크 확인 필수·출처는 영상 끝\)
-- 그 밖에 129개
+- [#174](https://github.com/whoareryu/short-form-ai/pull/174) feat\(devlog\): 전후 비교 릴스에 Sohee 내레이션과 배경음악 덕킹
+- [#173](https://github.com/whoareryu/short-form-ai/pull/173) feat\(instagram\): 키워드마다 다른 자동 응답 문구
+- [#172](https://github.com/whoareryu/short-form-ai/pull/172) fix\(devlog\): 카드뉴스 01·02 해시태그에 \#개발일지 넣기
+- [#171](https://github.com/whoareryu/short-form-ai/pull/171) fix\(frontend\): 약관 AI 음성 표기를 Qwen3-TTS로 맞춤
+- [#170](https://github.com/whoareryu/short-form-ai/pull/170) fix\(worker\): Qwen 음성 대체·시드 고정과 설명 릴스 reel-02~04 판정 통과
+- [#168](https://github.com/whoareryu/short-form-ai/pull/168) feat\(worker\): AI 음성 엔진을 Qwen3-TTS Sohee로 바꾸기
+- [#167](https://github.com/whoareryu/short-form-ai/pull/167) feat\(devlog\): 카드뉴스 캐러셀 게시 함수와 CLI
+- [#166](https://github.com/whoareryu/short-form-ai/pull/166) fix\(devlog\): 전후 비교 곡 테스트·크레딧을 새 배경음악 목록 구조에 맞춤
+- [#165](https://github.com/whoareryu/short-form-ai/pull/165) feat\(worker\): 서비스 배경음악 8곡 추가와 프로젝트별 돌려 쓰기, CC BY 출처 끝 카드 표기
+- [#164](https://github.com/whoareryu/short-form-ai/pull/164) feat\(devlog\): 전후 비교 릴스를 영상 자체를 즐기게 다시 짜기, 남산 타임랩스 4K 원본
+- [#163](https://github.com/whoareryu/short-form-ai/pull/163) docs: 인스타 계정 표기를 @cutpick.ai로 정리
+- [#162](https://github.com/whoareryu/short-form-ai/pull/162) feat\(devlog\): 매일 설명 릴스 루틴 — 주제 고르기·사실 대조·06:00 사용자 타이머
+- [#161](https://github.com/whoareryu/short-form-ai/pull/161) feat\(devlog\): 설명 릴스·카드뉴스 구석에 마스코트 싹둑이와 겹침 판정
+- [#160](https://github.com/whoareryu/short-form-ai/pull/160) feat\(devlog\): 마스코트 싹둑이 확정, 색을 로고 노랑·은색 날로
+- [#159](https://github.com/whoareryu/short-form-ai/pull/159) feat\(devlog\): 카드뉴스 4:5와 마스코트 시안 생성기
+- 그 밖에 139개
 
 이 영역은 `harness/tools/update_readme_progress.py`가 매주 채운다(`.github/workflows/readme-weekly.yml`).
 <!-- progress:end -->
