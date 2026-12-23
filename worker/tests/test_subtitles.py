@@ -173,3 +173,17 @@ def test_chunk_last_cue_is_not_a_lone_short_word(words):
 def test_chunk_short_last_cue_stays_when_previous_has_one_word():
     cues = chunk_sentence("가나다라마바사 합니다.", 0, 2, None, max_chars=8, max_lines=1)
     assert [c.text for c in cues] == ["가나다라마바사", "합니다."]
+
+
+def test_fits_limits_lines_beyond_char_count():
+    # 화면 폭 판정(fits)을 주면 글자 수 한도 안이어도 fits가 거짓인 줄은 만들지 않는다
+    narrow = lambda s: len(s.replace(" ", "")) <= 5  # noqa: E731  가짜 폭: 띄어쓰기 뺀 5글자
+    cues = chunk_sentence(TEXT, 1.0, 4.5, WORDS, max_lines=1, fits=narrow)
+    assert [c.text for c in cues] == ["그래서 제가", "회사에", "사표를", "던지고", "나왔습니다"]
+    assert all(narrow(c.text) for c in cues)
+    # 한 줄에 안 들어가는 낱말은 들어가는 만큼씩 자른다
+    (a, b) = chunk_sentence("가나다라마바사", 0.0, 7.0, None, max_lines=1, fits=narrow)
+    assert (a.text, b.text) == ("가나다라마", "바사")
+    # fits 없이는 예전처럼 글자 수만 본다
+    assert [c.text for c in chunk_sentence(TEXT, 1.0, 4.5, WORDS, max_lines=1)] == [
+        "그래서 제가 회사에 사표를", "던지고 나왔습니다"]

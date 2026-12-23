@@ -43,7 +43,7 @@ from media.probe import MediaInfo, probe
 from plan.end_card import end_card_text
 from plan.silent import MAX_SHORT, SAMPLE_FPS, candidates, extract_frames, read_samples
 from plan.subtitles import chunk_sentence
-from render.overlays import STICKER_TAGS
+from render.overlays import STICKER_TAGS, subtitle_fits
 from runner.handlers.preprocess import FACES_ARTIFACT
 from runner.io import download_source, get_artifact
 from runner.jobs import Context, Job, Retryable
@@ -52,7 +52,8 @@ from stt.whisper import Word
 log = logging.getLogger(__name__)
 
 STYLE_BY_MOOD = {"serious": "full_subtitle", "fun": "highlight"}
-# 자막은 한 구절 한 줄(한글 2~6어절 안팎)로 말과 함께 자주 바꾼다. 컷 대신 글자로 리듬을 만든다(docs/design/worker-llm.md 7장)
+# 자막은 한 구절 한 줄(한글 2~6어절 안팎)로 말과 함께 자주 바꾼다. 컷 대신 글자로 리듬을 만든다(docs/design/worker-llm.md 7장).
+# 한 줄은 16자 안이면서 렌더 글꼴로 잰 폭도 화면 안이어야 한다(subtitle_fits)
 SUBTITLE_LINES = 1
 FILTER_BY_MOOD = {"serious": None, "fun": "warm"}  # 색감 프리셋(render/luts.py)
 STT_ARTIFACT = "analysis/stt.json"
@@ -266,7 +267,7 @@ def handle_plan(job: Job, ctx: Context, *, run: Runner = subprocess.run) -> dict
             stt_text, words = stt.get(s.segment_id, (None, None))
             if stt_text is None or stt_text.strip() != s.text.strip():
                 words = None  # 고친 문장은 단어 시각과 맞지 않는다
-            for cue in chunk_sentence(s.text, s.start, s.end, words, max_lines=SUBTITLE_LINES,
+            for cue in chunk_sentence(s.text, s.start, s.end, words, max_lines=SUBTITLE_LINES, fits=subtitle_fits,
                                       emphasis=plan.emphasis.get(s.segment_id, [])):
                 # 출력 영상 기준 초. 숏폼 범위 밖으로 나간 단어 시각은 자른다
                 cue_start, cue_end = max(0.0, cue.start - start), min(length, cue.end - start)

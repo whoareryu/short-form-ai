@@ -183,3 +183,31 @@ def test_sticker_png_rejects_unknown_tag_and_missing_picture(fake_stickers, tmp_
     (fake_stickers / "fire.png").unlink()
     with pytest.raises(FileNotFoundError, match="fetch_stickers"):
         sticker_png("fire", 0.5, 0.5, 1, tmp_path / "b.png")
+
+
+@pytest.mark.parametrize("text", [
+    "그래서 제가 회사에 사표를 던지고 나왔습니다 그날 무슨 일이 있었냐면요 정말 아무도 몰랐어요",
+    "가는 식당마다 손님은 우리뿐이거나 다른 손님이 몇 명뿐이었어요",
+    "As far as I can remember, our family does not like the ocean, just like most of the Chinese people.",
+    "Kervavets offers 30km of slopes with a great mix of difficulties and 8km of black runs",
+])
+def test_plan_subtitle_chunks_render_on_one_line(text):
+    """plan이 나눈 한 줄 자막(글자 수 16 + 렌더 폭)이 한글·영어 모두 두 자막 모양에서 줄지도 접히지도 않는다."""
+    from plan.subtitles import chunk_sentence
+    from render.overlays import HIGHLIGHT_SIZE, SUB_MAX_W, _fit, subtitle_fits
+    from runner.handlers.plan import SUBTITLE_LINES
+
+    cues = chunk_sentence(text, 0.0, 20.0, None, max_lines=SUBTITLE_LINES, fits=subtitle_fits)
+    assert " ".join(c.text for c in cues) == " ".join(text.split())  # 글자를 버리지 않는다
+    for c in cues:
+        assert "\n" not in c.text
+        for size in (HIGHLIGHT_SIZE, 80):  # 하이라이트·풀자막 시작 크기
+            font, lines = _fit(c.text, SUB_MAX_W, 2, size, 48)
+            assert (lines, font.size) == ([c.text], size)
+
+
+def test_char_count_alone_wraps_korean_on_screen():
+    # 고치기 전 문제를 고정한다: 한글 16자 한 줄은 하이라이트 크기에서 화면 폭을 넘어 접힌다
+    from render.overlays import subtitle_fits
+    assert not subtitle_fits("형편이 되면 서양으로 보내고요")
+    assert subtitle_fits("형편이 되면 서양으로")

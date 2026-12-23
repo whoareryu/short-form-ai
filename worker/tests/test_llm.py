@@ -155,6 +155,18 @@ def test_split_prompt_follows_reference_hook_grammar():
     assert "결과·답·펀치라인(웃음 포인트)을 미리 말하지 않는다" in system
 
 
+def test_split_prompt_keeps_hook_title_true_to_scene_and_natural_korean():
+    """판정에서 떨어진 훅 제목(질문형 남발, 과한 단정, 장면과 안 맞음, 음차·번역투)을 막는 문장이 있다."""
+    run = FakeRun(VALID_SPLIT)
+    split_shorts(SEGMENTS, run=run)
+    system = _flag(run.calls[0][0], "--system-prompt")
+    for phrase in ("실제로 있는 사실만", "장면과 맞게", "부풀리지 않는다", "실제로 묻는 경우에만", "소리만 옮긴 말",
+                   "번역투", "한국어로 흔히 쓰는 표기", "그대로 쓰지 않는다"):
+        assert phrase in system
+    # 숏폼 1개 모드도 같은 훅 규칙을 쓴다
+    assert SPLIT_ONE_SYSTEM.count("소리만 옮긴 말") == 1
+
+
 def test_split_one_prompt_keeps_hook_title_rules():
     segments = [{"segment_id": "a", "start": 0, "end": 10, "text": "짧은 영상"}]
     run = FakeRun({"shorts": [{"title": "t", "hook_title": "h", "segment_ids": ["a"]}]})
