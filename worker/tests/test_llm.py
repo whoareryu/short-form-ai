@@ -167,6 +167,20 @@ def test_split_prompt_keeps_hook_title_true_to_scene_and_natural_korean():
     assert SPLIT_ONE_SYSTEM.count("소리만 옮긴 말") == 1
 
 
+# 소개 화면 결과물 원본(서핑·스키·시안, docs/review-verification/landing-showcase.md)에서 나온 문구·사실.
+# 프롬프트에 들어가면 그 원본으로 다시 만든 결과가 정답을 베낄 수 있다.
+SHOWCASE_LEAKS = ("정상에서 슬로프 맨 아래까지 내려가요", "가는 식당마다 텅 비어 있었어요", "새벽 6시부터 현지인이 찾는 후라탕",
+                  "푹 조린 돼지고기를 넣은 중국식 버거", "서프 범", "로컬들", "후라탕", "로우자모", "521m", "크르바베츠",
+                  "슬로베니아", "시안", "서핑", "스키", "식당마다", "우리뿐", "중국식")
+
+
+@pytest.mark.parametrize("name", ["SPLIT_SYSTEM", "SPLIT_ONE_SYSTEM"])
+def test_split_prompt_has_no_showcase_source_phrases(name):
+    import llm.tasks
+    system = getattr(llm.tasks, name)
+    assert [w for w in SHOWCASE_LEAKS if w in system] == []
+
+
 def test_split_one_prompt_keeps_hook_title_rules():
     segments = [{"segment_id": "a", "start": 0, "end": 10, "text": "짧은 영상"}]
     run = FakeRun({"shorts": [{"title": "t", "hook_title": "h", "segment_ids": ["a"]}]})
