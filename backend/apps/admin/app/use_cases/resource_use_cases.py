@@ -1,13 +1,18 @@
 """리소스·할당량 유스케이스. 열 때마다 읽고, 항목마다 따로 실패한다.
 
-외부 호출(서버 CPU 측정, R2 목록, 그래프 API)은 스레드에서 함께 돌리고 deadline_seconds까지만 기다린다.
-늦은 항목은 "측정 중"으로 내보내고, 스레드는 계속 돌아 어댑터의 캐시를 채운다(다음에 열면 나온다).
-DB 항목은 요청 세션이 스레드 안전하지 않아 요청 스레드에서 읽는다.
+외부 호출(서버 CPU 측정, R2 목록, 그래프 API)은 모듈 공용 daemon 풀에서 함께 돌리고 deadline_seconds까지만 기다린다.
+늦은 항목은 "측정 중"으로 내보내고, 작업은 계속 돌아 어댑터의 캐시를 채운다(다음에 열면 나온다).
+풀 스레드는 daemon이라 서버 종료를 늦추지 않는다. 어댑터 캐시가 겹친 측정을 막아 풀이 오래 막히지 않는다.
+DB 항목은 요청 세션이 스레드 안전하지 않아 요청 스레드에서 읽는다(항목 격리는 어댑터의 savepoint).
+항목이 실패하면 항목 이름과 예외 종류 이름만 경고로 남긴다(메시지에 비밀이 섞일 수 있다).
 """
 
+import logging
+import queue
+import threading
 import time
 from collections.abc import Callable
-from concurrent.futures import Future, ThreadPoolExecutor
+from concurrent.futures import Future
 from concurrent.futures import TimeoutError as FutureTimeout
 from datetime import date, datetime, time as day_time, timedelta
 from typing import TypeVar
@@ -41,6 +46,7 @@ from apps.admin.domain.value_objects.report_range import SERVICE_TZ
 from apps.admin.domain.value_objects.security_rules import R2_REQUESTS, R2_WINDOW, RULES
 
 T = TypeVar("T")
+logger = logging.getLogger(__name__)
 
 DEADLINE_SECONDS = 1.5  # 외부 항목을 기다리는 최대 시간(응답 전체 1~2초 목표)
 TOP_IPS = 10
@@ -58,25 +64,59 @@ FIXED_LIMITS = (
 )
 
 
-def _error(e: Exception) -> str:
+class _DaemonPool:
+    """작은 공용 풀. 표준 ThreadPoolExecutor는 종료 때 작업을 기다리므로 daemon 스레드로 따로 둔다."""
+
+    def __init__(self, workers: int) -> None:
+        self._workers = workers
+        self._jobs: queue.SimpleQueue[tuple[Future, Callable[[], object]]] = queue.SimpleQueue()
+        self._lock = threading.Lock()
+        self._started = False
+
+    def submit(self, fn: Callable[[], T]) -> "Future[T]":
+        with self._lock:
+            if not self._started:
+                for i in range(self._workers):
+                    threading.Thread(target=self._work, name=f"admin-resources-{i}", daemon=True).start()
+                self._started = True
+        future: Future[T] = Future()
+        self._jobs.put((future, fn))
+        return future
+
+    def _work(self) -> None:
+        while True:
+            future, fn = self._jobs.get()
+            if not future.set_running_or_notify_cancel():
+                continue
+            try:
+                future.set_result(fn())
+            except BaseException as e:  # noqa: BLE001  기다리는 쪽에 넘긴다
+                future.set_exception(e)
+
+
+_POOL = _DaemonPool(workers=4)
+
+
+def _error(name: str, e: Exception) -> str:
     """알려진 오류는 그 글을, 모르는 오류는 종류 이름만(메시지에 비밀이 섞일 수 있다)."""
+    logger.warning("관리자 리소스 항목 실패: %s(%s)", name, type(e).__name__)
     return str(e) if isinstance(e, ResourceUnavailable) else f"측정 실패({type(e).__name__})"
 
 
-def _run(read: Callable[[], T]) -> Section[T]:
+def _run(name: str, read: Callable[[], T]) -> Section[T]:
     try:
         return Section(data=read())
     except Exception as e:  # noqa: BLE001  항목 하나가 응답 전체를 깨지 않게
-        return Section(error=_error(e))
+        return Section(error=_error(name, e))
 
 
-def _wait(future: Future, deadline: float) -> Section:
+def _wait(name: str, future: Future, deadline: float) -> Section:
     try:
         return Section(data=future.result(timeout=max(0.0, deadline - time.monotonic())))
     except FutureTimeout:
         return Section(error=SLOW_ERROR)
     except Exception as e:  # noqa: BLE001
-        return Section(error=_error(e))
+        return Section(error=_error(name, e))
 
 
 def _percent(part: float, whole: float) -> float:
@@ -100,20 +140,16 @@ class GetResourcesService(GetResources):
     def execute(self) -> ResourcesReport:
         now = self._clock.now()
         deadline = time.monotonic() + self._deadline_seconds
-        pool = ThreadPoolExecutor(max_workers=3, thread_name_prefix="admin-resources")
-        try:
-            server_f = pool.submit(self._server.snapshot)
-            storage_f = pool.submit(self._storage.usage)
-            graph_f = pool.submit(self._graph.usage)
-            worker = _run(lambda: self._worker(now))
-            queue = _run(lambda: self._queue(now))
-            llm = _run(lambda: self._llm(now))
-            ip_traffic = _run(lambda: self._ip_traffic(now))
-            server = _wait(server_f, deadline)
-            storage_raw = _wait(storage_f, deadline)
-            graph = _wait(graph_f, deadline)
-        finally:
-            pool.shutdown(wait=False)  # 늦은 스레드는 끝까지 돌아 캐시를 채운다
+        server_f = _POOL.submit(self._server.snapshot)
+        storage_f = _POOL.submit(self._storage.usage)
+        graph_f = _POOL.submit(self._graph.usage)
+        worker = _run("worker", lambda: self._worker(now))
+        jobs = _run("queue", lambda: self._queue(now))
+        llm = _run("llm", lambda: self._llm(now))
+        ip_traffic = _run("ip_traffic", lambda: self._ip_traffic(now))
+        server = _wait("server", server_f, deadline)
+        storage_raw = _wait("storage", storage_f, deadline)
+        graph = _wait("instagram", graph_f, deadline)
         storage = Section[StorageReport](error=storage_raw.error)
         if storage_raw.data is not None:
             u = storage_raw.data
@@ -121,8 +157,8 @@ class GetResourcesService(GetResources):
                 **u.model_dump(), free_limit_bytes=limits.R2_FREE_STORAGE_BYTES,
                 free_limit_percent=_percent(u.bytes, limits.R2_FREE_STORAGE_BYTES)))
         return ResourcesReport(
-            generated_at=now, server=server, worker=worker, queue=queue, storage=storage, llm=llm,
-            instagram=_run(lambda: self._instagram(now, graph)), ip_traffic=ip_traffic,
+            generated_at=now, server=server, worker=worker, queue=jobs, storage=storage, llm=llm,
+            instagram=_run("instagram", lambda: self._instagram(now, graph)), ip_traffic=ip_traffic,
             fixed_limits=list(FIXED_LIMITS),
         )
 

@@ -244,3 +244,10 @@ def test_slow_external_section_does_not_block_response():
 def test_token_days_left_bounds(issued, left):
     s = ResourceSettings(llm_monthly_budget_usd=None, ig_token_issued=issued, worker_alive_seconds=600)
     assert service(settings=s).execute().instagram.data.token_days_left == left
+
+
+def test_failed_section_logs_name_and_type_only(caplog):
+    service(server=Broken(RuntimeError(SECRET)), graph=Broken(ResourceUnavailable(f"거절 {SECRET}"))).execute()
+    assert "server" in caplog.text and "RuntimeError" in caplog.text
+    assert "instagram" in caplog.text and "ResourceUnavailable" in caplog.text
+    assert SECRET not in caplog.text

@@ -78,9 +78,10 @@ class SqlAccessLogReader(AccessLogReader, TopIpReader):
     def top_ips(self, since: datetime, limit: int) -> list[IpCount]:
         c = _logs.c
         n = func.count()
-        rows = self._session.execute(
-            select(c.ip_hash, c.ip_prefix, n)
-            .where(c.at >= since, (c.ip_hash.is_not(None)) | (c.ip_prefix.is_not(None)))
-            .group_by(c.ip_hash, c.ip_prefix).order_by(desc(n), c.ip_hash, c.ip_prefix).limit(limit)
-        )
+        with self._session.begin_nested():  # 리소스 화면의 항목 격리(실패해도 요청 트랜잭션이 산다)
+            rows = self._session.execute(
+                select(c.ip_hash, c.ip_prefix, n)
+                .where(c.at >= since, (c.ip_hash.is_not(None)) | (c.ip_prefix.is_not(None)))
+                .group_by(c.ip_hash, c.ip_prefix).order_by(desc(n), c.ip_hash, c.ip_prefix).limit(limit)
+            ).all()
         return [IpCount(ip_hash=h, ip_prefix=p, requests=k) for h, p, k in rows]

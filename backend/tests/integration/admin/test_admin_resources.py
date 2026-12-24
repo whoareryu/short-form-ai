@@ -1,23 +1,29 @@
 """리소스·할당량 API와 어댑터. DB는 실제 마이그레이션 뒤 스키마, 외부(R2·그래프)는 가짜 클라이언트로."""
 
 import json
+import threading
+import time
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 import httpx
 import pytest
 from botocore.exceptions import ClientError
+from sqlalchemy import column, table
 
 from apps.admin.adapter.outbound.cache.ttl_cache import TtlCache
 from apps.admin.adapter.outbound.graph.graph_usage_reader import GraphApiUsageReader
 from apps.admin.adapter.outbound.readers.sql_access_log_reader import SqlAccessLogReader
+from apps.admin.adapter.outbound.readers import sql_job_queue_reader
 from apps.admin.adapter.outbound.readers.sql_job_queue_reader import SqlJobQueueReader
+from apps.admin.adapter.outbound.readers.sql_llm_cost_reader import SqlLlmCostReader
 from apps.admin.adapter.outbound.storage.r2_storage_usage_reader import R2StorageUsageReader
 from apps.admin.adapter.outbound.system.psutil_server_probe import PsutilServerProbe
-from apps.admin.app.dtos.resource_dtos import GraphUsage, StorageUsage
+from apps.admin.app.dtos.resource_dtos import GraphUsage, ResourceSettings, StorageUsage
 from apps.admin.app.ports.output.clock import Clock
 from apps.admin.app.ports.output.graph_usage_reader import GraphUsageReader
 from apps.admin.app.ports.output.storage_usage_reader import StorageUsageReader
+from apps.admin.app.use_cases.resource_use_cases import GetResourcesService
 from apps.admin.dependencies import admin_dependencies as deps
 from apps.admin.domain.errors import ResourceUnavailable
 from apps.editing.adapter.outbound.orms.job_orm import JobOrm
@@ -37,17 +43,76 @@ class FixedClock(Clock):
 # --- 어댑터 ---
 
 
+class Spawned:
+    """뒤에서 새로 재기를 바로 돌리지 않고 모아 두었다가 테스트가 부른다."""
+
+    def __init__(self) -> None:
+        self.jobs: list = []
+
+    def __call__(self, job) -> None:
+        self.jobs.append(job)
+
+    def run(self) -> None:
+        jobs, self.jobs = self.jobs, []
+        for job in jobs:
+            job()
+
+
+def fail():
+    raise RuntimeError("x")
+
+
 def test_ttl_cache_keeps_value_until_ttl_and_does_not_keep_errors():
-    t = [0.0]
-    cache = TtlCache(ttl_seconds=300, now=lambda: t[0])
-    calls = []
-    assert cache.get(lambda: calls.append(1) or "a") == "a"
-    t[0] = 299
-    assert cache.get(lambda: calls.append(1) or "b") == "a" and len(calls) == 1
-    t[0] = 301
+    t, spawned = [0.0], Spawned()
+    cache = TtlCache(ttl_seconds=300, now=lambda: t[0], spawn=spawned)
     with pytest.raises(RuntimeError):
-        cache.get(lambda: (_ for _ in ()).throw(RuntimeError("x")))
-    assert cache.get(lambda: "c") == "c"
+        cache.get(fail)  # 첫 측정 실패는 그대로 올라가고 남지 않는다
+    assert cache.get(lambda: "a") == "a"
+    t[0] = 299
+    assert cache.get(lambda: "b") == "a" and spawned.jobs == []
+
+
+def test_ttl_cache_serves_stale_value_while_refreshing_in_background():
+    t, spawned = [0.0], Spawned()
+    cache = TtlCache(ttl_seconds=300, now=lambda: t[0], spawn=spawned)
+    cache.get(lambda: "a")
+    t[0] = 301
+    assert cache.get(lambda: "b") == "a"  # 만료돼도 지난 값을 바로 준다
+    assert cache.get(lambda: "c") == "a" and len(spawned.jobs) == 1  # 새로 재기는 하나만
+    spawned.run()
+    assert cache.get(lambda: "d") == "b"
+
+
+def test_ttl_cache_keeps_stale_value_when_refresh_fails(caplog):
+    t, spawned = [0.0], Spawned()
+    cache = TtlCache(ttl_seconds=300, now=lambda: t[0], spawn=spawned)
+    cache.get(lambda: "a")
+    t[0] = 301
+    assert cache.get(fail) == "a"
+    spawned.run()
+    assert cache.get(lambda: "b") == "a" and len(spawned.jobs) == 1  # 실패 뒤 다시 재기를 건다
+    assert "RuntimeError" in caplog.text
+
+
+def test_ttl_cache_does_not_wait_for_running_first_measure():
+    cache = TtlCache(ttl_seconds=300)
+    started, release = threading.Event(), threading.Event()
+
+    def slow():
+        started.set()
+        release.wait(5)
+        return "a"
+
+    first = threading.Thread(target=lambda: cache.get(slow))
+    first.start()
+    started.wait(5)
+    t0 = time.monotonic()
+    with pytest.raises(ResourceUnavailable, match="측정 중"):
+        cache.get(lambda: "b")
+    assert time.monotonic() - t0 < 0.5
+    release.set()
+    first.join(5)
+    assert cache.get(lambda: "c") == "a"
 
 
 class FakeS3:
@@ -196,6 +261,23 @@ def test_top_ips_by_hash_then_prefix(db_session):
     top = SqlAccessLogReader(db_session).top_ips(since, 10)
     assert [(c.ip_hash, c.ip_prefix, c.requests) for c in top] == [
         ("a" * 32, "203.0.113.0/24", 3), (None, "198.51.100.0/24", 1)]
+
+
+def test_db_sections_fail_alone_on_real_db(db_session, jobs, monkeypatch, caplog):
+    """한 항목의 질의가 실패해도 같은 세션의 다른 항목은 산다(어댑터가 읽기마다 savepoint를 둔다)."""
+    missing = table("no_such_editing_jobs", *[column(c.name, c.type) for c in sql_job_queue_reader.jobs.c])
+    monkeypatch.setattr(sql_job_queue_reader, "jobs", missing)
+    monkeypatch.setattr(sql_job_queue_reader, "_RUNNING", missing.c.status == "running")
+    report = GetResourcesService(
+        server=PsutilServerProbe(cpu_interval=0.01), storage=StubStorage(), graph=RejectedGraph(),
+        jobs=SqlJobQueueReader(db_session), ips=SqlAccessLogReader(db_session), costs=SqlLlmCostReader(db_session),
+        clock=FixedClock(),
+        settings=ResourceSettings(llm_monthly_budget_usd=None, ig_token_issued="", worker_alive_seconds=600),
+    ).execute()
+    assert report.queue.error == "측정 실패(ProgrammingError)" and report.worker.error == "측정 실패(ProgrammingError)"
+    assert report.llm.error is None and report.ip_traffic.error is None and report.llm.data is not None
+    assert "queue" in caplog.text and "ProgrammingError" in caplog.text and "no_such_editing_jobs" not in caplog.text
+    assert db_session.query(JobOrm).count() == 4  # 요청 트랜잭션은 깨지지 않았다
 
 
 # --- API ---

@@ -2,6 +2,7 @@
 
 관리 BC만의 예외다(docs/ARCHITECTURE.md 4절). 작업자 흔적은 claim(claimed_at), heartbeat(running 작업의 updated_at),
 성공 보고(succeeded 작업의 updated_at)뿐이다. 빈 폴링은 어디에도 남지 않는다.
+읽기마다 savepoint를 둔다: 한 질의가 실패해도 요청 트랜잭션이 깨지지 않아 같은 세션의 다른 항목은 읽힌다.
 """
 
 from datetime import datetime
@@ -21,13 +22,19 @@ class SqlJobQueueReader(JobQueueReader):
         self._session = session
 
     def status_counts(self) -> dict[str, int]:
-        rows = self._session.execute(select(jobs.c.status, func.count()).group_by(jobs.c.status))
+        with self._session.begin_nested():
+            rows = self._session.execute(select(jobs.c.status, func.count()).group_by(jobs.c.status)).all()
         return {status: n for status, n in rows}
 
     def oldest_queued_created_at(self) -> datetime | None:
-        return self._session.scalar(select(func.min(jobs.c.created_at)).where(jobs.c.status == "queued"))
+        with self._session.begin_nested():
+            return self._session.scalar(select(func.min(jobs.c.created_at)).where(jobs.c.status == "queued"))
 
     def worker_activity(self) -> WorkerActivity:
+        with self._session.begin_nested():
+            return self._worker_activity()
+
+    def _worker_activity(self) -> WorkerActivity:
         c = jobs.c
         claimed, heartbeat, finished, running, live = self._session.execute(select(
             func.max(c.claimed_at),
