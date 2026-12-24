@@ -50,6 +50,7 @@ const NAV = [
   { href: "/admin/insights", label: "인사이트" },
   { href: "/admin/visits", label: "방문" },
   { href: "/admin/security", label: "감지" },
+  { href: "/admin/resources", label: "리소스" },
   { href: "/admin/agents", label: "에이전트" },
   { href: "/admin/plan", label: "기획" },
 ] as const;

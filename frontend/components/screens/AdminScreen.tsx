@@ -9,6 +9,7 @@ const SECTIONS = [
   { href: "/admin/insights", title: "인사이트", text: "가입 추이, 프로젝트·작업 수, 단계별 성공·실패, 대기·처리 시간, 주간 보고." },
   { href: "/admin/visits", title: "방문", text: "일별 화면 방문과 API 요청, 많이 본 화면, 들어온 곳, 국가." },
   { href: "/admin/security", title: "감지", text: "부적절한 접근을 숫자 규칙으로 찾아 보여 줘요. 막는 것은 Cloudflare에서 직접 해요." },
+  { href: "/admin/resources", title: "리소스", text: "서버 CPU·메모리·디스크, GPU 작업자, 작업 대기열, R2 용량, LLM·인스타 할당량, IP별 요청을 열 때마다 새로 읽어요." },
   { href: "/admin/agents", title: "에이전트 맵", text: "개발 에이전트와 서브에이전트, 가드레일 훅, 매일 도는 자동 루틴, 서비스 런타임 흐름을 그림으로 봐요." },
   { href: "/admin/plan", title: "기획·기능 현황", text: "기획 단계별 진행률과 지금까지 만든 기능을 영역·상태·근거 PR과 함께 표로 봐요." },
 ];
