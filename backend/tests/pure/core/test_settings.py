@@ -60,3 +60,12 @@ def test_google_app_client_ids_are_a_comma_list():
     assert settings.google_app_client_id_list == ["web.apps.googleusercontent.com", "ios.apps.googleusercontent.com"]
     assert Settings(_env_file=None).google_app_client_id_list == []
     assert Settings(_env_file=None).kakao_app_id == ""
+
+
+def test_llm_monthly_budget_blank_is_none(monkeypatch):
+    """.env.example처럼 빈 값(LLM_MONTHLY_BUDGET_USD=)이어도 서버가 뜬다."""
+    monkeypatch.setenv("LLM_MONTHLY_BUDGET_USD", "")
+    assert Settings(_env_file=None).llm_monthly_budget_usd is None
+    assert Settings(llm_monthly_budget_usd="12.5").llm_monthly_budget_usd == 12.5
+    with pytest.raises(ValidationError):
+        Settings(llm_monthly_budget_usd=0)
