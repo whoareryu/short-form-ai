@@ -36,6 +36,17 @@ def music_recent(tmp_path, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def stranger_face_block_off(monkeypatch):
+    """얼굴 막기(카드 재생성 전용)는 기본값인 꺼짐으로 돈다. 막기 테스트는 `block_stranger_faces`로 켠다."""
+    monkeypatch.delenv("CUTPICK_BLOCK_STRANGER_FACE", raising=False)
+
+
+@pytest.fixture
+def block_stranger_faces(monkeypatch):
+    monkeypatch.setenv("CUTPICK_BLOCK_STRANGER_FACE", "1")
+
+
+@pytest.fixture(autouse=True)
 def llm_route(monkeypatch):
     """가짜 claude 실행기 테스트가 실제 로컬 Ollama를 부르지 않게 모든 작업을 claude로 보낸다.
 

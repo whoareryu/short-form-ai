@@ -114,7 +114,7 @@ def assert_subtitles_inside(edl):
     length = output_length(edl)
     for cue in edl["subtitles"]:
         assert 0 <= cue["start"] < cue["end"] <= length + 1e-6
-        assert len(cue["text"].split("\n")) <= 2
+        assert "\n" not in cue["text"]  # 자막은 한 구절 한 줄(SUBTITLE_LINES)
         assert all(w in cue["text"] for w in cue["emphasis_words"])
         times = cue["word_times"]
         assert len(times) == len(cue["text"].split())
@@ -136,17 +136,18 @@ def test_plan_handler_builds_marketing_edl(store):
     assert edl["filter"] == "warm"  # fun은 따뜻한 LUT(docs/design/worker-style-assets.md 5장)
     assert_subtitles_inside(edl)
     subs = edl["subtitles"]
-    # 고치지 않은 s0는 단어 시각(출력 기준 초)을 쓰고 강조 단어가 들어간다
-    assert subs[0]["text"] == "그래서 제가 회사에 사표를\n던지고 나왔습니다"
-    assert (subs[0]["start"], subs[0]["end"]) == (0.0, pytest.approx(5.8))
+    # 고치지 않은 s0는 단어 시각(출력 기준 초)을 쓰고 강조 단어가 들어간다. 한 줄 구절 두 개로 나뉜다
+    assert [s["text"] for s in subs[:2]] == ["그래서 제가 회사에 사표를", "던지고 나왔습니다"]
+    assert (subs[0]["start"], subs[0]["end"]) == (0.0, pytest.approx(3.0))
+    assert (subs[1]["start"], subs[1]["end"]) == (pytest.approx(3.1), pytest.approx(5.8))
     assert subs[0]["emphasis_words"] == ["사표를"]
     # 낱말 시각도 출력 기준 초로 옮긴다(하이라이트 자막용)
-    flat = [t for pair in subs[0]["word_times"] for t in pair]
+    flat = [t for s in subs[:2] for pair in s["word_times"] for t in pair]
     assert flat == pytest.approx([0.0, 0.6, 0.7, 1.2, 1.3, 2.0, 2.1, 3.0, 3.1, 4.0, 4.1, 5.8])
     # 고친 s1은 stt 원문과 달라 문장 시간 범위를 글자 비율로 나눈다
-    assert subs[1]["text"] == "그날 무슨 일이 있었냐면요"
-    assert (subs[1]["start"], subs[1]["end"]) == (6.5, 17.0)
-    assert len(subs) == 2
+    assert subs[2]["text"] == "그날 무슨 일이 있었냐면요"
+    assert (subs[2]["start"], subs[2]["end"]) == (6.5, 17.0)
+    assert len(subs) == 3
 
     edl2 = second["edl"]
     assert_subtitles_inside(edl2)
@@ -193,7 +194,9 @@ def test_missing_stt_splits_every_sentence_by_chars(store):
     result = run_plan({"media_kind": "speech", "transcript": TRANSCRIPT}, FakeRun(SPEECH, SPLIT, {"mood": "fun"}, *NO_STICKERS), store)
     edl = result["shorts"][0]["edl"]
     assert_subtitles_inside(edl)
-    assert [(s["start"], s["end"]) for s in edl["subtitles"]] == [(0.0, 6.0), (6.5, 17.0)]  # 문장 시간 그대로
+    # 문장 시간 그대로(s0는 한 줄 구절 두 개로 나뉘고 문장 끝 6.0초에서 끝난다)
+    spans = [(s["start"], s["end"]) for s in edl["subtitles"]]
+    assert len(spans) == 3 and spans[0][0] == 0.0 and spans[1][1] == 6.0 and spans[2] == (6.5, 17.0)
     assert edl["end_card"] == "전체 영상이 궁금하다면"  # end_card가 없는 옛 payload
 
 
@@ -236,7 +239,7 @@ def test_word_running_past_sentence_end_does_not_overlap_next(store):
     data["segments"][0]["words"][-1]["end"] = 18.5  # s0(끝 16.0)의 마지막 단어가 s1 시작(16.5)을 넘는다
     write_stt(store, data)
     subs = run_plan(PAYLOAD, FakeRun(SPEECH, SPLIT, {"mood": "fun"}, *NO_STICKERS), store)["shorts"][0]["edl"]["subtitles"]
-    assert subs[0]["end"] == 6.0
+    assert subs[1]["end"] == 6.0  # s0의 마지막 구절(한 줄 자막이라 s0는 두 조각)
     assert all(a["end"] <= b["start"] for a, b in zip(subs, subs[1:]))
 
 
@@ -372,7 +375,8 @@ import re  # noqa: E402
 from pathlib import Path  # noqa: E402
 
 from llm.tasks import ONE_SHORT_NOTE, SHORT_SILENT_NOTE, PromptNote, Segment  # noqa: E402
-from runner.handlers.plan import on_screen_share  # noqa: E402
+from llm import LlmOutputError  # noqa: E402
+from runner.handlers.plan import close_up_share, on_screen_share, stranger_face_share  # noqa: E402
 
 SPEC = Path(__file__).resolve().parents[2] / "docs" / "spec" / "job-results.schema.json"
 PROMPT = "웃긴 장면만 30초로 김철수 나오게"
@@ -456,14 +460,21 @@ def test_plan_silent_fallback_passes_prompt_to_scenes(store):
     assert result["prompt_note"] == NOTE
 
 
-PARTIAL_FACES = {"version": 1, "sample_fps": 5, "tracks": [
-    # 주인공 p1은 10~13초에만, 다른 사람 p2는 내내 보인다
-    {"track_id": "t1", "person_id": "p1", "boxes": [[10 + k / 5, 0.25, 0.2, 0.1, 0.3] for k in range(16)]},
-    {"track_id": "t2", "person_id": "p2", "boxes": [[k / 5, 0.6, 0.2, 0.1, 0.3] for k in range(301)]},
-    # 이름 없는 잘린 얼굴(near_person_id)도 주인공으로 친다(계약 3장), 30~34초
-    {"track_id": "t3", "person_id": None, "near_person_id": "p1",
-     "boxes": [[30 + k / 5, 0.25, 0.2, 0.1, 0.3] for k in range(21)]},
-]}
+def _partial_faces(height):
+    return {"version": 1, "sample_fps": 5, "tracks": [
+        # 주인공 p1은 10~13초에만, 다른 사람 p2는 내내 보인다
+        {"track_id": "t1", "person_id": "p1", "boxes": [[10 + k / 5, 0.25, 0.2, 0.1, height] for k in range(16)]},
+        {"track_id": "t2", "person_id": "p2", "boxes": [[k / 5, 0.6, 0.2, 0.1, height] for k in range(301)]},
+        # 이름 없는 잘린 얼굴(near_person_id)도 주인공으로 친다(계약 3장), 30~34초
+        {"track_id": "t3", "person_id": None, "near_person_id": "p1",
+         "boxes": [[30 + k / 5, 0.25, 0.2, 0.1, height] for k in range(21)]},
+    ]}
+
+
+# on_screen 테스트용: 얼굴이 작아(높이 0.1) 큰 얼굴 막기·클로즈업에 걸리지 않는다
+PARTIAL_FACES = _partial_faces(0.1)
+# 같은 시간선에 얼굴이 크다(높이 0.3, 큰 얼굴 기준 0.15·클로즈업 기준 0.25 이상)
+BIG_FACES = _partial_faces(0.3)
 
 
 def test_on_screen_share_from_faces(store):
@@ -482,6 +493,81 @@ def test_on_screen_share_from_faces(store):
     assert [(r["segment_id"], r["on_screen"]) for r in rows] == [("s0", 0.53), ("s1", 0.0), ("s2", 0.53), ("s3", 0.0)]
     # 얼굴 데이터는 비율 숫자만 간다(상자 좌표 없음)
     assert "0.25" not in fake.prompts[1] and "boxes" not in fake.prompts[1]
+
+
+def test_stranger_face_share_from_faces():
+    segments = [Segment(**s) for s in TRANSCRIPT if s["text"].strip()]
+    # 주인공 p1을 정하면 내내 크게(높이 0.3) 보이는 p2가 낯선 얼굴이고, p1의 잘린 얼굴 t3은 빼고 센다
+    assert stranger_face_share(BIG_FACES, segments, ["p1"]) == {"s0": 1.0, "s1": 1.0, "s2": 1.0, "s3": 1.0}
+    # 주인공을 정하지 않으면 가장 오래 나온 p2를 주인공으로 친다. p1(10~13초)과 이름 없는 t3(30~34초)이 낯선 얼굴
+    assert stranger_face_share(BIG_FACES, segments, []) == {"s0": 0.53, "s1": 0.0, "s2": 0.53, "s3": 0.0}
+    # 작은 얼굴(높이 0.15 미만)은 세지 않는다
+    assert set(stranger_face_share(PARTIAL_FACES, segments, []).values()) == {0.0}
+
+
+def test_close_up_share_counts_anyone_with_big_face():
+    segments = [Segment(**s) for s in TRANSCRIPT if s["text"].strip()]
+    # 주인공이든 아니든 높이 0.25 이상이면 센다(p2가 내내 높이 0.3)
+    assert close_up_share(BIG_FACES, segments) == {"s0": 1.0, "s1": 1.0, "s2": 1.0, "s3": 1.0}
+    assert set(close_up_share(PARTIAL_FACES, segments).values()) == {0.0}
+    # 높이 0.2는 큰 얼굴(0.15)이지만 클로즈업(0.25)은 아니다
+    assert set(close_up_share(_partial_faces(0.2), segments).values()) == {0.0}
+
+
+# 원작자로 추정되는 p2는 내내 작게, 모르는 사람 p1은 10~13초(s0)에만 크게 나온다
+ONE_STRANGER = {"version": 1, "sample_fps": 5, "tracks": [
+    {"track_id": "t1", "person_id": "p1", "boxes": [[10 + k / 5, 0.25, 0.2, 0.1, 0.3] for k in range(16)]},
+    {"track_id": "t2", "person_id": "p2", "boxes": [[k / 5, 0.6, 0.2, 0.1, 0.1] for k in range(301)]},
+]}
+
+
+def test_plan_drops_short_with_stranger_face_without_prompt(store, block_stranger_faces):
+    """지시가 없어도 모르는 사람 얼굴이 크게 나온 문장(s0 0.53)을 알리고, 그 문장이 든 숏폼은 결과에서 빠진다."""
+    write_stt(store)
+    (store / "analysis" / "faces.json").write_text(json.dumps(ONE_STRANGER), encoding="utf-8")
+    fake = FakeRun(SPEECH, SPLIT, {"mood": "fun"}, *NO_STICKERS)
+    shorts = run_plan(PAYLOAD, fake, store)["shorts"]
+    rows = _block(fake.prompts[1], "transcript_json")
+    assert [(r["segment_id"], r.get("stranger_face")) for r in rows] == [
+        ("s0", 0.53), ("s1", None), ("s2", None), ("s3", None)]
+    assert "boxes" not in fake.prompts[1] and "on_screen" not in fake.prompts[1]
+    assert [s["title"] for s in shorts] == ["월급날"] and shorts[0]["short_id"] == "short-1"
+    assert shorts[0]["start"] == 30.0
+    # faces.json이 없으면 예전 프롬프트 그대로다
+    (store / "analysis" / "faces.json").unlink()
+    fake = FakeRun(SPEECH, SPLIT, {"mood": "fun"}, *NO_STICKERS)
+    run_plan(PAYLOAD, fake, store)
+    assert "stranger_face" not in fake.prompts[1]
+
+
+def test_plan_fails_when_every_short_has_stranger_face(store, block_stranger_faces):
+    """모든 숏폼에 모르는 사람 얼굴이 크게 나오면 한 번 다시 묻고, 그래도 같으면 plan이 LlmOutputError로 실패한다
+    (작업은 재시도 없는 실패, 숏폼을 내지 않는다)."""
+    write_stt(store)
+    (store / "analysis" / "faces.json").write_text(json.dumps(BIG_FACES), encoding="utf-8")
+    fake = FakeRun(SPEECH, SPLIT, SPLIT)
+    with pytest.raises(LlmOutputError, match="주인공이 아닌 얼굴"):
+        run_plan({**PAYLOAD, "protagonist_person_ids": ["p1"]}, fake, store)
+    assert len(fake.prompts) == 3 and fake.answers == []
+
+
+def test_plan_keeps_every_short_when_block_is_off(store):
+    """서비스 작업(막기 꺼짐)은 모든 숏폼에 모르는 사람 얼굴이 크게 나와도 실패하지 않고 숏폼을 그대로 낸다."""
+    write_stt(store)
+    (store / "analysis" / "faces.json").write_text(json.dumps(BIG_FACES), encoding="utf-8")
+    fake = FakeRun(SPEECH, SPLIT, {"mood": "fun"}, *NO_STICKERS)
+    shorts = run_plan({**PAYLOAD, "protagonist_person_ids": ["p1"]}, fake, store)["shorts"]
+    assert [s["title"] for s in shorts] == ["사표", "월급날"]
+    assert "stranger_face" in fake.prompts[1]
+
+
+def test_plan_passes_close_up_for_first_scene(store):
+    write_stt(store)
+    (store / "analysis" / "faces.json").write_text(json.dumps(ONE_STRANGER), encoding="utf-8")
+    fake = FakeRun(SPEECH, SPLIT, {"mood": "fun"}, *NO_STICKERS)
+    run_plan(PAYLOAD, fake, store)
+    rows = _block(fake.prompts[1], "transcript_json")
+    assert [r.get("close_up") for r in rows] == [0.53, None, None, None]
 
 
 @pytest.mark.parametrize("extra, faces", [
