@@ -22,8 +22,8 @@ payload에 숏폼 지시 문장(prompt)이 있으면 구간 나누기·장면 �
 (docs/design/prompt-shorts.md).
 
 faces.json이 있으면 지시와 상관없이 문장마다 주인공이 아닌 얼굴이 크게 나온 비율(stranger_face)과 누구든 얼굴
-클로즈업 비율(close_up)을 넘긴다. stranger_face가 0.3 이상인 문장이 든 숏폼은 구간 나누기 응답 검사에서 버리고, close_up은
-첫 장면 권고다(docs/design/worker-llm.md 7장). 로고는 찾는 모델이 없어 다루지 않는다.
+클로즈업 비율(close_up)을 넘긴다. stranger_face가 0.3 이상인 문장이 든 구간은 피하라는 권고이고(카드 재생성에서
+CUTPICK_BLOCK_STRANGER_FACE=1이면 그런 숏폼을 버린다), close_up은 첫 장면 권고다(docs/design/worker-llm.md 7장). 로고는 찾는 모델이 없어 다루지 않는다.
 """
 
 import bisect

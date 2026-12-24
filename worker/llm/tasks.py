@@ -34,8 +34,10 @@ TWO_SCENE_SHORTS_SECONDS = 50  # 후보 장면 길이 합이 이보다 짧으면
 MAX_REASON = 200
 MAX_STICKERS = 3  # 숏폼 하나의 스티커 수 상한
 MAX_NOTE = 200  # prompt_note.note 최대 길이
-# 주인공이 아닌 얼굴이 크게 나온 비율이 이 값 이상인 문장이 든 숏폼은 버린다(권리, docs/design/worker-llm.md 7장)
+# 주인공이 아닌 얼굴이 크게 나온 비율이 이 값 이상인 문장은 피하라고 알린다. 이 환경 변수가 "1"이면 그런 문장이 든
+# 숏폼을 버린다(소개 화면 카드 재생성 전용, 서비스 작업은 꺼진 기본값으로 권고만, docs/design/worker-llm.md 7장)
 STRANGER_FACE_LIMIT = 0.3
+BLOCK_STRANGER_FACE_ENV = "CUTPICK_BLOCK_STRANGER_FACE"
 # 첫 문장의 얼굴 클로즈업 비율이 이 값 이상이면 첫 장면으로 피하라고 알린다(권고, 말하는 얼굴만 나오는 영상도 있다)
 CLOSE_UP_LIMIT = 0.5
 # 코드가 쓰는 지시 노트(LLM이 구간을 고를 수 없는 경우, docs/design/prompt-shorts.md 3.1)
@@ -169,9 +171,12 @@ _REQUEST_ONE = _REQUEST_DATA + "이번에는 구간을 고를 수 없으니 요�
 _ON_SCREEN = ("<transcript_json> 행의 on_screen은 그 문장 동안 주인공이 화면에 나온 비율(0~1)이다. 요청이 특정 인물이나 "
               "주인공 장면을 원하면 이 값이 높은 구간을 고른다.\n\n")
 # 얼굴 데이터에 주인공이 아닌 큰 얼굴이 있을 때만 _GUARD 뒤에 붙인다. 없으면 프롬프트는 예전과 같다.
-_STRANGER_FACE = ("<transcript_json> 행의 stranger_face는 그 문장 동안 주인공이 아닌 사람(행인·손님·가족)의 얼굴이 화면에 "
-                  f"크게 나온 비율(0~1)이다. 그 사람의 동의를 확인할 수 없으니 이 값이 {STRANGER_FACE_LIMIT} 이상인 문장은 "
-                  "어느 숏폼에도 넣지 않는다. 그런 문장이 든 숏폼은 버려진다. 값이 없는 문장은 0이다.\n\n")
+_STRANGER_FACE_DATA = ("<transcript_json> 행의 stranger_face는 그 문장 동안 주인공이 아닌 사람(행인·손님·가족)의 얼굴이 "
+                       "화면에 크게 나온 비율(0~1)이다. 그 사람의 동의를 확인할 수 없으니 ")
+_STRANGER_FACE = _STRANGER_FACE_DATA + (f"이 값이 {STRANGER_FACE_LIMIT} 이상인 문장이 든 구간은 피하고, 규칙에 맞는 다른 "
+                                        "구간이 있으면 그쪽을 고른다. 값이 없는 문장은 0이다.\n\n")
+_STRANGER_FACE_BLOCK = _STRANGER_FACE_DATA + (f"이 값이 {STRANGER_FACE_LIMIT} 이상인 문장은 어느 숏폼에도 넣지 않는다. "
+                                              "그런 문장이 든 숏폼은 버려진다. 값이 없는 문장은 0이다.\n\n")
 # 얼굴 데이터에 큰 얼굴이 있을 때만 붙인다. 첫 장면 고르기 권고다.
 _CLOSE_UP = ("<transcript_json> 행의 close_up은 그 문장 동안 누구든 얼굴이 화면을 크게 채운 비율(0~1, 말하는 얼굴 "
              f"클로즈업)이다. 숏폼의 첫 문장은 close_up이 {CLOSE_UP_LIMIT} 이상인 문장보다 장소·음식·동작이 보이는 "
@@ -322,9 +327,10 @@ def split_shorts_noted(sentences: Iterable[Segment | dict], *, prompt: str | Non
     버린다). on_screen(segment_id -> 주인공이 화면에 나온 비율)은 prompt가 있을 때만 자막 행에 붙인다. prompt가 없으면
     프롬프트는 예전과 같고 노트는 None이다. 숏폼 1개 모드는 구간을 고를 수 없어 노트를 코드가 partial로 쓴다.
     stranger_face(segment_id -> 주인공이 아닌 얼굴이 크게 나온 비율)는 지시와 상관없이 0보다 큰 값만 자막 행에 붙이고
-    그런 값이 있을 때만 넣지 말라는 규칙을 더한다. STRANGER_FACE_LIMIT 이상인 문장이 든 숏폼은 응답 검사에서 버리고,
-    남는 숏폼이 없으면 LlmOutputError다(한 번 다시 묻고 그래도 없으면 plan 실패). 숏폼 1개 모드는 고를 구간이 없어
-    묻기 전에 쓰일 문장(첫 문장부터 60초)을 보고 막힌 문장이 있으면 묻지 않고 LlmOutputError다.
+    그런 값이 있을 때만 피하라는 규칙을 더한다(권고). 환경 변수 CUTPICK_BLOCK_STRANGER_FACE가 "1"일 때만(카드 재생성)
+    넣지 말라는 규칙을 쓰고 STRANGER_FACE_LIMIT 이상인 문장이 든 숏폼을 응답 검사에서 버린다. 남는 숏폼이 없으면
+    LlmOutputError다(한 번 다시 묻고 그래도 없으면 plan 실패). 숏폼 1개 모드는 묻기 전에 쓰일 문장(첫 문장부터 60초)을
+    보고 막힌 문장이 있으면 묻지 않고 LlmOutputError다. 꺼진 기본값(서비스)에서는 버리지도 실패하지도 않는다.
     close_up(segment_id -> 누구든 얼굴 클로즈업 비율)은 0보다 큰 값만 행에 붙이고 첫 장면 권고 규칙을 더한다(1개 모드 제외)."""
     segments = _segments(sentences)
     if not segments:
@@ -336,12 +342,13 @@ def split_shorts_noted(sentences: Iterable[Segment | dict], *, prompt: str | Non
         system = _GUARD + request + system[len(_GUARD):]
     else:
         on_screen = None
-    blocked = {k for k, v in (stranger_face or {}).items() if v >= STRANGER_FACE_LIMIT}
+    block = os.environ.get(BLOCK_STRANGER_FACE_ENV) == "1"
+    blocked = {k for k, v in (stranger_face or {}).items() if v >= STRANGER_FACE_LIMIT} if block else set()
     if one and any(s.segment_id in blocked for s in segments if s.start < segments[0].start + MAX_SHORT_SECONDS):
         raise LlmOutputError("숏폼 1개로 쓸 구간에 주인공이 아닌 얼굴이 크게 나온다")
     stranger_face = {k: v for k, v in (stranger_face or {}).items() if v > 0} if not one else {}
     close_up = {k: v for k, v in (close_up or {}).items() if v > 0} if not one else {}
-    for extra, rule in ((close_up, _CLOSE_UP), (stranger_face, _STRANGER_FACE)):
+    for extra, rule in ((close_up, _CLOSE_UP), (stranger_face, _STRANGER_FACE_BLOCK if block else _STRANGER_FACE)):
         if extra:
             system = _GUARD + rule + system[len(_GUARD):]
     user = _user_prompt(segments, prompt, on_screen, stranger_face, close_up)

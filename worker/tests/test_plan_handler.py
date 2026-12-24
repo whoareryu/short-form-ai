@@ -521,7 +521,7 @@ ONE_STRANGER = {"version": 1, "sample_fps": 5, "tracks": [
 ]}
 
 
-def test_plan_drops_short_with_stranger_face_without_prompt(store):
+def test_plan_drops_short_with_stranger_face_without_prompt(store, block_stranger_faces):
     """지시가 없어도 모르는 사람 얼굴이 크게 나온 문장(s0 0.53)을 알리고, 그 문장이 든 숏폼은 결과에서 빠진다."""
     write_stt(store)
     (store / "analysis" / "faces.json").write_text(json.dumps(ONE_STRANGER), encoding="utf-8")
@@ -540,7 +540,7 @@ def test_plan_drops_short_with_stranger_face_without_prompt(store):
     assert "stranger_face" not in fake.prompts[1]
 
 
-def test_plan_fails_when_every_short_has_stranger_face(store):
+def test_plan_fails_when_every_short_has_stranger_face(store, block_stranger_faces):
     """모든 숏폼에 모르는 사람 얼굴이 크게 나오면 한 번 다시 묻고, 그래도 같으면 plan이 LlmOutputError로 실패한다
     (작업은 재시도 없는 실패, 숏폼을 내지 않는다)."""
     write_stt(store)
@@ -549,6 +549,16 @@ def test_plan_fails_when_every_short_has_stranger_face(store):
     with pytest.raises(LlmOutputError, match="주인공이 아닌 얼굴"):
         run_plan({**PAYLOAD, "protagonist_person_ids": ["p1"]}, fake, store)
     assert len(fake.prompts) == 3 and fake.answers == []
+
+
+def test_plan_keeps_every_short_when_block_is_off(store):
+    """서비스 작업(막기 꺼짐)은 모든 숏폼에 모르는 사람 얼굴이 크게 나와도 실패하지 않고 숏폼을 그대로 낸다."""
+    write_stt(store)
+    (store / "analysis" / "faces.json").write_text(json.dumps(BIG_FACES), encoding="utf-8")
+    fake = FakeRun(SPEECH, SPLIT, {"mood": "fun"}, *NO_STICKERS)
+    shorts = run_plan({**PAYLOAD, "protagonist_person_ids": ["p1"]}, fake, store)["shorts"]
+    assert [s["title"] for s in shorts] == ["사표", "월급날"]
+    assert "stranger_face" in fake.prompts[1]
 
 
 def test_plan_passes_close_up_for_first_scene(store):

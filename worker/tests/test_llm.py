@@ -931,7 +931,7 @@ def test_split_on_screen_rows_only_with_prompt():
     assert "on_screen" not in _flag(run.calls[0][0], "--system-prompt") + run.calls[0][1]["input"]
 
 
-def test_split_stranger_face_rows_without_prompt():
+def test_split_stranger_face_rows_without_prompt(block_stranger_faces):
     """주인공이 아닌 큰 얼굴 비율은 지시가 없어도 0보다 큰 값만 행에 붙고, 피하라는 규칙이 붙는다."""
     run = FakeRun(VALID_SPLIT)
     shorts, _ = split_shorts_noted(SEGMENTS, stranger_face={"s0": 0.0, "s2": 0.6}, run=run)
@@ -948,7 +948,7 @@ def test_split_stranger_face_rows_without_prompt():
     assert "stranger_face" not in run.calls[0][1]["input"]
 
 
-def test_split_one_mode_blocks_stranger_face_without_asking():
+def test_split_one_mode_blocks_stranger_face_without_asking(block_stranger_faces):
     segments = [{"segment_id": "a", "start": 0, "end": 10, "text": "짧은 영상"}]
     run = FakeRun()
     with pytest.raises(LlmOutputError, match="주인공이 아닌 얼굴"):
@@ -961,7 +961,23 @@ def test_split_one_mode_blocks_stranger_face_without_asking():
     assert "stranger_face" not in run.calls[0][1]["input"] and "close_up" not in run.calls[0][1]["input"]
 
 
-def test_split_drops_every_blocked_short_then_fails_after_one_retry():
+def test_split_stranger_face_advice_only_by_default():
+    """막기 설정이 꺼진 기본값(서비스 작업)은 피하라는 권고만 넣고, 큰 얼굴 문장이 든 숏폼도 버리지 않으며 실패하지 않는다."""
+    run = FakeRun(VALID_SPLIT)
+    shorts, _ = split_shorts_noted(SEGMENTS, stranger_face={"s1": 1.0, "s5": 1.0}, run=run)
+    assert [s.segment_ids for s in shorts] == [["s0", "s1", "s2"], ["s4", "s5"]] and len(run.calls) == 1
+    system = _flag(run.calls[0][0], "--system-prompt")
+    assert "0.3 이상인 문장이 든 구간은 피하고" in system
+    assert "어느 숏폼에도 넣지 않는다" not in system and "버려진다" not in system
+    rows = json.loads(re.search(r"<transcript_json>\n(.*?)\n</transcript_json>", run.calls[0][1]["input"], re.S)[1])
+    assert [r.get("stranger_face") for r in rows] == [None, 1.0, None, None, None, 1.0]
+    # 숏폼 1개 모드도 묻기 전에 실패하지 않는다
+    segments = [{"segment_id": "a", "start": 0, "end": 10, "text": "짧은 영상"}]
+    run = FakeRun({"shorts": [{"title": "t", "hook_title": "h", "segment_ids": ["a"]}]})
+    assert len(split_shorts_noted(segments, stranger_face={"a": 1.0}, run=run)[0]) == 1
+
+
+def test_split_drops_every_blocked_short_then_fails_after_one_retry(block_stranger_faces):
     run = FakeRun(VALID_SPLIT, VALID_SPLIT)
     with pytest.raises(LlmOutputError, match="모든 숏폼에 주인공이 아닌 얼굴"):
         split_shorts_noted(SEGMENTS, stranger_face={"s1": 0.31, "s5": 1.0}, run=run)
