@@ -68,7 +68,7 @@ export const DAILY: { hour: number; owner: Owner; name: string; days: string; un
   { hour: 1, owner: "studio", name: "커머스 변형 밤 배치", days: "매일 01:00", unit: "cutpick-studio-variants.timer", text: "07:00까지 변형을 만들고 검사를 통과한 편을 게시 대기열에 넣어요.", path: "studio/deploy/" },
   { hour: 4.5, owner: "backend", name: "운영 DB 백업", days: "매일 04:30", unit: "cutpick-db-backup.timer", text: "age로 암호화해 로컬과 R2에 두고, 기한 지난 기록도 지워요.", path: "backend/deploy/ · backend/scripts/backup_db.sh" },
   { hour: 5.5, owner: "backend", name: "백업 복원 검사", days: "일요일 05:30", unit: "cutpick-db-restore-check.timer", text: "최근 백업을 임시 컨테이너에 되살려 주요 표를 확인해요.", path: "backend/deploy/ · backend/scripts/restore_check.sh" },
-  { hour: 6, owner: "harness", name: "매일 설명 릴스", days: "매일 06:00", unit: "cutpick-explainer-daily.timer", text: "지난 실행 뒤 머지된 기능으로 주제를 고르고 사실 대조·판정을 통과한 릴스만 남겨요. 게시는 사람이 해요.", path: "harness/deploy/ · devlog/explainer/" },
+  { hour: 6, owner: "harness", name: "매일 설명 릴스", days: "매일 06:00", unit: "cutpick-explainer-daily.timer", text: "지난 실행 뒤 머지된 기능으로 주제를 고르고 사실 대조·판정을 통과한 릴스만 남겨요. 게시는 사람이 해요.", path: "harness/deploy/ · harness/tools/explainer_daily.sh · devlog/explainer/" },
   { hour: 9, owner: "devlog", name: "인스타 인사이트 보고", days: "매일 09:00", unit: "cutpick-devlog-report.timer", text: "최근 게시물 지표를 모아 슬랙과 파일로 보고해요. 월요일은 주간 보고도.", path: "devlog/deploy/ · devlog/insights_report.py" },
   { hour: 9, owner: "harness", name: "README 진행 현황", days: "월요일 09:00", unit: "cutpick-readme-weekly.timer", text: "README 진행 현황을 주마다 갱신해요.", path: "harness/deploy/ · harness/tools/readme_weekly.sh" },
   { hour: 12, owner: "devlog", name: "전후 비교 릴스 게시", days: "매일 12:00", unit: "cutpick-devlog-beforeafter.timer", text: "대기열의 변형·전후 비교 편을 게시 직전 재확인 뒤 올려요.", path: "devlog/deploy/ · devlog/post.py" },
@@ -77,9 +77,9 @@ export const DAILY: { hour: number; owner: Owner; name: string; days: string; un
 ];
 
 /** 주기로 도는 것과 늘 떠 있는 것, 이벤트로 도는 것 */
-export const PERIODIC: { every: string; owner: Owner; name: string; unit: string; text: string; path: string }[] = [
-  { every: "5분마다", owner: "scripts", name: "자동 배포", unit: "cutpick-autodeploy.timer", text: "main이 앞서고 CI가 성공했으면 scripts/deploy.sh로 백엔드·작업자를 갱신해요.", path: "scripts/deploy/ · scripts/autodeploy.sh" },
-  { every: "15분마다", owner: "backend", name: "관리자 감지 알림", unit: "cutpick-admin-alerts.timer", text: "감지 높음 등급을 슬랙으로 알려요(6시간 중복 방지).", path: "backend/deploy/ · backend/scripts/send_admin_alerts.py" },
+export const PERIODIC: { every: string; minutes: number; owner: Owner; name: string; unit: string; text: string; path: string }[] = [
+  { every: "5분마다", minutes: 5, owner: "scripts", name: "자동 배포", unit: "cutpick-autodeploy.timer", text: "main이 앞서고 CI가 성공했으면 scripts/deploy.sh로 백엔드·작업자를 갱신해요.", path: "scripts/deploy/ · scripts/autodeploy.sh" },
+  { every: "15분마다", minutes: 15, owner: "backend", name: "관리자 감지 알림", unit: "cutpick-admin-alerts.timer", text: "감지 높음 등급을 슬랙으로 알려요(6시간 중복 방지).", path: "backend/deploy/ · backend/scripts/send_admin_alerts.py" },
 ];
 
 export const ALWAYS_ON: Node[] = [

@@ -177,14 +177,14 @@ function Section<T>({ section, onReload, children }: { section: ResourceSection<
 }
 
 /** 막대 하나: 80% 이상 경고색, 95% 이상 위험색. 아니면 강조 노랑(진행 표시). */
-function Meter({ label, percent, value, note, warn }: { label: string; percent: number; value: string; note?: string; warn?: boolean }) {
+function Meter({ label, percent, value, note, warn, danger }: { label: string; percent: number; value: string; note?: string; warn?: boolean; danger?: boolean }) {
   const p = Math.max(0, Math.min(100, percent));
-  const tone = p >= 95 ? "bg-danger" : warn || p >= 80 ? "bg-warn" : "bg-accent";
+  const tone = danger || p >= 95 ? "bg-danger" : warn || p >= 80 ? "bg-warn" : "bg-accent";
   return (
     <div className="flex flex-col gap-1.5">
       <div className="flex items-baseline justify-between gap-3">
         <span className="text-sm font-semibold">{label}</span>
-        <span className="font-mono text-sm tabular-nums">{value}</span>
+        <span className={`font-mono text-sm tabular-nums ${danger ? "text-danger" : ""}`}>{value}</span>
       </div>
       <div role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(p)} className="h-2.5 overflow-hidden rounded-[3px] bg-white/10">
         <div className={`h-full rounded-[3px] ${tone}`} style={{ width: `${p}%` }} />
@@ -414,10 +414,11 @@ function Instagram({ d }: { d: InstagramResource }) {
         ) : (
           <Meter
             label="토큰 교체까지"
-            percent={(Math.max(0, left) / d.token_life_days) * 100}
-            value={`${left}일 남음`}
+            percent={left < 0 ? 100 : (left / d.token_life_days) * 100}
+            value={left < 0 ? `${-left}일 지남 · 교체 필요` : `${left}일 남음`}
             warn={left <= TOKEN_WARN_DAYS}
-            note={`${d.token_life_days}일 주기 · 발급 ${d.token_issued ?? "-"} · ${d.token_age_days ?? "-"}일 지남${left <= TOKEN_WARN_DAYS ? " · 곧 교체해야 해요" : ""}`}
+            danger={left < 0}
+            note={`${d.token_life_days}일 주기 · 발급 ${d.token_issued ?? "-"} · ${d.token_age_days ?? "-"}일 지남${left < 0 ? "" : left <= TOKEN_WARN_DAYS ? " · 곧 교체해야 해요" : ""}`}
           />
         )}
       </div>
@@ -472,28 +473,24 @@ const LEVEL_STYLE: Record<SecurityLevel, string> = {
   info: "border-line-strong text-fg-muted",
 };
 
-function IpBars({ title, rows, threshold }: { title: string; rows: IpCount[]; threshold?: { requests: number; label: string } }) {
-  const max = Math.max(1, threshold?.requests ?? 0, ...rows.map((r) => r.requests));
+function IpBars({ title, rows }: { title: string; rows: IpCount[] }) {
+  const max = Math.max(1, ...rows.map((r) => r.requests));
   return (
     <div className="flex min-w-0 flex-col gap-2 rounded-sm border border-line bg-surface p-4">
       <h3 className="m-0 text-sm font-semibold">{title}</h3>
       {rows.length === 0 && <p className="m-0 text-sm text-fg-muted">요청이 없어요.</p>}
-      <div className="relative flex flex-col gap-2">
-        {threshold && rows.length > 0 && (
-          <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 border-l border-dashed border-warn" style={{ left: `calc(9.5rem + (100% - 9.5rem - 3rem) * ${threshold.requests / max})` }} />
-        )}
+      <div className="flex flex-col gap-2">
         {rows.map((r, i) => (
           <div key={`${r.ip_hash}-${i}`} className="grid grid-cols-[9rem_minmax(0,1fr)_2.5rem] items-center gap-x-2">
             <span className="flex min-w-0 flex-col leading-tight">
               <span className="truncate font-mono text-xs text-fg">{r.ip_hash ? r.ip_hash.slice(0, 8) : "해시 없음"}</span>
               <span className="truncate font-mono text-[11px] text-fg-subtle">{r.ip_prefix ?? "-"}</span>
             </span>
-            <span className={`h-2.5 rounded-[2px] ${threshold && r.requests >= threshold.requests ? "bg-warn" : "bg-white/30"}`} style={{ width: `${Math.max(1.5, (r.requests / max) * 100)}%` }} />
+            <span className="h-2.5 rounded-[2px] bg-white/30" style={{ width: `${Math.max(1.5, (r.requests / max) * 100)}%` }} />
             <span className="text-right font-mono text-xs tabular-nums">{r.requests.toLocaleString("ko-KR")}</span>
           </div>
         ))}
       </div>
-      {threshold && <span className="text-xs text-warn">점선: {threshold.label}</span>}
     </div>
   );
 }
@@ -508,7 +505,7 @@ function IpTraffic({ d }: { d: IpTrafficResource }) {
         <span className="font-mono text-fg">{lim.requests.toLocaleString("ko-KR")}건</span> 넘게 요청하면 높음이에요. 1시간 합계는 이보다 넉넉하게 봐야 해요.
       </p>
       <div className="grid gap-4 lg:grid-cols-2">
-        <IpBars title="최근 1시간 상위 IP" rows={d.top_1h} threshold={{ requests: lim.requests, label: `${lim.rule} 문턱(${win}에 ${lim.requests}건)` }} />
+        <IpBars title="최근 1시간 상위 IP" rows={d.top_1h} />
         <IpBars title="최근 24시간 상위 IP" rows={d.top_24h} />
       </div>
       <div className={TABLE_BOX}>

@@ -185,7 +185,6 @@ function Clock() {
   const top = 34;
   const periodicTop = top + LANES.length * LANE_H;
   const height = periodicTop + PERIODIC.length * 30 + 12;
-  const step = (every: string) => (every.startsWith("5") ? 5 : 15) / 60;
   return (
     <div className="overflow-x-auto rounded-sm border border-line bg-sunken">
       <svg viewBox={`0 0 960 ${height}`} role="img" aria-label="하루 24시간 자동 루틴 시각표. 자세한 목록은 아래에 있어요." className="block h-auto w-full min-w-[880px]">
@@ -226,7 +225,8 @@ function Clock() {
         })}
         {PERIODIC.map((p, i) => {
           const y = periodicTop + i * 30 + 15;
-          const n = Math.round(24 / step(p.every));
+          const step = p.minutes / 60;
+          const n = Math.round(24 / step);
           return (
             <g key={p.unit}>
               <title>{`${p.every} ${p.name}`}</title>
@@ -234,7 +234,7 @@ function Clock() {
                 {p.every.replace("마다", "")}
               </text>
               {Array.from({ length: n }, (_, k) => (
-                <line key={k} x1={hx(k * step(p.every))} x2={hx(k * step(p.every))} y1={y - 5} y2={y + 5} className="stroke-fg-subtle" strokeWidth="1" />
+                <line key={k} x1={hx(k * step)} x2={hx(k * step)} y1={y - 5} y2={y + 5} className="stroke-fg-subtle" strokeWidth="1" />
               ))}
             </g>
           );
