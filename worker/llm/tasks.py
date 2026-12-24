@@ -164,6 +164,10 @@ _REQUEST = _REQUEST_DATA + _REQUEST_NOTE
 _REQUEST_ONE = _REQUEST_DATA + "이번에는 구간을 고를 수 없으니 요청은 title·hook_title에만 참고한다.\n\n"
 _ON_SCREEN = ("<transcript_json> 행의 on_screen은 그 문장 동안 주인공이 화면에 나온 비율(0~1)이다. 요청이 특정 인물이나 "
               "주인공 장면을 원하면 이 값이 높은 구간을 고른다.\n\n")
+# 얼굴 데이터에 주인공이 아닌 큰 얼굴이 있을 때만 _GUARD 뒤에 붙인다. 없으면 프롬프트는 예전과 같다.
+_STRANGER_FACE = ("<transcript_json> 행의 stranger_face는 그 문장 동안 주인공이 아닌 사람(행인·손님·가족)의 얼굴이 화면에 "
+                  "크게 나온 비율(0~1)이다. 그 사람의 동의를 확인할 수 없으니 이 값이 0.3 이상인 문장이 든 구간은 피하고, "
+                  "규칙에 맞는 다른 구간이 있으면 그쪽을 고른다. 값이 없는 문장은 0이다.\n\n")
 
 _PURPOSE = (
     "작업: 자막은 긴 원본 영상의 것이다. 원본을 끝까지 보고 싶게 만드는 홍보용 숏폼(예고편)을 고른다. "
@@ -179,9 +183,20 @@ _SHORT_FIELDS = (
     "  - 그 구간 대사에 실제로 있는 사실만 쓰고, 그 구간에서 보이고 들리는 장면과 맞게 쓴다. 구간 밖 이야기를 "
     "끌어오거나 대사보다 세게 부풀리지 않는다(대사가 '거의 안 팔렸다'면 '하나도 안 팔렸다'로 쓰지 "
     "않는다).\n"
+    "  - 숫자·고유명사는 대사에 나온 값을 그대로 쓴다. 두 값의 차이를 계산하거나 범위를 바꿔 새 숫자를 만들지 "
+    "않는다(대사가 '해발 800m에서 1200m까지'면 '400m를 올라요'로 쓰지 않는다).\n"
+    "  - 제목은 그 숏폼 전체 내용과 맞아야 한다. 구간의 한 문장만 보고 쓰지 말고, 구간 대부분이 다른 이야기로 "
+    "흐르면 그 문장을 제목으로 삼지 않는다.\n"
+    "  - 숏폼 안에서 곧 나올 대사를 그대로 옮기거나 거의 같은 말로 되풀이하지 않는다. 같은 사실이라도 대사와 "
+    "다른 말로, 대사가 아직 말하지 않은 궁금증을 짚는다.\n"
+    "  - 결말·반전·순위의 답은 제목에서도 밝히지 않는다. 그렇다고 말을 중간에 끊어 답을 미루지도 않는다"
+    "('~는요', '~하면'처럼 끝나는 반쪽 문장 금지). 제목은 그것만으로 뜻이 끝나는 한 문장이다.\n"
     "  - 질문형은 원본 화자가 그 구간에서 실제로 묻는 경우에만 쓴다. 정보를 물음표로 끝내 궁금한 척하지 않는다.\n"
     "  - 자연스러운 한국어로 쓴다. 외국어를 소리만 옮긴 말(바이브, 핫 스팟)과 번역투를 쓰지 말고 뜻을 옮긴다. "
-    "원문 고유명사(사람·장소·음식 이름)는 한국어로 흔히 쓰는 표기를 쓴다.\n"
+    "영어 관용구를 글자대로 옮기지 않는다('piece of cake'를 '케이크 한 조각'으로 쓰지 않고 '식은 죽 먹기'처럼 "
+    "한국어 표현으로 쓴다). 원문 고유명사(사람·장소·음식 이름)는 한국어로 흔히 쓰는 표기를 쓴다.\n"
+    "  - 한 호흡에 읽히게 쓴다. 꾸미는 말을 겹겹이 쌓은 설명문('~해서 ~한 ~에 넣은 ~')을 피하고, 꾸미는 말은 "
+    "하나만 둔다.\n"
     "  - 좋은 예(다른 분야의 가상 예다. 말투와 구체성만 참고하고 문구를 그대로 쓰지 않는다): '반죽은 딱 10분만 "
     "치대요', '텐트는 바람을 등지고 쳐야 해요', '지갑 하나에 바느질만 300땀이에요', '새벽 5시부터 굽는 식빵'.\n"
     "- emphasis는 segment_id를 키로, 그 문장에서 강조할 단어 목록을 값으로 둔다. 단어는 그 문장 text에 적힌 "
@@ -277,19 +292,23 @@ SCENES_SYSTEM = _SCENES_GUARD + (
 
 
 def split_shorts(sentences: Iterable[Segment | dict], *, prompt: str | None = None,
-                 on_screen: dict[str, float] | None = None, run: Runner = subprocess.run) -> list[ShortPlan]:
+                 on_screen: dict[str, float] | None = None, stranger_face: dict[str, float] | None = None,
+                 run: Runner = subprocess.run) -> list[ShortPlan]:
     """숏폼 2~5개(각 15~60초)를 고른다. 그런 구간 2개를 만들 수 없는 자막이면 모든 문장을 숏폼 1개로 받는다."""
-    return split_shorts_noted(sentences, prompt=prompt, on_screen=on_screen, run=run)[0]
+    return split_shorts_noted(sentences, prompt=prompt, on_screen=on_screen, stranger_face=stranger_face, run=run)[0]
 
 
 def split_shorts_noted(sentences: Iterable[Segment | dict], *, prompt: str | None = None,
                        on_screen: dict[str, float] | None = None,
+                       stranger_face: dict[str, float] | None = None,
                        run: Runner = subprocess.run) -> tuple[list[ShortPlan], PromptNote | None]:
     """`split_shorts`와 같고 지시 노트를 함께 돌려준다.
 
     prompt(숏폼 지시 문장)가 있으면 <request_json> 블록으로 넣고 응답의 request를 노트로 받는다(형식이 틀리면 노트만
     버린다). on_screen(segment_id -> 주인공이 화면에 나온 비율)은 prompt가 있을 때만 자막 행에 붙인다. prompt가 없으면
-    프롬프트는 예전과 같고 노트는 None이다. 숏폼 1개 모드는 구간을 고를 수 없어 노트를 코드가 partial로 쓴다."""
+    프롬프트는 예전과 같고 노트는 None이다. 숏폼 1개 모드는 구간을 고를 수 없어 노트를 코드가 partial로 쓴다.
+    stranger_face(segment_id -> 주인공이 아닌 얼굴이 크게 나온 비율)는 지시와 상관없이 0보다 큰 값만 자막 행에 붙이고
+    그런 값이 있을 때만 피하라는 규칙을 더한다. 숏폼 1개 모드는 고를 구간이 없어 넣지 않는다."""
     segments = _segments(sentences)
     if not segments:
         raise ValueError("문장이 없어 숏폼을 만들 수 없다")
@@ -300,7 +319,10 @@ def split_shorts_noted(sentences: Iterable[Segment | dict], *, prompt: str | Non
         system = _GUARD + request + system[len(_GUARD):]
     else:
         on_screen = None
-    user = _user_prompt(segments, prompt, on_screen)
+    stranger_face = {k: v for k, v in (stranger_face or {}).items() if v > 0} if not one else {}
+    if stranger_face:
+        system = _GUARD + _STRANGER_FACE + system[len(_GUARD):]
+    user = _user_prompt(segments, prompt, on_screen, stranger_face)
     shorts, note = _ask("split", system, user, lambda raw: _check_split(raw, segments, one, bool(prompt)), run)
     if prompt and one:
         note = PromptNote(status="partial", note=ONE_SHORT_NOTE)
@@ -429,13 +451,13 @@ def _segments(sentences: Iterable[Segment | dict]) -> list[Segment]:
 
 
 def _user_prompt(segments: list[Segment], prompt: str | None = None,
-                 on_screen: dict[str, float] | None = None) -> str:
+                 on_screen: dict[str, float] | None = None, stranger_face: dict[str, float] | None = None) -> str:
     rows = [{"segment_id": s.segment_id, "start": round(s.start, 2), "end": round(s.end, 2), "text": s.text}
             for s in segments]
-    if on_screen:
+    for key, values in (("on_screen", on_screen), ("stranger_face", stranger_face)):
         for row in rows:
-            if row["segment_id"] in on_screen:
-                row["on_screen"] = on_screen[row["segment_id"]]
+            if values and row["segment_id"] in values:
+                row[key] = values[row["segment_id"]]
     # "<"를 이스케이프해 자막 텍스트가 블록 닫는 태그를 흉내 낼 수 없게 한다(JSON 값은 그대로다).
     data = json.dumps(rows, ensure_ascii=False).replace("<", "\\u003c")
     return (

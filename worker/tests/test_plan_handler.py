@@ -375,7 +375,7 @@ import re  # noqa: E402
 from pathlib import Path  # noqa: E402
 
 from llm.tasks import ONE_SHORT_NOTE, SHORT_SILENT_NOTE, PromptNote, Segment  # noqa: E402
-from runner.handlers.plan import on_screen_share  # noqa: E402
+from runner.handlers.plan import on_screen_share, stranger_face_share  # noqa: E402
 
 SPEC = Path(__file__).resolve().parents[2] / "docs" / "spec" / "job-results.schema.json"
 PROMPT = "웃긴 장면만 30초로 김철수 나오게"
@@ -485,6 +485,34 @@ def test_on_screen_share_from_faces(store):
     assert [(r["segment_id"], r["on_screen"]) for r in rows] == [("s0", 0.53), ("s1", 0.0), ("s2", 0.53), ("s3", 0.0)]
     # 얼굴 데이터는 비율 숫자만 간다(상자 좌표 없음)
     assert "0.25" not in fake.prompts[1] and "boxes" not in fake.prompts[1]
+
+
+def test_stranger_face_share_from_faces():
+    segments = [Segment(**s) for s in TRANSCRIPT if s["text"].strip()]
+    # 주인공 p1을 정하면 내내 크게(높이 0.3) 보이는 p2가 낯선 얼굴이고, p1의 잘린 얼굴 t3은 빼고 센다
+    assert stranger_face_share(PARTIAL_FACES, segments, ["p1"]) == {"s0": 1.0, "s1": 1.0, "s2": 1.0, "s3": 1.0}
+    # 주인공을 정하지 않으면 가장 오래 나온 p2를 주인공으로 친다. p1(10~13초)과 이름 없는 t3(30~34초)이 낯선 얼굴
+    assert stranger_face_share(PARTIAL_FACES, segments, []) == {"s0": 0.53, "s1": 0.0, "s2": 0.53, "s3": 0.0}
+    # 작은 얼굴(높이 0.15 미만)은 세지 않는다
+    small = {"version": 1, "sample_fps": 5, "tracks": [
+        {"track_id": "t9", "person_id": None, "boxes": [[k / 5, 0.5, 0.5, 0.05, 0.1] for k in range(301)]}]}
+    assert set(stranger_face_share(small, segments, []).values()) == {0.0}
+
+
+def test_plan_passes_stranger_face_without_prompt(store):
+    write_stt(store)
+    (store / "analysis" / "faces.json").write_text(json.dumps(PARTIAL_FACES), encoding="utf-8")
+    fake = FakeRun(SPEECH, SPLIT, {"mood": "fun"}, *NO_STICKERS)
+    run_plan(PAYLOAD, fake, store)
+    rows = _block(fake.prompts[1], "transcript_json")
+    assert [(r["segment_id"], r.get("stranger_face")) for r in rows] == [
+        ("s0", 0.53), ("s1", None), ("s2", 0.53), ("s3", None)]
+    assert "boxes" not in fake.prompts[1] and "on_screen" not in fake.prompts[1]
+    # faces.json이 없으면 예전 프롬프트 그대로다
+    (store / "analysis" / "faces.json").unlink()
+    fake = FakeRun(SPEECH, SPLIT, {"mood": "fun"}, *NO_STICKERS)
+    run_plan(PAYLOAD, fake, store)
+    assert "stranger_face" not in fake.prompts[1]
 
 
 @pytest.mark.parametrize("extra, faces", [

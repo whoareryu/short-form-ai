@@ -167,11 +167,30 @@ def test_split_prompt_keeps_hook_title_true_to_scene_and_natural_korean():
     assert SPLIT_ONE_SYSTEM.count("소리만 옮긴 말") == 1
 
 
+def test_split_prompt_blocks_judged_hook_title_failures():
+    """두 번째 판정에서 떨어진 훅 제목(숫자 계산, 숏폼과 안 맞음, 곧 나올 대사 되풀이, 반쪽 문장, 관용구 직역,
+    겹겹 수식)을 막는 문장이 있다."""
+    run = FakeRun(VALID_SPLIT)
+    split_shorts(SEGMENTS, run=run)
+    system = _flag(run.calls[0][0], "--system-prompt")
+    for phrase in ("대사에 나온 값을 그대로", "차이를 계산하거나 범위를 바꿔", "숏폼 전체 내용과 맞아야",
+                   "곧 나올 대사를 그대로 옮기거나", "순위의 답은 제목에서도 밝히지 않는다", "반쪽 문장 금지",
+                   "관용구를 글자대로 옮기지 않는다", "꾸미는 말은 하나만"):
+        assert phrase in system
+        assert SPLIT_ONE_SYSTEM.count(phrase) == 1
+
+
 # 소개 화면 결과물 원본(서핑·스키·시안, docs/review-verification/landing-showcase.md)에서 나온 문구·사실.
 # 프롬프트에 들어가면 그 원본으로 다시 만든 결과가 정답을 베낄 수 있다.
 SHOWCASE_LEAKS = ("정상에서 슬로프 맨 아래까지 내려가요", "가는 식당마다 텅 비어 있었어요", "새벽 6시부터 현지인이 찾는 후라탕",
                   "푹 조린 돼지고기를 넣은 중국식 버거", "서프 범", "로컬들", "후라탕", "로우자모", "521m", "크르바베츠",
-                  "슬로베니아", "시안", "서핑", "스키", "식당마다", "우리뿐", "중국식")
+                  "슬로베니아", "시안", "서핑", "스키", "식당마다", "우리뿐", "중국식",
+                  # 81f52f8 규칙으로 다시 만든 9편의 자동 훅 제목과 그 조각(판정에서 탈락). 좋은 예·나쁜 예로 쓰지 않는다
+                  "공항에서 10분, 수도에서 30분 스키장", "정상에서 바닥까지 521m를 내려와요", "정상에서 바닥까지 다리가 불타요",
+                  "시안 길거리 음식 20가지, 1위는요", "새벽 6시부터 현지인이 몰려드는 수프", "돼지고기 졸여 구운 빵에 넣은 중국 버거",
+                  "의사 대신 서핑을 택했어요", "파도가 안 보여요, 잠깐", "식당마다 우리뿐이었어요",
+                  "공항에서 10분", "수도에서 30분", "정상에서 바닥까지", "다리가 불타", "길거리 음식 20가지", "1위는요",
+                  "현지인이 몰려드는", "중국 버거", "의사 대신", "파도가 안 보여")
 
 
 @pytest.mark.parametrize("name", ["SPLIT_SYSTEM", "SPLIT_ONE_SYSTEM"])
@@ -895,6 +914,30 @@ def test_split_on_screen_rows_only_with_prompt():
     run = FakeRun({**VALID_SPLIT, "request": NOTE})
     split_shorts_noted(SEGMENTS, prompt=PROMPT, run=run)
     assert "on_screen" not in _flag(run.calls[0][0], "--system-prompt") + run.calls[0][1]["input"]
+
+
+def test_split_stranger_face_rows_without_prompt():
+    """주인공이 아닌 큰 얼굴 비율은 지시가 없어도 0보다 큰 값만 행에 붙고, 피하라는 규칙이 붙는다."""
+    run = FakeRun(VALID_SPLIT)
+    split_shorts_noted(SEGMENTS, stranger_face={"s0": 0.0, "s2": 0.6}, run=run)
+    system = _flag(run.calls[0][0], "--system-prompt")
+    assert "stranger_face는" in system
+    assert "0.3 이상인 문장이 든 구간은 피하고" in system
+    rows = json.loads(re.search(r"<transcript_json>\n(.*?)\n</transcript_json>", run.calls[0][1]["input"], re.S)[1])
+    assert [r.get("stranger_face") for r in rows] == [None, None, 0.6, None, None, None]
+    # 모두 0이면 규칙도 필드도 없이 예전 프롬프트 그대로다
+    run = FakeRun(VALID_SPLIT)
+    split_shorts_noted(SEGMENTS, stranger_face={"s0": 0.0, "s1": 0.0}, run=run)
+    assert _flag(run.calls[0][0], "--system-prompt") == SPLIT_SYSTEM
+    assert "stranger_face" not in run.calls[0][1]["input"]
+
+
+def test_split_one_mode_ignores_stranger_face():
+    segments = [{"segment_id": "a", "start": 0, "end": 10, "text": "짧은 영상"}]
+    run = FakeRun({"shorts": [{"title": "t", "hook_title": "h", "segment_ids": ["a"]}]})
+    split_shorts_noted(segments, stranger_face={"a": 0.9}, run=run)
+    assert _flag(run.calls[0][0], "--system-prompt") == SPLIT_ONE_SYSTEM
+    assert "stranger_face" not in run.calls[0][1]["input"]
 
 
 def _scene_message(run):
