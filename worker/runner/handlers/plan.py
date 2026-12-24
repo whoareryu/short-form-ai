@@ -21,10 +21,12 @@ payload에 숏폼 지시 문장(prompt)이 있으면 구간 나누기·장면 �
 정해져 있으면 faces.json으로 문장마다 주인공이 화면에 나온 비율(on_screen)을 함께 넘긴다. 지시 원문은 로그에 쓰지 않는다
 (docs/design/prompt-shorts.md).
 
-faces.json이 있으면 지시와 상관없이 문장마다 주인공이 아닌 얼굴이 크게 나온 비율(stranger_face)을 넘겨 그런 구간을
-피하게 한다(docs/design/worker-llm.md 7장). 로고는 찾는 모델이 없어 다루지 않는다.
+faces.json이 있으면 지시와 상관없이 문장마다 주인공이 아닌 얼굴이 크게 나온 비율(stranger_face)과 누구든 얼굴
+클로즈업 비율(close_up)을 넘긴다. stranger_face가 0.3 이상인 문장이 든 숏폼은 구간 나누기 응답 검사에서 버리고, close_up은
+첫 장면 권고다(docs/design/worker-llm.md 7장). 로고는 찾는 모델이 없어 다루지 않는다.
 """
 
+import bisect
 import json
 import logging
 import subprocess
@@ -72,6 +74,9 @@ MIN_SPEECH_SHARE = 0.2
 # 주인공이 아닌 얼굴 상자 높이가 화면 높이의 이 비율 이상이면 크게 나왔다고 친다(1080p에서 약 160px). 동의를 확인할 수
 # 없는 얼굴이 크게 나온 구간을 피하라고 구간 고르기에 알린다(docs/design/worker-llm.md 7장)
 BIG_FACE_HEIGHT = 0.15
+# 누구든 얼굴 상자 높이가 화면의 이 비율 이상이면 말하는 얼굴 클로즈업으로 친다(첫 장면 권고). 지난 판정에서 첫 장면이
+# 얼굴 클로즈업이라 지적된 구간의 첫 문장은 0.57, 지적 없는 구간은 0~0.03이었고 0.2~0.3 사이에서 값이 같았다
+CLOSE_UP_HEIGHT = 0.25
 
 SttIndex = dict[str, tuple[str, list[Word]]]  # segment_id -> (stt 원문, 단어)
 
@@ -139,13 +144,14 @@ def _llm(call):
 
 def _ask_llm(segments: list[Segment], run: Runner, prompt: str | None = None,
              on_screen: dict[str, float] | None = None,
-             stranger_face: dict[str, float] | None = None) -> tuple[list[ShortPlan], str, PromptNote | None] | None:
+             stranger_face: dict[str, float] | None = None,
+             close_up: dict[str, float] | None = None) -> tuple[list[ShortPlan], str, PromptNote | None] | None:
     """말 영상이면 (숏폼 구간, 분위기, 지시 노트), 노래 가사·의미 없는 조각이면 None."""
     def ask():
         if not judge_speech(segments, run=run):
             return None
         plans, note = split_shorts_noted(segments, prompt=prompt, on_screen=on_screen,
-                                         stranger_face=stranger_face, run=run)
+                                         stranger_face=stranger_face, close_up=close_up, run=run)
         return plans, judge_mood(segments, run=run), note
     return _llm(ask)
 
@@ -183,7 +189,7 @@ def stranger_face_share(doc: dict, segments: list[Segment], person_ids: list[str
     """segment_id -> 그 문장 시간 동안 주인공이 아닌 얼굴이 크게(상자 높이 BIG_FACE_HEIGHT 이상) 보이는 비율(0~1).
 
     주인공 판정은 `is_protagonist`. 주인공을 정하지 않았으면 원본에서 가장 오래 나온 인물(보통 원작자)을 주인공으로
-    친다. 이름 없는 트랙(person_id null)은 주인공이 아니다. 표본 시각에서 반 간격 안에 큰 상자가 있으면 보인다고 친다."""
+    친다. 이름 없는 트랙(person_id null)은 주인공이 아니다."""
     tracks = [t for t in doc.get("tracks", []) if t["boxes"]]
     people, own = set(person_ids), set(track_ids)
     if not (people or own):
@@ -192,13 +198,29 @@ def stranger_face_share(doc: dict, segments: list[Segment], person_ids: list[str
             if t.get("person_id") is not None:
                 seen[t["person_id"]] = seen.get(t["person_id"], 0) + len(t["boxes"])
         people = {max(seen, key=seen.get)} if seen else set()
-    big = sorted(b[0] for t in tracks if not is_protagonist(t, people, own) for b in t["boxes"]
-                 if b[4] >= BIG_FACE_HEIGHT)
+    times = [b[0] for t in tracks if not is_protagonist(t, people, own) for b in t["boxes"] if b[4] >= BIG_FACE_HEIGHT]
+    return _box_share(doc, segments, times)
+
+
+def close_up_share(doc: dict, segments: list[Segment]) -> dict[str, float]:
+    """segment_id -> 그 문장 시간 동안 누구든(주인공 포함) 얼굴 상자 높이가 CLOSE_UP_HEIGHT 이상인 비율(0~1).
+    말하는 얼굴만 화면을 채운 첫 장면을 피하라는 권고에 쓴다."""
+    times = [b[0] for t in doc.get("tracks", []) for b in t["boxes"] if b[4] >= CLOSE_UP_HEIGHT]
+    return _box_share(doc, segments, times)
+
+
+def _box_share(doc: dict, segments: list[Segment], box_times: list[float]) -> dict[str, float]:
+    """문장마다 faces.json 표본 간격으로 본 시각 중 box_times의 상자가 반 간격 안에 있는 비율(소수 둘째 자리)."""
+    box_times = sorted(box_times)
     step = 1 / (doc.get("sample_fps") or FACE_FPS)
+    half = step / 2 + 1e-6
     out = {}
     for s in segments:
         times = [s.start + k * step for k in range(max(1, int((s.end - s.start) / step + 1e-9)))]
-        hit = sum(any(abs(b - t) <= step / 2 + 1e-6 for b in big) for t in times)
+        hit = 0
+        for t in times:
+            i = bisect.bisect_left(box_times, t - half)
+            hit += i < len(box_times) and box_times[i] <= t + half
         out[s.segment_id] = round(hit / len(times), 2)
     return out
 
@@ -272,18 +294,19 @@ def handle_plan(job: Job, ctx: Context, *, run: Runner = subprocess.run) -> dict
         if not segments or _speech_share(segments, info.duration) < MIN_SPEECH_SHARE:
             return silent()
         stt = load_stt(ctx) or {}  # LLM 비용을 쓰기 전에 받는다
-        faces, on_screen, stranger = None, None, None
+        faces, on_screen, stranger, close_up = None, None, None, None
         ids, track_ids = payload.get("protagonist_person_ids") or [], payload.get("protagonist_track_ids") or []
         try:
             faces = load_faces(ctx)
             if faces is not None:
                 stranger = stranger_face_share(faces, segments, ids, track_ids)
+                close_up = close_up_share(faces, segments)
                 if prompt and (ids or track_ids):
                     on_screen = on_screen_share(faces, segments, ids, track_ids)
         except (ValueError, KeyError, TypeError, IndexError) as e:  # 깨진 faces.json(JSON 오류 포함)
             log.warning("faces.json을 읽지 못해 얼굴 비율 없이 고른다: %s", type(e).__name__)
-            faces, on_screen, stranger = None, None, None
-        picked = _ask_llm(segments, run, prompt, on_screen, stranger)
+            faces, on_screen, stranger, close_up = None, None, None, None
+        picked = _ask_llm(segments, run, prompt, on_screen, stranger, close_up)
         if picked is None:  # 노래 가사나 의미 없는 조각
             return silent()
     plans, mood, note = picked

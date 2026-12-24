@@ -34,6 +34,10 @@ TWO_SCENE_SHORTS_SECONDS = 50  # 후보 장면 길이 합이 이보다 짧으면
 MAX_REASON = 200
 MAX_STICKERS = 3  # 숏폼 하나의 스티커 수 상한
 MAX_NOTE = 200  # prompt_note.note 최대 길이
+# 주인공이 아닌 얼굴이 크게 나온 비율이 이 값 이상인 문장이 든 숏폼은 버린다(권리, docs/design/worker-llm.md 7장)
+STRANGER_FACE_LIMIT = 0.3
+# 첫 문장의 얼굴 클로즈업 비율이 이 값 이상이면 첫 장면으로 피하라고 알린다(권고, 말하는 얼굴만 나오는 영상도 있다)
+CLOSE_UP_LIMIT = 0.5
 # 코드가 쓰는 지시 노트(LLM이 구간을 고를 수 없는 경우, docs/design/prompt-shorts.md 3.1)
 ONE_SHORT_NOTE = "영상이 짧아 전체를 숏폼 1개로 만들었어요."
 SHORT_SILENT_NOTE = "영상이 짧아 요청과 상관없이 앞부분으로 만들었어요."
@@ -166,8 +170,12 @@ _ON_SCREEN = ("<transcript_json> 행의 on_screen은 그 문장 동안 주인공
               "주인공 장면을 원하면 이 값이 높은 구간을 고른다.\n\n")
 # 얼굴 데이터에 주인공이 아닌 큰 얼굴이 있을 때만 _GUARD 뒤에 붙인다. 없으면 프롬프트는 예전과 같다.
 _STRANGER_FACE = ("<transcript_json> 행의 stranger_face는 그 문장 동안 주인공이 아닌 사람(행인·손님·가족)의 얼굴이 화면에 "
-                  "크게 나온 비율(0~1)이다. 그 사람의 동의를 확인할 수 없으니 이 값이 0.3 이상인 문장이 든 구간은 피하고, "
-                  "규칙에 맞는 다른 구간이 있으면 그쪽을 고른다. 값이 없는 문장은 0이다.\n\n")
+                  f"크게 나온 비율(0~1)이다. 그 사람의 동의를 확인할 수 없으니 이 값이 {STRANGER_FACE_LIMIT} 이상인 문장은 "
+                  "어느 숏폼에도 넣지 않는다. 그런 문장이 든 숏폼은 버려진다. 값이 없는 문장은 0이다.\n\n")
+# 얼굴 데이터에 큰 얼굴이 있을 때만 붙인다. 첫 장면 고르기 권고다.
+_CLOSE_UP = ("<transcript_json> 행의 close_up은 그 문장 동안 누구든 얼굴이 화면을 크게 채운 비율(0~1, 말하는 얼굴 "
+             f"클로즈업)이다. 숏폼의 첫 문장은 close_up이 {CLOSE_UP_LIMIT} 이상인 문장보다 장소·음식·동작이 보이는 "
+             "문장(값이 낮거나 없는 문장)을 고른다. 값이 없는 문장은 0이다.\n\n")
 
 _PURPOSE = (
     "작업: 자막은 긴 원본 영상의 것이다. 원본을 끝까지 보고 싶게 만드는 홍보용 숏폼(예고편)을 고른다. "
@@ -197,6 +205,10 @@ _SHORT_FIELDS = (
     "한국어 표현으로 쓴다). 원문 고유명사(사람·장소·음식 이름)는 한국어로 흔히 쓰는 표기를 쓴다.\n"
     "  - 한 호흡에 읽히게 쓴다. 꾸미는 말을 겹겹이 쌓은 설명문('~해서 ~한 ~에 넣은 ~')을 피하고, 꾸미는 말은 "
     "하나만 둔다.\n"
+    "  - 밋밋한 소개문을 쓰지 않는다. '~에도 ~가 있어요', '~로 가요'처럼 무엇이 있다·어디로 간다만 알리는 문장, "
+    "음식·장소를 풀어 설명만 하는 문장은 멈춰 볼 까닭이 없다. 대사 속에서 가장 놀라운 사실 하나나 눈에 그려지는 "
+    "구체 장면 하나를 골라 단정한다. 위의 사실 그대로·결말 숨기기·번역투 금지 규칙 안에서 고른다(가상 예: '이 마을에도 "
+    "시장이 있어요'보다 '이 시장은 해 뜨기 전에 문을 닫아요').\n"
     "  - 좋은 예(다른 분야의 가상 예다. 말투와 구체성만 참고하고 문구를 그대로 쓰지 않는다): '반죽은 딱 10분만 "
     "치대요', '텐트는 바람을 등지고 쳐야 해요', '지갑 하나에 바느질만 300땀이에요', '새벽 5시부터 굽는 식빵'.\n"
     "- emphasis는 segment_id를 키로, 그 문장에서 강조할 단어 목록을 값으로 둔다. 단어는 그 문장 text에 적힌 "
@@ -293,14 +305,16 @@ SCENES_SYSTEM = _SCENES_GUARD + (
 
 def split_shorts(sentences: Iterable[Segment | dict], *, prompt: str | None = None,
                  on_screen: dict[str, float] | None = None, stranger_face: dict[str, float] | None = None,
-                 run: Runner = subprocess.run) -> list[ShortPlan]:
+                 close_up: dict[str, float] | None = None, run: Runner = subprocess.run) -> list[ShortPlan]:
     """숏폼 2~5개(각 15~60초)를 고른다. 그런 구간 2개를 만들 수 없는 자막이면 모든 문장을 숏폼 1개로 받는다."""
-    return split_shorts_noted(sentences, prompt=prompt, on_screen=on_screen, stranger_face=stranger_face, run=run)[0]
+    return split_shorts_noted(sentences, prompt=prompt, on_screen=on_screen, stranger_face=stranger_face,
+                              close_up=close_up, run=run)[0]
 
 
 def split_shorts_noted(sentences: Iterable[Segment | dict], *, prompt: str | None = None,
                        on_screen: dict[str, float] | None = None,
                        stranger_face: dict[str, float] | None = None,
+                       close_up: dict[str, float] | None = None,
                        run: Runner = subprocess.run) -> tuple[list[ShortPlan], PromptNote | None]:
     """`split_shorts`와 같고 지시 노트를 함께 돌려준다.
 
@@ -308,7 +322,10 @@ def split_shorts_noted(sentences: Iterable[Segment | dict], *, prompt: str | Non
     버린다). on_screen(segment_id -> 주인공이 화면에 나온 비율)은 prompt가 있을 때만 자막 행에 붙인다. prompt가 없으면
     프롬프트는 예전과 같고 노트는 None이다. 숏폼 1개 모드는 구간을 고를 수 없어 노트를 코드가 partial로 쓴다.
     stranger_face(segment_id -> 주인공이 아닌 얼굴이 크게 나온 비율)는 지시와 상관없이 0보다 큰 값만 자막 행에 붙이고
-    그런 값이 있을 때만 피하라는 규칙을 더한다. 숏폼 1개 모드는 고를 구간이 없어 넣지 않는다."""
+    그런 값이 있을 때만 넣지 말라는 규칙을 더한다. STRANGER_FACE_LIMIT 이상인 문장이 든 숏폼은 응답 검사에서 버리고,
+    남는 숏폼이 없으면 LlmOutputError다(한 번 다시 묻고 그래도 없으면 plan 실패). 숏폼 1개 모드는 고를 구간이 없어
+    묻기 전에 쓰일 문장(첫 문장부터 60초)을 보고 막힌 문장이 있으면 묻지 않고 LlmOutputError다.
+    close_up(segment_id -> 누구든 얼굴 클로즈업 비율)은 0보다 큰 값만 행에 붙이고 첫 장면 권고 규칙을 더한다(1개 모드 제외)."""
     segments = _segments(sentences)
     if not segments:
         raise ValueError("문장이 없어 숏폼을 만들 수 없다")
@@ -319,11 +336,17 @@ def split_shorts_noted(sentences: Iterable[Segment | dict], *, prompt: str | Non
         system = _GUARD + request + system[len(_GUARD):]
     else:
         on_screen = None
+    blocked = {k for k, v in (stranger_face or {}).items() if v >= STRANGER_FACE_LIMIT}
+    if one and any(s.segment_id in blocked for s in segments if s.start < segments[0].start + MAX_SHORT_SECONDS):
+        raise LlmOutputError("숏폼 1개로 쓸 구간에 주인공이 아닌 얼굴이 크게 나온다")
     stranger_face = {k: v for k, v in (stranger_face or {}).items() if v > 0} if not one else {}
-    if stranger_face:
-        system = _GUARD + _STRANGER_FACE + system[len(_GUARD):]
-    user = _user_prompt(segments, prompt, on_screen, stranger_face)
-    shorts, note = _ask("split", system, user, lambda raw: _check_split(raw, segments, one, bool(prompt)), run)
+    close_up = {k: v for k, v in (close_up or {}).items() if v > 0} if not one else {}
+    for extra, rule in ((close_up, _CLOSE_UP), (stranger_face, _STRANGER_FACE)):
+        if extra:
+            system = _GUARD + rule + system[len(_GUARD):]
+    user = _user_prompt(segments, prompt, on_screen, stranger_face, close_up)
+    shorts, note = _ask("split", system, user,
+                        lambda raw: _check_split(raw, segments, one, bool(prompt), blocked), run)
     if prompt and one:
         note = PromptNote(status="partial", note=ONE_SHORT_NOTE)
     return shorts, note
@@ -451,10 +474,11 @@ def _segments(sentences: Iterable[Segment | dict]) -> list[Segment]:
 
 
 def _user_prompt(segments: list[Segment], prompt: str | None = None,
-                 on_screen: dict[str, float] | None = None, stranger_face: dict[str, float] | None = None) -> str:
+                 on_screen: dict[str, float] | None = None, stranger_face: dict[str, float] | None = None,
+                 close_up: dict[str, float] | None = None) -> str:
     rows = [{"segment_id": s.segment_id, "start": round(s.start, 2), "end": round(s.end, 2), "text": s.text}
             for s in segments]
-    for key, values in (("on_screen", on_screen), ("stranger_face", stranger_face)):
+    for key, values in (("on_screen", on_screen), ("stranger_face", stranger_face), ("close_up", close_up)):
         for row in rows:
             if values and row["segment_id"] in values:
                 row[key] = values[row["segment_id"]]
@@ -528,9 +552,12 @@ def _validate(model: type[M], raw: Any) -> M:
         raise LlmOutputError(f"모델 응답 형식 오류: {e.errors(include_url=False, include_input=False)}") from None
 
 
-def _check_split(raw: Any, segments: list[Segment], one: bool,
-                 prompted: bool = False) -> tuple[list[ShortPlan], PromptNote | None]:
-    """응답을 결정적으로 보정한 뒤(`docs/design/worker-llm.md` 5장) 아래 규칙을 그대로 검사한다."""
+def _check_split(raw: Any, segments: list[Segment], one: bool, prompted: bool = False,
+                 blocked: set[str] | frozenset[str] = frozenset()) -> tuple[list[ShortPlan], PromptNote | None]:
+    """응답을 결정적으로 보정한 뒤(`docs/design/worker-llm.md` 5장) 아래 규칙을 그대로 검사한다.
+
+    규칙을 모두 지킨 응답에서 blocked(주인공이 아닌 얼굴이 크게 나온 문장)가 든 숏폼을 버린다. 남는 숏폼이 없으면
+    LlmOutputError다. 버린 뒤에는 숏폼이 MIN_SHORTS개보다 적을 수 있다."""
     raw, note = _take_request(raw, prompted)
     shorts = _validate(_SplitOutput, _normalize_emphasis(_drop_empty_extras(raw))).shorts
     index = {s.segment_id: i for i, s in enumerate(segments)}
@@ -571,7 +598,12 @@ def _check_split(raw: Any, segments: list[Segment], one: bool,
             if missing:
                 raise LlmOutputError(f"{n}번째 숏폼의 강조 단어가 문장에 없다: {missing}")
         used.update(short.segment_ids)
-    return shorts, note
+    kept = [s for s in shorts if not blocked.intersection(s.segment_ids)]
+    if len(kept) < len(shorts):
+        log.info("주인공이 아닌 얼굴이 크게 나온 숏폼 %d개를 버렸다", len(shorts) - len(kept))
+    if not kept:
+        raise LlmOutputError("모든 숏폼에 주인공이 아닌 얼굴이 크게 나온다")
+    return kept, note
 
 
 def _drop_empty_extras(raw: Any) -> Any:

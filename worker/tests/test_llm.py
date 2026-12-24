@@ -180,6 +180,14 @@ def test_split_prompt_blocks_judged_hook_title_failures():
         assert SPLIT_ONE_SYSTEM.count(phrase) == 1
 
 
+def test_split_prompt_asks_for_one_surprising_fact_not_plain_intro():
+    """세 번째 판정에서 떨어진 밋밋한 소개형 제목을 막는 문장이 있고, 앞선 사실·결말·번역투 규칙도 그대로다."""
+    for system in (SPLIT_SYSTEM, SPLIT_ONE_SYSTEM):
+        for phrase in ("밋밋한 소개문을 쓰지 않는다", "가장 놀라운 사실 하나", "구체 장면 하나를 골라 단정한다",
+                       "대사에 나온 값을 그대로", "순위의 답은 제목에서도 밝히지 않는다", "관용구를 글자대로 옮기지 않는다"):
+            assert system.count(phrase) == 1
+
+
 # 소개 화면 결과물 원본(서핑·스키·시안, docs/review-verification/landing-showcase.md)에서 나온 문구·사실.
 # 프롬프트에 들어가면 그 원본으로 다시 만든 결과가 정답을 베낄 수 있다.
 SHOWCASE_LEAKS = ("정상에서 슬로프 맨 아래까지 내려가요", "가는 식당마다 텅 비어 있었어요", "새벽 6시부터 현지인이 찾는 후라탕",
@@ -190,7 +198,14 @@ SHOWCASE_LEAKS = ("정상에서 슬로프 맨 아래까지 내려가요", "가�
                   "시안 길거리 음식 20가지, 1위는요", "새벽 6시부터 현지인이 몰려드는 수프", "돼지고기 졸여 구운 빵에 넣은 중국 버거",
                   "의사 대신 서핑을 택했어요", "파도가 안 보여요, 잠깐", "식당마다 우리뿐이었어요",
                   "공항에서 10분", "수도에서 30분", "정상에서 바닥까지", "다리가 불타", "길거리 음식 20가지", "1위는요",
-                  "현지인이 몰려드는", "중국 버거", "의사 대신", "파도가 안 보여")
+                  "현지인이 몰려드는", "중국 버거", "의사 대신", "파도가 안 보여",
+                  # c2bdd3c 규칙으로 다시 만든 10편과 중단된 실행의 스키 제목(판정에서 탈락)과 그 조각
+                  "시안의 아침은 후추 국물이에요", "중국에도 햄버거가 있어요", "만두인데 국물이 가득 들었어요",
+                  "쌀알 하나하나에 기름을 입혀요", "공항에서 10분 거리 스키장", "정상에서 바닥까지 쭉 내려가요",
+                  "해발 1971m 정상까지 올라가요", "바다에 둘러싸인 나라, 정작 바다를 무서워해요",
+                  "가는 길엔 잔잔한 바다뿐이었어요", "식당마다 우리가 유일한 손님이었어요", "다리가 타는데도 꼭 하는 코스",
+                  "후추 국물", "햄버거", "국물이 가득", "쌀알 하나하나", "기름을 입혀", "1971m", "바닥까지",
+                  "바다를 무서워", "잔잔한 바다", "유일한 손님", "다리가 타는", "꼭 하는 코스")
 
 
 @pytest.mark.parametrize("name", ["SPLIT_SYSTEM", "SPLIT_ONE_SYSTEM"])
@@ -919,10 +934,11 @@ def test_split_on_screen_rows_only_with_prompt():
 def test_split_stranger_face_rows_without_prompt():
     """주인공이 아닌 큰 얼굴 비율은 지시가 없어도 0보다 큰 값만 행에 붙고, 피하라는 규칙이 붙는다."""
     run = FakeRun(VALID_SPLIT)
-    split_shorts_noted(SEGMENTS, stranger_face={"s0": 0.0, "s2": 0.6}, run=run)
+    shorts, _ = split_shorts_noted(SEGMENTS, stranger_face={"s0": 0.0, "s2": 0.6}, run=run)
+    assert [s.segment_ids for s in shorts] == [["s4", "s5"]]  # s2가 든 첫 숏폼은 버린다
     system = _flag(run.calls[0][0], "--system-prompt")
     assert "stranger_face는" in system
-    assert "0.3 이상인 문장이 든 구간은 피하고" in system
+    assert "0.3 이상인 문장은 어느 숏폼에도 넣지 않는다" in system
     rows = json.loads(re.search(r"<transcript_json>\n(.*?)\n</transcript_json>", run.calls[0][1]["input"], re.S)[1])
     assert [r.get("stranger_face") for r in rows] == [None, None, 0.6, None, None, None]
     # 모두 0이면 규칙도 필드도 없이 예전 프롬프트 그대로다
@@ -932,12 +948,35 @@ def test_split_stranger_face_rows_without_prompt():
     assert "stranger_face" not in run.calls[0][1]["input"]
 
 
-def test_split_one_mode_ignores_stranger_face():
+def test_split_one_mode_blocks_stranger_face_without_asking():
     segments = [{"segment_id": "a", "start": 0, "end": 10, "text": "짧은 영상"}]
+    run = FakeRun()
+    with pytest.raises(LlmOutputError, match="주인공이 아닌 얼굴"):
+        split_shorts_noted(segments, stranger_face={"a": 0.3}, run=run)
+    assert run.calls == []
+    # 기준 아래면 평소처럼 묻고, 1개 모드라 행·규칙은 넣지 않는다
     run = FakeRun({"shorts": [{"title": "t", "hook_title": "h", "segment_ids": ["a"]}]})
-    split_shorts_noted(segments, stranger_face={"a": 0.9}, run=run)
+    split_shorts_noted(segments, stranger_face={"a": 0.29}, close_up={"a": 0.9}, run=run)
     assert _flag(run.calls[0][0], "--system-prompt") == SPLIT_ONE_SYSTEM
-    assert "stranger_face" not in run.calls[0][1]["input"]
+    assert "stranger_face" not in run.calls[0][1]["input"] and "close_up" not in run.calls[0][1]["input"]
+
+
+def test_split_drops_every_blocked_short_then_fails_after_one_retry():
+    run = FakeRun(VALID_SPLIT, VALID_SPLIT)
+    with pytest.raises(LlmOutputError, match="모든 숏폼에 주인공이 아닌 얼굴"):
+        split_shorts_noted(SEGMENTS, stranger_face={"s1": 0.31, "s5": 1.0}, run=run)
+    assert len(run.calls) == 2
+
+
+def test_split_close_up_rows_and_first_scene_rule():
+    run = FakeRun(VALID_SPLIT)
+    split_shorts_noted(SEGMENTS, close_up={"s0": 0.57, "s3": 0.0}, run=run)
+    system = _flag(run.calls[0][0], "--system-prompt")
+    assert "close_up은 그 문장 동안" in system and "첫 문장은 close_up이 0.5 이상인 문장보다" in system
+    rows = json.loads(re.search(r"<transcript_json>\n(.*?)\n</transcript_json>", run.calls[0][1]["input"], re.S)[1])
+    assert [r.get("close_up") for r in rows] == [0.57, None, None, None, None, None]
+    # 권고라 클로즈업으로 시작한 숏폼도 버리지 않는다
+    assert len(split_shorts_noted(SEGMENTS, close_up={"s0": 1.0}, run=FakeRun(VALID_SPLIT))[0]) == 2
 
 
 def _scene_message(run):
