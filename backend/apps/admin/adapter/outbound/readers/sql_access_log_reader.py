@@ -10,8 +10,10 @@ from sqlalchemy import DateTime, Integer, String, column, desc, func, select, ta
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Session
 
+from apps.admin.app.dtos.resource_dtos import IpCount
 from apps.admin.app.dtos.visit_dtos import CountryCount, IpRequest, PathCount, ReferrerCount, VisitCounts, VisitDay
 from apps.admin.app.ports.output.access_log_reader import AccessLogReader
+from apps.admin.app.ports.output.top_ip_reader import TopIpReader
 from apps.admin.domain.value_objects.report_range import SERVICE_TZ
 from apps.admin.domain.value_objects.security_rules import AccessEvent
 
@@ -25,7 +27,7 @@ _logs = table(
 UNKNOWN_COUNTRY = "??"
 
 
-class SqlAccessLogReader(AccessLogReader):
+class SqlAccessLogReader(AccessLogReader, TopIpReader):
     def __init__(self, session: Session) -> None:
         self._session = session
 
@@ -72,3 +74,13 @@ class SqlAccessLogReader(AccessLogReader):
             .where(c.ip_hash == ip_hash).order_by(desc(c.at)).limit(limit)
         )
         return [IpRequest.model_validate(dict(r._mapping)) for r in rows]
+
+    def top_ips(self, since: datetime, limit: int) -> list[IpCount]:
+        c = _logs.c
+        n = func.count()
+        rows = self._session.execute(
+            select(c.ip_hash, c.ip_prefix, n)
+            .where(c.at >= since, (c.ip_hash.is_not(None)) | (c.ip_prefix.is_not(None)))
+            .group_by(c.ip_hash, c.ip_prefix).order_by(desc(n), c.ip_hash, c.ip_prefix).limit(limit)
+        )
+        return [IpCount(ip_hash=h, ip_prefix=p, requests=k) for h, p, k in rows]

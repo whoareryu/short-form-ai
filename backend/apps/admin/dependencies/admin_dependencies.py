@@ -1,6 +1,27 @@
 """admin BC 조립."""
 
+from functools import lru_cache
+from typing import Annotated, Any
+
+import boto3
+import httpx
+from botocore.config import Config
+from fastapi import Depends
 from sqlalchemy.orm import Session
+
+from apps.admin.adapter.outbound.cache.ttl_cache import TtlCache
+from apps.admin.adapter.outbound.graph.graph_usage_reader import CACHE_SECONDS as GRAPH_CACHE_SECONDS
+from apps.admin.adapter.outbound.graph.graph_usage_reader import TIMEOUT_SECONDS as GRAPH_TIMEOUT_SECONDS
+from apps.admin.adapter.outbound.graph.graph_usage_reader import GraphApiUsageReader
+from apps.admin.adapter.outbound.readers.sql_job_queue_reader import SqlJobQueueReader
+from apps.admin.adapter.outbound.storage.r2_storage_usage_reader import R2StorageUsageReader
+from apps.admin.adapter.outbound.system.psutil_server_probe import PsutilServerProbe
+from apps.admin.app.dtos.resource_dtos import ResourceSettings
+from apps.admin.app.ports.input.resource_use_cases import GetResources
+from apps.admin.app.ports.output.graph_usage_reader import GraphUsageReader
+from apps.admin.app.ports.output.server_probe import ServerProbe
+from apps.admin.app.ports.output.storage_usage_reader import StorageUsageReader
+from apps.admin.app.use_cases.resource_use_cases import GetResourcesService
 
 from apps.admin.adapter.outbound.clock.system_clock import SystemClock
 from apps.admin.adapter.outbound.files.file_weekly_report_reader import FileWeeklyReportReader
@@ -39,6 +60,8 @@ from core.matrix.grid_zion_session_manager import (  # noqa: F401  inbound가 �
     CurrentAdminIdDep,
     current_admin_id,
 )
+
+STORAGE_CACHE_SECONDS = 300  # R2 목록은 무거워 5분 캐시
 
 
 def get_get_admin_me(session: SessionDep) -> GetAdminMe:
@@ -99,3 +122,50 @@ def send_security_alerts(session: Session, webhook: str) -> SendSecurityAlerts:
     admin_url = f"{get_settings().frontend_url}/admin/security"
     return SendSecurityAlertsService(SqlAccessLogReader(session), SqlAlchemySentAlertLog(session),
                                      SlackWebhookSender(webhook), SystemClock(), admin_url)
+
+
+# --- 리소스·할당량. 외부 어댑터는 캐시를 지니므로 프로세스에 하나만 만든다 ---
+
+
+@lru_cache(maxsize=1)
+def get_server_probe() -> ServerProbe:
+    return PsutilServerProbe()
+
+
+@lru_cache(maxsize=1)
+def get_storage_usage_reader() -> StorageUsageReader:
+    s = get_settings()
+    configured = s.r2_endpoint_url and s.r2_access_key_id and s.r2_secret_access_key.get_secret_value() and s.r2_bucket
+
+    def client() -> Any:
+        # 목록 한 쪽이 늦으면 그 측정만 실패한다. 재시도 한 번
+        config = Config(signature_version="s3v4", connect_timeout=2, read_timeout=5,
+                        retries={"max_attempts": 1, "mode": "standard"})
+        return boto3.client("s3", endpoint_url=s.r2_endpoint_url, aws_access_key_id=s.r2_access_key_id,
+                            aws_secret_access_key=s.r2_secret_access_key.get_secret_value(), region_name="auto",
+                            config=config)
+
+    return R2StorageUsageReader(client if configured else None, s.r2_bucket, SystemClock(),
+                                TtlCache(STORAGE_CACHE_SECONDS))
+
+
+@lru_cache(maxsize=1)
+def get_graph_usage_reader() -> GraphUsageReader:
+    return GraphApiUsageReader(get_settings().ig_messaging_token.get_secret_value(),
+                               httpx.Client(timeout=GRAPH_TIMEOUT_SECONDS), SystemClock(), TtlCache(GRAPH_CACHE_SECONDS))
+
+
+def get_get_resources(
+    session: SessionDep,
+    server: Annotated[ServerProbe, Depends(get_server_probe)],
+    storage: Annotated[StorageUsageReader, Depends(get_storage_usage_reader)],
+    graph: Annotated[GraphUsageReader, Depends(get_graph_usage_reader)],
+) -> GetResources:
+    s = get_settings()
+    reader = SqlAccessLogReader(session)
+    return GetResourcesService(
+        server=server, storage=storage, graph=graph, jobs=SqlJobQueueReader(session), ips=reader,
+        costs=SqlLlmCostReader(session), clock=SystemClock(),
+        settings=ResourceSettings(llm_monthly_budget_usd=s.llm_monthly_budget_usd, ig_token_issued=s.ig_token_issued,
+                                  worker_alive_seconds=s.worker_alive_seconds),
+    )

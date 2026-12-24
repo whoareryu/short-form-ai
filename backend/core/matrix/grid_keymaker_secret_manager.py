@@ -67,6 +67,14 @@ class Settings(BaseSettings):
     ig_app_secret: SecretStr = SecretStr("")  # X-Hub-Signature-256 검증 키(메타 앱 시크릿)
     ig_user_id: str = ""  # 인스타 계정 숫자 ID(17로 시작). 보내기 주소와 우리 계정 판별에 쓴다
     ig_messaging_token: SecretStr = SecretStr("")  # 메시지 보내기 토큰(게시 토큰과 따로)
+    # 관리자 리소스·할당량 화면(/api/v1/admin/resources). 비우면 화면에 null로 나온다
+    ig_token_issued: str = ""  # IG_MESSAGING_TOKEN 발급일(YYYY-MM-DD). 교체까지 남은 날을 센다
+    llm_monthly_budget_usd: float | None = Field(None, gt=0)  # LLM(claude) 월 예산(USD)
+
+    @field_validator("llm_monthly_budget_usd", mode="before")
+    @classmethod
+    def _blank_budget_is_none(cls, value: object) -> object:
+        return None if isinstance(value, str) and not value.strip() else value
 
     @field_validator("frontend_base_url")
     @classmethod
