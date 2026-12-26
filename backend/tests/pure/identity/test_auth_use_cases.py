@@ -54,7 +54,7 @@ class Env:
 
     def login(self, provider: str, code: str) -> str:
         return CompleteLoginService(self.providers, self.users, self.sessions, self.clock,
-                                    self.allowed).execute(provider, code)
+                                    self.allowed).execute(provider, code, "ver")
 
 
     def token_login(self, provider: str, token: str):
@@ -68,19 +68,21 @@ def env() -> Env:
 
 
 def test_start_login_uses_provider_url(env):
-    url = StartLoginService(env.providers).execute("kakao", "st")
+    url = StartLoginService(env.providers).execute("kakao", "st", "ver")
     assert url == "https://kakao.test/authorize?state=st"
+    assert env.kakao.verifiers == ["ver"]  # PKCE code_verifier를 제공자에게 넘긴다
 
 
 def test_start_login_rejects_unknown_or_unconfigured_provider(env):
     with pytest.raises(UnknownProvider):
-        StartLoginService(env.providers).execute("naver", "st")
+        StartLoginService(env.providers).execute("naver", "st", "ver")
     with pytest.raises(ProviderNotConfigured):
-        StartLoginService({Provider.GOOGLE: env.google}).execute("kakao", "st")
+        StartLoginService({Provider.GOOGLE: env.google}).execute("kakao", "st", "ver")
 
 
 def test_first_login_creates_user_and_session(env):
     token = env.login("google", "g1")
+    assert env.google.verifiers == ["ver"]  # 토큰 교환에 code_verifier를 넘긴다
     [user] = env.users.items.values()
     assert env.sessions.sessions[token] == user.id
     assert (user.provider, user.provider_subject, user.email, user.name) == (

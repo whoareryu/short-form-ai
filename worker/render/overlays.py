@@ -21,6 +21,7 @@ SUB_TOP = H * 2 // 3  # 자막은 아래쪽 1/3 안에만
 SUB_CENTER = 1460  # 자막 덩어리의 세로 가운데(화면 맨 아래 앱 버튼을 피한다)
 SUB_STROKE = 10
 SUB_SHADOW = (6, 10, 0.6)  # 자막 그림자: 아래로 6px, 흐림 반경 10, 진하기 60%
+SUB_MAX_W = W - 2 * 60  # 자막 한 줄 최대 폭(좌우 여백 60px)
 
 
 @lru_cache(maxsize=32)
@@ -128,7 +129,7 @@ def _subtitle_layer(text: str, emphasis_words: list[str], center_y: int, size: i
             out += [(sep, WHITE), (hit, YELLOW), (word[len(hit):], WHITE)]
         return [(s, c) for s, c in out if s]
 
-    font, lines = _fit(text, W - 2 * 60, 2, size, 48)
+    font, lines = _fit(text, SUB_MAX_W, 2, size, 48)
     text_layer = _canvas()
     origins = _draw_block(ImageDraw.Draw(text_layer), lines, font, center_y, colorize, stroke=SUB_STROKE)
     # 흐린 배경·밝은 화면에서도 읽히게 글자 모양을 아래로 밀어 흐린 반투명 그림자를 깐다
@@ -151,6 +152,13 @@ def subtitle_png(text: str, emphasis_words: list[str], dest: Path, center_y: int
 
 HIGHLIGHT_SIZE = 92  # 하이라이트 자막 시작 글자 크기(풀자막 80)
 HIGHLIGHT_PAD = (16, 14)  # 말하는 낱말 노란 바탕이 글자 밖으로 나가는 폭(가로, 세로). 가로는 테두리(10)를 덮는다
+
+
+def subtitle_fits(line: str) -> bool:
+    """자막 한 줄이 줄어들거나 접히지 않고 화면 한 줄에 들어가는가. 두 자막 모양 중 큰 하이라이트 크기로 잰다.
+
+    plan이 자막 조각을 나눌 때 쓴다(글자 수만 세면 한글처럼 넓은 글자가 화면에서 두 줄로 접힌다)."""
+    return _font(HIGHLIGHT_SIZE).getlength(_clean(line)) <= SUB_MAX_W
 
 
 def highlight_pngs(text: str, emphasis_words: list[str], word_times: list, start: float, end: float,

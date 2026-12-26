@@ -55,7 +55,8 @@ class Settings(BaseSettings):
     admin_emails: str = ""
     # devlog 주간 보고 폴더(weekly-*.json). 운영은 읽기 전용 볼륨 /data/devlog-reports. 비우면 관리자 화면에 "연결 안 됨"
     devlog_reports_dir: str = ""
-    # 방문 로그(access_logs)·관리자 감사 로그의 ip_hash = HMAC-SHA256(이 키, IP) 앞 32자. 비우면 ip_hash를 남기지 않는다
+    # 방문 로그(access_logs)·관리자 감사 로그의 ip_hash, 로그인 거절 email_hash의 비밀. 용도별 하위 키로 나눠 쓴다
+    # (grid_operator_access_log_manager). 비우면 ip_hash를 남기지 않는다
     access_log_ip_key: SecretStr = SecretStr("")
     # 관리자 슬랙 알림(감지 높음 등급, systemd 타이머가 scripts/send_admin_alerts.py를 부른다). 슬랙 incoming webhook 주소.
     # 비우면 알림이 꺼진다. 실패 알림 CUTPICK_ALERT_URL(alerts.env)과 따로 둔다
@@ -66,6 +67,14 @@ class Settings(BaseSettings):
     ig_app_secret: SecretStr = SecretStr("")  # X-Hub-Signature-256 검증 키(메타 앱 시크릿)
     ig_user_id: str = ""  # 인스타 계정 숫자 ID(17로 시작). 보내기 주소와 우리 계정 판별에 쓴다
     ig_messaging_token: SecretStr = SecretStr("")  # 메시지 보내기 토큰(게시 토큰과 따로)
+    # 관리자 리소스·할당량 화면(/api/v1/admin/resources). 비우면 화면에 null로 나온다
+    ig_token_issued: str = ""  # IG_MESSAGING_TOKEN 발급일(YYYY-MM-DD). 교체까지 남은 날을 센다
+    llm_monthly_budget_usd: float | None = Field(None, gt=0)  # LLM(claude) 월 예산(USD)
+
+    @field_validator("llm_monthly_budget_usd", mode="before")
+    @classmethod
+    def _blank_budget_is_none(cls, value: object) -> object:
+        return None if isinstance(value, str) and not value.strip() else value
 
     @field_validator("frontend_base_url")
     @classmethod

@@ -5,8 +5,11 @@ import socket
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
+from urllib.parse import urlparse
 
 ENV_FILE = Path(__file__).resolve().parents[1] / ".env"
+# http(토큰이 평문으로 간다)는 이 컴퓨터 안의 로컬 백엔드에만 허용한다
+LOCAL_HOSTS = ("localhost", "127.0.0.1")
 
 
 class ConfigError(RuntimeError):
@@ -44,6 +47,9 @@ def from_env(env: Mapping[str, str] | None = None) -> Config:
         raise ConfigError(f"worker/.env에 {', '.join(missing)}를 채운다")
     if api_base.endswith("/api") or "/api/" in api_base:
         raise ConfigError("CUTPICK_API_BASE는 도메인까지만 적는다(끝에 /api 없이)")
+    parsed = urlparse(api_base)
+    if parsed.scheme != "https" and not (parsed.scheme == "http" and parsed.hostname in LOCAL_HOSTS):
+        raise ConfigError("CUTPICK_API_BASE는 https여야 한다(http는 localhost·127.0.0.1만)")
     kinds = tuple(k.strip() for k in env.get("WORKER_KINDS", "").split(",") if k.strip()) or None
     return Config(
         api_base=api_base,

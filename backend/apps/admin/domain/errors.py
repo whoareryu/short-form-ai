@@ -11,3 +11,7 @@ class CustomerNotFound(Exception):
 
 class AlertSendFailed(Exception):
     """슬랙 웹훅으로 보내지 못했다. 메시지에 웹훅 주소를 넣지 않는다(실패 알림 로그로 나간다)."""
+
+
+class ResourceUnavailable(Exception):
+    """리소스 한 항목을 읽지 못했다(설정 없음, 외부 거절 등). 메시지는 화면에 그대로 보이므로 비밀 값을 넣지 않는다."""

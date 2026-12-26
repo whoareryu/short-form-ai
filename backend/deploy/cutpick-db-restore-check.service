@@ -1,0 +1,17 @@
+# 주 1회 복원 검사: 최신 암호화 백업을 임시 Postgres 컨테이너에 되살려 주요 표를 확인하고 지운다(backend/scripts/restore_check.sh).
+# 설치: /etc/systemd/system/에 .service·.timer를 복사 → sudo systemctl daemon-reload → sudo systemctl enable --now cutpick-db-restore-check.timer
+# 로그: journalctl -u cutpick-db-restore-check. 손으로 한 번: sudo systemctl start cutpick-db-restore-check
+# 개인키(AGE_IDENTITY_FILE)가 없으면 건너뛰고 scripts/notify.sh로 알린다. 건너뜀 알림도 받으려면 alerts.env를 읽는다
+[Unit]
+Description=CutPick DB 백업 복원 검사
+After=docker.service
+Wants=docker.service
+# 실패하면 scripts/deploy/cutpick-notify@.service가 알린다
+OnFailure=cutpick-notify@%n.service
+
+[Service]
+Type=oneshot
+User=whoareryu
+WorkingDirectory=/home/whoareryu/srv/short-form
+EnvironmentFile=-/home/whoareryu/srv/short-form/alerts.env
+ExecStart=/home/whoareryu/srv/short-form/backend/scripts/restore_check.sh

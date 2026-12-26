@@ -31,7 +31,30 @@ TIMEOUT_SECONDS = 180
 LOGIN_BLOCKED_ENV = ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL",
                      "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_USE_FOUNDRY")
 
+# 자식 claude 프로세스에 넘기는 환경 변수. 그 밖(WORKER_TOKEN, R2 키, 인스타 토큰 등)은 넘기지 않는다.
+# 로그인 자격 증명은 HOME(또는 CLAUDE_CONFIG_DIR) 아래에 있어 따로 넘길 값이 없다. 키 경로만 ANTHROPIC_API_KEY를 더한다
+CHILD_ENV = ("PATH", "HOME", "USER", "LOGNAME", "SHELL", "TMPDIR", "TERM", "TZ", "LANG", "LANGUAGE",
+             "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_RUNTIME_DIR",
+             "CLAUDE_CONFIG_DIR", "NODE_EXTRA_CA_CERTS", "SSL_CERT_FILE", "SSL_CERT_DIR",
+             "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "no_proxy", "all_proxy")
+CHILD_ENV_PREFIXES = ("LC_",)
+EXCERPT = 80  # 오류 문구에 싣는 stderr·모델 응답 앞부분 글자 수(사용자 대본이 로그·fail 본문으로 새지 않게)
+
 Runner = Callable[..., subprocess.CompletedProcess]
+
+
+def child_env(login: bool, environ: dict[str, str] | None = None) -> dict[str, str]:
+    """허용 목록에 있는 값만 담은 자식 환경. login이 아니면 ANTHROPIC_API_KEY(앞뒤 공백 뺀 값)를 더한다."""
+    environ = dict(os.environ) if environ is None else environ
+    env = {k: v for k, v in environ.items() if k in CHILD_ENV or k.startswith(CHILD_ENV_PREFIXES)}
+    if not login:
+        env["ANTHROPIC_API_KEY"] = environ.get("ANTHROPIC_API_KEY", "").strip()
+    return env
+
+
+def _excerpt(text: Any) -> str:
+    text = str(text or "")
+    return f"{len(text)}자, 앞부분: {text[:EXCERPT]!r}"
 
 
 _cost_lock = threading.Lock()
@@ -100,15 +123,10 @@ def run_claude(prompt: str | Content, system_prompt: str, *, run: Runner = subpr
     if auth not in ("api_key", "login"):
         raise LlmError(f"CUTPICK_LLM_AUTH는 비우거나 api_key 또는 login이어야 한다(받은 값: {auth})")
     login = auth == "login"
-    env = dict(os.environ)
-    if login:  # 키나 다른 유료 제공자로 몰래 넘어가지 않게 자식 프로세스에서 지운다
-        for name in LOGIN_BLOCKED_ENV:
-            env.pop(name, None)
-    else:
-        api_key = env.get("ANTHROPIC_API_KEY", "").strip()
-        if not api_key:
-            raise LlmError("ANTHROPIC_API_KEY가 없어 claude -p를 실행하지 않는다(구독 로그인으로 넘어가지 않게 막는다)")
-        env["ANTHROPIC_API_KEY"] = api_key
+    # 허용 목록만 넘긴다. 로그인이면 키나 다른 유료 제공자 값(LOGIN_BLOCKED_ENV)은 목록에 없어 넘어가지 않는다
+    env = child_env(login)
+    if not login and not env["ANTHROPIC_API_KEY"]:
+        raise LlmError("ANTHROPIC_API_KEY가 없어 claude -p를 실행하지 않는다(구독 로그인으로 넘어가지 않게 막는다)")
     model = os.environ.get("CUTPICK_LLM_MODEL") or DEFAULT_MODEL
     budget = os.environ.get("CUTPICK_LLM_MAX_BUDGET_USD") or DEFAULT_MAX_BUDGET_USD
     stream = not isinstance(prompt, str)
@@ -132,12 +150,13 @@ def run_claude(prompt: str | Content, system_prompt: str, *, run: Runner = subpr
         else:
             envelope = json.loads(proc.stdout)
     except json.JSONDecodeError:
-        raise LlmError(f"claude -p 출력이 JSON이 아니다(종료 코드 {proc.returncode}): {proc.stderr[-500:]}") from None
+        raise LlmError(f"claude -p 출력이 JSON이 아니다(종료 코드 {proc.returncode}, "
+                       f"stderr {_excerpt(proc.stderr)})") from None
     _add_cost(envelope)
     if (proc.returncode != 0 or not isinstance(envelope, dict)
             or envelope.get("is_error") or envelope.get("subtype") != "success"):
         detail = envelope.get("result") if isinstance(envelope, dict) else envelope
-        raise LlmError(f"claude -p 실패(종료 코드 {proc.returncode}): {str(detail)[:500]}")
+        raise LlmError(f"claude -p 실패(종료 코드 {proc.returncode}, 응답 {_excerpt(detail)})")
     return parse_model_json(envelope.get("result"))
 
 

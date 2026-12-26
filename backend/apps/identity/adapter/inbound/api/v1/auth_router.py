@@ -10,6 +10,7 @@ from fastapi import APIRouter, Depends, Request, Response, status
 from fastapi.responses import RedirectResponse
 
 from apps.identity.adapter.inbound.api.schemas.auth_schemas import (
+    DeleteMeRequest,
     ErrorBody,
     MeResponse,
     SetNicknameRequest,
@@ -17,6 +18,7 @@ from apps.identity.adapter.inbound.api.schemas.auth_schemas import (
     TokenLoginResponse,
 )
 from apps.identity.adapter.inbound.mappers.auth_mappers import to_me_response, to_token_login_response
+from apps.identity.app.ports.input.account_use_cases import DeleteAccount
 from apps.identity.app.ports.input.auth_use_cases import (
     CompleteLogin,
     GetMe,
@@ -29,6 +31,7 @@ from apps.identity.dependencies.identity_dependencies import (
     CurrentUserIdDep,
     clear_session_cookie,
     get_complete_login,
+    get_delete_account,
     get_frontend_url,
     get_get_me,
     get_logout,
@@ -45,6 +48,7 @@ router = APIRouter(prefix="/api/v1/auth", tags=["auth"])
 
 STATE_COOKIE = "cutpick_oauth_state"
 NEXT_COOKIE = "cutpick_oauth_next"
+VERIFIER_COOKIE = "cutpick_oauth_verifier"  # PKCE code_verifier. state와 같은 수명·속성
 COOKIE_PATH = "/api/v1/auth"
 STATE_SECONDS = 600
 ProviderName = Literal["google", "kakao"]
@@ -81,7 +85,7 @@ def _login_error(frontend: str, code: str, next_path: str) -> RedirectResponse:
 
 
 def _clear_state(res: Response) -> None:
-    for name in (STATE_COOKIE, NEXT_COOKIE):
+    for name in (STATE_COOKIE, NEXT_COOKIE, VERIFIER_COOKIE):
         res.delete_cookie(name, path=COOKIE_PATH)
 
 
@@ -96,12 +100,13 @@ def login(
 ) -> RedirectResponse:
     next_path = safe_next(next)
     state = secrets.token_urlsafe(32)
+    verifier = secrets.token_urlsafe(64)  # 86자(RFC 7636: 43~128자)
     try:
-        url = use_case.execute(provider, state)
+        url = use_case.execute(provider, state, verifier)
     except IdentityError:
         return _login_error(frontend, "failed", next_path)
     res = RedirectResponse(url, status.HTTP_302_FOUND)
-    for name, value in ((STATE_COOKIE, state), (NEXT_COOKIE, next_path)):
+    for name, value in ((STATE_COOKIE, state), (NEXT_COOKIE, next_path), (VERIFIER_COOKIE, verifier)):
         res.set_cookie(name, value, max_age=STATE_SECONDS, path=COOKIE_PATH, secure=secure,
                        httponly=True, samesite="lax")
     return res
@@ -119,16 +124,17 @@ def callback(
 ) -> RedirectResponse:
     next_path = safe_next(request.cookies.get(NEXT_COOKIE))
     expected = request.cookies.get(STATE_COOKIE)
+    verifier = request.cookies.get(VERIFIER_COOKIE)
     if error:  # 사용자가 동의 화면에서 취소했다(access_denied 등)
         return _login_error(frontend, "cancelled", next_path)
-    if not expected or not state or not hmac.compare_digest(expected.encode(), state.encode()):
+    if not expected or not state or not hmac.compare_digest(expected.encode(), state.encode()) or not verifier:
         _mark(request, "oauth_expired")
-        return _login_error(frontend, "expired", next_path)  # state 쿠키가 없거나(10분 지남) 다르다
+        return _login_error(frontend, "expired", next_path)  # state·verifier 쿠키가 없거나(10분 지남) 다르다
     if not code:
         _mark(request, "oauth_failed")
         return _login_error(frontend, "failed", next_path)
     try:
-        token = use_case.execute(provider, code)
+        token = use_case.execute(provider, code, verifier)
     except AccessRestricted as e:  # 개발 중 허용 목록에 없는 계정. 세션을 만들지 않는다
         _mark_error(request, e)
         return _login_error(frontend, "access_restricted", next_path)
@@ -179,6 +185,22 @@ def set_nickname(
     use_case: Annotated[SetNickname, Depends(get_set_nickname)],
 ) -> MeResponse:
     return to_me_response(use_case.execute(user_id, req.nickname))
+
+
+@router.delete("/me", status_code=status.HTTP_204_NO_CONTENT, responses={
+    401: {"model": ErrorBody, "description": "로그인 필요"},
+    409: {"model": ErrorBody, "description": "처리 중인 영상 작업이 있음(error: AccountBusy). 작업이 끝난 뒤 다시 시도"},
+    422: {"description": "확인 문구가 '탈퇴'가 아님"},
+})
+def delete_me(
+    req: DeleteMeRequest, request: Request, user_id: CurrentUserIdDep,
+    use_case: Annotated[DeleteAccount, Depends(get_delete_account)],
+) -> Response:
+    """탈퇴. 계정과 프로젝트·영상을 바로 지우고 되돌릴 수 없다. 세션 쿠키를 지운다(앱 세션도 함께 사라진다)."""
+    use_case.execute(user_id, request.url.path)
+    res = Response(status_code=status.HTTP_204_NO_CONTENT)
+    clear_session_cookie(res)
+    return res
 
 
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)

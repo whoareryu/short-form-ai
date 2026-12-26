@@ -1,5 +1,6 @@
 """admin 유스케이스 테스트. 대역은 output port만."""
 
+from dataclasses import replace
 from datetime import UTC, date, datetime
 from uuid import UUID, uuid4
 
@@ -24,6 +25,14 @@ class FakeAuditLog(AuditLog):
 
     def add(self, entry: AuditEntry) -> None:
         self.entries.append(entry)
+
+    def count_actor(self, user_id: UUID) -> int:
+        return sum(e.actor_user_id == user_id for e in self.entries)
+
+    def unlink_actor(self, user_id: UUID) -> int:
+        hit = [e for e in self.entries if e.actor_user_id == user_id]
+        self.entries = [replace(e, actor_user_id=None) if e in hit else e for e in self.entries]
+        return len(hit)
 
 
 class FixedClock(Clock):
@@ -91,3 +100,18 @@ def test_llm_costs_sum_rows_in_range():
     report = GetLlmCostsService(reader, FixedClock()).execute("7d")
     assert reader.since == ReportRange.DAYS_7.since(NOW) == report.since
     assert (report.range, report.total_usd, report.rows) == ("7d", 0.3, rows)
+
+
+def test_account_deletion_unlinks_actor_and_records_summary():
+    from apps.admin.app.use_cases.deletion_use_cases import AuditAccountDeletionService
+
+    log, uid = FakeAuditLog(), uuid4()
+    log.add(AuditEntry(id=uuid4(), at=NOW, actor_user_id=uid, action=AuditAction.DENIED, path="/a", status=403))
+    service = AuditAccountDeletionService(log)
+    assert service.count(uid) == 1 and service.unlink(uid) == 1 and service.count(uid) == 0
+    service.record(uid, {"editing_projects": 2, "editing_jobs": 3, "auth_sessions": 1, "r2_objects": 7,
+                         "identity_users": 1}, "/api/v1/auth/me", NOW)
+    entry = log.entries[-1]
+    assert (entry.action, entry.actor_user_id, entry.target, entry.path) == (
+        AuditAction.USER_DELETE, None, f"user:{uid}", "/api/v1/auth/me")
+    assert entry.reason == "projects=2 jobs=3 sessions=1 r2=7"

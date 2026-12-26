@@ -15,7 +15,9 @@ from apps.instagram.adapter.inbound.api.v1 import webhook_router as instagram_we
 from core.matrix.grid_keymaker_secret_manager import Settings, get_settings
 from core.matrix.grid_operator_access_log_manager import install_access_log
 from core.matrix.grid_sentinel_http_manager import install_http
+from core.matrix.grid_smith_erasure_manager import ERASERS_STATE
 from core.matrix.grid_zion_session_manager import warn_admins_outside_allowlist
+from scripts.account_erasers import default_account_erasers
 
 
 def create_app(settings: Settings) -> FastAPI:
@@ -30,6 +32,7 @@ def create_app(settings: Settings) -> FastAPI:
     install_http(app, settings)
     install_access_log(app, settings)  # install_http 뒤: 가장 바깥에서 최종 응답 상태를 본다. 비콘 라우트도 등록한다
     warn_admins_outside_allowlist(settings)
+    setattr(app.state, ERASERS_STATE, default_account_erasers())  # 탈퇴(DELETE /api/v1/auth/me)가 부른다
 
     @app.get("/health")
     def health(worker: Annotated[GetWorkerStatus, Depends(get_worker_status)]) -> dict[str, str | datetime | None]:

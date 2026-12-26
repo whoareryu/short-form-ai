@@ -4,12 +4,13 @@
 조각마다 낱말 시각(word_times)도 같은 방식으로 남긴다(하이라이트 자막이 쓴다).
 """
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
 from stt.whisper import Word
 
 _Token = tuple[str, float, float]  # (글자, 시작, 끝)
+Fits = Callable[[str], bool]  # 한 줄 글자가 화면 한 줄에 들어가는가
 MAX_EMPHASIS_WORDS = 10  # EDL emphasis_words 최대 개수
 MIN_LAST_LETTERS = 4  # 마지막 조각 글자(띄어쓰기·문장부호 제외)가 이보다 적으면 앞 조각 끝 낱말을 넘겨받는다
 
@@ -24,15 +25,18 @@ class Cue:
 
 
 def chunk_sentence(text: str, start: float, end: float, words: list[Word] | None, *,
-                   max_chars: int = 16, max_lines: int = 2, emphasis: Sequence[str] = ()) -> list[Cue]:
+                   max_chars: int = 16, max_lines: int = 2, emphasis: Sequence[str] = (),
+                   fits: Fits | None = None) -> list[Cue]:
+    """fits(줄 글자 -> 화면 폭 안인가)를 주면 한 줄은 max_chars 글자 안이면서 fits도 참이어야 한다.
+    글자 수만으로는 한글처럼 넓은 글자가 화면에서 접히므로 plan은 렌더 글꼴로 잰 폭을 넘긴다."""
     if not text.strip():
         return []
+    fit: Fits = (lambda s: len(s) <= max_chars and fits(s)) if fits else (lambda s: len(s) <= max_chars)  # noqa: E731
     clamp = lambda t: min(max(t, start), end)  # noqa: E731  단어 시각이 문장 범위를 넘어 옆 문장과 겹치지 않게
     tokens = [(w.text.strip(), clamp(w.start), clamp(w.end)) for w in words or [] if w.text.strip()]
-    found = _arrange(_prepare(tokens, text, max_chars), start, end, max_chars, max_lines)
+    found = _arrange(_prepare(tokens, text, fit), start, end, fit, max_lines)
     if found is None:  # 단어 시각을 못 쓰면(글자가 빠졌거나 시각이 어긋남) 글자 수 비율로 나눈다
-        found = _arrange(_prepare(_by_chars(text.split(), start, end), None, max_chars), start, end,
-                         max_chars, max_lines)
+        found = _arrange(_prepare(_by_chars(text.split(), start, end), None, fit), start, end, fit, max_lines)
     groups, times = found or ([], [])
 
     parts = list(dict.fromkeys(p for phrase in emphasis for p in phrase.split()))
@@ -46,30 +50,30 @@ def chunk_sentence(text: str, start: float, end: float, words: list[Word] | None
     return cues
 
 
-def _prepare(tokens: list[_Token], text: str | None, max_chars: int) -> list[_Token] | None:
+def _prepare(tokens: list[_Token], text: str | None, fit: Fits) -> list[_Token] | None:
     """단어 시각을 쓸 수 있으면 긴 낱말을 자른 토큰을, 아니면 None을 돌려준다."""
     if text is not None:
         same = "".join(t[0] for t in tokens).replace(" ", "") == "".join(text.split())
         ordered = all(a[1] <= b[1] and a[2] <= b[2] for a, b in zip(tokens, tokens[1:]))
         if not tokens or not same or not ordered:
             return None
-    return [piece for t in tokens for piece in _split_long(t, max_chars)]
+    return [piece for t in tokens for piece in _split_long(t, fit)]
 
 
-def _arrange(tokens: list[_Token] | None, start: float, end: float, max_chars: int, max_lines: int):
+def _arrange(tokens: list[_Token] | None, start: float, end: float, fit: Fits, max_lines: int):
     """토큰을 조각>줄로 묶고 조각 시각을 정한다. 시각이 겹치거나 길이 0이 남으면 None."""
     if tokens is None:
         return None
     groups: list[list[list[_Token]]] = []  # 조각 > 줄 > 낱말
     for tok in tokens:
         lines = groups[-1] if groups else None
-        if lines and len(_line(lines[-1] + [tok])) <= max_chars:
+        if lines and fit(_line(lines[-1] + [tok])):
             lines[-1].append(tok)
         elif lines and len(lines) < max_lines:
             lines.append([tok])
         else:
             groups.append([[tok]])
-    _rebalance_last(groups, max_chars, max_lines)
+    _rebalance_last(groups, fit, max_lines)
     times = [[lines[0][0][1], lines[-1][-1][2]] for lines in groups]
     for k, t in enumerate(times):
         if t[1] <= t[0]:  # 길이 0인 단어(whisper): 다음 조각 시작이나 문장 끝까지 늘려 글자가 사라지지 않게 한다
@@ -85,22 +89,22 @@ def _arrange(tokens: list[_Token] | None, start: float, end: float, max_chars: i
     return groups, times
 
 
-def _rebalance_last(groups: list[list[list[_Token]]], max_chars: int, max_lines: int) -> None:
+def _rebalance_last(groups: list[list[list[_Token]]], fit: Fits, max_lines: int) -> None:
     """마지막 조각이 "합니다."처럼 짧게 남으면 앞 조각 끝 낱말을 넘겨 함께 띄운다(두 조각 모두 한도 안에서)."""
     if len(groups) < 2:
         return
     prev = [t for line in groups[-2] for t in line]
     last = [t for line in groups[-1] for t in line]
     while (_letters(last) < MIN_LAST_LETTERS and len(prev) > 1
-           and len(_wrap([prev[-1]] + last, max_chars)) <= max_lines):
+           and len(_wrap([prev[-1]] + last, fit)) <= max_lines):
         prev, last = prev[:-1], [prev[-1]] + last
-    groups[-2:] = [_wrap(prev, max_chars), _wrap(last, max_chars)]
+    groups[-2:] = [_wrap(prev, fit), _wrap(last, fit)]
 
 
-def _wrap(tokens: list[_Token], max_chars: int) -> list[list[_Token]]:
+def _wrap(tokens: list[_Token], fit: Fits) -> list[list[_Token]]:
     lines: list[list[_Token]] = []
     for tok in tokens:
-        if lines and len(_line(lines[-1] + [tok])) <= max_chars:
+        if lines and fit(_line(lines[-1] + [tok])):
             lines[-1].append(tok)
         else:
             lines.append([tok])
@@ -132,9 +136,16 @@ def _by_chars(parts: list[str], start: float, end: float) -> list[_Token]:
     return tokens
 
 
-def _split_long(tok: _Token, max_chars: int) -> list[_Token]:
-    """한 줄보다 긴 낱말은 max_chars 글자씩 자르고 시간도 글자 비율로 나눈다."""
+def _split_long(tok: _Token, fit: Fits) -> list[_Token]:
+    """한 줄에 안 들어가는 낱말은 들어가는 만큼(적어도 한 글자)씩 앞에서부터 자르고 시간도 글자 비율로 나눈다."""
     text, start, end = tok
-    if len(text) <= max_chars:
+    if fit(text):
         return [tok]
-    return _by_chars([text[i:i + max_chars] for i in range(0, len(text), max_chars)], start, end)
+    pieces = []
+    while text:
+        n = 1
+        while n < len(text) and fit(text[:n + 1]):
+            n += 1
+        pieces.append(text[:n])
+        text = text[n:]
+    return _by_chars(pieces, start, end)

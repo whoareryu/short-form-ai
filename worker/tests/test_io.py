@@ -87,3 +87,128 @@ def test_404_is_file_not_found_and_403_stays_http_error(tmp_path, op):
         calls[op](httpx.MockTransport(lambda r: httpx.Response(404)))
     with pytest.raises(httpx.HTTPStatusError):
         calls[op](httpx.MockTransport(lambda r: httpx.Response(403)))
+
+
+# --- 원격 루프(Context.remote): https와 허용 저장소 호스트만, 리다이렉트도 같은 허용 호스트로만, 받기 상한 ---
+
+R2 = "https://acct123.r2.cloudflarestorage.com/cutpick/projects/p1/source?X-Amz-Signature=abc"
+
+
+def remote_ctx(source_url=None, urls=None) -> Context:
+    job = Job(job_id="j1", project_id="p1", kind="render", attempt=1, payload={}, source_url=source_url)
+    return Context(job=job, artifact_urls=lambda put, get: urls(put, get), remote=True)
+
+
+def _ok(req):
+    return httpx.Response(200, content=b"ok")
+
+
+@pytest.mark.parametrize("url", [
+    R2,
+    "https://cutpick.acct123.r2.cloudflarestorage.com/projects/p1/source?X-Amz-Signature=abc",  # 가상 호스트 방식
+    "https://acct123.eu.r2.cloudflarestorage.com/cutpick/x",  # 관할 구역 엔드포인트
+])
+def test_remote_accepts_r2_https(tmp_path, url):
+    got = io.download_source(remote_ctx(source_url=url), tmp_path / "s", transport=httpx.MockTransport(_ok))
+    assert got.read_bytes() == b"ok"
+
+
+@pytest.mark.parametrize("url", [
+    "file:///etc/passwd",
+    "http://acct123.r2.cloudflarestorage.com/cutpick/x",
+    "https://evil.example/x",
+    "https://r2.cloudflarestorage.com.evil.example/x",
+    "https://r2.cloudflarestorage.com/x",  # 접미사 자체(계정 없는 호스트)는 아니다
+    "https://169.254.169.254/latest/meta-data",
+])
+def test_remote_rejects_file_http_and_other_hosts(tmp_path, url):
+    calls = []
+    with pytest.raises(io.UnsafeUrl):
+        io.download_source(remote_ctx(source_url=url), tmp_path / "s",
+                           transport=httpx.MockTransport(lambda r: calls.append(r) or httpx.Response(200)))
+    assert calls == [] and not (tmp_path / "s").exists()
+
+
+def test_remote_rejects_file_url_for_artifacts(tmp_path):
+    store = tmp_path / "store.json"
+    store.write_text("{}")
+    ctx = remote_ctx(urls=lambda put, get: {"put": {n: store.as_uri() for n in put},
+                                             "get": {n: store.as_uri() for n in get}})
+    with pytest.raises(io.UnsafeUrl):
+        io.get_artifact(ctx, "a.json", tmp_path / "g.json")
+    src = tmp_path / "in.json"
+    src.write_text('{"x": 1}')
+    with pytest.raises(io.UnsafeUrl):
+        io.put_artifact(ctx, "a.json", src, "application/json")
+    assert store.read_text() == "{}"
+
+
+def test_remote_put_rejects_other_host(tmp_path):
+    ctx = remote_ctx(urls=lambda put, get: {"put": {n: "https://evil.example/put" for n in put}, "get": {}})
+    src = tmp_path / "in.bin"
+    src.write_bytes(b"x")
+    with pytest.raises(io.UnsafeUrl):
+        io.put_artifact(ctx, "a.bin", src, "video/mp4", transport=httpx.MockTransport(lambda r: httpx.Response(200)))
+
+
+def test_remote_extra_hosts_from_env(tmp_path, monkeypatch):
+    url = "https://media.cutpick.test/x"
+    with pytest.raises(io.UnsafeUrl):
+        io.download_source(remote_ctx(source_url=url), tmp_path / "a", transport=httpx.MockTransport(_ok))
+    monkeypatch.setenv("CUTPICK_STORAGE_HOSTS", "media.cutpick.test, *.cdn.test")
+    assert io.download_source(remote_ctx(source_url=url), tmp_path / "a",
+                              transport=httpx.MockTransport(_ok)).read_bytes() == b"ok"
+    assert io.download_source(remote_ctx(source_url="https://a.cdn.test/x"), tmp_path / "b",
+                              transport=httpx.MockTransport(_ok)).read_bytes() == b"ok"
+
+
+def _redirect_to(location):
+    def handler(req):
+        if req.url.path == "/cutpick/first":
+            return httpx.Response(302, headers={"Location": location})
+        return httpx.Response(200, content=b"moved")
+    return httpx.MockTransport(handler)
+
+
+def test_remote_redirect_to_allowed_host_is_followed(tmp_path):
+    ctx = remote_ctx(source_url="https://acct.r2.cloudflarestorage.com/cutpick/first")
+    got = io.download_source(ctx, tmp_path / "s",
+                             transport=_redirect_to("https://other.r2.cloudflarestorage.com/cutpick/second"))
+    assert got.read_bytes() == b"moved"
+
+
+@pytest.mark.parametrize("location", ["https://evil.example/x", "http://acct.r2.cloudflarestorage.com/cutpick/x"])
+def test_remote_redirect_to_other_host_is_refused(tmp_path, location):
+    ctx = remote_ctx(source_url="https://acct.r2.cloudflarestorage.com/cutpick/first")
+    with pytest.raises(io.UnsafeUrl):
+        io.download_source(ctx, tmp_path / "s", transport=_redirect_to(location))
+    assert not (tmp_path / "s").exists()
+
+
+def test_download_over_content_length_limit_is_refused(tmp_path, monkeypatch):
+    monkeypatch.setenv("CUTPICK_DOWNLOAD_MAX_BYTES", "4")
+    t = httpx.MockTransport(lambda r: httpx.Response(200, content=b"12345"))
+    with pytest.raises(io.TooLarge):
+        io.download_source(remote_ctx(source_url=R2), tmp_path / "s", transport=t)
+    assert not (tmp_path / "s").exists()
+
+
+def test_download_over_limit_while_streaming_is_refused(tmp_path, monkeypatch):
+    monkeypatch.setenv("CUTPICK_DOWNLOAD_MAX_BYTES", "4")
+
+    def handler(req):  # 길이 머리글 없이 흘려 보낸다
+        return httpx.Response(200, stream=httpx.ByteStream(b"12345"), headers={"Transfer-Encoding": "chunked"})
+    with pytest.raises(io.TooLarge):
+        io.download_source(remote_ctx(source_url=R2), tmp_path / "s", transport=httpx.MockTransport(handler))
+    assert not (tmp_path / "s").exists()
+
+
+def test_default_download_limit_is_above_backend_upload_limit():
+    assert io.max_download_bytes({}) > 5 * 1024**3  # 백엔드 max_upload_bytes 기본 5 GiB
+
+
+def test_retryable_error_text_drops_signed_query(tmp_path):
+    with pytest.raises(Retryable) as e:
+        io.download_source(remote_ctx(source_url=R2), tmp_path / "s",
+                           transport=httpx.MockTransport(lambda r: httpx.Response(503)))
+    assert "X-Amz" not in str(e.value) and "abc" not in str(e.value)

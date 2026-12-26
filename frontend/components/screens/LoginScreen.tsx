@@ -48,6 +48,8 @@ const PROVIDERS: { id: Provider; label: string; className: string; mark: () => R
 /** 로그인 화면. 버튼을 누르면 백엔드가 제공자 동의 화면으로 보내고, 끝나면 next로 돌아온다. */
 export function LoginScreen({ error, next }: { error?: string; next: string }) {
   const [pending, setPending] = useState<Provider | null>(null);
+  // 만 14세 미만은 가입할 수 없다. 화면에서만 확인하고 서버에 저장하지 않는다.
+  const [adult, setAdult] = useState(false);
   const message = error ? (LOGIN_ERRORS[error] ?? LOGIN_ERRORS.failed) : null;
 
   function go(provider: Provider) {
@@ -79,13 +81,23 @@ export function LoginScreen({ error, next }: { error?: string; next: string }) {
             </p>
           )}
 
+          <label className="flex cursor-pointer items-start gap-2.5 text-[14px] leading-[1.6] text-fg-muted">
+            <input
+              type="checkbox"
+              checked={adult}
+              onChange={(e) => setAdult(e.target.checked)}
+              className="mt-1 size-4 flex-none accent-accent"
+            />
+            <span>만 14세 이상입니다. 만 14세 미만은 가입할 수 없어요.</span>
+          </label>
+
           <div className="flex flex-col gap-3">
             {PROVIDERS.map(({ id, label, className, mark: Mark }) => (
               <button
                 key={id}
                 type="button"
                 onClick={() => go(id)}
-                disabled={pending !== null}
+                disabled={!adult || pending !== null}
                 aria-busy={pending === id}
                 className={`${BUTTON} ${className}`}
               >

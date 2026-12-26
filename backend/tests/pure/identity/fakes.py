@@ -20,11 +20,14 @@ class FakeOAuth(OAuthProvider):
     def __init__(self, name: str, profiles: dict[str, ProviderProfile] | None = None) -> None:
         self.name = name
         self.profiles = profiles or {}
+        self.verifiers: list[str] = []  # authorize_url·fetch_profile이 받은 code_verifier(순서대로)
 
-    def authorize_url(self, state: str) -> str:
+    def authorize_url(self, state: str, code_verifier: str) -> str:
+        self.verifiers.append(code_verifier)
         return f"https://{self.name}.test/authorize?state={state}"
 
-    def fetch_profile(self, code: str) -> ProviderProfile:
+    def fetch_profile(self, code: str, code_verifier: str) -> ProviderProfile:
+        self.verifiers.append(code_verifier)
         if code not in self.profiles:
             raise OAuthFailed("잘못된 code")
         return self.profiles[code]
@@ -66,6 +69,12 @@ class InMemoryUserRepository(UserRepository):
 
     def nickname_taken(self, key: str, except_user_id: UUID) -> bool:
         return any(u.nickname and u.nickname.key == key and u.id != except_user_id for u in self.items.values())
+
+    def delete(self, user_id: UUID) -> None:
+        self.items.pop(user_id, None)
+
+    def ids_last_login_before(self, cutoff: datetime) -> list[UUID]:
+        return [u.id for u in self.items.values() if u.last_login_at < cutoff]
 
 
 class FakeSessionStore(SessionStore):

@@ -50,6 +50,9 @@ const NAV = [
   { href: "/admin/insights", label: "인사이트" },
   { href: "/admin/visits", label: "방문" },
   { href: "/admin/security", label: "감지" },
+  { href: "/admin/resources", label: "리소스" },
+  { href: "/admin/agents", label: "에이전트" },
+  { href: "/admin/plan", label: "기획" },
 ] as const;
 
 /** 관리자 화면 공통 틀: 헤더, 관리자 메뉴, 본문. 지금 메뉴는 강조 노랑 밑줄로 표시한다. */
@@ -58,7 +61,7 @@ export function AdminFrame({ current, children }: { current: (typeof NAV)[number
     <>
       <AppHeader />
       <main id="main" className="mx-auto flex w-full max-w-[1200px] flex-col gap-8 px-5 py-10 md:px-10 md:py-14">
-        <nav aria-label="관리자 메뉴" className="flex gap-5 border-b border-line text-sm font-semibold">
+        <nav aria-label="관리자 메뉴" className="flex gap-5 overflow-x-auto whitespace-nowrap border-b border-line text-sm font-semibold">
           {NAV.map((n) => (
             <Link
               key={n.href}

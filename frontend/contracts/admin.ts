@@ -172,3 +172,112 @@ export type AccessLogRow = {
 
 /** GET /admin/security/ip/{ip_hash}. 그 해시의 최근 요청 100건. */
 export type IpRequests = { ip_hash: string; rows: AccessLogRow[] };
+
+/** GET /api/v1/admin/resources 항목 하나. data가 null이면 error에 이유("측정 중: ..."이면 잠시 뒤 다시 열면 나온다). */
+export type ResourceSection<T> = { data: T | null; error: string | null };
+
+export type ByteUsage = { used_bytes: number; total_bytes: number; percent: number };
+
+export type ServerResource = {
+  scope: "container" | "host";
+  scope_note: string;
+  cpu_percent: number;
+  cpu_cores: number;
+  load_avg_1m: number | null;
+  memory: ByteUsage;
+  /** label: root(docker 데이터·DB 볼륨이 놓인 디스크), backups(마이그레이션 직전 DB 백업) */
+  disks: { label: string; path: string; usage: ByteUsage }[];
+  boot_time: string;
+  uptime_seconds: number;
+};
+
+export type WorkerResource = {
+  /** busy: 리스가 남은 작업 처리 중, recent: alive_window_seconds 안에 흔적, unknown: 흔적 없음 */
+  state: "busy" | "recent" | "unknown";
+  last_seen_at: string | null;
+  activity: {
+    last_claimed_at: string | null;
+    last_heartbeat_at: string | null;
+    last_finished_at: string | null;
+    running_jobs: number;
+    live_leases: number;
+    worker_ids: string[];
+  };
+  alive_window_seconds: number;
+  /** 작업자 계약에 GPU 지표가 없어 늘 null. 이유는 gpu_reason */
+  gpu: null;
+  gpu_reason: string;
+};
+
+export type QueueResource = {
+  /** queued·running·succeeded·failed 수 */
+  counts: Record<string, number>;
+  oldest_queued_at: string | null;
+  oldest_wait_seconds: number | null;
+};
+
+export type StorageResource = {
+  objects: number;
+  bytes: number;
+  top_prefixes: { prefix: string; objects: number; bytes: number }[];
+  /** 목록 상한에 걸려 일부만 셌다 */
+  truncated: boolean;
+  /** 실제로 센 시각(5분 캐시) */
+  measured_at: string;
+  free_limit_bytes: number;
+  free_limit_percent: number;
+};
+
+export type LlmResource = {
+  month_since: string;
+  month_usd: number;
+  today_usd: number;
+  month_jobs: number;
+  month_unreported_jobs: number;
+  /** 설정 LLM_MONTHLY_BUDGET_USD. 없으면 null */
+  monthly_limit_usd: number | null;
+  month_percent: number | null;
+};
+
+/** 그래프 API 사용량 머리말 값(%) */
+export type GraphUsageMetrics = {
+  type: string | null;
+  call_count: number | null;
+  total_cputime: number | null;
+  total_time: number | null;
+  estimated_time_to_regain_access: number | null;
+};
+
+export type InstagramResource = {
+  usage: { app: GraphUsageMetrics | null; business: GraphUsageMetrics[]; measured_at: string } | null;
+  usage_error: string | null;
+  token_issued: string | null;
+  token_age_days: number | null;
+  token_days_left: number | null;
+  token_life_days: number;
+  token_note: string | null;
+};
+
+export type IpCount = { ip_hash: string | null; ip_prefix: string | null; requests: number };
+
+export type IpTrafficResource = {
+  top_1h: IpCount[];
+  top_24h: IpCount[];
+  request_limit: { rule: string; requests: number; window_seconds: number };
+  rules: SecurityRule[];
+  cloudflare_rate_limit: string;
+};
+
+export type FixedLimit = { service: string; item: string; limit: number; unit: string; source: string };
+
+export type Resources = {
+  generated_at: string;
+  server: ResourceSection<ServerResource>;
+  worker: ResourceSection<WorkerResource>;
+  queue: ResourceSection<QueueResource>;
+  storage: ResourceSection<StorageResource>;
+  llm: ResourceSection<LlmResource>;
+  instagram: ResourceSection<InstagramResource>;
+  ip_traffic: ResourceSection<IpTrafficResource>;
+  fixed_limits: FixedLimit[];
+};

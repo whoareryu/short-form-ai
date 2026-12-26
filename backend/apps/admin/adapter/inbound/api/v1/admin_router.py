@@ -22,6 +22,7 @@ from apps.admin.adapter.inbound.api.schemas.admin_schemas import (
     VisitsResponse,
     WeeklyReportsResponse,
 )
+from apps.admin.adapter.inbound.api.schemas.resource_schemas import ResourcesResponse
 from apps.admin.adapter.inbound.mappers.admin_mappers import (
     to_customer_detail_response,
     to_customer_page_response,
@@ -35,11 +36,13 @@ from apps.admin.adapter.inbound.mappers.admin_mappers import (
     to_visits_response,
     to_weekly_reports_response,
 )
+from apps.admin.adapter.inbound.mappers.resource_mappers import to_resources_response
 from apps.admin.app.dtos.customer_dtos import RevealEmail
 from apps.admin.app.ports.input.admin_use_cases import GetAdminMe, GetLlmCosts
 from apps.admin.app.ports.input.customer_use_cases import GetCustomer, ListCustomers, RevealCustomerEmail
 from apps.admin.app.ports.input.feedback_use_cases import GetFeedbackReport
 from apps.admin.app.ports.input.insight_use_cases import GetServiceInsights, GetWeeklyReports
+from apps.admin.app.ports.input.resource_use_cases import GetResources
 from apps.admin.app.ports.input.visit_use_cases import GetIpRequests, GetSecurityReport, GetVisits
 from apps.admin.dependencies.admin_dependencies import (
     CurrentAdminIdDep,
@@ -48,6 +51,7 @@ from apps.admin.dependencies.admin_dependencies import (
     get_feedback_report,
     get_get_customer,
     get_get_llm_costs,
+    get_get_resources,
     get_ip_requests,
     get_list_customers,
     get_reveal_customer_email,
@@ -176,3 +180,10 @@ def ip_requests(
 ) -> IpRequestsResponse:
     """그 ip_hash(32자 16진)의 최근 요청 100건, 최근 것부터."""
     return to_ip_requests_response(use_case.execute(ip_hash))
+
+
+@router.get("/resources", response_model=ResourcesResponse)
+def resources(use_case: Annotated[GetResources, Depends(get_get_resources)]) -> ResourcesResponse:
+    """서버 리소스·GPU 작업자·작업 대기열·R2 사용량·API 할당량·IP별 요청 수. 열 때마다 읽는다.
+    항목마다 {data, error}로 따로 실패한다. 느린 외부 항목(R2 목록·그래프 API)은 캐시하고 1.5초까지만 기다린다."""
+    return to_resources_response(use_case.execute())

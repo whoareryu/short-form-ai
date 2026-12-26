@@ -166,6 +166,31 @@ def test_ip_requests_latest_100(client, auth, admins, db_session):
     assert all(r["path"] != "/other" for r in body["rows"])
 
 
+def test_ip_requests_finds_logged_request_by_ip_subkey_hash(client, auth, admins, monkeypatch):
+    """방문 로그 미들웨어가 남긴 ip_hash(IP 용도 하위 키)로 관리자 IP 조회가 그 요청을 찾는다."""
+    import hashlib
+    import hmac
+
+    from pydantic import SecretStr
+    from sqlalchemy import text
+
+    from core.matrix.grid_keymaker_secret_manager import get_settings
+    from core.matrix.grid_oracle_database_manager import get_session_factory
+
+    monkeypatch.setattr(get_settings(), "access_log_ip_key", SecretStr("lookup-key"))
+    ip, ua = "203.0.113.88", f"ip-lookup-test/{uuid4()}"
+    subkey = hmac.new(b"lookup-key", b"cutpick/ip-hash/v2", hashlib.sha256).digest()
+    expected = hmac.new(subkey, ip.encode(), hashlib.sha256).hexdigest()[:32]
+    try:
+        client.get("/wp-login.php", headers={"CF-Connecting-IP": ip, "User-Agent": ua})
+        res = client.get(f"{ADMIN}/security/ip/{expected}", headers=auth("admin"))
+        assert res.status_code == 200, res.text
+        assert [r["path"] for r in res.json()["rows"] if r["ua"] == ua] == ["/wp-login.php"]
+    finally:
+        with get_session_factory().begin() as session:
+            session.execute(text("DELETE FROM access_logs WHERE ua = :ua"), {"ua": ua})
+
+
 @pytest.mark.parametrize("bad", ["abc", "A" * 32, "g" * 32, "a" * 31, "a" * 33])
 def test_ip_requests_rejects_bad_hash(client, auth, admins, bad):
     assert client.get(f"{ADMIN}/security/ip/{bad}", headers=auth("admin")).status_code == 422

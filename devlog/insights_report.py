@@ -4,6 +4,7 @@ python -m devlog.insights_report [--date YYYY-MM-DD] [--weekly] [--dry-run] [--o
 - 매일 09:00(systemd cutpick-devlog-report.timer). 월요일에는 지난 7일 주간 보고를 더한다(--weekly는 늘).
 - 스냅숏 devlog/out/insights/<날짜>.json, 보고서 devlog/out/reports/(git 무시).
 - 슬랙은 devlog/.env의 SLACK_REPORT_WEBHOOK(없으면 파일만 만들고 경고). --dry-run은 보내지 않고 출력한다.
+- 오늘 보고면 devlog/.env의 IG_TOKEN_ISSUED로 토큰 나이를 보고 80일부터 교체 알림을 슬랙 맨 앞과 notify.sh로(devlog.tokenage).
 - --offline은 API 대신 3일 뒤 모아 둔 insights.json만 쓰고 스냅숏을 남기지 않는다(보고서 모양 확인용).
 토큰과 웹후크 주소는 출력·메시지에 넣지 않는다. 설계: docs/design/devlog-insights-report.md.
 """
@@ -19,7 +20,7 @@ from statistics import median
 
 import httpx
 
-from devlog import ROOT
+from devlog import ROOT, tokenage
 from devlog.hashtags import STATE_FILE, _read, _views, load_state
 from devlog.publish import (BASIC_METRICS, ENV_FILE, GRAPH, METRICS, VERSION, Config, PublishError, _get_insights,
                             check_token, load_config)
@@ -488,6 +489,11 @@ def main(argv: list[str] | None = None) -> int:
         prev = _read(base / SNAPSHOTS / f"{day - timedelta(days=1)}.json")
     texts = write_reports(base, day, snap, prev, args.weekly)
     print(f"보고서: {base / REPORTS}")
+    if not args.offline and day == today:  # 토큰 발급일 확인(80일부터 교체 알림, devlog.tokenage). env는 load_config가 읽었다
+        from devlog.daily import _notify
+
+        if token_text := tokenage.check(base, day, _notify, args.dry_run):
+            texts.insert(0, token_text)
     deliver(texts, None if args.dry_run else _webhook(), args.dry_run)
     return 0
 

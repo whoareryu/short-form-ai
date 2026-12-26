@@ -73,8 +73,8 @@ class StartLoginService(StartLogin):
     def __init__(self, providers: Providers) -> None:
         self._providers = providers
 
-    def execute(self, provider: str, state: str) -> str:
-        return _provider(self._providers, provider)[1].authorize_url(state)
+    def execute(self, provider: str, state: str, code_verifier: str) -> str:
+        return _provider(self._providers, provider)[1].authorize_url(state, code_verifier)
 
 
 class CompleteLoginService(CompleteLogin):
@@ -86,9 +86,9 @@ class CompleteLoginService(CompleteLogin):
         self._clock = clock
         self._allowed = allowed_emails
 
-    def execute(self, provider: str, code: str) -> str:
+    def execute(self, provider: str, code: str, code_verifier: str) -> str:
         kind, oauth = _provider(self._providers, provider)
-        profile = oauth.fetch_profile(code)
+        profile = oauth.fetch_profile(code, code_verifier)
         return _login(kind, profile, self._users, self._sessions, self._clock.now(), self._allowed)[1].token
 
 

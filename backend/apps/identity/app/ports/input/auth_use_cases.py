@@ -8,13 +8,13 @@ from apps.identity.app.dtos.auth_dtos import TokenLoginDto, UserDto
 
 class StartLogin(ABC):
     @abstractmethod
-    def execute(self, provider: str, state: str) -> str:
+    def execute(self, provider: str, state: str, code_verifier: str) -> str:
         """제공자 동의 화면 주소."""
 
 
 class CompleteLogin(ABC):
     @abstractmethod
-    def execute(self, provider: str, code: str) -> str:
+    def execute(self, provider: str, code: str, code_verifier: str) -> str:
         """사용자를 찾거나 만들고 세션 토큰을 돌려준다."""
 
 
