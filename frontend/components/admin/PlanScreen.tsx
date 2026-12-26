@@ -56,17 +56,19 @@ function Section({ title, text, children }: { title: string; text?: string; chil
   );
 }
 
-const STATUS_ORDER: FeatureStatus[] = ["live", "dev", "plan", "unknown"];
+const STATUS_ORDER: FeatureStatus[] = ["live", "dev", "off", "plan", "unknown"];
 /** 상태 표시: 운영 중은 인사이트 막대처럼 옅은 면에 강조 노랑 윗줄, 나머지는 먹색 계열과 경고 살구색 */
 const FEATURE_FILL: Record<FeatureStatus, string> = {
   live: "border-t-2 border-accent bg-white/20",
   dev: "bg-white/50",
+  off: "border border-line-strong bg-[repeating-linear-gradient(135deg,var(--color-line-strong)_0_2px,transparent_2px_6px)]",
   plan: "border border-line-strong",
   unknown: "border border-dashed border-warn bg-warn-soft",
 };
 const FEATURE_BADGE: Record<FeatureStatus, string> = {
   live: "bg-accent-soft text-accent-text",
   dev: "bg-raised text-fg",
+  off: "border border-line-strong text-fg-muted",
   plan: "border border-dashed border-line-strong text-fg-subtle",
   unknown: "bg-warn-soft text-warn",
 };

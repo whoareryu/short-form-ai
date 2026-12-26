@@ -1,8 +1,9 @@
 /** /admin/plan 기획·기능 현황의 정적 데이터. 기획서(docs/plans/)와 머지된 PR·코드 경로로 확인한 것만 적었다.
- *  상태가 기록으로 확인되지 않으면 "확인 필요"로 둔다. 새 기능이 머지되면 손으로 더한다. */
+ *  상태가 기록으로 확인되지 않으면 "확인 필요"로 둔다. 새 기능이 머지되면 손으로 더한다.
+ *  갱신할 때는 PLAN_RECORDED_AT과 PLAN_BASIS(마지막으로 반영한 main 커밋)를 함께 바꾼다. 화면 머리에 그대로 보인다. */
 
-export const PLAN_RECORDED_AT = "2026-12-24";
-export const PLAN_BASIS = "main d165dd0(#215)까지 머지된 PR, 열린 PR #210·#216";
+export const PLAN_RECORDED_AT = "2026-12-27";
+export const PLAN_BASIS = "main d7d6ee2(#196)까지 머지된 PR과 운영 PC systemd 타이머";
 
 /** docs/plans/planA.md 1장 */
 export const ONE_LINER =
@@ -69,8 +70,8 @@ export const TRACKS: Track[] = [
 
 export const AREAS = ["화면", "백엔드", "작업자", "devlog", "studio"] as const;
 export type Area = (typeof AREAS)[number];
-export type FeatureStatus = "live" | "dev" | "plan" | "unknown";
-export const FEATURE_LABEL: Record<FeatureStatus, string> = { live: "운영 중", dev: "개발 중", plan: "계획", unknown: "확인 필요" };
+export type FeatureStatus = "live" | "dev" | "off" | "plan" | "unknown";
+export const FEATURE_LABEL: Record<FeatureStatus, string> = { live: "운영 중", dev: "개발 중", off: "꺼 둠", plan: "계획", unknown: "확인 필요" };
 
 export type Feature = { name: string; areas: Area[]; status: FeatureStatus; routes: string[]; evidence: string; note?: string };
 
@@ -95,13 +96,15 @@ export const FEATURES: Feature[] = [
   { name: "사진 홍보 영상", areas: ["화면", "백엔드", "작업자"], status: "live", routes: ["/photo"], evidence: "#50 · handlers/promo_render.py" },
   { name: "여행일지(사진)", areas: ["화면", "백엔드", "작업자"], status: "live", routes: ["/travel"], evidence: "#138 · #139 · #140" },
   { name: "영상 여행일지·브이로그", areas: ["화면", "백엔드", "작업자"], status: "live", routes: ["/vlog", "/travel"], evidence: "#149 · #151 · #153" },
-  { name: "카테고리 메뉴와 첫 화면", areas: ["화면"], status: "live", routes: ["/", "/c/[slug]"], evidence: "#132 · #154" },
-  { name: "구글·카카오 로그인과 닉네임", areas: ["화면", "백엔드"], status: "live", routes: ["/login"], evidence: "#189 · backend/apps/identity" },
+  { name: "카테고리 메뉴와 첫 화면", areas: ["화면"], status: "live", routes: ["/", "/c/[slug]"], evidence: "#132 · #154 · #215 · #219", note: "#219 결과물 카드 교체" },
+  { name: "구글·카카오 로그인과 닉네임", areas: ["화면", "백엔드"], status: "live", routes: ["/login"], evidence: "#189 · #214 · backend/apps/identity", note: "#189 PKCE·Origin 검사, #214 만 14세 확인" },
   { name: "회원 탈퇴와 기한 지난 프로젝트 파기", areas: ["화면", "백엔드"], status: "live", routes: ["헤더 메뉴"], evidence: "#211 · WithdrawDialog.tsx" },
-  { name: "개인정보처리방침·이용약관", areas: ["화면"], status: "live", routes: ["/privacy", "/terms"], evidence: "#63 · #184 · #214" },
-  { name: "화면 CSP 보안 머리말", areas: ["화면"], status: "dev", routes: ["전체"], evidence: "#210 · #216 열림" },
+  { name: "개인정보처리방침·이용약관", areas: ["화면"], status: "live", routes: ["/privacy", "/terms"], evidence: "#63 · #184 · #214", note: "#214 개정 처리방침 12-28 시행" },
+  { name: "화면 CSP 보안 머리말", areas: ["화면"], status: "dev", routes: ["전체"], evidence: "#216 · frontend/next.config.ts", note: "Report-Only로 운영 중, 12-28 강제 예정" },
   // 작업자 처리
   { name: "얼굴 흐림(GPU 검출)", areas: ["작업자"], status: "live", routes: ["/video"], evidence: "#6 · #8 · worker/faces" },
+  { name: "훅 제목·한 줄 자막 편집 규칙(릴스 기준)", areas: ["작업자"], status: "live", routes: ["/video"], evidence: "#219 · worker/llm/tasks.py · worker/plan/subtitles.py" },
+  { name: "모르는 얼굴 큰 구간 버리기", areas: ["작업자"], status: "live", routes: ["-"], evidence: "#219 · CUTPICK_BLOCK_STRANGER_FACE", note: "첫 화면 카드 재생성 전용, 고객 작업은 권고만" },
   { name: "번호판 자동 흐림(기본 켬)", areas: ["작업자"], status: "live", routes: ["/video"], evidence: "#126" },
   { name: "주인공을 따라가는 9:16 리프레이밍", areas: ["작업자"], status: "live", routes: ["/video"], evidence: "worker/faces/reframe.py" },
   { name: "받아쓰기(faster-whisper GPU)", areas: ["작업자"], status: "live", routes: ["/video"], evidence: "handlers/analyze.py" },
@@ -116,13 +119,16 @@ export const FEATURES: Feature[] = [
   { name: "피드백을 구간 고르기 예시로", areas: ["작업자"], status: "plan", routes: ["-"], evidence: "develop-2026-12.md D7" },
   // 운영·관리자
   { name: "관리자: 고객·인사이트·LLM 비용", areas: ["화면", "백엔드"], status: "live", routes: ["/admin"], evidence: "#58 · #60 · #62" },
-  { name: "관리자: 방문·접근 감지·슬랙 알림", areas: ["화면", "백엔드"], status: "live", routes: ["/admin/visits", "/admin/security"], evidence: "#73 · #75 · #77" },
+  { name: "관리자: 방문·접근 감지", areas: ["화면", "백엔드"], status: "live", routes: ["/admin/visits", "/admin/security"], evidence: "#73 · #75 · #77" },
+  { name: "관리자: 감지 슬랙 알림(15분 타이머)", areas: ["백엔드"], status: "unknown", routes: ["-"], evidence: "#77 · backend/deploy/cutpick-admin-alerts.timer", note: "운영 PC에 타이머가 설치돼 있지 않음" },
+  { name: "관리자: 리소스·에이전트 맵·기획 현황", areas: ["화면", "백엔드"], status: "live", routes: ["/admin/resources", "/admin/agents", "/admin/plan"], evidence: "#217 · #218" },
   { name: "인스타 댓글·DM 자동 응답", areas: ["백엔드"], status: "live", routes: ["-"], evidence: "#150 · #173" },
-  { name: "DB 백업 암호화·주간 복원 검사", areas: ["백엔드"], status: "live", routes: ["-"], evidence: "#212" },
-  { name: "자동 머지·자동 배포", areas: ["백엔드"], status: "live", routes: ["-"], evidence: "#45 · #213" },
+  { name: "DB 백업 암호화·R2 30일 정리·주간 복원 검사", areas: ["백엔드"], status: "live", routes: ["-"], evidence: "#212", note: "12-26 운영 적용, 백업 04:30·복원 검사 일요일 05:30" },
+  { name: "백엔드 컨테이너 비root 실행", areas: ["백엔드"], status: "live", routes: ["-"], evidence: "#190" },
+  { name: "자동 머지·자동 배포", areas: ["백엔드"], status: "live", routes: ["-"], evidence: "#45 · #213", note: "Watchtower 없이 deploy.sh가 백엔드 이미지 갱신(12-26 운영 정리)" },
   // devlog
-  { name: "개발 일지 릴스 자동 게시(19:00)", areas: ["devlog"], status: "unknown", routes: ["-"], evidence: "devlog/post.py", note: "자동 게시를 지금 켜 두었는지 확인 필요" },
-  { name: "전후 비교 릴스(12:00)", areas: ["devlog"], status: "unknown", routes: ["-"], evidence: "#131 · #164 · #174", note: "자동 게시를 지금 켜 두었는지 확인 필요" },
+  { name: "개발 일지 릴스 자동 게시(19:00)", areas: ["devlog"], status: "off", routes: ["-"], evidence: "devlog/post.py", note: "게시 타이머를 일부러 꺼 둠(cutpick-devlog-post.timer)" },
+  { name: "전후 비교 릴스(12:00)", areas: ["devlog"], status: "off", routes: ["-"], evidence: "#131 · #164 · #174", note: "게시 타이머를 일부러 꺼 둠(cutpick-devlog-beforeafter.timer)" },
   { name: "매일 설명 릴스 만들기(게시는 사람)", areas: ["devlog"], status: "live", routes: ["-"], evidence: "#162" },
   { name: "카드뉴스 4:5와 캐러셀 게시", areas: ["devlog"], status: "live", routes: ["-"], evidence: "#158 · #167" },
   { name: "마스코트 싹둑이", areas: ["devlog"], status: "live", routes: ["-"], evidence: "#160 · #161" },

@@ -211,9 +211,9 @@ function Clock() {
                 const x = hx(d.hour);
                 const anchor = x > X1 - 30 ? "end" : "middle";
                 return (
-                  <g key={d.unit}>
-                    <title>{`${d.days} ${d.name}`}</title>
-                    <circle cx={x} cy={y} r={5} className={weekly ? "fill-sunken stroke-fg" : "fill-fg stroke-fg"} strokeWidth="1.5" />
+                  <g key={d.unit} opacity={d.off ? 0.4 : undefined}>
+                    <title>{`${d.days} ${d.name}${d.off ? ` (꺼짐: ${d.off})` : ""}`}</title>
+                    <circle cx={x} cy={y} r={5} className={weekly ? "fill-sunken stroke-fg" : "fill-fg stroke-fg"} strokeWidth="1.5" strokeDasharray={d.off ? "2 2" : undefined} />
                     <text x={anchor === "end" ? x + 4 : x} y={below ? y + 20 : y - 10} textAnchor={anchor} className="fill-fg font-mono text-[11px]">
                       {d.days.replace("매일 ", "").replace("요일", "")}
                     </text>
@@ -228,8 +228,8 @@ function Clock() {
           const step = p.minutes / 60;
           const n = Math.round(24 / step);
           return (
-            <g key={p.unit}>
-              <title>{`${p.every} ${p.name}`}</title>
+            <g key={p.unit} opacity={p.off ? 0.4 : undefined}>
+              <title>{`${p.every} ${p.name}${p.off ? ` (꺼짐: ${p.off})` : ""}`}</title>
               <text x={12} y={y + 4} className="fill-fg-muted text-[12px] font-semibold">
                 {p.every.replace("마다", "")}
               </text>
@@ -249,7 +249,7 @@ function Routines() {
   return (
     <Section
       title="자동 루틴"
-      text="운영 PC의 systemd 타이머와 GitHub Actions. 채운 점은 매일, 빈 점은 주 1회, 아래 눈금 줄은 주기로 도는 것이에요. 시각은 한국 시간이에요."
+      text="운영 PC의 systemd 타이머와 GitHub Actions. 채운 점은 매일, 빈 점은 주 1회, 아래 눈금 줄은 주기로 도는 것이에요. 흐린 것은 운영 PC에서 꺼져 있어요. 시각은 한국 시간이에요."
     >
       <Clock />
       <ul className="m-0 grid list-none grid-cols-1 gap-px overflow-hidden rounded-sm border border-line bg-line p-0 md:grid-cols-2 lg:grid-cols-3">
@@ -260,6 +260,7 @@ function Routines() {
               <span className="rounded-md border border-line px-1.5 py-0.5 text-xs text-fg-muted">{OWNER_LABEL[r.owner]}</span>
             </span>
             <span className="text-sm font-semibold">{r.name}</span>
+            {r.off && <span className="text-xs font-semibold text-warn">꺼짐 · {r.off}</span>}
             <span className="text-sm leading-[1.5] text-fg-muted">{r.text}</span>
             <PathText>{r.unit}</PathText>
             <PathText>{r.path}</PathText>

@@ -1,6 +1,7 @@
-/** /admin/agents 에이전트 맵의 정적 데이터. 저장소 파일에서 옮겨 적었다(출처는 항목마다 path). 기록 시점 아래 AGENTS_RECORDED_AT. */
+/** /admin/agents 에이전트 맵의 정적 데이터. 저장소 파일에서 옮겨 적었다(출처는 항목마다 path). 기록 시점 아래 AGENTS_RECORDED_AT.
+ *  타이머 켜짐 여부(off)는 운영 PC의 `systemctl list-timers --all`과 `systemctl --user list-timers --all`로 확인한다. 갱신하면 기록 시점도 바꾼다. */
 
-export const AGENTS_RECORDED_AT = "2026-12-24";
+export const AGENTS_RECORDED_AT = "2026-12-27";
 
 export type Node = { name: string; text: string; path: string };
 
@@ -63,23 +64,24 @@ export const HOOK_STAGES: { stage: string; event: string; hooks: Node[] }[] = [
 
 export type Owner = "backend" | "devlog" | "harness" | "studio" | "scripts";
 
-/** 정해진 시각에 도는 systemd 타이머(한국 시간). 출처: {backend,devlog,harness,studio}/deploy/*.timer 의 OnCalendar */
-export const DAILY: { hour: number; owner: Owner; name: string; days: string; unit: string; text: string; path: string }[] = [
+/** 정해진 시각에 도는 systemd 타이머(한국 시간). 출처: {backend,devlog,harness,studio}/deploy/*.timer 의 OnCalendar.
+ *  off: 저장소에는 있지만 운영 PC에서 꺼져 있거나 설치되지 않은 타이머와 그 까닭 */
+export const DAILY: { hour: number; owner: Owner; name: string; days: string; unit: string; text: string; path: string; off?: string }[] = [
   { hour: 1, owner: "studio", name: "커머스 변형 밤 배치", days: "매일 01:00", unit: "cutpick-studio-variants.timer", text: "07:00까지 변형을 만들고 검사를 통과한 편을 게시 대기열에 넣어요.", path: "studio/deploy/" },
   { hour: 4.5, owner: "backend", name: "운영 DB 백업", days: "매일 04:30", unit: "cutpick-db-backup.timer", text: "age로 암호화해 로컬과 R2에 두고, 기한 지난 기록도 지워요.", path: "backend/deploy/ · backend/scripts/backup_db.sh" },
   { hour: 5.5, owner: "backend", name: "백업 복원 검사", days: "일요일 05:30", unit: "cutpick-db-restore-check.timer", text: "최근 백업을 임시 컨테이너에 되살려 주요 표를 확인해요.", path: "backend/deploy/ · backend/scripts/restore_check.sh" },
   { hour: 6, owner: "harness", name: "매일 설명 릴스", days: "매일 06:00", unit: "cutpick-explainer-daily.timer", text: "지난 실행 뒤 머지된 기능으로 주제를 고르고 사실 대조·판정을 통과한 릴스만 남겨요. 게시는 사람이 해요.", path: "harness/deploy/ · harness/tools/explainer_daily.sh · devlog/explainer/" },
   { hour: 9, owner: "devlog", name: "인스타 인사이트 보고", days: "매일 09:00", unit: "cutpick-devlog-report.timer", text: "최근 게시물 지표를 모아 슬랙과 파일로 보고해요. 월요일은 주간 보고도.", path: "devlog/deploy/ · devlog/insights_report.py" },
   { hour: 9, owner: "harness", name: "README 진행 현황", days: "월요일 09:00", unit: "cutpick-readme-weekly.timer", text: "README 진행 현황을 주마다 갱신해요.", path: "harness/deploy/ · harness/tools/readme_weekly.sh" },
-  { hour: 12, owner: "devlog", name: "전후 비교 릴스 게시", days: "매일 12:00", unit: "cutpick-devlog-beforeafter.timer", text: "대기열의 변형·전후 비교 편을 게시 직전 재확인 뒤 올려요.", path: "devlog/deploy/ · devlog/post.py" },
-  { hour: 19, owner: "devlog", name: "개발 일지 만들고 게시", days: "매일 19:00", unit: "cutpick-devlog-post.timer", text: "그날 개발 일지 릴스를 만들고 codex 교차검증 뒤 올려요.", path: "devlog/deploy/ · devlog/post.py" },
+  { hour: 12, owner: "devlog", name: "전후 비교 릴스 게시", days: "매일 12:00", unit: "cutpick-devlog-beforeafter.timer", text: "대기열의 변형·전후 비교 편을 게시 직전 재확인 뒤 올려요.", path: "devlog/deploy/ · devlog/post.py", off: "게시 타이머는 일부러 꺼 둠" },
+  { hour: 19, owner: "devlog", name: "개발 일지 만들고 게시", days: "매일 19:00", unit: "cutpick-devlog-post.timer", text: "그날 개발 일지 릴스를 만들고 codex 교차검증 뒤 올려요.", path: "devlog/deploy/ · devlog/post.py", off: "게시 타이머는 일부러 꺼 둠" },
   { hour: 23.92, owner: "devlog", name: "인사이트 모으기·만들기", days: "매일 23:55", unit: "cutpick-devlog-daily.timer", text: "인사이트를 모으고 다음 날 올릴 것을 만들어 둬요.", path: "devlog/deploy/ · devlog/daily.py" },
 ];
 
 /** 주기로 도는 것과 늘 떠 있는 것, 이벤트로 도는 것 */
-export const PERIODIC: { every: string; minutes: number; owner: Owner; name: string; unit: string; text: string; path: string }[] = [
-  { every: "5분마다", minutes: 5, owner: "scripts", name: "자동 배포", unit: "cutpick-autodeploy.timer", text: "main이 앞서고 CI가 성공했으면 scripts/deploy.sh로 백엔드·작업자를 갱신해요.", path: "scripts/deploy/ · scripts/autodeploy.sh" },
-  { every: "15분마다", minutes: 15, owner: "backend", name: "관리자 감지 알림", unit: "cutpick-admin-alerts.timer", text: "감지 높음 등급을 슬랙으로 알려요(6시간 중복 방지).", path: "backend/deploy/ · backend/scripts/send_admin_alerts.py" },
+export const PERIODIC: { every: string; minutes: number; owner: Owner; name: string; unit: string; text: string; path: string; off?: string }[] = [
+  { every: "5분마다", minutes: 5, owner: "scripts", name: "자동 배포", unit: "cutpick-autodeploy.timer", text: "main이 앞서고 CI가 성공했으면 scripts/deploy.sh로 백엔드·작업자를 갱신해요. 백엔드 이미지도 여기서 그 커밋의 GHCR 이미지로 바꿔요(Watchtower 없음, #213).", path: "scripts/deploy/ · scripts/autodeploy.sh" },
+  { every: "15분마다", minutes: 15, owner: "backend", name: "관리자 감지 알림", unit: "cutpick-admin-alerts.timer", text: "감지 높음 등급을 슬랙으로 알려요(6시간 중복 방지).", path: "backend/deploy/ · backend/scripts/send_admin_alerts.py", off: "운영 PC에 설치되지 않음" },
 ];
 
 export const ALWAYS_ON: Node[] = [
@@ -90,7 +92,7 @@ export const ALWAYS_ON: Node[] = [
 
 export const EVENTS: Node[] = [
   { name: "CI", text: "PR과 main 푸시마다 scripts/check.sh(문서 그래프, 백엔드·작업자 테스트, 화면 타입).", path: ".github/workflows/ci.yml" },
-  { name: "Backend image", text: "main의 CI가 성공하면 백엔드 이미지를 GHCR에 올려요(커밋 SHA 태그).", path: ".github/workflows/backend-image.yml" },
+  { name: "Backend image", text: "main의 CI가 성공하면 백엔드 이미지를 GHCR에 올려요(커밋 SHA 태그). 받아서 바꾸는 일은 자동 배포가 해요.", path: ".github/workflows/backend-image.yml" },
   { name: "Vercel", text: "main 푸시마다 화면을 빌드·배포해요.", path: "frontend/" },
 ];
 
