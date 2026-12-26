@@ -17,6 +17,7 @@ from render.compose import FG_BOTTOM, FG_TOP
 from render.overlays import W, H, _clean, _font, _wrap
 from render.reelstyle import (BRAND, COBALT, COBALT_HI, DECK, INK, LINE, MARGIN, MUTED, PAPER, RIGHT_SAFE, SOFT, TAPE_PAD,
                               WHITE, block_height, end_card_png, fit, font, sentence_end, tape_block)
+from render.safezone import SAFE_BOTTOM
 
 STAGE_BOTTOM = 1380  # 무대 아랫변(무대 460~1380, 자막 1406~1531, 아래 380px 인스타 UI 위)
 FG_W, FG_H = W, STAGE_BOTTOM - FG_TOP  # 1080×920
@@ -25,11 +26,12 @@ ACCOUNT = "@cutpick.ai"  # 개발 일지 인스타그램 계정(사용자 결정
 DARK_LINE = (51, 65, 85)  # 어두운 무대 위 가는 선
 HOOK_TOP = 248  # 첫 장면 훅 첫 테이프 윗변(인스타 위 UI 아래, 두 줄이면 무대 바로 위에서 끝난다)
 SHOT_W = 760  # 세로 화면 캡처는 이 폭으로 키워 위쪽부터 보여 준다(작은 UI 글자가 읽히게)
-SUB_TOP = STAGE_BOTTOM + 20  # 자막 첫 줄 윗변(두 줄 56px이 인스타 아래 UI 1540 위에서 끝난다)
-FOOT_TOP = 1580  # 바닥 띠 윗변(인스타 아래 UI가 가리는 자리라 꼭 읽혀야 할 것은 두지 않는다)
+SUB_TOP = STAGE_BOTTOM + 20  # 자막 첫 줄 윗변(두 줄이 1540 위에서 끝난다). 가이드 자막 띠(980~1120)로는 아직 안 옮겼다
+FOOT_TOP = SAFE_BOTTOM  # 바닥 띠(어두운 바탕) 윗변 1600. 아래 비우기(render.safezone)라 글자는 두지 않는다
+ACCOUNT_Y = SAFE_BOTTOM - 40  # 계정 줄(26px) 윗변: 자막 아래 밝은 바탕, 안전 영역 안
 SUB_SIZE, SUB_MIN = 56, 48  # 자막 글자 크기(두 줄이 안 들어가면 SUB_MIN까지 줄인다)
 SUB_W = W - MARGIN - RIGHT_SAFE  # 자막 폭
-LINE_CHARS = 19  # SUB_MIN 글자로 자막 한 줄에 드는 한글 수(810px, 대본 프롬프트에 알려 준다)
+LINE_CHARS = 18  # SUB_MIN 글자로 자막 한 줄에 드는 한글 수(758px, 대본 프롬프트에 알려 준다)
 
 
 def _contain(img: Image.Image, size: tuple[int, int]) -> Image.Image:
@@ -189,9 +191,9 @@ def subtitle_fits(text: str) -> bool:
 
 
 def _foot(draw: ImageDraw.ImageDraw) -> None:
-    """바닥 띠: 어두운 미리보기 색에 작은 계정 이름. 화면 아래까지 구도를 닫는다."""
+    """바닥 띠(어두운 미리보기 색, 글자 없음)와 그 위 밝은 바탕의 작은 계정 이름(안전 영역 안). 화면 아래까지 구도를 닫는다."""
     draw.rectangle((0, FOOT_TOP, W, H), fill=DECK)
-    draw.text((MARGIN, FOOT_TOP + 44), f"CutPick 개발 일지  {ACCOUNT}", font=font("text", 32), fill=(148, 163, 184))
+    draw.text((MARGIN, ACCOUNT_Y), f"CutPick 개발 일지  {ACCOUNT}", font=font("text", 26), fill=MUTED)
 
 
 def scene_still(picture: Image.Image, hook: str, subtitle: str, emphasis: list[str], work: Path, name: str,
