@@ -1,8 +1,8 @@
 """인스타 인사이트 자동 보고: 최근 14일 게시물의 지금 값을 받아 스냅숏으로 두고, 직전 스냅숏 대비 증가분을 파일과 슬랙으로 보고한다.
 
 게시물은 계정의 실제 미디어 목록(GET /<IG_USER_ID>/media)과 우리 게시 기록(posts.json)을 합친다. 사용자가 직접 올린 릴스,
-Claude가 올린 카드뉴스처럼 기록에 없는 것도 미디어 종류로 형식을 정해 넣는다. 기록에 있는데 목록에 없으면 내린 것으로
-posts.json·published.json에 removed_at을 남기고(그날 보고에 '내림' 한 번), 다음부터 부르지 않는다.
+Claude가 올린 카드뉴스처럼 기록에 없는 것도 미디어 종류로 형식을 정해 넣는다. 목록을 받았고 기록이 목록에 없을 때만
+내린 것으로 posts.json·published.json에 removed_at을 남기고(그날 보고에 '내림' 한 번, --dry-run은 안 남김) 다음부터 부르지 않는다.
 
 python -m devlog.insights_report [--date YYYY-MM-DD] [--weekly] [--dry-run] [--offline] [--base DIR]
 - 매일 09:00(systemd cutpick-devlog-report.timer). 월요일에는 지난 7일 주간 보고를 더한다(--weekly는 늘).
@@ -27,7 +27,7 @@ import httpx
 from devlog import ROOT, tokenage
 from devlog.hashtags import STATE_FILE, _read, _views, load_state
 from devlog.publish import (BASIC_METRICS, ENV_FILE, GRAPH, METRICS, VERSION, Config, PublishError, _get_insights,
-                            check_token, graph_error, is_gone, load_config)
+                            check_token, graph_error, load_config)
 from devlog.reelqueue import POSTED, POSTS
 from devlog.report import GOAL, NAMES
 from devlog.sources import KST
@@ -71,7 +71,8 @@ def _error(res: httpx.Response) -> str:
 
 def media_metrics(cfg: Config, client: httpx.Client, media_id: str, reel: bool = True) -> dict:
     """넓은 지표부터 부르고, 거절되면 좁힌다(릴스가 아니면 시청 지표를 빼고 시작).
-    {"metrics": {...}}, {"error": ...}, 게시물이 없으면 {"gone": True}."""
+    {"metrics": {...}} 또는 {"error": ...}. 400 code=100 'does not exist'는 권한 부족일 때도 나와 '못 받음'으로 둔다
+    (내림 판정은 계정 미디어 목록 대조로만 한다, merge_media)."""
     res = None
     for metric in (REPORT_METRICS, METRICS, BASIC_METRICS) if reel else (FEED_METRICS, BASIC_METRICS):
         try:
@@ -85,7 +86,7 @@ def media_metrics(cfg: Config, client: httpx.Client, media_id: str, reel: bool =
                 if _number(value):
                     found[item.get("name")] = value
             return {"metrics": found}
-    return {"gone": True} if is_gone(res) else {"error": _error(res)}
+    return {"error": _error(res)}
 
 
 def account_metrics(cfg: Config, client: httpx.Client) -> dict:
@@ -161,7 +162,12 @@ def list_media(cfg: Config, client: httpx.Client, since: date) -> list[dict]:
             raise PublishError(f"미디어 목록 읽기 실패({type(e).__name__})") from None
         if res.status_code != 200:
             raise PublishError(f"미디어 목록 읽기 실패{graph_error(res)}")
-        body = res.json()
+        try:
+            body = res.json()
+        except ValueError:
+            raise PublishError("미디어 목록 읽기 실패(JSON 아님)") from None
+        if not isinstance(body, dict):
+            raise PublishError("미디어 목록 읽기 실패(모양이 다름)")
         page = [m for m in body.get("data", []) if m.get("id") and m.get("timestamp")]
         found += [m for m in page if _kst(m["timestamp"]).date() >= since]
         url, params = (body.get("paging") or {}).get("next"), None
@@ -193,14 +199,13 @@ def merge_media(posts: list[dict], media: list[dict] | None, day: date) -> list[
 
 
 def take(day: date, posts: list[dict], fetch: Callable[[dict], dict], account: Callable[[], dict]) -> dict:
-    """그날 스냅숏. 내린 게시물은 부르지 않는다. fetch가 {"gone": True}를 주면 내림으로 바꾸고 gone을 남긴다."""
+    """그날 스냅숏. 내린 게시물은 부르지 않는다. gone은 merge_media가 목록 대조로 붙인 것만 옮긴다."""
     snap = {"date": day.isoformat(), "posts": {}, "account": account()}
     for p in posts:
         entry = {k: p[k] for k in ("date", "kind", "source", "hour", "removed")}
         entry.update({k: p[k] for k in ("plan_id", "tags", "gone") if p.get(k)})
         if not p["removed"]:
-            got = fetch(p)
-            entry.update({"removed": True, "gone": True} if got.get("gone") else got)
+            entry.update(fetch(p))
         snap["posts"][p["media_id"]] = entry
     return snap
 
@@ -595,7 +600,8 @@ def main(argv: list[str] | None = None) -> int:
                         lambda: account_metrics(cfg, client))
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(snap, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-        mark_gone(base, snap)
+        if not args.dry_run:  # 확인 실행은 기록(posts.json·published.json)을 바꾸지 않는다
+            mark_gone(base, snap)
     if not args.offline:
         prev = previous(base, day)
     texts = write_reports(base, day, snap, prev, args.weekly)

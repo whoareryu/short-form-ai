@@ -348,7 +348,7 @@ def test_merge_adds_unrecorded_media_and_marks_missing_record_gone(base):
     assert ir.merge_media(ir.recent_posts(base, DAY), None, DAY) == ir.recent_posts(base, DAY)  # 목록 실패
 
 
-def test_media_metrics_uses_feed_metrics_for_cards_and_detects_gone():
+def test_media_metrics_uses_feed_metrics_for_cards_and_does_not_call_gone():
     calls = []
 
     def handler(request):
@@ -358,7 +358,7 @@ def test_media_metrics_uses_feed_metrics_for_cards_and_detects_gone():
     ir.media_metrics(CFG, httpx.Client(transport=httpx.MockTransport(handler)), "c1", reel=False)
     assert calls == [ir.FEED_METRICS]
     gone = _graph({"/insights": (400, GONE_BODY)})
-    assert ir.media_metrics(CFG, gone, "x") == {"gone": True}
+    assert ir.media_metrics(CFG, gone, "x") == {"error": "못 받음(400)"}  # 권한 부족일 때도 같은 오류라 내림이 아니다
     bad_metric = _graph({"/insights": (400, {"error": {"code": 100, "message": "metric must be one of"}})})
     assert ir.media_metrics(CFG, bad_metric, "x") == {"error": "못 받음(400)"}
 
@@ -387,11 +387,87 @@ def test_gone_is_marked_once_then_not_fetched_or_shown(base):
     assert "내림" not in md2 and "내림" not in slack2
 
 
-def test_take_turns_gone_fetch_into_removed(base):
-    snap = ir.take(DAY, ir.recent_posts(base, DAY), lambda p: {"gone": True} if p["media_id"] == "b13"
-                   else _metrics(1), dict)
-    assert snap["posts"]["b13"] == {**snap["posts"]["b13"], "removed": True, "gone": True}
-    assert "error" not in snap["posts"]["b13"]
+def test_listed_post_with_does_not_exist_error_is_not_removed(base):
+    """목록에 있는 게시물이 code=100 'does not exist'를 내도(권한 부족 등) 못 받음이고 removed_at을 남기지 않는다."""
+    media = [_media("d12", "2026-12-12T10:00:00+0000", "REELS", "VIDEO"),
+             _media("b13", "2026-12-13T03:00:00+0000", "REELS", "VIDEO")]
+
+    def handler(request):
+        if "/b13/" in str(request.url):
+            return httpx.Response(400, json=GONE_BODY)
+        return httpx.Response(200, json={"data": [{"name": "views", "values": [{"value": 5}]}]})
+
+    client = httpx.Client(transport=httpx.MockTransport(handler))
+    snap = ir.take(DAY, ir.merge_media(ir.recent_posts(base, DAY), media, DAY),
+                   lambda p: ir.media_metrics(CFG, client, p["media_id"]), dict)
+    assert snap["posts"]["b13"]["error"] == "못 받음(400)" and not snap["posts"]["b13"]["removed"]
+    assert "gone" not in snap["posts"]["b13"]
+    ir.mark_gone(base, snap)
+    assert not any(r.get("removed_at") for r in json.loads((base / "posts.json").read_text())
+                   if r["media_id"] == "b13")
+    md, _ = ir.daily(base, DAY, snap, None)
+    assert "| 2026-12-13 | 전후 비교 | ba-flowers | 못 받음(400) |" in md
+
+
+def test_list_media_non_json_200_is_publish_error():
+    client = httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(200, text="<html>점검 중</html>")))
+    with pytest.raises(ir.PublishError) as e:
+        ir.list_media(CFG, client, DAY)
+    assert "JSON 아님" in str(e.value)
+    client = httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(200, json=[1, 2])))
+    with pytest.raises(ir.PublishError):
+        ir.list_media(CFG, client, DAY)
+
+
+def _main_graph(today, media_status=200, media_body=None):
+    def handler(request):
+        url = str(request.url)
+        if url.endswith("/me?fields=id"):
+            return httpx.Response(200, json={"id": "1"})
+        if "/17841/media" in url:
+            if media_body is not None:
+                return httpx.Response(media_status, text=media_body)
+            return httpx.Response(media_status, json={"data": []})
+        if "/17841/insights" in url:
+            return httpx.Response(200, json={"data": []})
+        if "/17841" in url:
+            return httpx.Response(200, json={"followers_count": 5})
+        return httpx.Response(200, json={"data": [{"name": "views", "values": [{"value": 1}]}]})
+    return handler
+
+
+def _patch_main(monkeypatch, handler):
+    real = httpx.Client
+    monkeypatch.setattr(ir.httpx, "Client", lambda **kw: real(transport=httpx.MockTransport(handler)))
+    monkeypatch.setattr(ir, "load_config", lambda: CFG)
+    monkeypatch.setattr(ir.tokenage, "check", lambda *a: None)
+
+
+def test_main_dry_run_does_not_write_removed_at(base, monkeypatch, capsys):
+    today = datetime.now(ir.KST).date()
+    day = (today - timedelta(days=1)).isoformat()
+    _post(base, day, "devlog", "dgone", f"{day}T10:00:00+00:00")  # 목록(빈 목록)에 없다
+    _patch_main(monkeypatch, _main_graph(today))
+    before = (base / "posts.json").read_text(), (base / day / "published.json").read_text()
+    assert ir.main(["--dry-run", "--base", str(base)]) == 0
+    assert ((base / "posts.json").read_text(), (base / day / "published.json").read_text()) == before
+    assert "내림" in capsys.readouterr().out  # 보고에는 보이되 기록은 바꾸지 않는다
+    monkeypatch.setattr(ir, "_webhook", lambda: None)
+    assert ir.main(["--base", str(base)]) == 0  # 확인 실행이 아니면 기록한다(웹후크가 없어 슬랙은 경고만)
+    assert json.loads((base / day / "published.json").read_text())["removed_at"]
+
+
+def test_main_list_failure_falls_back_to_records_and_writes_nothing(base, monkeypatch, capsys):
+    today = datetime.now(ir.KST).date()
+    day = (today - timedelta(days=1)).isoformat()
+    _post(base, day, "devlog", "dy", f"{day}T10:00:00+00:00")
+    _patch_main(monkeypatch, _main_graph(today, media_body="<html>점검 중</html>"))
+    assert ir.main(["--dry-run", "--base", str(base)]) == 0
+    err = capsys.readouterr().err
+    assert "미디어 목록 읽기 실패(JSON 아님)" in err and "게시 기록(posts.json)" in err
+    snap = json.loads((base / "insights" / f"{today}.json").read_text())
+    assert snap["posts"]["dy"]["metrics"]["views"] == 1 and not snap["posts"]["dy"]["removed"]
+    assert not any(r.get("removed_at") for r in json.loads((base / "posts.json").read_text()) if r["media_id"] == "dy")
 
 
 def _write_snap(base, snap):
@@ -413,9 +489,10 @@ def test_previous_uses_latest_earlier_snapshot_and_reports_gap(base):
 
 
 def test_no_live_posts_with_previous_snapshot_is_not_called_missing(base):
-    removed = {"d12": {"gone": True}, "b13": {"gone": True}}
-    prev = _snap(base, date(2026, 12, 14), removed)
-    snap = _snap(base, DAY, removed)
+    def gone(day):  # 계정 목록이 비어 기록의 게시물이 모두 내림
+        return ir.take(day, ir.merge_media(ir.recent_posts(base, day), [], day), lambda p: pytest.fail("부르면 안 된다"),
+                       dict)
+    prev, snap = gone(date(2026, 12, 14)), gone(DAY)
     md, _ = ir.daily(base, DAY, snap, prev)
     assert "직전 스냅숏이 없어" not in md and "값을 받은 게시물이 없어 증가분이 없다(기준 스냅숏 2026-12-14)" in md
 

@@ -23,9 +23,9 @@
   토큰 확인(GET /me, 실패하면 끝내고 systemd OnFailure가 scripts/notify.sh로 알림)
   → 계정 미디어 목록 GET /{ig_user_id}/media(최근 14일, 새 것부터 쪽 넘김) + posts.json 최근 14일 devlog·beforeafter
      (기록에 있으면 기록의 형식, 없으면 미디어 종류: REELS → 릴스, CAROUSEL_ALBUM → 카드뉴스, 나머지 → 사진·영상)
-     (removed_at 있으면 "내림", 부르지 않음. 기록에 있는데 목록에 없으면 이번에 없어진 것)
+     (removed_at 있으면 "내림", 부르지 않음. 목록을 받았고 기록이 목록에 없으면 이번에 없어진 것)
   → 게시물마다 GET /{media_id}/insights, 계정 팔로워 수·프로필 방문
-  → 스냅숏 devlog/out/insights/<날짜>.json, 없어진 게시물은 posts.json·published.json에 removed_at
+  → 스냅숏 devlog/out/insights/<날짜>.json, 없어진 게시물은 posts.json·published.json에 removed_at(--dry-run은 안 남김)
   → 직전 스냅숏(14일 안 가장 늦은 것) 대비 증가분 → devlog/out/reports/daily-<날짜>.md
   → 월요일이면 weekly-<YYYY-Www>.md
   → 슬랙 Incoming Webhook(SLACK_REPORT_WEBHOOK, 없으면 경고만)
@@ -53,7 +53,8 @@
 ## 6. 실패
 - 토큰 확인 실패, 슬랙 보내기 실패는 0이 아닌 값으로 끝나고 systemd `OnFailure=cutpick-notify@%n.service`가 `scripts/notify.sh`로 알린다(다른 devlog 단위와 같다). 보고서 파일은 슬랙 전에 쓴다.
 - 게시물 하나·계정 지표 하나의 실패는 그 칸에 까닭을 적고 계속한다.
-- 없어진 게시물: 인사이트 응답이 400 code=100 "does not exist"(`publish.is_gone`, 같은 code=100의 지표 이름 오류와 구분)이거나 기록에 있는데 계정 목록에 없으면 `unpublish.mark_removed`로 removed_at을 남긴다. 23:55 `devlog.daily` 인사이트 모으기(`hashtags.collect`·`report.collect_beforeafter`)도 removed_at이 있는 게시물은 부르지 않고, `MediaGone`을 받으면 같은 표시를 남겨 다음부터 부르지 않는다(로그 한 줄).
+- 없어진 게시물: 계정 미디어 목록을 성공적으로 받았고 posts.json 기록이 그 목록에 없을 때만 `unpublish.mark_removed`로 removed_at을 남긴다. 400 code=100 "does not exist"는 권한 부족일 때도 나오므로 그 오류만으로는 내림으로 보지 않는다. 목록에 있는 게시물이 이 오류를 내면 칸을 "못 받음(400)"으로 둔다. 목록 읽기가 실패하면(오류 응답, 200인데 JSON이 아니거나 모양이 다름) 경고하고 기록만으로 보고하며 removed_at은 남기지 않는다. `--dry-run`은 스냅숏만 쓰고 posts.json·published.json은 바꾸지 않는다.
+- 23:55 `devlog.daily` 인사이트 모으기(`hashtags.collect`·`report.collect_beforeafter`)는 removed_at이 있는 게시물을 부르지 않는다. 이 오류(`publish.MediaGone`, `publish.is_gone`으로 같은 code=100의 지표 이름 오류와 구분)를 받으면 목록과 대조할 수 없으므로 기록 없이 그날만 건너뛰고 로그 한 줄을 남긴다. 실제로 내린 게시물은 다음 09:00 보고가 목록과 대조해 removed_at을 남기고, 그 뒤로는 23:55에도 부르지 않는다.
 
 ## 7. 안 한 것
 - Block Kit, 그래프 이미지, LLM 요약.

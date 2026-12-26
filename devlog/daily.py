@@ -32,14 +32,6 @@ def _notify(title: str, body: str) -> None:
         print(f"알림 보내기 실패: {e}", file=sys.stderr)
 
 
-def mark_gone(base: Path, media_id: str) -> None:
-    """계정에서 없어진 게시물에 removed_at을 남긴다(posts.json·published.json). 로그는 이때 한 번만."""
-    from devlog.unpublish import mark_removed  # unpublish가 post를, post가 이 모듈을 import한다
-
-    mark_removed(base, media_id, datetime.now(timezone.utc).isoformat())
-    print(f"없어진 게시물({media_id})을 내림으로 표시했다. 다음부터 부르지 않는다", file=sys.stderr)
-
-
 def _collect(base: Path, notify: Callable[[str, str], None] = _notify) -> None:
     cfg = load_config()
     with httpx.Client(timeout=60) as client:
@@ -52,8 +44,8 @@ def _collect(base: Path, notify: Callable[[str, str], None] = _notify) -> None:
         def fetch(media_id: str) -> dict | None:
             try:
                 return fetch_insights(cfg, client, media_id)
-            except MediaGone:  # 계정에 없는 게시물은 내린 것으로 남겨 다음부터 부르지 않는다
-                mark_gone(base, media_id)
+            except MediaGone:  # 권한 부족일 때도 같은 오류라 기록하지 않는다. 내림은 09:00 보고가 계정 목록과 대조해 남긴다
+                print(f"인사이트 건너뜀({media_id}): 게시물이 없거나 권한이 없다(오늘만 건너뜀)", file=sys.stderr)
                 return None
             except (PublishError, httpx.HTTPError) as e:  # 한 게시물 때문에 나머지를 멈추지 않는다
                 print(f"인사이트 건너뜀({media_id}): {e}", file=sys.stderr)
