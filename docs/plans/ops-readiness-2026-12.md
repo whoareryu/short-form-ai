@@ -57,3 +57,17 @@
 6. `/etc/docker/daemon.json` 로그 상한(sudo)
 7. 백업 전용 R2 토큰, 비밀 값을 비밀번호 관리자에
 8. Vercel 요금제·가정용 회선 약관 확인
+
+### 5.1 사용자가 끝낸 것 (2026-12-26, 사용자 보고)
+- [x] 백업 암호화: `age` 설치와 키 만들기, `backend/.env`에 `BACKUP_AGE_RECIPIENT`·`AGE_IDENTITY_FILE`, 암호화 백업의 R2 업로드, 주간 복원 검사 타이머(`cutpick-db-restore-check.timer`) 설치. 복원 검사는 23:52에 통과했다.
+- [x] Watchtower 컨테이너 정리(배포에서는 2026-12-21에 뺐다).
+- [x] `ACCESS_LOG_IP_KEY` 설정(접속 기록 IP 해시와 통계).
+
+남은 것(사람):
+- [ ] age 개인키 사본을 PC 밖에 보관
+- [ ] Cloudflare HTTPS 설정과 속도 제한
+- [ ] R2 백업 전용 토큰(위 7번)
+- [ ] docker 로그 상한(위 6번)
+- [ ] `backend/.env`에서 쓰지 않는 GHCR·WATCHTOWER 값 지우기
+- [ ] `SLACK_REPORT_WEBHOOK`, `IG_TOKEN_ISSUED`, `LLM_MONTHLY_BUDGET_USD` 값 넣기
+- [ ] privacy@ 메일 라우팅
