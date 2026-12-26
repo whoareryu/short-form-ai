@@ -835,7 +835,8 @@ def test_list_projects_newest_first_with_pages_and_only_mine(client, clock, db_s
     assert first.status_code == 200, first.text
     body = first.json()
     assert [p["id"] for p in body["projects"]] == [ids[2], ids[1]] and body["next_offset"] == 2
-    assert set(body["projects"][0]) == {"id", "filename", "status", "failure_code", "created_at", "updated_at"}
+    assert set(body["projects"][0]) == {"id", "kind", "filename", "status", "failure_code", "shorts_count",
+                                        "created_at", "updated_at"}
     assert body["projects"][0]["status"] == "awaiting_upload"
     rest = client.get(PROJECTS, params={"limit": 2, "offset": 2}).json()
     assert [p["id"] for p in rest["projects"]] == [ids[0]] and rest["next_offset"] is None
@@ -867,3 +868,51 @@ def test_list_projects_with_bearer_token(anonymous, db_session):
     listed = anonymous.get(PROJECTS, headers={"Authorization": f"Bearer {token}"}).json()["projects"]
     assert [p["filename"] for p in listed] == ["앱.mp4"]
     assert anonymous.get(PROJECTS, headers={"Authorization": "Bearer forged"}).status_code == 401
+
+
+def test_list_projects_shows_kind_and_finished_shorts_count(client, storage):
+    """shorts_count는 결과 영상이 있는 숏폼 수(shorts API에서 download_url이 있는 수)다."""
+    items = [{"filename": f"c{i}.mp4", "content_type": "video/mp4", "size_bytes": 100} for i in range(3)]
+    photos = [{"filename": f"p{i}.jpg", "content_type": "image/jpeg", "size_bytes": 10} for i in range(3)]
+    done = _done_with_two_shorts(client, storage)
+    uploading = _create(client, "업로드 전.mp4")
+    photo = client.post(f"{PROJECTS}/photo", json={"prompt": "홍보", "photos": photos[:1]}).json()["project"]["id"]
+    travel = client.post(f"{PROJECTS}/travel", json={"prompt": "여행", "photos": photos}).json()["project"]["id"]
+    diary = client.post(f"{PROJECTS}/diary", json={"style": "travel", "prompt": "여행", "items": items})
+    vlog = client.post(f"{PROJECTS}/diary", json={"style": "vlog", "prompt": "", "items": items})
+
+    listed = {p["id"]: p for p in client.get(PROJECTS).json()["projects"]}
+    assert {pid: (p["kind"], p["shorts_count"]) for pid, p in listed.items()} == {
+        done: ("video", 2), uploading: ("video", 0), photo: ("photo", 0), travel: ("travel", 0),
+        diary.json()["project"]["id"]: ("travel_video", 0), vlog.json()["project"]["id"]: ("vlog", 0),
+    }
+
+    assert _hook(client, done, hook_title="새 제목").json()["status"] == "rendering"  # 다시 만드는 중에도 예전 영상은 남는다
+    [again] = [p for p in client.get(PROJECTS).json()["projects"] if p["id"] == done]
+    assert (again["status"], again["shorts_count"]) == ("rendering", 2)
+    assert all(s["download_url"] for s in client.get(f"{PROJECTS}/{done}/shorts").json()["shorts"])
+
+
+def test_list_projects_query_count_does_not_grow_with_items(client, db_session):
+    from sqlalchemy import event
+
+    statements: list[str] = []
+
+    def record(conn, cursor, statement, *args):
+        statements.append(statement)
+
+    def count_list_queries() -> int:
+        statements.clear()
+        event.listen(db_session.bind, "before_cursor_execute", record)
+        try:
+            assert client.get(PROJECTS).status_code == 200
+        finally:
+            event.remove(db_session.bind, "before_cursor_execute", record)
+        return len(statements)
+
+    _create(client, "0.mp4")
+    one = count_list_queries()
+    for i in range(1, 6):
+        _create(client, f"{i}.mp4")
+    assert len(client.get(PROJECTS).json()["projects"]) == 6
+    assert count_list_queries() == one

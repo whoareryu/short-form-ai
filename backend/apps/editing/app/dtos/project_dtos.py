@@ -234,9 +234,11 @@ class ProjectSummaryDto(BaseModel):
     """목록 화면용 최소 필드."""
 
     id: UUID
+    kind: str
     filename: str
     status: str
     failure_code: str | None
+    shorts_count: int  # 결과 영상이 있는 숏폼 수(다시 만드는 중에도 예전 영상은 센다)
     created_at: datetime
     updated_at: datetime
 

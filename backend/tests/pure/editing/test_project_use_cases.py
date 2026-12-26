@@ -931,4 +931,5 @@ def test_list_projects_newest_first_only_mine_with_pages():
     assert [i.filename for i in second.items] == ["1.mp4"] and second.next_offset is None
     item = second.items[0]
     assert (item.status, item.failure_code, item.created_at) == ("awaiting_upload", None, mine[0].created_at)
+    assert (item.kind, item.shorts_count) == ("video", 0)
     assert service.execute(uuid4(), limit=2, offset=0).items == []
