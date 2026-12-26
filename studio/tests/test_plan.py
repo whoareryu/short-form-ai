@@ -197,3 +197,97 @@ def test_make_plans_skips_combos_one_photo_cannot_show(tmp_path):
 def test_keyword_format():
     with pytest.raises(ValueError):
         sp.keyword("말차")
+
+
+class ComboRun:
+    """brief의 조합대로 맞는 초안을 돌려준다. 받은 시스템·사용자 프롬프트를 그대로 남긴다."""
+
+    def __init__(self):
+        self.calls = []
+
+    def __call__(self, command, **kwargs):
+        self.calls.append((command[command.index("--system-prompt") + 1], kwargs["input"]))
+        b = json.loads(kwargs["input"].split("<brief_json>\n")[1].split("\n</brief_json>")[0])
+        ans = draft(hook=b["combo"]["hook"], format=b["combo"]["format"], evidence=b["evidence_pool"][:2] + [KW])
+        out = json.dumps({"type": "result", "subtype": "success", "is_error": False,
+                          "result": json.dumps(ans, ensure_ascii=False)})
+        return subprocess.CompletedProcess(command, 0, stdout=out, stderr="")
+
+
+def briefs(run: ComboRun) -> list[dict]:
+    return [json.loads(p.split("<brief_json>\n")[1].split("\n</brief_json>")[0]) for _, p in run.calls]
+
+
+@pytest.fixture
+def two_combos(tmp_path):
+    """사진 한 장으로 보여 줄 수 있는 조합 둘: 조회가 높은 pain_point·product_showcase, 낮은 question·how_to."""
+    rows = [trend(f"s{i}", "pain_point", "product_showcase", 900000 - i) for i in range(3)]
+    rows += [trend(f"q{i}", "question", "how_to", 1000 + i) for i in range(3)]
+    path = tmp_path / "two.jsonl"
+    path.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows))
+    return path
+
+
+def weekly(folder, week, suggest):
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / f"weekly-{week}.json").write_text(json.dumps({"week": week, "suggest": suggest}))
+
+
+def test_weekly_suggest_adds_matching_combo_and_cta(tmp_path, two_combos):
+    """가장 최근 주(W51)의 제안만 쓴다: hook question과 맞는 조합이 순환 앞에 한 번 더, cta는 brief의 suggest와 안내 한 줄."""
+    reports = tmp_path / "reports"
+    weekly(reports, "2026-W50", {"hook": "pain_point", "format": None, "cta": "comment"})
+    weekly(reports, "2026-W51", {"hook": "question", "format": None, "cta": "search"})
+    run = ComboRun()
+    sp.make_plans(two_combos, [KW], tmp_path / "plans", count=4, run=run, now=NOW, weekly=reports)
+    # 앞으로 옮기기만 하면 q,p,q,p다. 한 번 더 넣어서 순환이 q,p,q라 넷째도 q
+    assert [b["combo"]["hook"] for b in briefs(run)] == ["question", "pain_point", "question", "question"]
+    assert all(b["suggest"] == {"cta": "search"} for b in briefs(run))
+    assert all("suggest.cta는 지난주" in prompt for _, prompt in run.calls)
+    run = ComboRun()  # 파일 하나를 줘도 되고, CLI 인자로도 받는다
+    assert sp.main([str(two_combos), "--keyword", KW, "--count", "1", "--out", str(tmp_path / "p2"),
+                    "--weekly", str(reports / "weekly-2026-W50.json")], run=run) == 0
+    assert briefs(run)[0]["combo"]["hook"] == "pain_point" and briefs(run)[0]["suggest"] == {"cta": "comment"}
+
+
+def test_hook_only_suggest_leaves_prompt_without_cta_hint(tmp_path, two_combos):
+    reports = tmp_path / "reports"
+    weekly(reports, "2026-W51", {"hook": None, "format": "how_to", "cta": None})
+    run = ComboRun()
+    sp.make_plans(two_combos, [KW], tmp_path / "plans", count=2, run=run, now=NOW, weekly=reports)
+    assert [b["combo"]["format"] for b in briefs(run)] == ["how_to", "product_showcase"]
+    assert all("suggest" not in b for b in briefs(run)) and all("suggest.cta" not in p for _, p in run.calls)
+
+
+def _bad_weekly(tmp_path, name, text):
+    folder = tmp_path / name
+    folder.mkdir()
+    (folder / "weekly-2026-W51.json").write_text(text)
+    return folder
+
+
+@pytest.mark.parametrize("make", [
+    lambda t: None,  # 인자 없음
+    lambda t: t / "nowhere",  # 없는 경로
+    lambda t: (t / "empty").mkdir() or t / "empty",  # 보고가 없는 폴더
+    lambda t: _bad_weekly(t, "null", json.dumps({"suggest": {"hook": None, "format": None, "cta": None}})),  # 모두 보류
+    lambda t: _bad_weekly(t, "nokey", json.dumps({"week": "2026-W51"})),  # suggest 없음
+    lambda t: _bad_weekly(t, "outside", json.dumps({"suggest": {"hook": "unclear", "cta": "subscribe"}})),  # 기획용 값 밖
+    lambda t: _bad_weekly(t, "broken", '{"suggest": {"hook": "question"'),  # 깨진 JSON
+    lambda t: _bad_weekly(t, "list", "[1, 2]"),  # 객체가 아닌 JSON
+    lambda t: _bad_weekly(t, "str", json.dumps({"suggest": "question"})),
+])
+def test_without_usable_suggest_prompts_are_byte_identical(tmp_path, two_combos, make):
+    base = ComboRun()
+    sp.make_plans(two_combos, [KW], tmp_path / "base", count=3, run=base, now=NOW)
+    run = ComboRun()
+    written = sp.make_plans(two_combos, [KW], tmp_path / "plans", count=3, run=run, now=NOW, weekly=make(tmp_path))
+    assert len(written) == 3
+    assert run.calls == base.calls  # 시스템·사용자 프롬프트가 바이트까지 같다
+
+
+def test_broken_weekly_warns(tmp_path, caplog):
+    folder = _bad_weekly(tmp_path, "broken", "{not json")
+    with caplog.at_level("WARNING"):
+        assert sp.last_suggest(folder) == {}
+    assert "주간 보고를 읽지 못해" in caplog.text
