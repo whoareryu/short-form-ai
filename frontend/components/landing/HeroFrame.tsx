@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { CATEGORIES, type Category } from "@/components/landing/categories";
-import { IntroReplay } from "@/components/landing/IntroPlayer";
 import { LoopVideo } from "@/components/landing/LoopVideo";
 import { PlannedStage } from "@/components/landing/PlannedStage";
 import { ARROW, Icon, WRAP } from "@/components/landing/ui";
@@ -139,7 +138,7 @@ export function HeroFrame() {
               ))}
             </div>
 
-            {/* 글: 위는 이름표·제목·설명(네 슬라이드를 겹쳐 둔 칸), 아래는 주 버튼·인트로 다시 보기 */}
+            {/* 글: 위는 이름표·제목·설명(네 슬라이드를 겹쳐 둔 칸), 아래는 주 버튼 */}
             <div className="hero-enter flex flex-col gap-7 lg:order-1 lg:h-[400px]">
               <div className={STACK}>
                 {SLIDES.map((x, i) => (
@@ -167,7 +166,6 @@ export function HeroFrame() {
                     </Link>
                   ))}
                 </div>
-                <IntroReplay className="inline-flex h-11 items-center gap-2 text-[14px] font-semibold text-fg-muted transition-colors duration-150 [@media(hover:hover)]:hover:text-fg" />
               </div>
             </div>
           </div>

@@ -14,7 +14,7 @@
 | 초대 목록 밖 계정은 저장하지 않는다 | `backend/apps/identity/app/use_cases/auth_use_cases.py`(`ALLOWED_EMAILS` 검사가 사용자 행보다 먼저) |
 | 쿠키 `cutpick_session` 30일, 서버에는 해시만 | `backend/core/matrix/grid_zion_session_manager.py`, `grid_keymaker_secret_manager.py` |
 | 만료된 세션 기록은 매일 DB 백업 뒤 자동으로 지운다 | 로그아웃은 바로 지운다(`revoke_session`). 만료 행은 `backend/scripts/prune_expired_records.py`가 `expires_at <= now`로 지운다(7절) |
-| 브라우저 저장소 값(소개 영상을 봤는지)은 서버로 보내지 않는다 | `components/landing/IntroPlayer.tsx`(2026-12-16 테마 선택 저장을 없앴다) |
+| 브라우저 저장소 값(로고 인트로를 봤는지)은 서버로 보내지 않는다 | `components/landing/LogoIntro.tsx`(2026-12-27 소개 영상 `IntroPlayer`를 대신함, 2026-12-16 테마 선택 저장을 없앴다) |
 | 얼굴 특징값은 저장하지 않는다. 썸네일과 위치는 저장한다 | `worker/faces/persons.py`(`faces.json`에 벡터 없음), `runner/handlers/preprocess.py`(`persons/pN.jpg`, 임시 폴더) |
 | 영상·사진 14일, DB 백업 30일·로컬 14개 | `backend/scripts/setup_r2_bucket.py`, `backend/scripts/backup_db.sh` |
 | (당시) DB 기록은 지우는 코드가 없다. 탈퇴·90일·1년 파기가 생긴 뒤의 문장은 9절 | 라우터에 DELETE 경로 없음. `docs/plans/ops-readiness-2026-12.md` P1 |

@@ -26,7 +26,7 @@ export function PlannedStage({ kind, size = "lg" }: { kind: "vlog" | "travel"; s
               <path d="M18 132 C 30 104, 64 112, 58 84 S 34 52, 66 30" stroke="rgb(255 255 255 / 0.35)" strokeWidth="2" strokeDasharray="4 5" strokeLinecap="round" />
               <circle cx="18" cy="132" r="4" fill="rgb(255 255 255 / 0.45)" />
               <circle cx="58" cy="84" r="4" fill="rgb(255 255 255 / 0.45)" />
-              <path d="M66 18a8 8 0 0 1 8 8c0 6-8 14-8 14s-8-8-8-14a8 8 0 0 1 8-8Z" fill="#f2c14e" />
+              <path d="M66 18a8 8 0 0 1 8 8c0 6-8 14-8 14s-8-8-8-14a8 8 0 0 1 8-8Z" fill="#ffd93d" />
               <circle cx="66" cy="26" r="2.6" fill="#0e0f12" />
             </svg>
           )}

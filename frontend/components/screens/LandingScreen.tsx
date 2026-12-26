@@ -4,8 +4,7 @@ import { AppHeader } from "@/components/AppHeader";
 import { CATEGORIES, type Category, type CategorySlug } from "@/components/landing/categories";
 import { HeroFrame } from "@/components/landing/HeroFrame";
 import { HowScroll } from "@/components/landing/HowScroll";
-import { IntroSplash } from "@/components/landing/IntroPlayer";
-import { INTRO_INIT } from "@/components/landing/introInit";
+import { LogoIntro } from "@/components/landing/LogoIntro";
 import { ResultStrip } from "@/components/landing/ResultStrip";
 import { SiteFooter } from "@/components/landing/SiteFooter";
 import { Reveal } from "@/components/landing/Tilt";
@@ -87,12 +86,9 @@ const MARKETING = CATEGORIES.find((c) => c.slug === "marketing");
 export function LandingScreen() {
   return (
     <>
+      <LogoIntro />
       <AppHeader light contained nav />
       <main id="main" className="scene flex flex-col overflow-x-clip bg-bg">
-        {/* 첫 그리기 전에 인트로를 틀지 정한다(IntroPlayer). */}
-        <script dangerouslySetInnerHTML={{ __html: INTRO_INIT }} />
-        <IntroSplash />
-
         <HeroFrame />
         <HowScroll />
 
@@ -181,7 +177,7 @@ export function LandingScreen() {
           </div>
         </section>
       </main>
-      <SiteFooter />
+      <SiteFooter credits />
     </>
   );
 }

@@ -1,5 +1,6 @@
 import { AppHeader } from "@/components/AppHeader";
 import { WorkPage, WorkScene } from "@/components/WorkScene";
+import { SiteFooter } from "@/components/landing/SiteFooter";
 
 /** 7a: 없는 프로젝트. 단계 표시는 숨긴다. */
 export function NotFound({ path }: { path?: string }) {
@@ -28,6 +29,7 @@ export function NotFound({ path }: { path?: string }) {
           </a>
         </div>
       </WorkScene>
+      <SiteFooter />
     </WorkPage>
   );
 }

@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { AppHeader } from "@/components/AppHeader";
 import { CONTACT_EMAIL, OPERATOR } from "@/lib/brand";
+import { SiteFooter } from "@/components/landing/SiteFooter";
 
 const H2 = "m-0 font-head text-[20px] leading-[1.3] tracking-[-0.02em]";
 const H3 = "m-0 text-base font-semibold";
@@ -466,6 +467,7 @@ export function PrivacyScreen() {
           </p>
         </Section>
       </main>
+      <SiteFooter />
     </>
   );
 }
