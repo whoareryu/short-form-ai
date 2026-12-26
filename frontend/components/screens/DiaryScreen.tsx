@@ -1,10 +1,9 @@
 "use client";
 
-import { useEffect, useRef, useState, type DragEvent } from "react";
+import { useEffect, useRef, useState, type DragEvent, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AppHeader } from "@/components/AppHeader";
-import { EntryCards } from "@/components/screens/UploadScreen";
 import { Marker } from "@/components/landing/Marker";
 import { LoginRequiredDialog } from "@/components/upload/LoginRequiredDialog";
 import { Switch } from "@/components/upload/Switch";
@@ -23,6 +22,9 @@ import {
 import { PHOTO_STEPS } from "@/lib/flow";
 import { bytes, clock2 } from "@/lib/format";
 import { SiteFooter } from "@/components/landing/SiteFooter";
+import { Scribble } from "@/components/ui/Mark";
+import { EntryCards } from "@/components/upload/EntryCards";
+import { ResultExamples } from "@/components/upload/ResultExamples";
 
 type Mode = "travel" | "vlog";
 /** 고른 사진·클립 하나. duration: 클립 길이(초), 읽는 중이면 undefined, 못 읽었으면 null. */
@@ -44,7 +46,7 @@ const COPY: Record<
   {
     path: "/travel" | "/vlog";
     draftKey: string;
-    title: [string, string];
+    title: [ReactNode, ReactNode];
     desc: string;
     empty: string;
     hint: string;
@@ -59,7 +61,7 @@ const COPY: Record<
   travel: {
     path: "/travel",
     draftKey: "cutpick.travel.prompt",
-    title: ["여행 사진·영상으로", "영상과 일기를 함께"],
+    title: ["여행 사진·영상으로", <>영상과 일기를 <Scribble shape="circle">함께</Scribble></>],
     desc: "여행에서 찍은 사진과 짧은 영상, 짧은 메모를 주면 찍은 순서대로 이은 15~60초 세로 영상과 날짜별로 정리한 여행 일기를 만들어 드려요. 사진·영상과 메모에 없는 일은 지어내지 않아요.",
     empty: "여행 사진이나 영상을 3개 이상 올려 주세요",
     hint: "찍은 시각 순서로 이어 붙여요. 사진만 올려도 되고, 짧은 영상을 섞어도 돼요. 여기에 끌어다 놓아도 돼요.",
@@ -73,7 +75,7 @@ const COPY: Record<
   vlog: {
     path: "/vlog",
     draftKey: "cutpick.vlog.prompt",
-    title: ["하루 찍은 조각을", "브이로그와 일기로"],
+    title: ["하루 찍은 조각을", <><Scribble>브이로그</Scribble>와 일기로</>],
     desc: "그날 찍은 짧은 영상 여러 개를 올리면 찍은 순서대로 이은 15~60초 세로 브이로그와, 아침·낮·저녁으로 정리한 그날의 일기를 함께 만들어 드려요. 영상과 메모에 없는 일은 지어내지 않아요.",
     empty: "영상 1개 이상을 포함해 3개 이상 올려 주세요",
     hint: "찍은 시각 순서로 이어 붙여요. 영상이 1개 이상 있어야 하고, 사진을 섞어도 돼요. 여기에 끌어다 놓아도 돼요.",
@@ -328,7 +330,7 @@ export function DiaryScreen({ mode }: { mode: Mode }) {
         <section className="mx-auto flex w-full max-w-[1320px] flex-col gap-8 px-5 py-10 md:px-10 md:py-16 lg:grid lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:items-start lg:gap-14">
           <div className="flex flex-col gap-5">
             <Marker n="01" tc="00:00:00:00">사진·영상 올리기</Marker>
-            <h1 className="m-0 text-title-page text-ink">
+            <h1 className="m-0 font-display text-display-section text-ink">
               {t.title[0]}
               <br />
               {t.title[1]}
@@ -350,6 +352,7 @@ export function DiaryScreen({ mode }: { mode: Mode }) {
             </ul>
           </div>
 
+          <div className="flex min-w-0 flex-col gap-5">
           <form
             className="panel flex flex-col gap-6 rounded-2xl p-5 md:p-7"
             onSubmit={(e) => {
@@ -540,6 +543,8 @@ export function DiaryScreen({ mode }: { mode: Mode }) {
               </div>
             )}
           </form>
+          <ResultExamples slug={mode} />
+          </div>
         </section>
       </main>
       <SiteFooter />

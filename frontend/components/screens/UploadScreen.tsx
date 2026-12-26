@@ -22,6 +22,9 @@ import {
 } from "@/lib/editing";
 import { bytes, clock2 } from "@/lib/format";
 import { SiteFooter } from "@/components/landing/SiteFooter";
+import { EntryCards } from "@/components/upload/EntryCards";
+import { ResultExamples } from "@/components/upload/ResultExamples";
+import { Highlight } from "@/components/ui/Mark";
 
 type Picked = { file: File; type: string; url: string; meta: VideoMeta };
 type View =
@@ -254,14 +257,14 @@ export function UploadScreen() {
       <AppHeader light stepper={{ step: 0, skipped: false, failedAt: -1 }} />
       <main id="main" className="scene flex flex-col bg-paper">
         {/* 종이색 바탕. 입구 카드는 흰 판, 놓기 칸은 어두운 편집기 판(소스 모니터) */}
-        <EntryCards active="video" />
-        <section className="mx-auto flex w-full max-w-[1320px] flex-col gap-8 px-5 py-10 md:px-10 md:py-16 lg:grid lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:items-center lg:gap-14">
+        <EntryCards active="shorts" />
+        <section className="mx-auto flex w-full max-w-[1320px] flex-col gap-8 px-5 py-10 md:px-10 md:py-16 lg:grid lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:items-start lg:gap-14">
           <div className="flex flex-col gap-5">
             <Marker n="01" tc="00:00:00:00">소스 올리기</Marker>
-            <h1 className="m-0 text-title-page text-ink">
-              영상 편집,
+            <h1 className="m-0 font-display text-display-section text-ink">
+              숏폼·릴스,
               <br />
-              AI에게 맡기세요
+              AI에게 <Highlight draw>맡기세요</Highlight>
             </h1>
             <p className="m-0 text-[16px] leading-[1.7] text-fg-muted [text-wrap:pretty] md:text-[17px]">
               긴 영상을 올리면 AI가 볼 만한 구간을 고르고, 주인공이 아닌 얼굴은 가리고, 세로 화면에 자막까지 입혀
@@ -279,6 +282,7 @@ export function UploadScreen() {
             <ConsentCheck checked={consent} onChange={setConsent} disabled={busy} />
           </div>
 
+          <div className="flex min-w-0 flex-col gap-5">
           <div
             className="deck flex min-h-[320px] flex-col overflow-hidden rounded-2xl md:min-h-[420px]"
             onDragEnter={onDragEnter}
@@ -311,6 +315,8 @@ export function UploadScreen() {
             )}
             {panel}
             </div>
+          </div>
+          <ResultExamples slug="shorts" />
           </div>
         </section>
 
@@ -349,7 +355,7 @@ export function UploadScreen() {
         </section>
       </main>
 
-      <SiteFooter />
+      <SiteFooter credits />
       {needLogin && <LoginRequiredDialog onLogin={() => router.push("/login?next=/video")} onClose={() => setNeedLogin(false)} />}
     </>
   );
@@ -419,41 +425,6 @@ function ConsentCheck({ checked, onChange, disabled }: { checked: boolean; onCha
         </Link>
       </span>
     </label>
-  );
-}
-
-const ENTRIES = [
-  { key: "video", href: "/video", title: "영상 편집", desc: "긴 영상 → 숏폼 2~5편" },
-  { key: "photo", href: "/photo", title: "영상 제작", desc: "사진 1~5장 → 홍보 영상" },
-  { key: "travel", href: "/travel", title: "여행일지", desc: "사진·영상 3~20개 → 영상과 일기" },
-  { key: "vlog", href: "/vlog", title: "브이로그", desc: "하루 찍은 영상 → 브이로그와 일기" },
-] as const;
-
-/** 첫 화면 입구 넷(둥근 카드). 지금 화면의 입구는 선택된 모양(강조 노랑 테두리)으로, 다른 입구는 그 화면으로 가는 링크다. 종이색 바탕 위에 둔다. */
-export function EntryCards({ active }: { active: (typeof ENTRIES)[number]["key"] }) {
-  return (
-    <nav aria-labelledby="new-project" className="mx-auto flex w-full max-w-[1320px] flex-col gap-3 px-5 pt-8 md:px-10 md:pt-10">
-      <h2 id="new-project" className="m-0 text-[14px] font-semibold text-fg-muted">
-        무엇을 만들까요?
-      </h2>
-      <ul className="m-0 grid list-none grid-cols-2 gap-2 p-0 md:max-w-[1200px] md:grid-cols-4 md:gap-3">
-        {ENTRIES.map((e) => {
-          const on = e.key === active;
-          return (
-            <li key={e.key} className="flex">
-              <a
-                href={e.href}
-                aria-current={on ? "page" : undefined}
-                className={`panel flex flex-1 flex-col gap-1 rounded-[10px] px-4 py-3.5 text-fg no-underline md:px-5 md:py-4 border-2 transition-[border-color] duration-150 ${on ? "border-accent-text" : "border-transparent [@media(hover:hover)]:hover:border-line-strong"}`}
-              >
-                <strong className="text-[15px] font-bold md:text-base">{e.title}</strong>
-                <span className="text-[13px] text-fg-muted md:text-[14px]">{e.desc}</span>
-              </a>
-            </li>
-          );
-        })}
-      </ul>
-    </nav>
   );
 }
 

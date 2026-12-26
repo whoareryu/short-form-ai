@@ -4,7 +4,6 @@ import { useEffect, useRef, useState, type DragEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AppHeader } from "@/components/AppHeader";
-import { EntryCards } from "@/components/screens/UploadScreen";
 import { Marker } from "@/components/landing/Marker";
 import { LoginRequiredDialog } from "@/components/upload/LoginRequiredDialog";
 import { PHOTO_ACCEPT, PROMO_LIMITS, photoIssues, photoTypeOf } from "@/components/upload/photoCheck";
@@ -15,6 +14,9 @@ import { completeUpload, createPhotoProject, projectLimitMessage, uploadToStorag
 import { PHOTO_STEPS } from "@/lib/flow";
 import { bytes } from "@/lib/format";
 import { SiteFooter } from "@/components/landing/SiteFooter";
+import { Caption } from "@/components/ui/Mark";
+import { EntryCards } from "@/components/upload/EntryCards";
+import { ResultExamples } from "@/components/upload/ResultExamples";
 
 type Photo = { file: File; url: string };
 type View = { k: "idle" } | { k: "uploading"; pct: number } | { k: "error"; message: string };
@@ -27,7 +29,6 @@ const t = {
   path: "/photo",
   limits: PROMO_LIMITS,
   draftKey: "cutpick.photo.prompt",
-  title: ["영상 제작,", "사진 몇 장이면 돼요"],
   desc: "홍보할 상품이나 가게 사진과 한두 줄 설명을 주면, AI가 장면을 짜서 문구와 배경음악을 넣은 15~30초 세로 영상을 만들어 드려요. 사진과 설명에 없는 내용은 지어내지 않아요.",
   noPhotos: "홍보할 상품·가게 사진을 1장 이상 올려 주세요",
   photoHint: "상품이 잘 보이는 사진을 골라 주세요. 여기에 끌어다 놓아도 돼요.",
@@ -189,14 +190,14 @@ export function PhotoPromoScreen() {
       <AppHeader light stepper={{ step: 0, skipped: false, failedAt: -1, labels: PHOTO_STEPS }} />
       {/* 종이색 바탕. 입구 카드와 폼은 흰 판, 사진 칸은 어두운 미디어 빈 */}
       <main id="main" className="scene flex flex-col bg-paper">
-        <EntryCards active="photo" />
+        <EntryCards active="marketing" />
         <section className="mx-auto flex w-full max-w-[1320px] flex-col gap-8 px-5 py-10 md:px-10 md:py-16 lg:grid lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:items-start lg:gap-14">
           <div className="flex flex-col gap-5">
             <Marker n="01" tc="00:00:00:00">사진 올리기</Marker>
-            <h1 className="m-0 text-title-page text-ink">
-              {t.title[0]}
+            <h1 className="m-0 font-display text-display-section text-ink">
+              마케팅 영상,
               <br />
-              {t.title[1]}
+              사진 <Caption tilt>몇 장이면</Caption> 돼요
             </h1>
             <p className="m-0 text-[16px] leading-[1.7] text-fg-muted [text-wrap:pretty] md:text-[17px]">{t.desc}</p>
             <ul aria-label="올릴 수 있는 사진" className="m-0 flex list-none flex-wrap gap-x-4 gap-y-1 p-0 text-[14px] text-fg-subtle">
@@ -209,6 +210,7 @@ export function PhotoPromoScreen() {
             </ul>
           </div>
 
+          <div className="flex min-w-0 flex-col gap-5">
           <form
             className="panel flex flex-col gap-6 rounded-2xl p-5 md:p-7"
             onSubmit={(e) => {
@@ -363,9 +365,11 @@ export function PhotoPromoScreen() {
               </div>
             )}
           </form>
+          <ResultExamples slug="marketing" />
+          </div>
         </section>
       </main>
-      <SiteFooter />
+      <SiteFooter credits />
       {needLogin && (
         <LoginRequiredDialog
           message="로그인 후 사진을 올릴 수 있어요. 쓴 설명은 남지만 사진은 로그인한 뒤 다시 골라 주세요."
