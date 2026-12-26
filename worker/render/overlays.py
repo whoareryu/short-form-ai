@@ -20,7 +20,8 @@ W, H = 1080, 1920
 FONT = Path(__file__).resolve().parent.parent / "assets/fonts/Pretendard-ExtraBold.otf"
 WHITE, BLACK, YELLOW = (255, 255, 255, 255), (0, 0, 0, 255), (0xF2, 0xC1, 0x4E, 255)
 
-HOOK_BAND = (160, 460)  # 훅 자리의 세로 범위(가로 원본 위 끝 FG_TOP·홍보 훅 자리). 숏폼 훅 띠는 SAFE_TOP 아래부터 같은 두께
+HOOK_BAND = (160, 460)  # 훅 자리의 세로 범위(홍보 사진·개발 일지 무대 위 끝 FG_TOP·홍보 훅 자리). 숏폼 훅 띠는 SAFE_TOP 아래부터 같은 두께
+HOOK_BOTTOM = SAFE_TOP + HOOK_BAND[1] - HOOK_BAND[0]  # 숏폼 훅 띠(기본 자리 210~510) 아래 끝. 가로 원본 위 끝(compose.SHORT_FG_TOP)
 SUB_TOP = H * 2 // 3  # 가로 원본 아래 끝(render.compose.FG_BOTTOM)·홍보 훅 자리 아래 끝. 예전 자막 영역(아래 1/3) 위 끝
 SUB_CENTER = round(CAPTION_CENTER)  # 자막 덩어리의 세로 가운데(1050, 자막 띠 980~1120. 2026-12-27 전에는 1460)
 SUB_STROKE = 10

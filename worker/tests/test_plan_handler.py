@@ -360,8 +360,8 @@ def test_same_tag_stickers_close_together_merge():
 
 @pytest.mark.parametrize("width, height, reframe, y", [
     (1920, 1080, None, 0.29),  # 가로 원본, 흐린 배경: 훅 띠 아래 빈 칸
-    (1920, 1080, [{"t": 0.0, "cx": 0.5, "cy": 0.5}], 0.62),  # 리프레이밍: 얼굴이 위쪽까지 차므로 자막 바로 위
-    (1080, 1920, None, 0.62),  # 세로 원본도 영상이 화면을 채운다
+    (1920, 1080, [{"t": 0.0, "cx": 0.5, "cy": 0.5}], 0.453),  # 리프레이밍: 얼굴이 위쪽까지 차므로 자막 띠 바로 위
+    (1080, 1920, None, 0.453),  # 세로 원본도 영상이 화면을 채운다
 ])
 def test_stickers_move_down_when_video_fills_screen(width, height, reframe, y):
     edl = {"stickers": [{"tag": "laugh", "start": 0, "end": 1, "x": 0.8, "y": 0.29, "scale": 0.7}]}

@@ -149,8 +149,8 @@ def test_build_command_uses_hw_encoder_and_threads():
     assert "enable='between(t,0.000,4.000)'" in graph and "enable='between(t,2.000,4.000)'" in graph
     assert "concat=n=2:v=1:a=1" in graph
     assert "crop=606:1080" not in graph  # 가로 영상의 가운데만 자르지 않는다
-    # 훅 띠와 자막 영역 사이(1080×820)에 들어가게 줄여 흐린 배경 위에(위치는 test_render_handler가 화소로 확인)
-    assert "scale=1080:820:force_original_aspect_ratio=decrease" in graph and "boxblur" in graph
+    # 숏폼 훅 띠 아래와 1280 사이(1080×770)에 들어가게 줄여 흐린 배경 위에(위치는 test_render_handler가 화소로 확인)
+    assert "scale=1080:770:force_original_aspect_ratio=decrease" in graph and "boxblur" in graph
 
 
 def test_build_command_keeps_millisecond_times_in_long_videos():
@@ -194,6 +194,17 @@ def test_sticker_png_is_pushed_inside_safe_zone(fake_stickers, tmp_path):
     """오른쪽 아래 구석(버튼 줄·설명 글 자리)을 고른 스티커도 안전 영역 안으로 밀어 넣는다."""
     box = alpha_bbox(sticker_png("laugh", 0.97, 0.95, 1, tmp_path / "corner.png"))
     assert box == (928 - 256, 1600 - 256, 928, 1600) and sz.problems(box) == []
+
+
+def test_full_frame_sticker_sits_right_above_caption_band(fake_stickers, tmp_path):
+    """리프레이밍·세로 원본 스티커(plan STICKER_Y_FULL, scale 0.7)는 자막 띠 바로 위: 안전 영역 안, 눈높이 띠·자막과 안 겹침."""
+    from runner.handlers.plan import STICKER_SCALE, STICKER_X, STICKER_Y_FULL
+
+    box = alpha_bbox(sticker_png("laugh", STICKER_X, STICKER_Y_FULL, STICKER_SCALE, tmp_path / "full.png"))
+    assert box == (749, 780, 928, 959)
+    assert sz.problems(box, eyes=True) == [] and 940 <= box[3] <= 970
+    sub = alpha_bbox(subtitle_png("그래서 제가 사표를 냈어요", [], tmp_path / "s.png"))
+    assert box[3] <= sub[1]  # 자막 그림자 윗끝보다 위
 
 
 def test_sticker_png_rejects_unknown_tag_and_missing_picture(fake_stickers, tmp_path):

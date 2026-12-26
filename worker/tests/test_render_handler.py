@@ -115,19 +115,20 @@ def _strip_video(path, w, h):
                    check=True, capture_output=True)
 
 
-@pytest.mark.parametrize("w,h", [(640, 480), (480, 640)])
+@pytest.mark.parametrize("w,h", [(640, 480), (480, 640), (480, 480)])
 def test_render_non_16x9_keeps_hook_and_subtitle_areas_clear(tmp_path, w, h):
-    # 2026-12-10 결정: 4:3·3:4 원본도 줄여서 훅 띠(y 460 위)와 자막 영역(y 1280 아래)을 가리지 않는다
+    # 2026-12-10 결정: 4:3·3:4·1:1 원본도 줄여서 훅 띠와 아래 영역(y 1280 아래)을 가리지 않는다.
+    # 2026-12-27 릴스 자막 배치 가이드로 숏폼 훅 띠가 210~510이 되어 원본은 y 510부터 놓는다
     src = tmp_path / "src.mp4"
     _strip_video(src, w, h)
     out = tmp_path / "out"
     run(src, out, {"version": 1, "cuts": [{"start": 0, "end": 2}]})
     raw = frame_rgb(out / "shorts/short-1.mp4", 1.0)
-    r, g, b = pixel(raw, 540, 478)
-    assert r > 150 and g < 80 and b < 80  # 원본 맨 위 빨강은 훅 띠 바로 아래
+    r, g, b = pixel(raw, 540, 528)
+    assert r > 150 and g < 80 and b < 80  # 원본 맨 위 빨강은 훅 띠(아래 끝 510) 바로 아래
     r, g, b = pixel(raw, 540, 1264)
     assert b > 150 and r < 80 and g < 80  # 원본 맨 아래 파랑은 자막 영역 바로 위
-    for y in (440, 1300):  # 훅 띠·자막 영역에는 원본이 없다(흐린 배경만)
+    for y in (490, 1300):  # 훅 띠·아래 영역에는 원본이 없다(흐린 배경만)
         r, g, b = pixel(raw, 540, y)
         assert not (r > 150 and g < 80) and not (b > 150 and r < 80)
 
