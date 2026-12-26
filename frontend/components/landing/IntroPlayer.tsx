@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { SEEN_KEY } from "@/components/landing/introInit";
 
 /**
  * 첫 화면 브랜드 인트로(7초, 무음, public/landing/intro.*). 화면 전체를 덮는 스플래시로 튼다. 상태는 <html data-intro>에 둔다("play" 재생 중, "done" 끝남).
@@ -8,15 +9,8 @@ import { useEffect, useRef } from "react";
  * INTRO_INIT이 그리기 전에 정해 깜빡이지 않는다. 이번 탭에서 이미 봤거나 움직임 줄이기 설정이면 틀지 않고,
  * 첫 화면 제목 옆 "인트로 다시 보기"로 언제든 다시 본다. 건너뛰기 단추·Esc로 끝낸다. 보이기·숨기기·스크롤 막기는 globals.css의 intro-* 규칙이 한다.
  */
-const SEEN_KEY = "cutpick.introSeen";
 const VIDEO_ID = "intro-video";
 const SKIP_ID = "intro-skip";
-
-/**
- * LandingScreen이 <script>로 넣는다. JS가 없으면 data-intro가 없어 스플래시는 숨는다.
- * 번들이 못 오거나 하이드레이션이 실패하면 건너뛰기가 먹지 않아 화면 전체가 덮인 채 남으므로, 6초 안에 IntroSplash가 붙지 않으면(data-intro-live 없음) 스플래시를 내린다.
- */
-export const INTRO_INIT = `try{var d=document.documentElement;d.dataset.intro=sessionStorage.getItem("${SEEN_KEY}")||matchMedia("(prefers-reduced-motion: reduce)").matches?"done":"play";setTimeout(function(){if(d.dataset.intro==="play"&&!d.dataset.introLive)d.dataset.intro="done"},6000)}catch(e){}`;
 
 const root = () => document.documentElement;
 const video = () => document.getElementById(VIDEO_ID) as HTMLVideoElement | null;
