@@ -7,7 +7,7 @@ import { AppHeader } from "@/components/AppHeader";
 import { WorkPage, WorkScene } from "@/components/WorkScene";
 import { SiteFooter } from "@/components/landing/SiteFooter";
 import { WRAP } from "@/components/landing/ui";
-import type { ProjectStatus, ProjectSummary } from "@/contracts/editing";
+import type { ProjectKind, ProjectStatus, ProjectSummary } from "@/contracts/editing";
 import { useMe } from "@/lib/auth";
 import { listProjects } from "@/lib/editing";
 
@@ -192,6 +192,15 @@ export function ProjectsScreen() {
   );
 }
 
+/** 종류 이름은 헤더 카테고리 이름과 같게 쓴다. 여행일지는 사진만이든 클립이 섞였든 하나로 보인다. */
+const KIND: Record<ProjectKind, string> = {
+  video: "숏폼·릴스",
+  photo: "마케팅 영상",
+  vlog: "브이로그",
+  travel: "여행일지",
+  travel_video: "여행일지",
+};
+
 function ProjectRow({ project: p }: { project: ProjectSummary }) {
   const s = STATUS[p.status];
   return (
@@ -201,9 +210,14 @@ function ProjectRow({ project: p }: { project: ProjectSummary }) {
     >
       <div className="flex min-w-0 flex-1 flex-col gap-1.5">
         <span className="truncate text-[16px] font-semibold text-fg">{p.filename}</span>
-        <time dateTime={p.created_at} className="text-[13px] tabular-nums text-fg-subtle">
-          {TIME.format(new Date(p.created_at))}
-        </time>
+        <span className="text-[13px] text-fg-subtle">
+          {KIND[p.kind]}
+          {p.shorts_count > 0 && <> · 결과 {p.shorts_count}편</>}
+          {" · "}
+          <time dateTime={p.created_at} className="tabular-nums">
+            {TIME.format(new Date(p.created_at))}
+          </time>
+        </span>
       </div>
       <span className={`inline-flex flex-none items-center gap-1.5 whitespace-nowrap rounded-full border px-3 py-1.5 text-[13px] font-semibold ${BADGE[s.tone]}`}>
         {s.tone === "work" && <span aria-hidden="true" className="size-1.5 rounded-full bg-accent-text motion-safe:animate-pulse" />}

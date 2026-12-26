@@ -70,9 +70,12 @@ export type Project = {
  * GET /projects?limit=1~50(기본 20)&offset=0~100000 목록 항목. 최근 만든 순. 자세한 값(종류·결과)은 GET /projects/{id}로 받는다.
  * filename은 영상 프로젝트면 원본 이름, 사진·여행일지·브이로그면 첫 입력의 이름이다.
  */
+/** kind: 프로젝트 종류(상세와 같은 값). shorts_count: 내려받을 수 있는 결과 영상 수(렌더 전이면 0). */
 export type ProjectSummary = {
   id: string;
   filename: string;
+  kind: ProjectKind;
+  shorts_count: number;
   status: ProjectStatus;
   failure_code: FailureCode | null;
   created_at: string;

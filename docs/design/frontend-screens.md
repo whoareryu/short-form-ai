@@ -78,7 +78,7 @@ failed ─retry→ 실패한 단계의 상태
 ### 4.3 내 작업 (`/projects`, 2026-12-27)
 처리에 5~15분이 걸려 사용자가 창을 닫았다가 돌아올 곳이다(계획 `docs/plans/site-redesign-2026-12.md` 4.2의 PR-D). 구현은 `frontend/app/projects/page.tsx`와 `frontend/components/screens/ProjectsScreen.tsx`.
 
-- 데이터: `GET /api/v1/projects?limit=20&offset=N`(최근 만든 순). 항목은 `id`·`filename`·`status`·`failure_code`·`created_at`·`updated_at`뿐이고 다음 쪽 offset은 `next_offset`(없으면 null). 타입은 `frontend/contracts/editing.ts`의 `ProjectSummary`·`ProjectList`. 목록 항목에 종류(`kind`)와 결과 수가 없어 지금은 보이지 않는다(필요하면 백엔드 요약 항목에 더해야 한다).
+- 데이터: `GET /api/v1/projects?limit=20&offset=N`(최근 만든 순). 항목은 `id`·`filename`·`kind`·`shorts_count`·`status`·`failure_code`·`created_at`·`updated_at`이고 다음 쪽 offset은 `next_offset`(없으면 null). 타입은 `frontend/contracts/editing.ts`의 `ProjectSummary`·`ProjectList`. 한 줄에 종류(헤더 카테고리 이름, 여행일지 두 종류는 하나로)·결과 수(1편 이상일 때)·만든 시각을 보인다(`kind`·`shorts_count`는 2026-12-27 백엔드에 추가).
 - 한 줄: 원본 이름(사진·여행일지·브이로그는 첫 입력 이름, 길면 말줄임), 만든 시각(한국 시간), 상태 뱃지. 누르면 `/projects/[id]`.
 - 상태 말: `uploaded`·`preprocessing`·`analyzing`·`planning`·`rendering`은 "처리 중 · 대기/준비/분석/구성/만들기"(노랑 테두리, 점이 깜박임), `awaiting_protagonist` "인물을 골라 주세요"·`awaiting_transcript_review` "자막을 확인해 주세요"(사용자 차례라 노랑 칠), `done` "완료", `failed` "실패"(danger), `awaiting_upload` "올리기 안 끝남".
 - 다시 불러오기: 처리 중 항목이 하나라도 있으면 읽기가 끝날 때마다 15초 뒤 다시 읽는다(펼친 쪽 수만큼 처음부터). 탭이 숨겨지면 잡지 않고, 다시 보이면 바로 읽는다. 처리 중이 없으면 부르지 않는다.
