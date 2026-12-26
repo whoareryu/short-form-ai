@@ -6,6 +6,7 @@
 강조색(파랑)은 강조 낱말·선·막대에만 쓴다.
 외곽선·가로 띠·둥근 그림자 카드를 쓰지 않는다. 글자와 테이프는 인스타 릴스 자막 배치 가이드(render.safezone,
 사용자 지시 2026-12-27)의 안전 영역 x 152~928·y 210~1600 안에만 두고, 아래 자막은 자막 띠(위에서 980~1120px) 안에 넣는다.
+자막은 글자를 줄이지 않고(58px) 한 줄에 드는 조각으로 시간을 나눠 띄운다(caption_cues, 사용자 결정 2026-12-27).
 
 글꼴: Pretendard ExtraBold(제목, git 포함), Pretendard SemiBold(자막·보조), JetBrains Mono Medium(숫자·시각·계정).
 뒤 둘은 worker/scripts/fetch_fonts.sh로 받고(SIL OFL 1.1), 없으면 ExtraBold로 그린다.
@@ -16,7 +17,7 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 
-from plan.subtitles import has_word
+from plan.subtitles import Cue, chunk_sentence, has_word
 from render.overlays import HOOK_BAND, H, W, _clean, _wrap
 from render.safezone import CAPTION_CENTER, CAPTION_H, SAFE_LEFT, SAFE_RIGHT
 
@@ -41,7 +42,9 @@ RIGHT_SAFE = W - SAFE_RIGHT  # 글자·테이프의 오른쪽 여백(152, 오른
 TAPE_GAP = 6  # 테이프 줄 사이
 TAPE_ALPHA = 235  # 잉크 테이프 불투명도
 BOTTOM_CENTER = round(CAPTION_CENTER)  # 아래 자막 덩어리의 세로 가운데(1050). 덩어리는 자막 띠 980~1120 안(caption_fit)
-CAPTION_SIZE, CAPTION_MIN = 58, 42  # 자막 글자 크기: 두 줄이 자막 띠 높이(140)에 들 때까지 줄인다(두 줄이면 42)
+CAPTION_SIZE = 58  # 자막 글자 크기. 한 줄(높이 84)이 자막 띠(140)에 든다. 긴 문장은 줄이지 않고 한 줄 조각으로 나눈다
+CAPTION_MIN = 42  # 조각을 나누지 않고 그린 긴 자막만 띠에 들게 여기까지 줄인다(caption_fit의 안전장치)
+CAPTION_CHARS = 40  # 조각 한 줄 글자 수 상한(실제 한계는 글꼴로 잰 폭 caption_one_line, 58px SemiBold로 한글 약 14자)
 TOP_CENTER = 372  # 위 자막: 인스타 위 UI(약 280px까지) 아래, 훅 자리(160~460) 안이라 사진 자리(460~)를 가리지 않는다
 TAG_TOP = 730  # 표시 꼬리표 윗변(훅·위 자막 아래, 눈높이 띠 620~720 아래). 왼쪽 열에 위부터 법적 표시, "AI 음성"
 TAG_STEP = 66  # 꼬리표 한 줄 간격(TAG_SIZE 꼬리표 높이보다 조금 넓게)
@@ -183,8 +186,8 @@ CAPTION_W = W - MARGIN - RIGHT_SAFE - 2 * TAPE_PAD[0]  # 자막 한 줄 글자 �
 
 
 def caption_fit(clean: str) -> tuple[ImageFont.FreeTypeFont, list[str]]:
-    """자막 글꼴과 줄: 두 줄까지, 덩어리 높이가 자막 띠 높이(CAPTION_H) 안에 들 때까지 CAPTION_MIN까지 줄인다.
-    가장 작은 크기로도 넘치면 뒷줄을 버린다(fit과 같다). 두 줄은 길이를 맞춘다."""
+    """자막 글꼴과 줄. 한 줄 조각(caption_cues)이면 CAPTION_SIZE 한 줄이다. 나누지 않은 긴 자막만 두 줄까지, 덩어리
+    높이가 자막 띠 높이(CAPTION_H) 안에 들 때까지 CAPTION_MIN까지 줄이고, 그래도 넘치면 뒷줄을 버린다."""
     size = CAPTION_SIZE
     while True:
         f = font("text", size)
@@ -197,6 +200,16 @@ def caption_fit(clean: str) -> tuple[ImageFont.FreeTypeFont, list[str]]:
 def caption_clean(text: str) -> str:
     """조각 나누기가 넣은 줄바꿈은 풀고 끝 마침표를 뺀 화면 자막 글."""
     return sentence_end(" ".join(_clean(text).split()))
+
+
+def caption_one_line(text: str) -> bool:
+    """자막 글이 CAPTION_SIZE 글자로 한 줄 폭(CAPTION_W) 안에 드는가."""
+    return font("text", CAPTION_SIZE).getlength(caption_clean(text)) <= CAPTION_W
+
+
+def caption_cues(text: str, start: float, end: float, words=None) -> list[Cue]:
+    """자막 문장을 한 줄(CAPTION_SIZE 폭 안) 조각으로 나누고 start~end를 글자 수(또는 낱말 시각) 비율로 나눈다."""
+    return chunk_sentence(text, start, end, words, max_chars=CAPTION_CHARS, max_lines=1, fits=caption_one_line)
 
 
 def draw_caption(draw: ImageDraw.ImageDraw, text: str, emphasis_words: list[str], center_y: float = BOTTOM_CENTER,

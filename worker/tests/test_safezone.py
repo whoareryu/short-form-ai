@@ -73,3 +73,33 @@ def test_end_card_text_and_credit_foot_stay_in_safe_area(tmp_path, title, sub):
         text = Image.eval(img.convert("L"), lambda v: 255 if v > 60 else 0)  # 잉크 바탕(바탕은 어디든 된다) 위의 글자·선만
     assert sz.problems(text.getbbox()) == []
     assert sz.problems(_box(foot_png(foot, tmp_path / "foot.png"))) == []
+
+
+@pytest.mark.parametrize("text", [LONG, LONG + " " + LONG, "상품 사진과 한두 줄 설명만 주세요"])
+def test_caption_cues_keep_full_size_one_line_pieces(tmp_path, text):
+    """긴 문장은 글자를 줄이지 않고 한 줄 조각으로 나눈다: 조각마다 58px 한 줄, 자막 띠 안, 시간은 빈틈없이 이어진다."""
+    from render.reelstyle import CAPTION_SIZE, caption_clean, caption_cues, caption_fit
+
+    cues = caption_cues(text, 2.0, 8.0)
+    assert len(cues) >= 2 or caption_fit(caption_clean(text))[0].size == CAPTION_SIZE
+    assert cues[0].start == pytest.approx(2.0) and cues[-1].end == pytest.approx(8.0)
+    assert all(a.end == pytest.approx(b.start) for a, b in zip(cues, cues[1:]))
+    assert "".join(c.text for c in cues).replace(" ", "").replace("\n", "") == text.replace(" ", "")
+    for k, cue in enumerate(cues):
+        f, lines = caption_fit(caption_clean(cue.text))
+        assert f.size == CAPTION_SIZE and len(lines) == 1
+        assert sz.problems(_box(caption_png(cue.text, [], tmp_path / f"c{k}.png")), caption=True) == []
+
+
+def test_promo_captions_are_one_line_pieces_with_or_without_voice(tmp_path):
+    from render.promo import promo_overlays
+
+    board = {"hook_title": "퇴근길 한 잔", "end_card": {"title": "노을머뭄", "cta": "오늘 들러 보세요", "seconds": 2.5},
+             "scenes": [{"photo": 1, "motion": "static", "caption": LONG, "caption_at": "bottom", "seconds": 5.0},
+                        {"photo": 1, "motion": "static", "caption": LONG, "caption_at": "top", "seconds": 5.0}]}
+    for voice in (None, lambda text: len(text) / 5.8):
+        overlays = promo_overlays(board, tmp_path, voice)
+        captions = [png for png, _, _ in overlays if png.name.startswith("caption-")]
+        assert len(captions) >= 4
+        for png in captions:  # 0번 장면은 아래(자막 띠), 1번 장면은 위
+            assert sz.problems(_box(png), caption=png.name.startswith("caption-0")) == []
