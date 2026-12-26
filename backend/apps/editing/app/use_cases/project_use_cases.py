@@ -360,8 +360,9 @@ class ListProjectsService(ListProjects):
         found = self._projects.list_by_owner(owner_id, limit=limit + 1, offset=offset)  # 하나 더 읽어 다음 쪽을 안다
         items = [
             ProjectSummaryDto(
-                id=p.id, filename=p.filename, status=p.status.value,
+                id=p.id, kind=p.kind.value, filename=p.filename, status=p.status.value,
                 failure_code=p.failure_code.value if p.failure_code else None,
+                shorts_count=sum(1 for s in p.shorts if s.output_name),
                 created_at=p.created_at, updated_at=p.updated_at,
             )
             for p in found[:limit]

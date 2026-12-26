@@ -153,9 +153,12 @@ class ProjectSummaryResponse(BaseModel):
     """목록 항목. 자세한 값은 GET /projects/{id}로 받는다."""
 
     id: UUID
+    kind: ProjectKindName  # 상세 응답의 kind와 같다
     filename: str
     status: ProjectStatusName
     failure_code: FailureCodeName | None
+    # 결과 영상이 있는 숏폼 수(GET /shorts에서 download_url이 있는 수). 렌더 전은 0, 훅 제목 재렌더 중에도 예전 영상을 센다
+    shorts_count: int
     created_at: datetime
     updated_at: datetime
 
