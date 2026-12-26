@@ -277,8 +277,8 @@ def test_full_subtitle_and_fallbacks_draw_one_png_per_cue(make_video, tmp_path, 
     assert spans == {"hook": (0.0, 2.0), "sub-0": (0, 1.5), "sub-1": (1.5, 2.0), "end": (2.0, 4)}
 
 
-def yellow_columns(raw, y0=1280, y1=1700):
-    """자막 영역에서 노란 바탕(말하는 낱말) 픽셀 수를 왼쪽 절반, 오른쪽 절반으로 센다."""
+def yellow_columns(raw, y0=960, y1=1140):
+    """자막 띠(980~1120) 둘레에서 노란 바탕(말하는 낱말) 픽셀 수를 왼쪽 절반, 오른쪽 절반으로 센다."""
     import numpy as np
 
     rgb = np.frombuffer(raw, np.uint8).reshape(1920, 1080, 3)[y0:y1].astype(int)

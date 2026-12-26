@@ -136,18 +136,20 @@ def test_plan_handler_builds_marketing_edl(store):
     assert edl["filter"] == "warm"  # fun은 따뜻한 LUT(docs/design/worker-style-assets.md 5장)
     assert_subtitles_inside(edl)
     subs = edl["subtitles"]
-    # 고치지 않은 s0는 단어 시각(출력 기준 초)을 쓰고 강조 단어가 들어간다. 한 줄 구절 두 개로 나뉜다
-    assert [s["text"] for s in subs[:2]] == ["그래서 제가 회사에 사표를", "던지고 나왔습니다"]
-    assert (subs[0]["start"], subs[0]["end"]) == (0.0, pytest.approx(3.0))
-    assert (subs[1]["start"], subs[1]["end"]) == (pytest.approx(3.1), pytest.approx(5.8))
-    assert subs[0]["emphasis_words"] == ["사표를"]
+    # 고치지 않은 s0는 단어 시각(출력 기준 초)을 쓰고 강조 단어가 들어간다. 자막 폭(756, 자막 배치 가이드 안전
+    # 영역)에 드는 한 줄 구절 세 개로 나뉜다
+    assert [s["text"] for s in subs[:3]] == ["그래서 제가 회사에", "사표를 던지고", "나왔습니다"]
+    assert (subs[0]["start"], subs[0]["end"]) == (0.0, pytest.approx(2.0))
+    assert (subs[1]["start"], subs[1]["end"]) == (pytest.approx(2.1), pytest.approx(4.0))
+    assert (subs[2]["start"], subs[2]["end"]) == (pytest.approx(4.1), pytest.approx(5.8))
+    assert subs[1]["emphasis_words"] == ["사표를"]
     # 낱말 시각도 출력 기준 초로 옮긴다(하이라이트 자막용)
-    flat = [t for s in subs[:2] for pair in s["word_times"] for t in pair]
+    flat = [t for s in subs[:3] for pair in s["word_times"] for t in pair]
     assert flat == pytest.approx([0.0, 0.6, 0.7, 1.2, 1.3, 2.0, 2.1, 3.0, 3.1, 4.0, 4.1, 5.8])
-    # 고친 s1은 stt 원문과 달라 문장 시간 범위를 글자 비율로 나눈다
-    assert subs[2]["text"] == "그날 무슨 일이 있었냐면요"
-    assert (subs[2]["start"], subs[2]["end"]) == (6.5, 17.0)
-    assert len(subs) == 3
+    # 고친 s1은 stt 원문과 달라 문장 시간 범위를 글자 비율로 나눈다(한 줄 구절 두 개)
+    assert [s["text"] for s in subs[3:]] == ["그날 무슨 일이", "있었냐면요"]
+    assert (subs[3]["start"], subs[4]["end"]) == (6.5, 17.0) and subs[3]["end"] == subs[4]["start"]
+    assert len(subs) == 5
 
     edl2 = second["edl"]
     assert_subtitles_inside(edl2)
@@ -194,9 +196,9 @@ def test_missing_stt_splits_every_sentence_by_chars(store):
     result = run_plan({"media_kind": "speech", "transcript": TRANSCRIPT}, FakeRun(SPEECH, SPLIT, {"mood": "fun"}, *NO_STICKERS), store)
     edl = result["shorts"][0]["edl"]
     assert_subtitles_inside(edl)
-    # 문장 시간 그대로(s0는 한 줄 구절 두 개로 나뉘고 문장 끝 6.0초에서 끝난다)
+    # 문장 시간 그대로(s0는 한 줄 구절 세 개로 나뉘고 문장 끝 6.0초에서 끝난다, s1은 두 개)
     spans = [(s["start"], s["end"]) for s in edl["subtitles"]]
-    assert len(spans) == 3 and spans[0][0] == 0.0 and spans[1][1] == 6.0 and spans[2] == (6.5, 17.0)
+    assert len(spans) == 5 and spans[0][0] == 0.0 and spans[2][1] == 6.0 and (spans[3][0], spans[4][1]) == (6.5, 17.0)
     assert edl["end_card"] == "전체 영상이 궁금하다면"  # end_card가 없는 옛 payload
 
 
@@ -239,7 +241,7 @@ def test_word_running_past_sentence_end_does_not_overlap_next(store):
     data["segments"][0]["words"][-1]["end"] = 18.5  # s0(끝 16.0)의 마지막 단어가 s1 시작(16.5)을 넘는다
     write_stt(store, data)
     subs = run_plan(PAYLOAD, FakeRun(SPEECH, SPLIT, {"mood": "fun"}, *NO_STICKERS), store)["shorts"][0]["edl"]["subtitles"]
-    assert subs[1]["end"] == 6.0  # s0의 마지막 구절(한 줄 자막이라 s0는 두 조각)
+    assert subs[2]["end"] == 6.0  # s0의 마지막 구절(한 줄 자막이라 s0는 세 조각)
     assert all(a["end"] <= b["start"] for a, b in zip(subs, subs[1:]))
 
 
@@ -329,7 +331,7 @@ def test_fun_shorts_get_stickers_at_cue_times(store):
     assert first["edl"]["stickers"] == [{"tag": "surprise", "start": cue["start"], "end": cue["end"],
                                          "x": 0.8, "y": 0.29, "scale": 0.7}]
     assert second["edl"]["stickers"] == []
-    assert "<transcript_json>" in fake.prompts[3] and "그날 무슨 일이 있었냐면요" in fake.prompts[3]
+    assert "<transcript_json>" in fake.prompts[3] and "그날 무슨 일이" in fake.prompts[3] and "있었냐면요" in fake.prompts[3]
 
 
 def test_serious_shorts_do_not_ask_for_stickers(store):
