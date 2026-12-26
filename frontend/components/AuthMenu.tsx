@@ -12,7 +12,7 @@ const CHIP =
 const ITEM = "flex h-11 w-full items-center rounded-lg px-3 text-left text-sm font-semibold text-fg [@media(hover:hover)]:hover:bg-raised";
 
 /**
- * 헤더 오른쪽 계정 영역. 로그인했으면 닉네임 버튼 하나(누르면 [닉네임 바꾸기]·[로그아웃]·[탈퇴하기] 메뉴, 관리자면 맨 위에 [대시보드]), 아니면 [로그인].
+ * 헤더 오른쪽 계정 영역. 로그인했으면 닉네임 버튼 하나(누르면 [내 작업]·[닉네임 바꾸기]·[로그아웃]·[탈퇴하기] 메뉴, 관리자면 맨 위에 [대시보드]), 아니면 [로그인].
  * 관리자 여부는 /auth/me의 is_admin만 본다. 관리자 API를 부르면 일반 사용자에게 403이 나 보안 감지가 오발한다.
  * 버튼 하나로 합쳐 좁은 화면에서도 헤더가 넘치지 않게 한다. 읽는 동안에는 비워 둔다.
  */
@@ -79,6 +79,9 @@ export function AuthMenu() {
               대시보드
             </Link>
           )}
+          <Link href="/projects" role="menuitem" className={`${ITEM} no-underline`} onClick={() => setOpen(false)}>
+            내 작업
+          </Link>
           {me.nickname && (
             <button
               type="button"

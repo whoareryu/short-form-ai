@@ -70,10 +70,22 @@ failed ─retry→ 실패한 단계의 상태
 
 | 화면 | 필요성 | 메모 |
 | --- | --- | --- |
-| 내 프로젝트 목록 | 중간 | 사용자 계정이 없어 목록 API도 없다. MVP는 localStorage에 프로젝트 id만 저장하는 안 |
+| 내 작업 목록(`/projects`) | 만듦(2026-12-27) | 아래 4.3 |
 | 숏폼 상세·스타일 변경 | 나중 | 기획서 항목이지만 백엔드는 "스타일 재선택 후 재렌더"를 범위에서 뺐다 |
 | 404·잘못된 링크 | 낮음 | 없는 프로젝트 id로 들어온 경우 |
 | 공통 레이아웃 | 필수 | 헤더, 단계 진행 표시(업로드 → 인물 → 자막 → 결과) |
+
+### 4.3 내 작업 (`/projects`, 2026-12-27)
+처리에 5~15분이 걸려 사용자가 창을 닫았다가 돌아올 곳이다(계획 `docs/plans/site-redesign-2026-12.md` 4.2의 PR-D). 구현은 `frontend/app/projects/page.tsx`와 `frontend/components/screens/ProjectsScreen.tsx`.
+
+- 데이터: `GET /api/v1/projects?limit=20&offset=N`(최근 만든 순). 항목은 `id`·`filename`·`status`·`failure_code`·`created_at`·`updated_at`뿐이고 다음 쪽 offset은 `next_offset`(없으면 null). 타입은 `frontend/contracts/editing.ts`의 `ProjectSummary`·`ProjectList`. 목록 항목에 종류(`kind`)와 결과 수가 없어 지금은 보이지 않는다(필요하면 백엔드 요약 항목에 더해야 한다).
+- 한 줄: 원본 이름(사진·여행일지·브이로그는 첫 입력 이름, 길면 말줄임), 만든 시각(한국 시간), 상태 뱃지. 누르면 `/projects/[id]`.
+- 상태 말: `uploaded`·`preprocessing`·`analyzing`·`planning`·`rendering`은 "처리 중 · 대기/준비/분석/구성/만들기"(노랑 테두리, 점이 깜박임), `awaiting_protagonist` "인물을 골라 주세요"·`awaiting_transcript_review` "자막을 확인해 주세요"(사용자 차례라 노랑 칠), `done` "완료", `failed` "실패"(danger), `awaiting_upload` "올리기 안 끝남".
+- 다시 불러오기: 처리 중 항목이 하나라도 있으면 읽기가 끝날 때마다 15초 뒤 다시 읽는다(펼친 쪽 수만큼 처음부터). 탭이 숨겨지면 잡지 않고, 다시 보이면 바로 읽는다. 처리 중이 없으면 부르지 않는다.
+- 빈 목록: "아직 만든 게 없어요" + "숏폼 만들기" 단추(`/video`). 목록이 있으면 제목 옆 "새로 만들기" 단추(`/video`), 다음 쪽이 있으면 "더 보기" 단추.
+- 로그인 안 함(`/auth/me` 401): `/login?next=/projects`로 보낸다.
+- 들어오는 길: 닉네임 메뉴의 "내 작업"(`frontend/components/AuthMenu.tsx`, 순서는 관리자면 대시보드 → 내 작업 → 닉네임 바꾸기 → 로그아웃 → 구분선 → 탈퇴하기). 작업 화면(`/projects/[id]`, 업로드 미완료 화면 제외)은 헤더 아래 작은 "내 작업으로" 링크로 돌아온다.
+- 모양: 먹색 바탕 + 공통 헤더(`contained`)·꼬리, 줄마다 `.panel` 카드. 제목체(`font-display`)는 화면 제목 "내 작업"에만 쓴다.
 
 ## 5. 기획서와 백엔드가 어긋나는 부분
 

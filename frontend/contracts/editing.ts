@@ -66,6 +66,21 @@ export type Project = {
   updated_at: string;
 };
 
+/**
+ * GET /projects?limit=1~50(기본 20)&offset=0~100000 목록 항목. 최근 만든 순. 자세한 값(종류·결과)은 GET /projects/{id}로 받는다.
+ * filename은 영상 프로젝트면 원본 이름, 사진·여행일지·브이로그면 첫 입력의 이름이다.
+ */
+export type ProjectSummary = {
+  id: string;
+  filename: string;
+  status: ProjectStatus;
+  failure_code: FailureCode | null;
+  created_at: string;
+  updated_at: string;
+};
+/** next_offset: 다음 쪽을 받을 offset. 없으면 null. */
+export type ProjectList = { projects: ProjectSummary[]; next_offset: number | null };
+
 /** followed: 지시대로 골랐다. partial: 일부만 따랐다(규칙과 부딪힘, 맞는 장면 부족). unmet: 맞는 장면이 없어 평소대로 골랐다. note는 1~200자 */
 export type PromptNoteStatus = "followed" | "partial" | "unmet";
 export type PromptNote = { status: PromptNoteStatus; note: string };

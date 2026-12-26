@@ -17,6 +17,7 @@ import type {
   Post,
   PartUrls,
   Project,
+  ProjectList,
   SelectProtagonistRequest,
   SetTrainingConsentRequest,
   ShortFeedback,
@@ -57,6 +58,7 @@ export const completeMultipartUpload = (id: string, req: CompleteMultipartReques
 export const abortMultipartUpload = (id: string, req: AbortMultipartRequest) =>
   api<void>(`${P}/${id}/multipart-upload/abort`, post(req));
 export const getProject = (id: string) => api<Project>(`${P}/${id}`);
+export const listProjects = (limit = 20, offset = 0) => api<ProjectList>(`${P}?limit=${limit}&offset=${offset}`);
 export const selectProtagonist = (id: string, req: SelectProtagonistRequest) =>
   api<Project>(`${P}/${id}/protagonist`, post(req));
 export const mergePersons = (id: string, req: MergePersonsRequest) => api<Project>(`${P}/${id}/persons/merge`, post(req));
