@@ -23,46 +23,46 @@ scenes:
     lines: [0]
     image: worker/out/screens/auto/result.png
     width: 560
-    view_h: 720
+    view_h: 640
     scroll: 0
-    y: 1010
+    y: 990
   - kind: screen
     lines: [1]
     image: worker/out/screens/auto/result.png
     width: 600
-    view_h: 780
+    view_h: 520
     scroll: 0.3
-    y: 820
+    y: 660
   - kind: screen
     lines: [2]
     image: worker/out/screens/auto/result.png
     width: 600
-    view_h: 780
+    view_h: 520
     scroll: 0.6
-    y: 820
+    y: 660
   - kind: screen
     lines: [3]
     image: worker/out/screens/auto/result.png
     width: 600
-    view_h: 780
+    view_h: 520
     scroll: 1.0
-    y: 820
+    y: 660
   - kind: screen
     lines: [4]
     image: capture:c-shorts
     width: 600
-    view_h: 780
+    view_h: 520
     scroll: 0.3
-    y: 820
+    y: 660
     chips:
       - {text: 14일 뒤 자동 삭제, x: 540, y: 1258, at: [4, 0.2], accent: true}
   - kind: screen
     lines: [5]
     image: capture:c-shorts
     width: 600
-    view_h: 860
+    view_h: 520
     scroll: 0
-    y: 760
+    y: 660
     chips:
       - {text: 프로필 링크 · cutpick.co.kr, x: 540, y: 1258, at: [5, 0.0], accent: true}
 caption: |

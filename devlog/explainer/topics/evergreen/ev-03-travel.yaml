@@ -23,46 +23,46 @@ scenes:
     lines: [0]
     image: capture:c-travel
     width: 560
-    view_h: 720
+    view_h: 640
     scroll: 0
-    y: 1010
+    y: 990
   - kind: screen
     lines: [1]
     image: capture:travel
     width: 600
-    view_h: 780
+    view_h: 520
     scroll: 0
-    y: 820
+    y: 660
     chips:
       - {text: 사진·영상 3~20개, x: 540, y: 1258, at: [1, 0.2], accent: true}
   - kind: screen
     lines: [2]
     image: capture:c-travel
     width: 600
-    view_h: 780
+    view_h: 520
     scroll: 0.4
-    y: 820
+    y: 660
   - kind: screen
     lines: [3]
     image: capture:travel
     width: 600
-    view_h: 780
+    view_h: 520
     scroll: 0.5
-    y: 820
+    y: 660
   - kind: screen
     lines: [4]
     image: worker/out/screens/auto/protagonist.png
     width: 600
-    view_h: 780
+    view_h: 520
     scroll: 0
-    y: 820
+    y: 660
   - kind: screen
     lines: [5]
     image: capture:c-travel
     width: 600
-    view_h: 860
+    view_h: 520
     scroll: 0
-    y: 760
+    y: 660
     chips:
       - {text: 프로필 링크 · cutpick.co.kr, x: 540, y: 1258, at: [5, 0.0], accent: true}
 caption: |

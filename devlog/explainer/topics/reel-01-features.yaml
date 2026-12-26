@@ -25,9 +25,9 @@ scenes:
     lines: [0]
     image: capture:c-shorts
     width: 600
-    view_h: 700
+    view_h: 640
     scroll: 0
-    y: 1040
+    y: 990
   - kind: diagram
     lines: [1, 2, 3, 4, 5]
     camera:
@@ -56,9 +56,9 @@ scenes:
     lines: [6]
     image: capture:c-vlog
     width: 600
-    view_h: 860
+    view_h: 520
     scroll: 0
-    y: 760
+    y: 660
     chips:
       - {text: 프로필 링크 · cutpick.co.kr, x: 540, y: 1258, at: [6, 0.0], accent: true}
 caption: |

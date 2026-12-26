@@ -32,10 +32,11 @@ def _alpha(path: Path) -> tuple:
 
 @pytest.mark.parametrize("text", HOOKS)
 def test_devlog_scene_text_stays_in_safe_area(text):
-    """개발 일지 장면: 첫 장면 훅, 머리 줄, 자막(자막 띠로는 아직 안 옮김, 안전 영역 안), 계정 줄."""
+    """개발 일지 장면: 첫 장면 훅, 머리 줄은 안전 영역 안, 자막은 자막 띠 안, 무대는 자막 띠 위에서 끝난다."""
     assert sz.problems(_drawn(lambda img: frames._hook(img, text))) == []
     assert sz.problems(_drawn(lambda img: frames._running_head(ImageDraw.Draw(img), text))) == []
-    assert sz.problems(_drawn(lambda img: frames._subtitle(ImageDraw.Draw(img), text, []))) == []
+    assert sz.problems(_drawn(lambda img: frames._subtitle(ImageDraw.Draw(img), text, [])), caption=True) == []
+    assert frames.STAGE_BOTTOM <= sz.CAPTION_BAND[0]
 
 
 def test_devlog_account_line_left_bottom_clear_zone():
@@ -62,3 +63,26 @@ def test_demo_outro_card_text_logo_and_credit_stay_in_safe_area(tmp_path):
     with Image.open(tmp_path / "outro.png") as img:
         diff = Image.eval(img.convert("L"), lambda v: 255 if abs(v - 22) > 20 else 0)  # 잉크 바탕과 다른 화소
     assert sz.problems(diff.getbbox()) == []
+
+
+def test_explainer_fixed_overlays_and_mascot_stay_in_safe_area():
+    """설명 릴스: 훅 띠·진행 탭·근거 줄 시작·마스코트 상자(움직임·여백 포함)가 안전 영역 안, 마스코트는 자막 띠·눈높이 띠 밖."""
+    from devlog.explainer import compose
+
+    box = compose.mascot_box(compose.MASCOT_X, compose.MASCOT_TOP, (compose.MASCOT_W, compose.MASCOT_H))
+    assert sz.problems(box, eyes=True) == [] and box[1] >= sz.CAPTION_BAND[1]
+    pill = compose.pill("사진 다섯 장이면 홍보 영상 돼요 정말로요")
+    assert compose.PILL_Y - pill.height / 2 >= sz.SAFE_TOP and pill.width <= sz.SAFE_W
+    assert compose.TABS_Y - 25 > compose.PILL_Y + pill.height / 2
+    assert compose.SOURCE_LEFT > box[2]
+
+
+def test_every_explainer_topic_passes_the_guide_check():
+    """매일 06:00 설명 릴스가 쓰는 늘 주제(evergreen)와 손으로 만든 릴스 주제가 배치 가이드 검사를 통과한다."""
+    from devlog.explainer import daily
+    from devlog.explainer.topic import load
+
+    paths = sorted(daily.EVERGREEN.glob("*.yaml")) + sorted((ROOT / "devlog/explainer/topics").glob("reel-*.yaml"))
+    assert len(paths) >= 8
+    for path in paths:
+        assert daily.layout_problems(load(path)) == [], path.name

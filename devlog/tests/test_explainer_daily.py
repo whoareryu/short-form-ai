@@ -425,9 +425,23 @@ def cta_topic(text: str) -> dict:
 
 
 def test_layout_catches_subtitle_over_chip():
+    """자막은 자막 띠(980~1120)에 있어 아래 칩(y 1258)과 안 겹친다. 칩을 자막 띠로 올리면 겹침을 잡는다."""
     assert daily.layout_problems(cta_topic("프로필 링크에서 CutPick 써 보세요")) == []
-    found = daily.layout_problems(cta_topic("프로필 링크에서 CutPick을 바로 열어 써 보세요"))
+    t = cta_topic("프로필 링크에서 CutPick을 바로 열어 써 보세요")
+    assert daily.layout_problems(t) == []
+    t["scenes"][-1]["chips"][0]["y"] = 1080
+    found = daily.layout_problems(t)
     assert len(found) == 1 and "겹친다" in found[0] and "바로 열어" in found[0]
+
+
+def test_guide_catches_subtitle_outside_caption_band_and_card_over_it():
+    """세 줄로 넘치는 자막은 자막 띠 밖, 자막 띠까지 내려온 화면 카드는 침범으로 잡는다(render.safezone)."""
+    found = daily.layout_problems(cta_topic("프로필 링크에서 CutPick을 지금 바로 열어서 긴 영상 하나를 꼭 올려 써 보세요"))
+    assert len(found) == 1 and "자막 띠 밖" in found[0]
+    t = cta_topic("프로필 링크에서 CutPick 써 보세요")
+    t["scenes"][1]["y"] = 820  # 예전 자리(view_h 520이면 아래 끝이 자막 띠 안)
+    found = daily.layout_problems(t)
+    assert len(found) == 1 and "1번 장면 화면 카드" in found[0]
 
 
 def test_existing_reels_pass_layout():
