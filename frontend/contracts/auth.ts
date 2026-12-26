@@ -10,3 +10,9 @@ export type Me = { id: string; provider: Provider; name: string | null; nickname
 
 /** PUT /auth/me/nickname 요청. 2~12자, 한글·영문·숫자·_. 409 NicknameTaken, 422 InvalidNickname. */
 export type SetNicknameRequest = { nickname: string };
+
+/**
+ * DELETE /auth/me 요청(탈퇴). 확인 문구가 정확히 "탈퇴"여야 계정·프로젝트·영상을 바로 지운다(되돌릴 수 없음).
+ * 성공 204(세션 쿠키 삭제), 확인 문구가 다르면 422, 처리 중 영상 작업이 있으면 409 AccountBusy.
+ */
+export type DeleteMeRequest = { confirm: "탈퇴" };

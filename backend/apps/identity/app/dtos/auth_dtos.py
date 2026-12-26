@@ -31,3 +31,8 @@ class TokenLoginDto(BaseModel):
     session_token: str
     expires_at: datetime
     user: UserDto
+
+
+class PruneAccountsDto(BaseModel):
+    deleted: int
+    skipped: int  # 처리 중 작업이 있어 건너뛴 계정

@@ -19,8 +19,8 @@ from pathlib import Path
 
 import httpx
 
-from devlog.publish import (GRAPH, VERSION, Config, PublishError, _delete, _r2, check_caption, load_config,
-                            wait_finished)
+from devlog.publish import (GRAPH, VERSION, Config, PublishError, _delete, _r2, check_caption, graph_error,
+                            load_config, wait_finished)
 
 MIN_SLIDES, MAX_SLIDES = 2, 10
 CAPTION_START, CAPTION_END = "[게시 캡션]", "[댓글 키워드와 DM 문안]"
@@ -98,7 +98,7 @@ def publish_carousel(folder: Path, set_no: str, cfg: Config, client: httpx.Clien
             item = {"media_type": "VIDEO", "video_url": url} if video else {"image_url": url}
             made = client.post(f"{base}/media", headers=auth, json={**item, "is_carousel_item": True})
             if made.status_code != 200:
-                raise PublishError(f"{path.name} 자식 컨테이너 만들기 실패({made.status_code}): {made.text[:300]}")
+                raise PublishError(f"{path.name} 자식 컨테이너 만들기 실패{graph_error(made)}")
             children.append((made.json()["id"], video))
         for child, video in children:
             if video:
@@ -106,14 +106,14 @@ def publish_carousel(folder: Path, set_no: str, cfg: Config, client: httpx.Clien
         made = client.post(f"{base}/media", headers=auth, json={
             "media_type": "CAROUSEL", "children": ",".join(c for c, _ in children), "caption": text})
         if made.status_code != 200:
-            raise PublishError(f"캐러셀 컨테이너 만들기 실패({made.status_code}): {made.text[:300]}")
+            raise PublishError(f"캐러셀 컨테이너 만들기 실패{graph_error(made)}")
         container = made.json()["id"]
         wait_finished(client, auth, container, sleep)
         # 게시 요청 뒤 무슨 일이 나도 다시 올리지 않게 남긴다. 사람이 확인하고 지운다
         pending.write_text(json.dumps({"container": container, "at": now.isoformat()}) + "\n")
         done = client.post(f"{base}/media_publish", headers=auth, json={"creation_id": container})
         if done.status_code != 200:
-            raise PublishError(f"게시 실패({done.status_code}): {done.text[:300]}")
+            raise PublishError(f"게시 실패{graph_error(done)}")
         media_id = done.json()["id"]
     finally:
         for key in uploaded:

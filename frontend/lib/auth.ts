@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { Me, Provider, SetNicknameRequest } from "@/contracts/auth";
+import type { DeleteMeRequest, Me, Provider, SetNicknameRequest } from "@/contracts/auth";
 import { ACCESS_RESTRICTED, api, ApiError, ME_PATH } from "@/lib/api";
 
 export type { Provider };
@@ -38,6 +38,16 @@ export async function logoutAndGo(to = "/") {
   } finally {
     window.location.assign(to);
   }
+}
+
+/** 탈퇴 확인 문구. 사용자가 그대로 입력해야 지운다. */
+export const WITHDRAW_PHRASE: DeleteMeRequest["confirm"] = "탈퇴";
+
+/** 탈퇴: 계정·프로젝트·영상을 바로 지운다(204, 세션 쿠키도 지운다). 처리 중 작업이 있으면 409 AccountBusy. */
+export async function deleteAccount(): Promise<void> {
+  const body: DeleteMeRequest = { confirm: WITHDRAW_PHRASE };
+  await api<void>(ME_PATH, { method: "DELETE", body: JSON.stringify(body) });
+  publishMe(null);
 }
 
 /** 닉네임 규칙(백엔드와 같은 규칙). */

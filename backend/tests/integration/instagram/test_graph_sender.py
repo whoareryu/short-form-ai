@@ -40,3 +40,16 @@ def test_failure_raises_without_token(handle):
     with pytest.raises(ReplySendFailed) as caught:
         sender(handle).send_private_reply("c1", "안내")
     assert TOKEN not in str(caught.value)
+
+
+def test_failure_message_hides_full_recipient_id_and_stays_short():
+    long_id = "18012345678901234"
+    message = f"Invalid comment {long_id} " + "x" * 500
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(400, json={"error": {"message": message}})
+
+    with pytest.raises(ReplySendFailed) as caught:
+        sender(handle).send_private_reply(long_id, "안내")
+    text = str(caught.value)
+    assert long_id not in text and "180123…" in text and len(text) < 250

@@ -1,8 +1,9 @@
 """사용자 저장소 SQLAlchemy 구현. commit하지 않는다."""
 
+from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -49,3 +50,9 @@ class SqlAlchemyUserRepository(UserRepository):
             select(UserOrm.id).where(UserOrm.nickname_key == key, UserOrm.id != except_user_id)
         )
         return found is not None
+
+    def delete(self, user_id: UUID) -> None:
+        self._session.execute(delete(UserOrm).where(UserOrm.id == user_id))
+
+    def ids_last_login_before(self, cutoff: datetime) -> list[UUID]:
+        return list(self._session.scalars(select(UserOrm.id).where(UserOrm.last_login_at < cutoff)))

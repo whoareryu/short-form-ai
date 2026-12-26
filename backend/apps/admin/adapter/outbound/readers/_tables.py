@@ -24,8 +24,8 @@ PHOTO_KINDS = ("photo", "travel", "travel_video", "vlog")
 
 jobs = table(
     "editing_jobs",
-    column("kind", String), column("status", String), column("attempts", Integer),
+    column("kind", String), column("status", String), column("attempts", Integer), column("worker_id", String),
     column("created_at", DateTime(timezone=True)), column("claimed_at", DateTime(timezone=True)),
-    column("updated_at", DateTime(timezone=True)),
+    column("updated_at", DateTime(timezone=True)), column("lease_expires_at", DateTime(timezone=True)),
 )
 sessions = table("auth_sessions", column("user_id", Uuid), column("expires_at", DateTime(timezone=True)))

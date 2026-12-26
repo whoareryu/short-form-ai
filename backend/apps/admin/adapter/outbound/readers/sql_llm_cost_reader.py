@@ -24,10 +24,12 @@ class SqlLlmCostReader(LlmCostReader):
     def daily_by_kind(self, since: datetime) -> list[LlmCostRow]:
         day = func.date(func.timezone(SERVICE_TZ.key, _jobs.c.updated_at))
         cost = _jobs.c.llm_cost_usd
-        rows = self._session.execute(
-            select(day, _jobs.c.kind, func.coalesce(func.sum(cost), 0), func.count(), func.count() - func.count(cost))
-            .where(_jobs.c.status == "succeeded", _jobs.c.updated_at >= since)
-            .group_by(day, _jobs.c.kind)
-            .order_by(day, _jobs.c.kind)
-        )
+        with self._session.begin_nested():  # 리소스 화면의 항목 격리(실패해도 요청 트랜잭션이 산다)
+            rows = self._session.execute(
+                select(day, _jobs.c.kind, func.coalesce(func.sum(cost), 0), func.count(),
+                       func.count() - func.count(cost))
+                .where(_jobs.c.status == "succeeded", _jobs.c.updated_at >= since)
+                .group_by(day, _jobs.c.kind)
+                .order_by(day, _jobs.c.kind)
+            ).all()
         return [LlmCostRow(day=d, kind=k, cost_usd=float(c), jobs=n, unreported_jobs=u) for d, k, c, n, u in rows]

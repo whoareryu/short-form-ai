@@ -1,0 +1,10 @@
+# 매주 일요일 05:30(한국 시간, 04:30 백업 뒤)에 cutpick-db-restore-check.service를 부른다. 놓친 실행은 켜진 뒤 한 번 한다(Persistent).
+[Unit]
+Description=CutPick DB 백업 복원 검사 매주 일요일 05:30
+
+[Timer]
+OnCalendar=Sun *-*-* 05:30:00 Asia/Seoul
+Persistent=true
+
+[Install]
+WantedBy=timers.target

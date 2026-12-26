@@ -1,6 +1,6 @@
 ---
 name: deploy-check
-description: main에 푸시한 뒤 운영(백엔드 api.cutpick.co.kr, 화면 cutpick.co.kr)에 반영됐는지 확인할 때, 운영 .env를 바꾼 뒤 재시작이 필요할 때 쓴다. CI·이미지 빌드 확인, Watchtower 반영, 운영 상태 점검 절차.
+description: main에 푸시한 뒤 운영(백엔드 api.cutpick.co.kr, 화면 cutpick.co.kr)에 반영됐는지 확인할 때, 운영 .env를 바꾼 뒤 재시작이 필요할 때 쓴다. CI·이미지 빌드 확인, 자동 배포(deploy.sh) 반영, 운영 상태 점검 절차.
 ---
 
 # 배포 확인
@@ -10,7 +10,7 @@ description: main에 푸시한 뒤 운영(백엔드 api.cutpick.co.kr, 화면 cu
 ## 흐름
 1. main 푸시 → GitHub Actions `CI`(`./scripts/check.sh`)
 2. CI 성공 → `Backend image`가 GHCR에 커밋 SHA 태그(라벨 `org.opencontainers.image.revision`)로 올리고, 그 커밋이 main 최신이면 `latest`도 붙인다
-3. 운영 PC(WSL, `~/srv/short-form`)의 Watchtower가 5분 안에 새 이미지를 받아 백엔드를 다시 띄운다. 백엔드는 시작할 때 `alembic upgrade head`를 적용한다
+3. 운영 PC(WSL, `~/srv/short-form`)의 `cutpick-autodeploy.timer`(5분마다)가 `scripts/deploy.sh`로 그 커밋의 `:<SHA>` 이미지를 받아 백엔드를 다시 띄운다(Watchtower는 2026-12-21에 뺐다). 백엔드는 시작할 때 `alembic upgrade head`를 적용한다
 4. 화면은 Vercel이 main을 받아 따로 배포한다
 
 ## 1. CI와 이미지
@@ -23,16 +23,16 @@ gh run view <run-id> --log-failed  # 실패하면
 
 ## 2. 운영 백엔드
 ```bash
-docker ps --format '{{.Names}} {{.Image}} {{.Status}}' | grep -E 'backend|watchtower|cloudflared|postgres'
+docker ps --format '{{.Names}} {{.Image}} {{.Status}}' | grep -E 'backend|cloudflared|postgres'
 docker logs --since 15m $(docker ps -qf name=backend) 2>&1 | tail -40
 curl -s -o /dev/null -w '%{http_code}\n' https://api.cutpick.co.kr/api/v1/auth/me   # 401이면 정상(로그인 안 함)
 curl -s -o /dev/null -w '%{http_code}\n' https://api.cutpick.co.kr/docs              # 404면 정상(문서 닫힘)
 ```
-- 새 이미지가 아직 안 떴으면 Watchtower 주기(5분)를 기다린다.
+- 새 이미지가 아직 안 떴으면 자동 배포 주기(5분)를 기다리고 `journalctl -u cutpick-autodeploy -n 30`을 본다.
 - 마이그레이션 실패는 백엔드 로그 첫 부분에 나온다.
 
 ## 3. 운영 `.env`를 바꾼 경우
-Watchtower는 새 이미지만 바꾸고 예전 환경 값을 그대로 쓴다. `.env`를 바꿨으면 사람이 직접 다시 띄운다.
+`deploy.sh`는 새 커밋이 있을 때만 백엔드를 다시 만든다. `.env`만 바꿨으면 사람이 직접 다시 띄운다.
 ```bash
 cd ~/srv/short-form/backend && docker compose -f docker-compose.prod.yml up -d
 ```

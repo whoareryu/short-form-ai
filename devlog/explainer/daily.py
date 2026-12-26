@@ -277,11 +277,11 @@ def system_prompt(allowed: list[str]) -> str:
 
 
 def ask_yaml(prompt: str, system: str, run=subprocess.run, timeout: float = 300) -> object:
-    """claude -p 한 번(llm.claude_cli와 같은 격리: 도구·MCP 없음, 내 로그인, 키는 자식 환경에서 지운다). 답은 YAML."""
-    from llm.claude_cli import (DEFAULT_MAX_BUDGET_USD, DEFAULT_MODEL, LOGIN_BLOCKED_ENV, LlmError, LlmOutputError,
-                                build_command)
+    """claude -p 한 번(llm.claude_cli와 같은 격리: 도구·MCP 없음, 내 로그인, 자식 환경은 허용 목록만). 답은 YAML."""
+    from llm.claude_cli import (DEFAULT_MAX_BUDGET_USD, DEFAULT_MODEL, LlmError, LlmOutputError, build_command,
+                                child_env)
 
-    env = {k: v for k, v in os.environ.items() if k not in LOGIN_BLOCKED_ENV}
+    env = child_env(login=True)  # 허용 목록만(키·유료 제공자 값·게시 토큰은 넘기지 않는다)
     model = os.environ.get("CUTPICK_LLM_MODEL") or DEFAULT_MODEL
     budget = os.environ.get("CUTPICK_LLM_MAX_BUDGET_USD") or DEFAULT_MAX_BUDGET_USD
     with tempfile.TemporaryDirectory(prefix="cutpick-llm-") as cwd:

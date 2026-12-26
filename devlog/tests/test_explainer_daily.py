@@ -249,6 +249,7 @@ def test_claude_run_failure_falls_back_without_retry(env):
 def test_claude_command_is_isolated(monkeypatch):
     """llm.claude_cli와 같은 격리(도구·MCP 없음, 내 로그인, 자식 환경에서 키를 지움)."""
     monkeypatch.setenv("ANTHROPIC_API_KEY", "가짜")
+    monkeypatch.setenv("IG_ACCESS_TOKEN", "가짜")
     seen = []
 
     def spy(cmd, env=None, **kw):
@@ -257,7 +258,7 @@ def test_claude_command_is_isolated(monkeypatch):
     assert daily.ask_yaml("p", "s", run=spy)["kind"] == "reel"
     cmd, child = seen[0]
     assert cmd[cmd.index("--tools") + 1] == "" and "--strict-mcp-config" in cmd and "--bare" not in cmd
-    assert "ANTHROPIC_API_KEY" not in child
+    assert "ANTHROPIC_API_KEY" not in child and "IG_ACCESS_TOKEN" not in child and "PATH" in child
 
 
 def test_feature_failure_falls_back_to_evergreen(env):

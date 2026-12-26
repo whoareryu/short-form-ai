@@ -5,7 +5,9 @@ from typing import Annotated
 
 import httpx
 from fastapi import Depends
+from sqlalchemy.orm import Session
 
+from apps.identity.adapter.outbound.account.core_account_data import CoreAccountData
 from apps.identity.adapter.outbound.clock.system_clock import SystemClock
 from apps.identity.adapter.outbound.oauth.google_app_token import GoogleAppToken
 from apps.identity.adapter.outbound.oauth.google_oauth import GoogleOAuth
@@ -13,6 +15,7 @@ from apps.identity.adapter.outbound.oauth.kakao_app_token import KakaoAppToken
 from apps.identity.adapter.outbound.oauth.kakao_oauth import KakaoOAuth
 from apps.identity.adapter.outbound.repositories.sqlalchemy_user_repository import SqlAlchemyUserRepository
 from apps.identity.adapter.outbound.session.core_session_store import CoreSessionStore
+from apps.identity.app.ports.input.account_use_cases import DeleteAccount, PruneInactiveAccounts
 from apps.identity.app.ports.input.auth_use_cases import (
     CompleteLogin,
     GetMe,
@@ -24,6 +27,7 @@ from apps.identity.app.ports.input.auth_use_cases import (
 from apps.identity.app.ports.output.app_token_verifier import AppTokenVerifier, TokenVerifiers
 from apps.identity.app.ports.output.clock import Clock
 from apps.identity.app.ports.output.oauth_provider import OAuthProvider, Providers
+from apps.identity.app.use_cases.account_use_cases import DeleteAccountService, PruneInactiveAccountsService
 from apps.identity.app.use_cases.auth_use_cases import (
     CompleteLoginService,
     GetMeService,
@@ -35,6 +39,7 @@ from apps.identity.app.use_cases.auth_use_cases import (
 from apps.identity.domain.value_objects.provider import Provider
 from core.matrix.grid_keymaker_secret_manager import get_settings
 from core.matrix.grid_oracle_database_manager import SessionDep
+from core.matrix.grid_smith_erasure_manager import AccountDataEraser, get_account_erasers
 from core.matrix.grid_zion_session_manager import (  # noqa: F401  inbound가 쓰도록 다시 내보낸다
     CurrentUserIdDep,
     clear_session_cookie,
@@ -120,3 +125,17 @@ def get_set_nickname(session: SessionDep) -> SetNickname:
 
 def get_logout(session: SessionDep) -> Logout:
     return LogoutService(CoreSessionStore(session))
+
+
+ErasersDep = Annotated[list[AccountDataEraser], Depends(get_account_erasers)]
+
+
+def get_delete_account(session: SessionDep, erasers: ErasersDep,
+                       clock: Annotated[Clock, Depends(get_clock)]) -> DeleteAccount:
+    """탈퇴 API가 쓴다. 삭제 요구 스크립트는 같은 함수를 세션·eraser·시계를 직접 넘겨 부른다."""
+    return DeleteAccountService(SqlAlchemyUserRepository(session), CoreAccountData(session, erasers), clock)
+
+
+def prune_inactive_accounts(session: Session, erasers: list[AccountDataEraser], clock: Clock) -> PruneInactiveAccounts:
+    """보유기간 정리 스크립트(scripts/prune_expired_records.py)가 쓴다."""
+    return PruneInactiveAccountsService(SqlAlchemyUserRepository(session), CoreAccountData(session, erasers), clock)

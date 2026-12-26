@@ -15,7 +15,8 @@ class AdminAuditLogOrm(Base):
 
     id: Mapped[UUID] = mapped_column(primary_key=True)
     at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
-    actor_user_id: Mapped[UUID] = mapped_column(Uuid)  # identity_users.id (BC 간 FK 없음)
+    # identity_users.id (BC 간 FK 없음). 회원 삭제(scripts/delete_user.py)가 끊은 행과 그 스크립트의 기록은 NULL
+    actor_user_id: Mapped[UUID | None] = mapped_column(Uuid)
     action: Mapped[str] = mapped_column(String(20))
     target: Mapped[str | None] = mapped_column(String(100))
     path: Mapped[str] = mapped_column(String(512))

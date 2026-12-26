@@ -507,7 +507,7 @@
       "title": "같은 PC의 다른 일",
       "items": [
         "devlog·studio는 worker/.venv와 worker 모듈을 다시 쓰고 GPU 잠금 /tmp/cutpick-gpu.lock을 함께 잡는다",
-        "백엔드 이미지는 GHCR → Watchtower, 작업자·devlog는 systemd 타이머(scripts/deploy.sh)로 갱신"
+        "백엔드 이미지(GHCR :SHA)와 작업자·devlog는 systemd 자동 배포 타이머(scripts/deploy.sh)로 갱신"
       ]
     },
     {

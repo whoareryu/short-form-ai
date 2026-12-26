@@ -1,7 +1,9 @@
 """전역 방문 로그 매니저. API 요청과 화면 비콘을 access_logs에 한 줄씩 남긴다(docs/design/admin-dashboard.md 4장).
 
 - 응답이 나간 뒤 따로 연 세션으로 넣는다. 기록이 실패하면 경고 로그만 남기고 응답에는 영향이 없다.
-- 원문 IP는 저장하지 않는다: `ip_hash` = HMAC-SHA256(ACCESS_LOG_IP_KEY, IP) 앞 32자, `ip_prefix` = IPv4 /24·IPv6 /48.
+- 원문 IP는 저장하지 않는다: `ip_hash` = HMAC-SHA256(IP 하위 키, IP) 앞 32자, `ip_prefix` = IPv4 /24·IPv6 /48.
+- 하위 키는 용도별로 HMAC-SHA256(ACCESS_LOG_IP_KEY, 라벨)이다(IP `cutpick/ip-hash/v2`, 이메일 `cutpick/email-hash/v2`).
+  2026-12-21 전의 해시(v1, 비밀을 바로 쓴 HMAC)와는 이어지지 않는다.
 - 라우터는 `request.state.security_event`(로그인 거절이면 `security_email`도)만 적고 이 모듈을 import하지 않는다.
 """
 
@@ -39,6 +41,8 @@ _BEACON = "access_beacon"  # {"path", "referrer_host"}
 _SKIP = "access_skip"  # 분당 상한을 넘어 버린 비콘
 
 HASH_CHARS = 32
+IP_HASH_LABEL = b"cutpick/ip-hash/v2"
+EMAIL_HASH_LABEL = b"cutpick/email-hash/v2"
 MAX_PATH = 512
 MAX_UA = 200
 BEACON_MAX_BYTES = 1024
@@ -90,13 +94,15 @@ def ip_prefix(ip: str | None) -> str | None:
     return str(ipaddress.ip_network(f"{address}/{bits}", strict=False))
 
 
-def _hmac(value: str, key: str) -> str:
-    return hmac.new(key.encode(), value.encode(), hashlib.sha256).hexdigest()[:HASH_CHARS]
+def _hmac(value: str, key: str, label: bytes) -> str:
+    """용도(label)별 하위 키로 해시해 IP 해시와 이메일 해시를 서로 맞춰 볼 수 없게 한다."""
+    subkey = hmac.new(key.encode(), label, hashlib.sha256).digest()
+    return hmac.new(subkey, value.encode(), hashlib.sha256).hexdigest()[:HASH_CHARS]
 
 
 def ip_hash(ip: str | None, key: str) -> str | None:
     """키 없는 해시는 IPv4 전체를 해시해 되돌릴 수 있어 키가 비면 남기지 않는다."""
-    return _hmac(ip, key) if ip and key else None
+    return _hmac(ip, key, IP_HASH_LABEL) if ip and key else None
 
 
 def _mask(email: str) -> str:
@@ -112,7 +118,7 @@ def email_detail(email: str | None, key: str) -> dict[str, str | None] | None:
     if not email or not email.strip():
         return None
     email = email.strip()
-    return {"email_hash": _hmac(email.lower(), key) if key else None, "email_masked": _mask(email)}
+    return {"email_hash": _hmac(email.lower(), key, EMAIL_HASH_LABEL) if key else None, "email_masked": _mask(email)}
 
 
 def _ip_key() -> str:

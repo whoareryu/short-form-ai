@@ -276,3 +276,16 @@ def test_weekly_json_written_on_monday(base):
     ir.write_reports(base, MONDAY, snap, None, force_weekly=False)
     data = json.loads((base / "reports" / "weekly-2026-W51.json").read_text())
     assert data["week"] == "2026-W51" and data["linked"][0]["plan_id"] == "c-a" and data["linked"][0]["views"] == 50
+
+
+def test_main_today_puts_token_notice_first(base, capsys, monkeypatch):
+    monkeypatch.setattr(ir, "load_config", lambda: CFG)
+    monkeypatch.setattr(ir, "check_token", lambda cfg, client: None)
+    take = ir.take
+    monkeypatch.setattr(ir, "take", lambda day, posts, fetch, account: take(day, posts, ir.offline_fetch,
+                                                                           ir.offline_account))
+    monkeypatch.setenv("IG_TOKEN_ISSUED", "2000-01-01")
+    assert ir.main(["--dry-run", "--base", str(base)]) == 0
+    out = capsys.readouterr().out
+    assert out.split("\n", 1)[1].startswith("인스타 토큰 교체 필요")  # 보고서 경로 줄 다음, 슬랙 글 맨 앞
+    assert not (base / "token-age.json").exists()  # --dry-run은 기록하지 않는다

@@ -36,6 +36,8 @@ class Context:
     job: Job
     # (put 이름 목록, get 이름 목록) -> {"put": {이름: URL}, "get": {이름: URL}}
     artifact_urls: Callable[[list[str], list[str]], dict] = field(repr=False)
+    # 원격 루프(runner.loop)가 True로 만든다: https와 허용 저장소 호스트만 받는다. False(로컬 한 파일 실행)면 file://도 연다
+    remote: bool = False
 
     @property
     def source_url(self) -> str | None:

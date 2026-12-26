@@ -214,8 +214,8 @@
 
 ## 10. 작업 규칙
 
-- **브랜치**: `main` 하나에서 작업한다. 푸시하면 CI(`scripts/check.sh`)가 돌고, 백엔드 이미지는 GHCR → Watchtower로 Mac에 자동 배포되고, 화면은 Vercel이 바로 배포한다. 그래서 푸시 전에 `scripts/check.sh`를 통과시킨다.
-- **운영 설정**: `backend/.env`를 바꾸면 Watchtower가 반영하지 않는다. `docker compose -f docker-compose.prod.yml up -d`로 다시 만든다.
+- **브랜치**: `main` 하나에서 작업한다. 푸시하면 CI(`scripts/check.sh`)가 돌고, 운영 PC(WSL)의 `cutpick-autodeploy.timer`가 5분마다 `scripts/deploy.sh`로 그 커밋의 GHCR 백엔드 이미지(`:<SHA>`)를 받아 자동 배포하고(Watchtower는 2026-12-21에 뺐다), 화면은 Vercel이 바로 배포한다. 그래서 푸시 전에 `scripts/check.sh`를 통과시킨다.
+- **운영 설정**: `backend/.env`만 바꾸면 자동 배포는 반영하지 않는다(새 커밋이 있을 때만 다시 띄운다). `docker compose -f docker-compose.prod.yml up -d`로 다시 만든다.
 - **모델 가중치**
   - git에 넣지 않는다. R2 `models/`에 버전별로 둔다.
   - 이름·버전·sha256을 모델 레지스트리 파일로 관리한다.
