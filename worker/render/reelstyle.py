@@ -4,8 +4,8 @@
 #F2C14E)로 그린다. 글자는 왼쪽 정렬이고, 사진 위 글자는 줄마다 글자 폭만큼의 "테이프"(직사각형 바탕)에 얹어 어떤 사진
 위에서도 읽히게 한다. 훅·자막·꼬리표 모두 잉크 테이프에 밝은 글자(크기로만 구분), 끝 카드는 잉크 단색 화면이다.
 강조색(파랑)은 강조 낱말·선·막대에만 쓴다.
-외곽선·가로 띠·둥근 그림자 카드를 쓰지 않는다. 인스타 UI가 가리는 위 약 220px, 아래 약 380px, 오른쪽 버튼 열
-(아래쪽 약 140px 폭)을 피한다.
+외곽선·가로 띠·둥근 그림자 카드를 쓰지 않는다. 글자와 테이프는 인스타 릴스 자막 배치 가이드(render.safezone,
+사용자 지시 2026-12-27)의 안전 영역 x 152~928·y 210~1600 안에만 두고, 아래 자막은 자막 띠(위에서 980~1120px) 안에 넣는다.
 
 글꼴: Pretendard ExtraBold(제목, git 포함), Pretendard SemiBold(자막·보조), JetBrains Mono Medium(숫자·시각·계정).
 뒤 둘은 worker/scripts/fetch_fonts.sh로 받고(SIL OFL 1.1), 없으면 ExtraBold로 그린다.
@@ -18,6 +18,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 from plan.subtitles import has_word
 from render.overlays import HOOK_BAND, H, W, _clean, _wrap
+from render.safezone import CAPTION_CENTER, CAPTION_H, SAFE_LEFT, SAFE_RIGHT
 
 FONTS = Path(__file__).resolve().parent.parent / "assets/fonts"
 FONT_FILES = {"display": "Pretendard-ExtraBold.otf", "text": "Pretendard-SemiBold.otf",
@@ -34,14 +35,15 @@ LINE = (226, 232, 240)  # 밝은 바탕 위 가는 선
 SOFT = (203, 213, 225)  # 어두운 바탕 위 보조 글자
 WHITE = (255, 255, 255)
 
-MARGIN = 90  # 왼쪽 여백(인스타 안전 영역)
-RIGHT_SAFE = 180  # 글자의 오른쪽 여백(인스타 버튼 열)
 TAPE_PAD = (18, 12)  # 테이프가 글자 밖으로 나가는 폭(가로, 세로)
+MARGIN = SAFE_LEFT + TAPE_PAD[0]  # 글자 왼쪽 끝(170). 테이프는 안전 영역 왼쪽 끝(152)부터
+RIGHT_SAFE = W - SAFE_RIGHT  # 글자·테이프의 오른쪽 여백(152, 오른쪽 버튼 줄과 안전 영역 밖)
 TAPE_GAP = 6  # 테이프 줄 사이
 TAPE_ALPHA = 235  # 잉크 테이프 불투명도
-BOTTOM_CENTER = 1180  # 아래 자막 덩어리의 세로 가운데(인스타 아래 UI·설명 글보다 위, 두 줄이면 약 1110~1250)
+BOTTOM_CENTER = round(CAPTION_CENTER)  # 아래 자막 덩어리의 세로 가운데(1050). 덩어리는 자막 띠 980~1120 안(caption_fit)
+CAPTION_SIZE, CAPTION_MIN = 58, 42  # 자막 글자 크기: 두 줄이 자막 띠 높이(140)에 들 때까지 줄인다(두 줄이면 42)
 TOP_CENTER = 372  # 위 자막: 인스타 위 UI(약 280px까지) 아래, 훅 자리(160~460) 안이라 사진 자리(460~)를 가리지 않는다
-TAG_TOP = 700  # 표시 꼬리표 윗변(훅·위 자막 아래, 인스타 위 UI 밖). 왼쪽 열에 위부터 법적 표시, "AI 음성"
+TAG_TOP = 730  # 표시 꼬리표 윗변(훅·위 자막 아래, 눈높이 띠 620~720 아래). 왼쪽 열에 위부터 법적 표시, "AI 음성"
 TAG_STEP = 66  # 꼬리표 한 줄 간격(TAG_SIZE 꼬리표 높이보다 조금 넓게)
 TAG_SIZE = 34  # 표시 꼬리표 글자 크기(가상 상품·AI 음성 표시, 2026-12-17 30·28에서 키움)
 END_RULE_Y = 900  # 끝 카드 코발트 선 위치(표시 꼬리표 TAG_TOP 아래)
@@ -177,13 +179,38 @@ def _emphasis(text: str, words: list[str], base: tuple, hit: tuple):
     return colorize
 
 
+CAPTION_W = W - MARGIN - RIGHT_SAFE - 2 * TAPE_PAD[0]  # 자막 한 줄 글자 폭(테이프가 안전 영역 안에 들게)
+
+
+def caption_fit(clean: str) -> tuple[ImageFont.FreeTypeFont, list[str]]:
+    """자막 글꼴과 줄: 두 줄까지, 덩어리 높이가 자막 띠 높이(CAPTION_H) 안에 들 때까지 CAPTION_MIN까지 줄인다.
+    가장 작은 크기로도 넘치면 뒷줄을 버린다(fit과 같다). 두 줄은 길이를 맞춘다."""
+    size = CAPTION_SIZE
+    while True:
+        f = font("text", size)
+        lines = _wrap(clean, f, CAPTION_W)
+        if (len(lines) <= 2 and block_height(f, len(lines)) <= CAPTION_H) or size <= CAPTION_MIN:
+            return f, balance(lines[:2], clean, f, CAPTION_W)
+        size = max(CAPTION_MIN, size - 4)
+
+
+def caption_clean(text: str) -> str:
+    """조각 나누기가 넣은 줄바꿈은 풀고 끝 마침표를 뺀 화면 자막 글."""
+    return sentence_end(" ".join(_clean(text).split()))
+
+
+def draw_caption(draw: ImageDraw.ImageDraw, text: str, emphasis_words: list[str], center_y: float = BOTTOM_CENTER,
+                 bg: tuple = INK + (TAPE_ALPHA,), hit: tuple = COBALT_HI) -> list[tuple[float, float]]:
+    """자막 테이프를 그린다(왼쪽 끝은 안전 영역 왼쪽 끝). caption_png와 devlog 장면이 같이 쓴다."""
+    clean = caption_clean(text)
+    f, lines = caption_fit(clean)
+    return tape_block(draw, lines, f, MARGIN - TAPE_PAD[0], center_y, bg, _emphasis(clean, emphasis_words, PAPER, hit))
+
+
 def caption_png(text: str, emphasis_words: list[str], dest: Path, center_y: int = BOTTOM_CENTER) -> Path:
     """자막: 잉크 테이프에 밝은 글자(강조 낱말은 밝은 강조색), 왼쪽 정렬, 두 줄까지. 오른쪽 버튼 열을 비운다."""
     img = _canvas()
-    clean = sentence_end(" ".join(_clean(text).split()))  # 조각 나누기가 넣은 줄바꿈은 풀고 테이프 폭에 맞춰 다시 나눈다
-    f, lines = fit(clean, "text", W - MARGIN - RIGHT_SAFE - 2 * TAPE_PAD[0], 2, 58, 42)
-    tape_block(ImageDraw.Draw(img), lines, f, MARGIN - TAPE_PAD[0], center_y, INK + (TAPE_ALPHA,),
-               _emphasis(clean, emphasis_words, PAPER, COBALT_HI))
+    draw_caption(ImageDraw.Draw(img), text, emphasis_words, center_y)
     img.save(dest)
     return dest
 
