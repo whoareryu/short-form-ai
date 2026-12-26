@@ -28,7 +28,7 @@
 | --- | --- |
 | `GET /{provider}/login?next=/...` | `state` 난수, `next`, PKCE `code_verifier`(86자 난수)를 쿠키(`cutpick_oauth_state`·`cutpick_oauth_next`·`cutpick_oauth_verifier`, 10분, `HttpOnly`, `Path=/api/v1/auth`)에 넣고 제공자 동의 화면으로 302. verifier 쿠키는 제공자와 상관없이 만들지만 구글만 쓴다 |
 | `GET /{provider}/callback?code&state` | 쿠키의 `state` 확인(verifier 쿠키가 없어도 `expired`) → code를 토큰으로 교환(구글은 `code_verifier`를 함께 보낸다) → 사용자 조회·생성 → 세션 발급 → `cutpick_session` 쿠키 → 화면 `next`로 302. 실패하면 `/login?error=cancelled|expired|failed`로 302 |
-| `GET /me` | `{id, provider, name, nickname, email}`. 세션이 없으면 401 `Unauthenticated` |
+| `GET /me` | `{id, provider, name, nickname, email, is_admin}`(`is_admin`은 이메일이 `ADMIN_EMAILS`에 있는지, 목록 자체는 내보내지 않음). 세션이 없으면 401 `Unauthenticated` |
 | `PUT /me/nickname` | `{nickname}`. 2~12자 한글·영문·숫자·`_`(422 `InvalidNickname`), 대소문자 무시 중복 금지(409 `NicknameTaken`) |
 | `POST /logout` | 세션 폐기, 쿠키 삭제, 204 |
 
@@ -85,7 +85,7 @@
 
 ### `POST /api/v1/auth/{provider}/token`
 - 요청 `{"token": "<SDK가 받은 토큰>"}`(1~4096자). 구글은 ID 토큰, 카카오는 액세스 토큰.
-- 응답 200 `{session_token, expires_at, user: {id, provider, name, nickname, email}}`. 쿠키는 굽지 않는다. `Cache-Control: no-store`.
+- 응답 200 `{session_token, expires_at, user: {id, provider, name, nickname, email, is_admin}}`. 쿠키는 굽지 않는다. `Cache-Control: no-store`.
 - 사용자 조회·생성·세션 발급은 콜백과 같은 코드(`_login`)를 쓴다. 같은 제공자 계정이면 웹과 앱이 같은 사용자다.
 - 오류: 토큰이 우리 앱 것이 아니거나 무효·만료 401 `InvalidProviderToken`, 제공자와 통신 실패 502 `OAuthFailed`, 그 제공자의 앱 설정이 비었으면 503 `ProviderNotConfigured`, 본문 검증 실패 422.
 - 검증은 identity의 output port `AppTokenVerifier.verify(token) -> ProviderProfile`로 두고 제공자마다 httpx 어댑터로 구현한다. 테스트는 가짜 verifier로 돈다.

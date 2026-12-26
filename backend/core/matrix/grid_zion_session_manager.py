@@ -118,14 +118,18 @@ def current_user_id(request: Request, db: SessionDep) -> UUID:
 CurrentUserIdDep = Annotated[UUID, Depends(current_user_id)]
 
 
+def is_admin_email(email: str | None) -> bool:
+    """ADMIN_EMAILS에 든 이메일인가(대소문자·앞뒤 공백 무시). 이메일이 없는 계정은 관리자가 아니다."""
+    return (email or "").strip().lower() in get_settings().admin_email_set
+
+
 def current_admin_id(request: Request, user_id: CurrentUserIdDep, db: SessionDep) -> UUID:
     """로그인(401)·허용 목록(403 access_restricted)을 거친 뒤 ADMIN_EMAILS에 없으면 403 admin_only.
 
     ADMIN_EMAILS가 비어 있으면 아무도 관리자가 아니다. 판정 결과는 감사 기록용으로 request.state에 남긴다.
     """
-    admins = get_settings().admin_email_set
-    email = db.scalar(select(_users.c.email).where(_users.c.id == user_id)) if admins else None
-    is_admin = (email or "").strip().lower() in admins  # 이메일이 없는 계정은 관리자가 아니다
+    email = db.scalar(select(_users.c.email).where(_users.c.id == user_id)) if get_settings().admin_email_set else None
+    is_admin = is_admin_email(email)
     setattr(request.state, ADMIN_ACTOR_ID, user_id)
     setattr(request.state, ADMIN_DENIED, not is_admin)
     if not is_admin:

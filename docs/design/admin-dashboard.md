@@ -30,7 +30,7 @@
 ### 1.2 서버 쪽 검사
 - core에 `current_admin_id`(`CurrentAdminIdDep`)를 둔다. `current_user_id`를 거친 뒤(401·403 `access_restricted` 그대로) `ADMIN_EMAILS`에 없으면 `AdminOnly`를 낸다. 위치는 세션 매니저 옆(`grid_zion_session_manager.py`)이고, 이메일은 지금처럼 테이블 이름(`_users`)으로 읽는다. admin BC의 inbound는 `admin/dependencies`가 다시 내보낸 것을 쓴다(ARCHITECTURE 4절 결정 2026-12-08).
 - `/api/v1/admin/*`의 **모든** 라우트는 라우터 단위 `dependencies=[Depends(current_admin_id)]`로 건다. 라우트마다 거는 방식은 하나를 빼먹을 수 있어 쓰지 않는다. 통과 조건 6.5의 테스트가 "라우터에 등록된 모든 admin 경로"를 돌며 확인한다.
-- 화면은 `/admin`에서 `GET /api/v1/admin/me`를 먼저 부르고 403이면 "관리자만 볼 수 있는 화면" 안내만 보인다(PR 1에서 404 화면 대신 짧은 안내로 정함, 401은 로그인 화면으로). 메뉴에 관리자 링크는 관리자에게만 보이지만, 이것은 편의일 뿐 보호가 아니다.
+- 화면은 `/admin`에서 `GET /api/v1/admin/me`를 먼저 부르고 403이면 일반 "찾을 수 없어요" 안내만 보여 관리자 화면이 있다는 사실을 드러내지 않는다(2026-12-27 바꿈, 그 전에는 "관리자만 볼 수 있는 화면" 안내). 로그인하지 않았으면 관리자 API를 부르지 않고 같은 안내를 보인다. 들어가는 길은 닉네임 메뉴의 [대시보드] 하나로, `GET /api/v1/auth/me`의 `is_admin`이 참일 때만 보인다. 이것은 편의일 뿐 보호가 아니다.
 
 ### 1.3 403 처리
 - 응답: 403 `{"error": "admin_only", "detail": "..."}`. `access_restricted`(개발 제한)와 이름을 나눠 화면이 로그인 안내로 보내지 않게 한다(`lib/api.ts`는 `access_restricted`만 로그인 안내로 보낸다).
@@ -179,7 +179,7 @@ API 요청 기록 미들웨어(`core/matrix/grid_..._access_log_manager.py`, 이
 | R2 요청 급증 | 같은 `ip_hash` 5분에 300건 이상(internal 제외) | 경고 | 화면 폴링이 5초 간격(`frontend/components/ProjectView.tsx` `POLL_MS`)이라 탭 하나가 5분에 약 60건. 탭 5개를 넘는 양이다 |
 | R3 경로 스캔 | (가) 같은 `ip_hash`의 404(`route` 없음) 10분에 20건 이상, 또는 (나) 탐색 경로 패턴에 한 번이라도 걸림 | (가) 경고, (나) 정보(서로 다른 패턴 5개 이상이면 경고) | 정상 화면은 없는 API 경로를 부르지 않는다. 탐색 패턴: `/wp-`, `wp-login`, `xmlrpc.php`, `.env`, `.git`, `phpmyadmin`, `/cgi-bin`, `.php` 끝, `/actuator`, `/server-status`, `/.aws`, `/vendor/`. 한 번은 인터넷 상시 스캔이라 흔해 정보로 둔다 |
 | R4 인증 실패 반복 | (가) 같은 `ip_hash`의 401(`/api/v1/auth/me` 제외 — 로그인 여부 확인용이라 401이 정상) 10분에 10건 이상, `oauth_failed`·`token_invalid` 포함. (나) internal 경로 401(작업자 토큰 틀림) 10분에 3건 이상 | (가) 경고, (나) 높음 | 세션 만료는 한 번 401 뒤 로그인 화면으로 간다. 작업자는 기계라 토큰이 틀릴 일이 설정 실수뿐이고, 아니라면 공격이다 |
-| R5 관리자 API 접근 시도 | `/api/v1/admin/*`에 401 또는 403(`admin_only`) 한 번이라도 | 높음 | 관리자는 1~2명이고 화면에 링크도 없다. 관리자 아닌 계정의 접근은 한 번이라도 볼 가치가 있다 |
+| R5 관리자 API 접근 시도 | `/api/v1/admin/*`에 401 또는 403(`admin_only`) 한 번이라도 | 높음 | 관리자는 1~2명이고 링크는 관리자 닉네임 메뉴에만 있다. 관리자 아닌 계정의 접근은 한 번이라도 볼 가치가 있다 |
 | R6 비정상 User-Agent | UA가 비었거나 도구 이름(`sqlmap`, `nikto`, `nmap`, `masscan`, `zgrab`, `nuclei`, `curl`, `python-requests`, `Go-http-client`, `wget`)을 포함, 같은 `ip_hash` 1시간에 10건 이상(internal 제외) | 정보(`sqlmap`·`nikto`·`nuclei`는 한 번에 경고) | 앱(Flutter)·브라우저는 정상 UA를 보낸다. `curl` 등은 개발자 확인일 수 있어 수가 적으면 흘린다. 공격 도구 이름은 한 번이면 충분하다 |
 
 - 문턱값은 코드 한곳(`admin/domain`의 규칙 정의)에 두고 화면에 그대로 보인다. 처음 2주 실제 값을 보고 다시 정한다(7장 7번).
