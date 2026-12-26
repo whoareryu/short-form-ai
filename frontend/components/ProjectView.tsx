@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AppHeader } from "@/components/AppHeader";
 import { FailedScreen } from "@/components/screens/FailedScreen";
@@ -91,6 +92,7 @@ export function ProjectView({ id }: { id: string }) {
   return (
     <WorkPage>
       {screen !== "upload_incomplete" && <AppHeader light stepper={stepperOf(project)} project={shortId(project.id)} />}
+      {screen !== "upload_incomplete" && <BackToProjects />}
       {screen === "upload_incomplete" && <UploadIncomplete project={project} />}
       {screen === "processing" && <ProcessingScreen {...props} />}
       {screen === "protagonist" && <ProtagonistScreen {...props} />}
@@ -115,5 +117,22 @@ function LoadError({ onRetry }: { onRetry: () => void }) {
         </button>
       </WorkScene>
     </WorkPage>
+  );
+}
+
+/** 헤더 아래 작은 줄: 내 작업 목록으로 돌아가는 링크. */
+function BackToProjects() {
+  return (
+    <div className="scene bg-paper px-5 pt-3 md:px-10">
+      <Link
+        href="/projects"
+        className="inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-fg-muted no-underline [@media(hover:hover)]:hover:text-fg"
+      >
+        <svg aria-hidden="true" viewBox="0 0 16 16" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M10 3.5 5.5 8 10 12.5" />
+        </svg>
+        내 작업으로
+      </Link>
+    </div>
   );
 }
