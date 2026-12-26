@@ -74,7 +74,7 @@ def collect(base: Path, fetch: Callable[[str], dict | None], now: datetime) -> i
         if (d / "insights.json").exists() or not (d / "hashtags.json").exists():
             continue
         pub = _read(d / "published.json")
-        if not pub or not pub.get("media_id") or not pub.get("at"):
+        if not pub or not pub.get("media_id") or not pub.get("at") or pub.get("removed_at"):  # 내린 게시물은 부르지 않는다
             continue
         if now - datetime.fromisoformat(pub["at"]) < INSIGHT_DELAY:
             continue

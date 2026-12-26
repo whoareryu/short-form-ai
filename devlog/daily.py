@@ -15,7 +15,7 @@ import httpx
 
 from devlog import ROOT, hashtags, report
 from devlog.make import make as make_video
-from devlog.publish import PublishError, check_token, fetch_insights, load_config
+from devlog.publish import MediaGone, PublishError, check_token, fetch_insights, load_config
 from devlog.sources import KST
 
 
@@ -44,6 +44,9 @@ def _collect(base: Path, notify: Callable[[str, str], None] = _notify) -> None:
         def fetch(media_id: str) -> dict | None:
             try:
                 return fetch_insights(cfg, client, media_id)
+            except MediaGone:  # 권한 부족일 때도 같은 오류라 기록하지 않는다. 내림은 09:00 보고가 계정 목록과 대조해 남긴다
+                print(f"인사이트 건너뜀({media_id}): 게시물이 없거나 권한이 없다(오늘만 건너뜀)", file=sys.stderr)
+                return None
             except (PublishError, httpx.HTTPError) as e:  # 한 게시물 때문에 나머지를 멈추지 않는다
                 print(f"인사이트 건너뜀({media_id}): {e}", file=sys.stderr)
                 return None
