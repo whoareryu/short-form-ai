@@ -152,7 +152,8 @@ def last_suggest(path: Path | None) -> dict[str, str]:
 
 
 def prefer(combos: list[dict], suggest: dict[str, str]) -> list[dict]:
-    """제안 hook·format과 맞는 조합(맞는 축이 많은 순)을 앞에 한 번 더 넣는다. 탐색을 남기려고 나머지는 빼지 않는다."""
+    """제안 hook·format과 맞는 조합(맞는 축이 많은 순)을 앞에 한 번 더 넣는다. 탐색을 남기려고 나머지 조합도 순환에
+    두지만, 순환이 길어지므로 count가 순환 길이보다 작으면 맨 뒤 조합은 이번 실행에서 빠질 수 있다."""
     hits = [(sum(c[d] == suggest.get(d) for d in ("hook", "format")), c) for c in combos]
     return [c for n, c in sorted(hits, key=lambda x: -x[0]) if n] + combos
 

@@ -239,8 +239,9 @@ def test_weekly_suggest_adds_matching_combo_and_cta(tmp_path, two_combos):
     weekly(reports, "2026-W50", {"hook": "pain_point", "format": None, "cta": "comment"})
     weekly(reports, "2026-W51", {"hook": "question", "format": None, "cta": "search"})
     run = ComboRun()
-    sp.make_plans(two_combos, [KW], tmp_path / "plans", count=3, run=run, now=NOW, weekly=reports)
-    assert [b["combo"]["hook"] for b in briefs(run)] == ["question", "pain_point", "question"]
+    sp.make_plans(two_combos, [KW], tmp_path / "plans", count=4, run=run, now=NOW, weekly=reports)
+    # 앞으로 옮기기만 하면 q,p,q,p다. 한 번 더 넣어서 순환이 q,p,q라 넷째도 q
+    assert [b["combo"]["hook"] for b in briefs(run)] == ["question", "pain_point", "question", "question"]
     assert all(b["suggest"] == {"cta": "search"} for b in briefs(run))
     assert all("suggest.cta는 지난주" in prompt for _, prompt in run.calls)
     run = ComboRun()  # 파일 하나를 줘도 되고, CLI 인자로도 받는다
