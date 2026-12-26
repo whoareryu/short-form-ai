@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { AppHeader } from "@/components/AppHeader";
 import { CONTACT_EMAIL, OPERATOR } from "@/lib/brand";
+import { SiteFooter } from "@/components/landing/SiteFooter";
 
 const BANS = [
   "어느 나라든, 어느 단계의 법이나 규정이든 어기는 방식으로 쓰는 것",
@@ -70,6 +71,7 @@ export function TermsScreen() {
           <p className={P}>2026-12-20: AI 음성 모델 표기를 Qwen3-TTS(기본)와 Supertonic(대체)으로 바꿨어요.</p>
         </section>
       </main>
+      <SiteFooter />
     </>
   );
 }

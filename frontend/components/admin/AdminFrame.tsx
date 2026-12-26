@@ -71,7 +71,7 @@ export function AdminFrame({ current, children }: { current: (typeof NAV)[number
   const me = useMe();
   return (
     <>
-      <AppHeader />
+      <AppHeader nav={false} />
       <main id="main" className="mx-auto flex w-full max-w-[1200px] flex-col gap-8 px-5 py-10 md:px-10 md:py-14">
         {me?.is_admin ? (
           <>

@@ -22,6 +22,7 @@ import {
 } from "@/lib/editing";
 import { PHOTO_STEPS } from "@/lib/flow";
 import { bytes, clock2 } from "@/lib/format";
+import { SiteFooter } from "@/components/landing/SiteFooter";
 
 type Mode = "travel" | "vlog";
 /** 고른 사진·클립 하나. duration: 클립 길이(초), 읽는 중이면 undefined, 못 읽었으면 null. */
@@ -541,6 +542,7 @@ export function DiaryScreen({ mode }: { mode: Mode }) {
           </form>
         </section>
       </main>
+      <SiteFooter />
       {needLogin && (
         <LoginRequiredDialog
           message="로그인 후 사진·영상을 올릴 수 있어요. 쓴 메모는 남지만 사진·영상은 로그인한 뒤 다시 골라 주세요."

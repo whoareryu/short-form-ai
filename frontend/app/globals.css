@@ -2,12 +2,16 @@
 /* CLAUDE.md는 frontend 밖(docs/)을 가리키는 심볼릭 링크라 Turbopack이 읽지 못한다. 스캔에서 뺀다. */
 @source not "../CLAUDE.md";
 
-/* 디자인 토큰: "먹색 스튜디오"(2026-12-18 사용자 결정: 시안 B의 먹색 바탕 + 시안 A의 둥근 판). 사이트는 어두운 화면 하나다(밝은 모드 없음).
+/* 디자인 토큰: "먹색 스튜디오"(2026-12-18 사용자 결정: 시안 B의 먹색 바탕 + 시안 A의 둥근 판). 사이트는 어두운 화면이 기본이다.
    바탕은 먹색(#16171B), 카드·판은 한 단계 밝은 먹색(surface #1F2127, raised #272A31), 영상·편집기 틀은 더 어두운 판(.deck #0E0F12)이다.
-   강조색은 로고와 같은 노랑 #F2C14E 하나다. 파랑·보라·주황은 쓰지 않는다. 주 버튼·선택·진행 표시·재생 헤드에만 쓰고 큰 면적에 칠하지 않는다.
-   노랑 위 글자는 먹색(accent-ink). 자막 강조 노랑과 같은 계열이라 영상 위 배지와도 맞는다.
-   글자 대비(#16171B / surface #1F2127 / raised #272A31): fg 16.3 / 14.6 / 13.1, fg-muted 9.2 / 8.3 / 7.4, fg-subtle 6.1 / 5.5 / 4.9, accent-text 10.7 / 9.6 / 8.6.
-   노랑 #F2C14E 위 먹색 #16171B 글자 10.7. 입력 테두리 line-strong #6B6E76은 바탕 3.5:1. */
+   가장 어두운 바탕 night(#0B0C0E)은 히어로·푸터처럼 페이지의 처음과 끝을 묶는 큰 면에만 쓴다(2026-12-27).
+   강조색은 밝은 노랑 #FFD93D 하나다(2026-12-27 사용자 결정: 어두운 노랑 #F2C14E 대신 밝은 느낌의 노랑). 파랑·보라·주황은 쓰지 않는다.
+   #FFD93D는 색상각 48°·채도 100%로, 겨자색에 가깝던 #F2C14E(42°·86%)보다 맑고, 50° 넘는 레몬색처럼 초록 기운이 돌지 않는다.
+   주 버튼·선택·진행 표시·재생 헤드·포인트 문구 칠에만 쓰고 큰 면적에 칠하지 않는다. 노랑 위 글자는 먹색(accent-ink). 숏폼 자막 강조 노랑과 같은 계열이다.
+   글자 대비(#16171B / surface #1F2127 / raised #272A31 / night #0B0C0E): fg 16.3 / 14.6 / 13.1 / 17.8, fg-muted 9.2 / 8.3 / 7.4 / 10.1,
+   fg-subtle 6.1 / 5.5 / 4.9 / 6.7, accent-text 13.0 / 11.7 / 10.4 / 14.2. 노랑 #FFD93D 위 먹색 #16171B 글자 13.0. 입력 테두리 line-strong #6B6E76은 바탕 3.5:1.
+   밝은 구간(.light, 기능 설명 구간 하나만, 2026-12-27 결정): 종이색 #F4F2EE 위 글자 #16171B 16.0, 보조 글 #55585F 6.4. 노랑은 종이 위에서 1.2:1이라
+   글자색으로 쓰지 않고 바탕 칠(글자는 먹색)로만 쓴다. */
 @theme {
   --color-bg: #16171b;
   --color-surface: #1f2127;
@@ -18,15 +22,15 @@
   --color-fg: #f4f4f5;
   --color-fg-muted: #b7bac2;
   --color-fg-subtle: #9297a1;
-  --color-accent: #f2c14e;
-  --color-accent-hover: #f6d27a;
-  --color-accent-soft: rgb(242 193 78 / 0.14);
+  --color-accent: #ffd93d;
+  --color-accent-hover: #ffe57a;
+  --color-accent-soft: rgb(255 217 61 / 0.14);
   --color-accent-ink: #16171b;
-  --color-accent-text: #f2c14e;
+  --color-accent-text: #ffd93d;
   /* 로고 노랑. 강조색과 같은 값이다. */
-  --color-brand: #f2c14e;
+  --color-brand: #ffd93d;
   /* 재생 헤드·타임코드(편집기 상징). 강조색과 같다. */
-  --color-brand-text: #f2c14e;
+  --color-brand-text: #ffd93d;
   /* 경고 상태(관리자 보안 화면). 강조 노랑과 구분되게 연한 살구색 글자로 둔다. */
   --color-warn: #f0b48a;
   --color-warn-soft: rgb(240 180 138 / 0.14);
@@ -37,6 +41,11 @@
 
   /* 바탕과 판 */
   --color-paper: #16171b; /* 섹션 바탕(bg와 같은 먹색) */
+  --color-night: #0b0c0e; /* 가장 어두운 바탕: 히어로·푸터 */
+  /* 밝은 구간(.light) 값. 기능 설명 구간 하나에만 쓴다. */
+  --color-paper-light: #f4f2ee;
+  --color-ink-light: #16171b; /* 종이 위 글자 16.0 */
+  --color-ink-light-muted: #55585f; /* 종이 위 보조 글 6.4 */
   --color-ink: #f4f4f5; /* 제목 글자 */
   --color-deck: #0e0f12; /* 영상·편집기 틀. 안의 토큰은 .deck이 덮어쓴다 */
   /* 타임라인·단계 클립 블록: 채도를 낮춘 색(흰 글자 6:1 이상). 타임라인 트랙 안에서만 쓴다. */
@@ -47,6 +56,8 @@
   --color-clip-5: #36667a;
 
   --font-head: "Pretendard Variable", Pretendard, sans-serif;
+  /* 한글 제목체 Gasoek One(SIL OFL 1.1, app/layout.tsx의 next/font가 빌드 때 받아 자가 호스팅). 히어로·구간 제목 같은 큰 제목에만 쓴다(text-display-*). */
+  --font-display: var(--font-gasoek), "Pretendard Variable", Pretendard, sans-serif;
   --font-sans: "Pretendard Variable", Pretendard, sans-serif;
   --font-mono: var(--font-jetbrains-mono), "JetBrains Mono", monospace;
 
@@ -68,6 +79,15 @@
   --text-title-sub--line-height: 1.25;
   --text-title-sub--letter-spacing: -0.02em;
   --text-title-sub--font-weight: 650;
+  /* 제목체(Gasoek One) 크기 둘. 글꼴이 이미 아주 굵어 굵기는 400 하나, 자간은 살짝만 좁힌다. */
+  --text-display-hero: clamp(44px, 6.6vw, 96px);
+  --text-display-hero--line-height: 1.08;
+  --text-display-hero--letter-spacing: -0.01em;
+  --text-display-hero--font-weight: 400;
+  --text-display-section: clamp(32px, 4vw, 56px);
+  --text-display-section--line-height: 1.14;
+  --text-display-section--letter-spacing: -0.005em;
+  --text-display-section--font-weight: 400;
   --text-body: 16px;
   --text-body--line-height: 1.65;
 
@@ -127,6 +147,24 @@
   color: var(--color-fg);
   color-scheme: dark;
 }
+/* 밝은 구간(2026-12-27 결정: 기능 설명 구간 하나만). 종이색 바탕 + 먹색 글자. 노랑은 글자색으로 쓰지 않는다:
+   accent-text를 먹색으로 덮어써서 강조 글자·포커스 테두리가 종이 위에서도 보이게 한다. 노랑 칠(bg-accent) 위 글자는 그대로 먹색이다. */
+.light {
+  --color-bg: #f4f2ee;
+  --color-surface: #ffffff;
+  --color-raised: #ebe8e2;
+  --color-sunken: #e4e1da;
+  --color-line: rgb(22 23 27 / 0.12);
+  --color-line-strong: #8a8c92;
+  --color-fg: #16171b;
+  --color-fg-muted: #55585f;
+  --color-fg-subtle: #5c5f66; /* 종이 위 5.7 */
+  --color-ink: #16171b;
+  --color-accent-text: #16171b;
+  background: var(--color-paper-light);
+  color: var(--color-fg);
+  color-scheme: light;
+}
 }
 
 @layer base {
@@ -147,7 +185,7 @@
   button { cursor: pointer; }
   button:disabled, [aria-disabled="true"] { cursor: not-allowed; }
   :focus-visible { outline: 2px solid var(--color-accent-text); outline-offset: 3px; }
-  ::selection { background: rgb(242 193 78 / 0.3); color: #ffffff; }
+  ::selection { background: rgb(255 217 61 / 0.32); color: #ffffff; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -386,23 +424,71 @@
   .tilt:not(.tilt--hero) > .tilt-shadow { display: none; }
 }
 
-/* 인트로 스플래시(components/landing/IntroPlayer.tsx): <html data-intro="play">일 때만 화면 전체를 덮고, 끝나면 0.6초에 사라진다.
-   JS가 없으면 data-intro가 없어 숨는다. 떠 있는 동안 뒤 화면 스크롤을 막고, 첫 화면 등장 움직임을 멈춰 두었다가 끝나면 시작한다. */
-.intro-splash {
+
+/* ── 포인트 문구(components/ui/Mark.tsx) ── */
+/* 형광펜 밑줄: 글자 아래 끝(아래 1/4)을 스치는 노랑 띠. 글자 대부분은 바탕 위에 남아 어두운 바탕에서도 읽힌다. 여러 줄이면 줄마다 띠를 그린다. */
+.mk-hl {
+  background: linear-gradient(transparent 74%, var(--color-accent) 74%, var(--color-accent) 97%, transparent 97%) no-repeat 0 0 / 100% 100%;
+  color: inherit;
+  padding: 0 0.06em;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+.mk-hl--draw { animation: mkPaint 0.7s var(--ease-out) 0.25s both; }
+.light .mk-hl { color: var(--color-ink); }
+/* 자막 강조 박스: 노랑 바탕 + 먹색 글자(13.0:1). */
+.mk-cap {
+  background: var(--color-accent);
+  color: var(--color-accent-ink);
+  padding: 0.02em 0.18em 0.06em;
+  border-radius: 0.12em;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+.mk-cap--tilt { display: inline-block; transform: rotate(-1.5deg); }
+/* 손그림: 글자 상자에 맞춰 늘어나는 SVG 선. 한 번 그려진다(stroke-dashoffset). */
+.mk-scr { position: relative; display: inline-block; white-space: nowrap; }
+.mk-scr-svg { position: absolute; pointer-events: none; overflow: visible; }
+.mk-scr--underline .mk-scr-svg { left: -2%; width: 104%; bottom: -0.28em; height: 0.36em; }
+.mk-scr--circle .mk-scr-svg { left: -10%; width: 120%; top: -18%; height: 136%; }
+.mk-scr-svg path { stroke-dasharray: 1; stroke-dashoffset: 0; animation: mkDraw 0.8s var(--ease-out) 0.3s both; }
+@keyframes mkPaint { from { background-size: 0% 100%; } }
+@keyframes mkDraw { from { stroke-dashoffset: 1; } }
+
+/* ── 로고 인트로(components/landing/LogoIntro.tsx) ── */
+/* <html data-logo-intro="play">일 때만 보인다(인라인 스크립트가 세션당 한 번, 움직임 줄이기가 아니면 정한다). JS가 없으면 보이지 않는다.
+   전체 1.35초: 로고 두 조각이 위아래에서 들어와 어긋나게 잘리고(0~0.4초), 이름이 왼쪽부터 드러난 뒤(0.25~0.7초), 판이 사라진다(1.0~1.35초).
+   스크립트가 1.4초에 끝내지만, 스크립트가 늦어도 판은 스스로 사라지고(visibility hidden) 클릭을 막지 않는다. */
+.logo-intro { display: none; }
+html[data-logo-intro="play"] { overflow: hidden; }
+html[data-logo-intro="play"] .logo-intro {
+  display: flex;
+  animation: liOut 0.35s var(--ease-out) 1s both;
+}
+.li-top { animation: liTop 0.4s var(--ease-out) both; }
+.li-bot { animation: liBot 0.4s var(--ease-out) 0.06s both; }
+.li-word { animation: liWord 0.45s var(--ease-out) 0.25s both; }
+@keyframes liOut { to { opacity: 0; visibility: hidden; transform: scale(1.04); } }
+@keyframes liTop { from { transform: translateY(-60%); opacity: 0; } }
+@keyframes liBot { from { transform: translateY(60%); opacity: 0; } }
+@keyframes liWord { from { clip-path: inset(0 100% 0 0); transform: translateX(-6px); } }
+@media (prefers-reduced-motion: reduce) {
+  .logo-intro { display: none !important; }
+  html[data-logo-intro="play"] { overflow: visible; }
+}
+
+/* ── 헤더 드롭다운·전체 화면 메뉴(components/header/SiteNav.tsx) ── */
+/* 펼침: 위쪽(메뉴 단추 쪽)에서 6px 내려오며 나타난다(180ms). 닫힘은 더 짧게. */
+.nav-pop {
+  transform-origin: top left;
+  transition: opacity 0.18s var(--ease-out), transform 0.18s var(--ease-out), visibility 0s linear 0s;
+}
+.nav-pop[data-open="false"] {
   opacity: 0;
   visibility: hidden;
+  transform: translateY(-6px) scale(0.98);
   pointer-events: none;
-  transition: opacity 0.6s cubic-bezier(0.23, 1, 0.32, 1), visibility 0s linear 0.6s;
+  transition: opacity 0.12s var(--ease-out), transform 0.12s var(--ease-out), visibility 0s linear 0.12s;
 }
-html[data-intro="play"] .intro-splash {
-  opacity: 1;
-  visibility: visible;
-  pointer-events: auto;
-  transition: none;
-}
-html[data-intro="play"] {
-  overflow: hidden;
-}
-html[data-intro="play"] :is(.hero-enter, .hero-deck) {
-  animation-play-state: paused;
-}
+.nav-sheet { animation: navSheet 0.24s var(--ease-out) both; }
+@keyframes navSheet { from { opacity: 0; transform: translateY(-8px); } }

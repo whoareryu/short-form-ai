@@ -4,10 +4,8 @@ import { useEffect, useRef, useState, type DragEvent, type ReactNode } from "rea
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AppHeader } from "@/components/AppHeader";
-import { Logo } from "@/components/Logo";
 import { Marker } from "@/components/landing/Marker";
 import { HeroTimeline } from "@/components/upload/HeroTimeline";
-import { SERVICE_DESCRIPTION } from "@/lib/brand";
 import { ACCEPT, contentTypeOf, hintOf, issuesOf, readMeta, type Issue, type VideoMeta } from "@/components/upload/check";
 import { LoginRequiredDialog } from "@/components/upload/LoginRequiredDialog";
 import { ApiError } from "@/lib/api";
@@ -23,6 +21,7 @@ import {
   uploadToStorage,
 } from "@/lib/editing";
 import { bytes, clock2 } from "@/lib/format";
+import { SiteFooter } from "@/components/landing/SiteFooter";
 
 type Picked = { file: File; type: string; url: string; meta: VideoMeta };
 type View =
@@ -350,12 +349,7 @@ export function UploadScreen() {
         </section>
       </main>
 
-      <footer className="border-t border-line">
-        <div className="mx-auto flex max-w-[1320px] flex-col gap-2 px-5 py-8 md:flex-row md:items-center md:justify-between md:px-10">
-          <Logo small />
-          <p className="m-0 text-sm text-fg-subtle">{SERVICE_DESCRIPTION}</p>
-        </div>
-      </footer>
+      <SiteFooter />
       {needLogin && <LoginRequiredDialog onLogin={() => router.push("/login?next=/video")} onClose={() => setNeedLogin(false)} />}
     </>
   );
