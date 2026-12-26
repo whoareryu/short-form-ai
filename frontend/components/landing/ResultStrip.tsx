@@ -1,37 +1,50 @@
+import Link from "next/link";
 import { GalleryCard } from "@/components/landing/GalleryCard";
 import { CLIPS, originOf } from "@/components/landing/media";
-import { WRAP } from "@/components/landing/ui";
+import { ARROW, Icon, WRAP } from "@/components/landing/ui";
 
-const ITEMS = [CLIPS.surfBelong, CLIPS.xianBurger, CLIPS.latte, CLIPS.skiRun, CLIPS.xianDumpling, CLIPS.skiMountain, CLIPS.latteScenes];
+const ITEMS = [CLIPS.surfBelong, CLIPS.xianBurger, CLIPS.latte, CLIPS.skiRun, CLIPS.xianDumpling, CLIPS.latteScenes, CLIPS.skiMountain];
 
 /**
- * 결과물 띠(시안 A): 실제로 만든 결과물 카드를 화면 가운데에 모아 보여 준다.
- * - md 이상: 제목·설명과 카드를 가운데 정렬한 격자(한 줄 4장, 남은 줄도 가운데).
- * - 좁은 화면: 옆으로 넘겨 보고, 첫 카드와 마지막 카드 바깥 여백은 본문 여백(1.25rem)으로 같다.
+ * 결과물 갤러리(개편 PR-B): 실제로 만든 결과물 일곱 장 + 마지막 칸 "다음은 내 영상" 카드로 여덟 칸을 채운다.
+ * 1024px 이상은 한 줄 넷(두 줄), 그보다 좁으면 한 줄 둘(네 줄)이라 어느 폭에서도 끊기는 줄이 없다. 카드 아래 원본 출처는 그대로 둔다.
  */
 export function ResultStrip() {
   return (
-    <section aria-labelledby="results-title" className="py-20 md:py-28">
-      <div className={`${WRAP} flex flex-col gap-10`}>
-        <div className="flex flex-col items-center gap-3 text-center">
-          <h2 id="results-title" className="m-0 text-title-page text-ink">
-            CutPick이 실제로 만든
+    <section aria-labelledby="results-title" className="py-24 md:py-32">
+      <div className={`${WRAP} flex flex-col gap-10 md:gap-14`}>
+        <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between md:gap-10">
+          <h2 id="results-title" className="m-0 font-display text-display-section text-ink">
+            CutPick이 실제로
             <br />
-            결과물이에요
+            만든 결과물
           </h2>
-          <p className="m-0 max-w-[34em] text-[15px] leading-[1.7] text-fg-muted">
-            결과물에서 몇 초씩 잘라 소리 없이 보여 드려요. 숏폼 원본은 CC BY 영상이고 출처는 아래에 적었어요.
+          <p className="m-0 max-w-[28em] text-[15px] leading-[1.7] text-fg-muted md:text-right">
+            결과물에서 몇 초씩 잘라 소리 없이 보여 드려요. 숏폼 원본은 CC BY 영상이고 출처는 맨 아래에 적었어요.
           </p>
         </div>
-        <ul className="-mx-5 my-0 flex list-none snap-x snap-mandatory scroll-px-5 gap-4 overflow-x-auto px-5 pb-4 [scrollbar-width:none] md:mx-0 md:flex-wrap md:justify-center md:gap-5 md:overflow-visible md:px-0 md:pb-0">
+        <ul className="m-0 grid list-none grid-cols-2 gap-3 p-0 sm:gap-4 lg:grid-cols-4 lg:gap-5">
           {ITEMS.map((c) => (
-            <li
-              key={c.name}
-              className="w-[46%] flex-none snap-start min-[480px]:w-[36%] md:w-[calc((100%-3.75rem)/4)] md:max-w-[240px]"
-            >
+            <li key={c.name}>
               <GalleryCard clip={c} origin={originOf(c)} />
             </li>
           ))}
+          <li>
+            <Link
+              href="/video"
+              className="group flex h-full min-h-[240px] flex-col items-start justify-end gap-3 rounded-2xl border-2 border-dashed border-white/20 p-4 text-fg no-underline transition-colors duration-200 md:p-6 [@media(hover:hover)]:hover:border-accent"
+            >
+              <span className="font-display text-[clamp(24px,2.4vw,34px)] leading-[1.15] text-ink">
+                다음은
+                <br />내 영상 차례
+              </span>
+              <span className="text-[14px] leading-[1.6] text-fg-muted">긴 영상 하나 올리면 5~15분 뒤 숏폼이 나와요.</span>
+              <span className="mt-1 inline-flex h-11 items-center gap-2 rounded-[10px] bg-accent px-4 text-[14px] font-bold text-accent-ink">
+                숏폼 만들기
+                <Icon d={ARROW} className="hot-nudge" />
+              </span>
+            </Link>
+          </li>
         </ul>
       </div>
     </section>
