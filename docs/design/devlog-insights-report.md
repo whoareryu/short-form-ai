@@ -67,7 +67,7 @@
 ### 8.2 주간 보고에 더한 것
 - `## 태그별 성과(기획 연결 게시물)`: 지난 7일에 올린 연결 게시물을 축(hook·format·cta)과 값마다 묶어 편 수, 조회 중앙값, 평균 저장, 평균 공유. 표 위에 "이번 주 받은 게시물 N편 중 연결 M편"을 적는다. 연결 게시물이 없어도 절과 머리줄은 나오고 "연결된 게시물이 없다"고 적는다.
 - `## 다음 기획 제안(태그, 숫자 규칙)`: 축마다 편 수가 2 이상인 값 중 조회 중앙값이 가장 높은 값을, 그 중앙값이 이번 주 연결 게시물 전체 조회 중앙값(기준선)보다 높을 때만 제안한다(같으면 편 수가 많은 값). 아니면 그 축은 "보류"와 까닭을 적는다. LLM은 쓰지 않는다.
-- 기계가 읽을 값: `devlog/out/reports/weekly-<YYYY-Www>.json`(`week`, `start`, `end`, `posts`(받은 게시물 수), `linked`(게시물별 `media_id`·`date`·`plan_id`·`tags`·`views`·`saved`·`shares`), `baseline_views`, `suggest`(축별 값 또는 null)). 기획 생성이 이 파일을 읽어 다음 주 입력으로 쓰는 일은 3B에 넣지 않았다(8.6).
+- 기계가 읽을 값: `devlog/out/reports/weekly-<YYYY-Www>.json`(`week`, `start`, `end`, `posts`(받은 게시물 수), `linked`(게시물별 `media_id`·`date`·`plan_id`·`tags`·`views`·`saved`·`shares`), `baseline_views`, `suggest`(축별 값 또는 null)). 기획 생성이 이 파일을 읽어 다음 주 입력으로 쓰는 일은 3B 뒤에 따로 넣었다(8.7).
 - 슬랙 주간 글에 "기획 제안" 한 줄을 더한다.
 
 ### 8.3 커버리지 분모 규칙(숫자를 보기 전에 정함)
@@ -91,5 +91,12 @@
 - 게시 시각·요일, 계정 성장이 함께 섞인다. `suggestion_hit`의 기준선은 지난주 값이라 계정이 커지면 맞음이 늘어나는 쪽으로 치우친다.
 
 ### 8.6 안 한 것
-- `studio.plan`이 `weekly-*.json`의 `suggest`를 읽는 연결(로드맵 8장 "plan.py가 읽는다")은 3A·기획 쪽 변경이라 따로 한다.
+- `studio.plan`이 `weekly-*.json`의 `suggest`를 읽는 연결(로드맵 8장 "plan.py가 읽는다")은 3A·기획 쪽 변경이라 따로 했다(8.7).
 - 대기열 `meta.json`에 `plan_id`·`tags`를 실제로 넣는 쪽(3A).
+
+### 8.7 기획 생성이 제안을 읽는다(2026-12-27)
+- `worker/.venv/bin/python -m studio.plan <tagged.jsonl> --keyword ... --weekly devlog/out/reports`. 폴더면 이름순 마지막 `weekly-*.json`(가장 최근 주), 파일이면 그 파일의 `suggest`만 읽는다. 기획용 값(`studio.schema.plan_values`)이 아닌 값과 null은 버린다.
+- hook·format 제안: 기획의 hook·format은 트렌드 조합이 정하고 코드가 검증하므로(`assemble`) 모델에게 넘기지 않는다. 대신 제안 값과 맞는 조합(맞는 축이 많은 순)을 조합 순환 앞에 한 번 더 넣어 그 조합 기획의 몫을 늘린다. 나머지 조합은 빼지 않는다(표본이 작아 탐색을 남긴다, 8.5).
+- cta 제안: 모델이 고르는 칸이라 brief에 `suggest: {"cta": 값}`을 넣고 사용자 프롬프트에 "기획에 어울리면 그 값을 쓴다" 한 줄을 더한다. 강제하지 않는다. 시스템 프롬프트(`plan@v2`)는 그대로다.
+- `--weekly`가 없거나, 경로·보고가 없거나, JSON이 깨졌거나(경고 로그), 쓸 수 있는 제안이 없으면 조합 순서·brief·프롬프트가 인자 없이 돌린 것과 바이트까지 같다(`studio/tests/test_plan.py`).
+- 깨진 가장 최근 보고 대신 그 앞 주로 내려가지 않는다(지난 제안을 이번 주 것처럼 쓰지 않는다). 보고가 몇 주 묵었는지는 보지 않는다.

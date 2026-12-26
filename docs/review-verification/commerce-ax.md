@@ -96,7 +96,7 @@
 ### 4. 남은 일
 - 3A가 대기열 `meta.json`에 `plan_id`·`tags`를 넣는다. 새 대기열 앞머리를 `promo-`로 쓰면 분모 규칙(설계 8.3 제외 2)을 먼저 고친다.
 - 첫 실제 월요일 보고(3A 게시 뒤)로 `loop_report`·`insights_coverage`를 다시 잰다. `suggestion_hit`은 연결 게시물이 두 주 이어진 뒤에야 n이 생긴다.
-- `studio.plan`이 `weekly-*.json`의 `suggest`를 읽는 연결.
+- ~~`studio.plan`이 `weekly-*.json`의 `suggest`를 읽는 연결.~~ 코드는 들어왔다(2026-12-27, `studio.plan --weekly <보고 폴더|파일>`, 설계 `docs/design/devlog-insights-report.md` 8.7). 가짜 실행기 테스트(`studio/tests/test_plan.py`)만 돌렸고, 실제 주간 보고로 기획을 만든 적은 없다(기획 생성은 `claude -p` 비용이 들어 사람이 승인한다). 남은 일: 제안이 처음 나온 주에 `--weekly devlog/out/reports`로 기획을 만들고, 그 기획 게시물로 다음 주 `suggestion_hit`을 잰다.
 
 ## 2A 샷 분해·교체 행렬
 
