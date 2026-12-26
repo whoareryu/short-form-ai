@@ -21,7 +21,7 @@
 ## 2. 규칙
 - 바탕(화면 가득한 사진·영상·단색, 끝 카드의 잉크 화면)은 어디든 깔 수 있다. 그 위에 얹는 글자, 글자 테이프, 로고, 출처 표기, 꼬리표, 넣는 이미지는 `SAFE` 안에만 두고 두 비우기 상자와 겹치지 않는다.
 - 글자 테이프(잉크 바탕)도 글자로 본다. 테이프 왼쪽 끝이 안전 영역 왼쪽 끝(152)이고 글자는 그 안쪽 18px(`render.reelstyle.MARGIN` 170)부터 쓴다. 오른쪽 여백은 `RIGHT_SAFE` 152.
-- 아래 자막은 자막 띠 980~1120(가운데 1050, 높이 140) 안에 든다. 글자는 줄이지 않는다(58px, 사용자 결정 2026-12-27): 한 줄(운영 글꼴 Pretendard SemiBold로 폭 722, 한글 약 14자)에 들지 않는 문장은 한 줄 조각으로 나눠 시간을 글자 수(음성이 있으면 음성 구간) 비율로 나눠 띄운다(`render.reelstyle.caption_cues`, 사진 홍보 영상·여행일지·`harness.checks.promo_check`가 같이 쓴다). 나누지 않고 그린 긴 자막만 안전장치로 두 줄 42px까지 줄인다(`caption_fit`). 문구를 쓰는 프롬프트(`worker/llm/compose.py`·`worker/llm/diary.py`의 화면 문구)는 한 줄 14자 안팎을 기준으로 한다.
+- 아래 자막은 자막 띠 980~1120(가운데 1050, 높이 140) 안에 든다. 글자는 줄이지 않는다(58px, 사용자 결정 2026-12-27): 한 줄(운영 글꼴 Pretendard SemiBold로 폭 722, 한글 약 14자)에 들지 않는 문장은 한 줄 조각으로 나눠 시간을 글자 수(음성이 있으면 음성 구간) 비율로 나눠 띄운다(`render.reelstyle.caption_cues`, 사진 홍보 영상·여행일지·`harness.checks.promo_check`가 같이 쓴다). 조각 경계도 줄바꿈 규칙을 따라 의존명사·보조 용언 앞("닫을 수 / 있어서", "할 / 수 있어요")과 지시어 뒤에서 나누지 않고 앞 낱말을 다음 조각으로 넘긴다(쉼표·마침표 뒤는 예외, `reelstyle.awkward_break`, 2026-12-27). 숏폼 plan 자막(`chunk_sentence`를 `breaks` 없이 부름)은 그대로다. 나누지 않고 그린 긴 자막만 안전장치로 두 줄 42px까지 줄인다(`caption_fit`). 문구를 쓰는 프롬프트(`worker/llm/compose.py`·`worker/llm/diary.py`의 화면 문구)는 한 줄 14자 안팎을 기준으로 한다.
 - 표시 꼬리표(가상 상품·AI 음성)는 눈높이 띠 아래 730부터 둔다(`TAG_TOP`).
 - 배치 검사는 `render.safezone.problems(상자, caption=, eyes=)`로 한다(테스트 `worker/tests/test_safezone.py`, `devlog/tests/test_safezone_layout.py`).
 - 기존 결정은 그대로다: 출처 표기(CC BY)는 영상 끝 카드에, 마스코트 싹둑이는 설명 릴스 왼쪽 아래 구석.

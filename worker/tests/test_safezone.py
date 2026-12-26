@@ -91,6 +91,38 @@ def test_caption_cues_keep_full_size_one_line_pieces(tmp_path, text):
         assert sz.problems(_box(caption_png(cue.text, [], tmp_path / f"c{k}.png")), caption=True) == []
 
 
+@pytest.mark.parametrize("text, pieces", [
+    # 보조 용언 앞("수 / 있어서"), 2026-12-27 실제로 어색했던 예
+    ("주머니는 한 손으로 열고 닫을 수 있어서 편해요", ["주머니는 한 손으로 열고", "닫을 수 있어서 편해요"]),
+    # 의존명사 앞("할 / 수")
+    ("처음 써 본 사람도 쉽게 할 수 있어요", ["처음 써 본 사람도 쉽게", "할 수 있어요"]),
+    # 의존명사+보조 용언이 이어진 자리("쓸 수 / 있는")
+    ("사진 한 장만 올리면 바로 쓸 수 있는 영상이 나와요", ["사진 한 장만 올리면 바로", "쓸 수 있는 영상이 나와요"]),
+    # 지시어가 조각 끝에 홀로 남지 않는다("건 / 이 소재")는 그대로 둔다
+    ("이 니트가 보풀이 덜 일어나는 건 이 소재 덕분이에요", ["이 니트가 보풀이 덜 일어나는 건", "이 소재 덕분이에요"]),
+    # 쉼표 뒤는 어디서든 나눠도 된다("하지만"이 보조 용언 글자로 시작해도 앞 낱말을 끌어오지 않는다)
+    ("좋아요, 하지만 오늘은 다른 이야기를 해 볼게요", ["좋아요, 하지만 오늘은 다른", "이야기를 해 볼게요"]),
+])
+def test_caption_cues_do_not_break_before_dependent_noun_or_auxiliary(text, pieces):
+    """조각 경계도 줄바꿈 규칙(의존명사·보조 용언 앞, 지시어 뒤 금지)을 따른다. 조각은 여전히 58px 한 줄."""
+    from render.reelstyle import caption_cues, caption_one_line
+
+    cues = caption_cues(text, 0.0, 5.0)
+    assert [c.text for c in cues] == pieces
+    assert all(caption_one_line(c.text) for c in cues)
+
+
+def test_chunk_sentence_without_breaks_keeps_greedy_split():
+    """breaks를 넘기지 않는 호출(숏폼 plan)은 예전처럼 폭이 차는 곳에서 나눈다."""
+    from plan.subtitles import chunk_sentence
+    from render.reelstyle import CAPTION_CHARS, awkward_break, caption_one_line
+
+    text = "주머니는 한 손으로 열고 닫을 수 있어서 편해요"
+    kw = dict(max_chars=CAPTION_CHARS, max_lines=1, fits=caption_one_line)
+    assert [c.text for c in chunk_sentence(text, 0, 5, None, **kw)] == ["주머니는 한 손으로 열고 닫을 수", "있어서 편해요"]
+    assert awkward_break("수", "있어서") and awkward_break("이", "순서") and not awkward_break("좋아요,", "하지만")
+
+
 def test_promo_captions_are_one_line_pieces_with_or_without_voice(tmp_path):
     from render.promo import promo_overlays
 

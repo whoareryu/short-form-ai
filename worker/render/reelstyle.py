@@ -84,6 +84,14 @@ def _dangling(word: str) -> bool:
     return word.strip("\"'“”‘’()[]") in DEMONSTRATIVE
 
 
+def awkward_break(prev: str, word: str) -> bool:
+    """두 낱말 사이에서 자막 조각을 나누면 어색한가(caption_cues가 chunk_sentence에 넘긴다).
+    앞 낱말이 문장부호(쉼표·마침표 등)로 끝나면 어디서든 나눠도 된다."""
+    if prev.rstrip("\"'“”‘’)]").endswith((",", ".", "!", "?", "…", "~")):
+        return False
+    return _bad_break(word) or _dangling(prev)
+
+
 def balance(lines: list[str], text: str, f: ImageFont.FreeTypeFont, max_w: int) -> list[str]:
     """두 줄로 나뉜 한 문단은 두 줄 길이가 가장 비슷한 띄어쓰기에서 다시 나눈다(뒷줄에 낱말 하나만 남지 않게).
     의존명사·보조 용언 앞과 지시어 뒤는 피하고(벌점 max_w의 1/4), 쉼표 뒤를 고른다(가산점 max_w의 1/10)."""
@@ -208,8 +216,10 @@ def caption_one_line(text: str) -> bool:
 
 
 def caption_cues(text: str, start: float, end: float, words=None) -> list[Cue]:
-    """자막 문장을 한 줄(CAPTION_SIZE 폭 안) 조각으로 나누고 start~end를 글자 수(또는 낱말 시각) 비율로 나눈다."""
-    return chunk_sentence(text, start, end, words, max_chars=CAPTION_CHARS, max_lines=1, fits=caption_one_line)
+    """자막 문장을 한 줄(CAPTION_SIZE 폭 안) 조각으로 나누고 start~end를 글자 수(또는 낱말 시각) 비율로 나눈다.
+    의존명사·보조 용언 앞과 지시어 뒤에서는 나누지 않는다(awkward_break)."""
+    return chunk_sentence(text, start, end, words, max_chars=CAPTION_CHARS, max_lines=1, fits=caption_one_line,
+                          breaks=awkward_break)
 
 
 def draw_caption(draw: ImageDraw.ImageDraw, text: str, emphasis_words: list[str], center_y: float = BOTTOM_CENTER,
