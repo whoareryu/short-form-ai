@@ -12,6 +12,7 @@ import { SiteFooter } from "@/components/landing/SiteFooter";
 import { Steps } from "@/components/landing/Steps";
 import { Reveal, Tilt } from "@/components/landing/Tilt";
 import { ARROW, Icon, PRIMARY, SECONDARY, WRAP } from "@/components/landing/ui";
+import { Highlight } from "@/components/ui/Mark";
 
 /** 오른쪽 그림: 숏폼은 편집기 창(HeroDeck), 마케팅 영상은 사진 → 홍보 영상(PhotoReel), 나머지(여행일지, 준비 중)는 받게 될 구성 그림. */
 function Stage({ c }: { c: Category }) {
@@ -47,8 +48,13 @@ export function CategoryScreen({ c }: { c: Category }) {
                 <span className="font-semibold text-fg-muted">{c.name}</span>
                 {!c.ready && <span className="rounded-full border border-line bg-paper px-2 py-0.5 text-[12px] font-medium text-fg-muted">준비 중</span>}
               </p>
-              <h1 id="cat-title" className="m-0 mt-6 whitespace-pre-line text-title-page text-ink md:mt-7">
-                {c.title}
+              <h1 id="cat-title" className="m-0 mt-6 font-display text-display-section text-ink md:mt-7">
+                {/* 마지막 줄 하나에만 형광펜(포인트 문구는 구간당 한 곳) */}
+                {c.title.split("\n").map((line, i, all) => (
+                  <span key={i} className="block">
+                    {i === all.length - 1 ? <Highlight draw>{line}</Highlight> : line}
+                  </span>
+                ))}
               </h1>
               <p className="m-0 mt-5 max-w-[32em] text-[16px] leading-[1.7] text-fg-muted [text-wrap:pretty] md:mt-6 md:text-[17px]">{c.desc}</p>
 
