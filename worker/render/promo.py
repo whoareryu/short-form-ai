@@ -16,11 +16,10 @@ from pathlib import Path
 
 from PIL import Image, ImageOps
 
-from plan.subtitles import chunk_sentence
 from render.compose import FG_BOTTOM, FG_TOP, THREADS, _finish, _num, video_encoder
 from render.overlays import HOOK_BAND, SUB_TOP, H, W
-from render.reelstyle import (BOTTOM_CENTER, DECK, HOOK_TOP_MIN, MARGIN, TAG_STEP, TAG_TOP, TOP_CENTER, caption_png,
-                              end_card_png, hook_png, tag_png)
+from render.reelstyle import (BOTTOM_CENTER, DECK, HOOK_TOP_MIN, MARGIN, TAG_STEP, TAG_TOP, TOP_CENTER, caption_cues,
+                              caption_png, end_card_png, hook_png, tag_png)
 from tts.fit import END_CARD_DEFAULT, HOOK_DEFAULT, VOICE_DELAY, end_card_line
 
 FPS = 30
@@ -166,10 +165,13 @@ def promo_overlays(storyboard: dict, work: Path, voice_seconds: Callable[[str], 
     scenes = [(i, s) for i, s in enumerate(storyboard["scenes"]) if s["caption"].strip()]
     for (i, scene), (text, start, voice_start, end) in zip(scenes, narration_plan(storyboard)[1:]):
         center = TOP_CENTER if scene["caption_at"] == "top" else BOTTOM_CENTER
-        if voice_seconds is None:
-            overlays.append((caption_png(text, [], work / f"caption-{i}.png", center), start, end))
+        if voice_seconds is None:  # 한 줄 조각으로 장면 시간을 글자 수 비율로 나눈다(한 조각이면 이름 caption-i)
+            cues = caption_cues(text, start, end)
+            for k, cue in enumerate(cues):
+                name = f"caption-{i}.png" if len(cues) == 1 else f"caption-{i}-{k}.png"
+                overlays.append((caption_png(cue.text, [], work / name, center), cue.start, cue.end))
             continue
-        cues = chunk_sentence(text, voice_start, voice_start + voice_seconds(text), None)
+        cues = caption_cues(text, voice_start, voice_start + voice_seconds(text))
         for k, cue in enumerate(cues):  # 첫 조각은 문구가 뜨는 때부터, 마지막 조각은 장면 끝까지
             overlays.append((caption_png(cue.text, cue.emphasis_words, work / f"caption-{i}-{k}.png", center),
                              start if k == 0 else cue.start, end if k == len(cues) - 1 else cue.end))

@@ -24,37 +24,37 @@ scenes:
     lines: [0]
     image: worker/out/screens/auto/result.png
     width: 560
-    view_h: 720
+    view_h: 640
     scroll: 0
-    y: 1010
+    y: 990
   - kind: screen
     lines: [1]
     image: capture:video
     width: 600
-    view_h: 780
+    view_h: 520
     scroll: 0.35
-    y: 820
+    y: 660
   - kind: screen
     lines: [2]
     image: worker/out/screens/auto/protagonist.png
     width: 600
-    view_h: 780
+    view_h: 520
     scroll: 0
-    y: 820
+    y: 660
   - kind: screen
     lines: [3]
     image: worker/out/screens/auto/processing.png
     width: 600
-    view_h: 780
+    view_h: 520
     scroll: 0.3
-    y: 820
+    y: 660
   - kind: screen
     lines: [4]
     images: [capture:video, worker/out/screens/auto/result.png]
     second_at: [4, 0.5]
-    width: 420
-    view_h: 760
-    y: 860
+    width: 330
+    view_h: 520
+    y: 660
     chips:
       - {text: 올린 것, x: 306, y: 400, at: 0.0}
       - {text: 받은 것, x: 774, y: 400, at: [4, 0.5], accent: true}
@@ -62,16 +62,16 @@ scenes:
     lines: [5]
     image: worker/out/screens/auto/result.png
     width: 600
-    view_h: 780
+    view_h: 520
     scroll: 0
-    y: 820
+    y: 660
   - kind: screen
     lines: [6]
     image: capture:c-shorts
     width: 600
-    view_h: 860
+    view_h: 520
     scroll: 0
-    y: 760
+    y: 660
     chips:
       - {text: 프로필 링크 · cutpick.co.kr, x: 540, y: 1258, at: [6, 0.0], accent: true}
 caption: |

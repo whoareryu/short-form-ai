@@ -214,9 +214,62 @@ def _glyph_box(im, center_x: float, top: float) -> tuple[float, float, float, fl
     return left + box[0], top + box[1], left + box[2], top + box[3]
 
 
+def _hit(a, b) -> bool:
+    return a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]
+
+
+def guide_problems(topic: dict) -> list[str]:
+    """인스타 릴스 자막 배치 가이드(render.safezone): 자막 테두리 글자는 자막 띠 980~1120 안, 훅 띠·칩·근거 줄·화면 캡처
+    카드는 안전 영역 안에서 비우기와 마스코트 상자를 피하고, 카드는 자막이 뜨는 장면에서 자막 띠에 닿지 않는다.
+    카드는 view_h(보이는 높이)로 재고 살짝 키움(1.045배)과 올라옴(40)을 더한다."""
+    from devlog.explainer import compose
+    from render.safezone import CAPTION_BAND, problems
+
+    out = []
+    big = compose.big_hook(topic)
+    for k, line in enumerate(topic.get("lines", [])):
+        if k == 0 and big:
+            continue
+        sub = compose.subtitle(line["text"])
+        sb = _glyph_box(sub, compose.W / 2, compose.SUB_CENTER - sub.height / 2)
+        if sb and problems(sb, caption=True):
+            out.append(f"{k}번 문장 자막 '{line['text']}'이 자막 띠 밖이다(y {sb[1]:.0f}~{sb[3]:.0f}). 문장을 줄인다")
+    if topic.get("hook"):
+        pill = compose.pill(topic["hook"])
+        pb = (compose.W / 2 - pill.width / 2, compose.PILL_Y - pill.height / 2, compose.W / 2 + pill.width / 2,
+              compose.PILL_Y + pill.height / 2)
+        if problems(pb):
+            out.append(f"훅 띠가 안전 영역 밖이다(폭 {pill.width}). 훅을 줄인다")
+    mascot = compose.mascot_box(compose.MASCOT_X, compose.MASCOT_TOP, (compose.MASCOT_W, compose.MASCOT_H))
+    if topic.get("source"):
+        src = compose.source_line(topic["source"])
+        sb = (compose.SOURCE_LEFT, compose.SOURCE_Y - src.height / 2, compose.SOURCE_LEFT + src.width,
+              compose.SOURCE_Y + src.height / 2)
+        if problems(sb):
+            out.append(f"근거 줄이 안전 영역 밖이다(오른쪽 끝 {sb[2]:.0f}). source를 줄인다")
+    for n, scene in enumerate(topic.get("scenes", [])):
+        for c in scene.get("chips", []):
+            ci = compose.chip(c["text"], c.get("accent", False), c.get("size", 32))
+            cb = (c["x"] - ci.width / 2, c["y"] - ci.height / 2, c["x"] + ci.width / 2, c["y"] + ci.height / 2)
+            if problems(cb) or _hit(cb, mascot):
+                out.append(f"{n}번 장면 칩 '{c['text']}'이 안전 영역 밖이거나 마스코트 자리와 겹친다({tuple(round(v) for v in cb)})")
+        if scene.get("kind") not in ("title", "screen") or not scene.get("view_h"):
+            continue
+        widths = [scene.get("width", 420)] * 2 if scene.get("images") else [scene.get("width", 700)]
+        half_w = (sum(widths) + (68 if scene.get("images") else 0)) / 2 * 1.045
+        cy, half_h = scene.get("y", compose.STAGE_Y), scene["view_h"] / 2 * 1.045
+        box = (compose.W / 2 - half_w, cy - half_h - 2, compose.W / 2 + half_w, cy + half_h + 40)
+        captioned = any(not (k == 0 and big) for k in scene["lines"])
+        if problems(box) or _hit(box, mascot) or (captioned and box[3] > CAPTION_BAND[0]):
+            out.append(f"{n}번 장면 화면 카드가 안전 영역·마스코트 자리·자막 띠를 침범한다"
+                       f"({tuple(round(v) for v in box)}). y·view_h·width를 예시와 같게 쓴다")
+    return out
+
+
 def layout_problems(topic: dict) -> list[str]:
-    """자막(compose.subtitle, 아래 끝 SUB_Y)과 장면 칩(compose.chip)이 같은 때 겹치면 문제. 칩은 at 문장부터 장면 끝까지,
-    자막은 그 문장 동안 보인다(at이 초면 장면 내내로 본다). 글자 테두리(불투명)와 칩 사각형으로 잰다."""
+    """자막(compose.subtitle, 자막 띠 가운데 SUB_CENTER)과 장면 칩(compose.chip)이 같은 때 겹치면 문제. 칩은 at 문장부터
+    장면 끝까지, 자막은 그 문장 동안 보인다(at이 초면 장면 내내로 본다). 글자 테두리(불투명)와 칩 사각형으로 잰다.
+    배치 가이드 검사(guide_problems)도 함께 본다."""
     from devlog.explainer import compose
 
     out = []
@@ -230,11 +283,11 @@ def layout_problems(topic: dict) -> list[str]:
                 if (k == 0 and big) or (since is not None and k < since):
                     continue
                 sub = compose.subtitle(topic["lines"][k]["text"])
-                sb = _glyph_box(sub, compose.W / 2, compose.SUB_Y - sub.height)
-                if sb and sb[0] < cb[2] and cb[0] < sb[2] and sb[1] < cb[3] and cb[1] < sb[3]:
+                sb = _glyph_box(sub, compose.W / 2, compose.SUB_CENTER - sub.height / 2)
+                if sb and _hit(sb, cb):
                     out.append(f"{n}번 장면: 자막 '{topic['lines'][k]['text']}'과 칩 '{c['text']}'이 겹친다"
-                               f"(자막 위 끝 y={sb[1]:.0f}, 칩 아래 끝 y={cb[3]:.0f}). 문장을 한 줄로 줄이거나 칩을 옮긴다")
-    return out
+                               f"(자막 y {sb[1]:.0f}~{sb[3]:.0f}, 칩 y {cb[1]:.0f}~{cb[3]:.0f}). 문장을 줄이거나 칩을 옮긴다")
+    return out + guide_problems(topic)
 
 
 def precheck(topic: dict) -> dict:

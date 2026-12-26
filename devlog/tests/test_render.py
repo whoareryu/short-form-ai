@@ -77,9 +77,9 @@ def test_short_render_has_voice_sfx_no_music_and_loudness(tmp_path):
 def test_wide_picture_sits_between_hook_band_and_subtitles():
     placed = frames.place(Image.new("RGB", (1600, 900), (255, 0, 0)))
     assert placed.size == (1080, 1920)
-    assert placed.getpixel((540, 960)) == (255, 0, 0)
+    assert placed.getpixel((540, 710)) == (255, 0, 0)  # 무대 460~960 가운데
     assert placed.getpixel((540, 400)) != (255, 0, 0)  # 훅 띠 자리는 흐린 배경
-    assert placed.getpixel((540, 1400)) != (255, 0, 0)  # 자막 자리도
+    assert placed.getpixel((540, 1050)) != (255, 0, 0)  # 자막 띠(980~1120) 자리도
 
 
 @pytest.mark.parametrize("scale", [1, 0.5])
@@ -88,7 +88,8 @@ def test_our_shorts_frame_keeps_only_the_middle_picture(scale):
     short.paste((255, 0, 0), (0, 460, 1080, 1280))  # 가운데 화면만 빨강, 훅 띠·자막 자리는 파랑
     placed = frames.place(short.resize((int(1080 * scale), int(1920 * scale)), Image.Resampling.NEAREST))
     assert placed.getpixel((540, 470)) == (255, 0, 0)
-    assert placed.getpixel((540, 1270)) == (255, 0, 0)
+    assert placed.getpixel((540, frames.STAGE_BOTTOM - 10)) == (255, 0, 0)
+    assert placed.getpixel((540, frames.STAGE_BOTTOM + 10)) != (255, 0, 0)  # 무대 아래(자막 띠)는 비운다
 
 
 def test_cards_fill_the_picture_area():

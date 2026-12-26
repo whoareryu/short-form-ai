@@ -31,9 +31,9 @@ WORKER = ROOT / "worker"
 if str(WORKER) not in sys.path:
     sys.path.insert(0, str(WORKER))
 
-from plan.subtitles import chunk_sentence  # noqa: E402
 from render.music import MUSIC_DIR, track_for  # noqa: E402
 from render.promo import _end_card_seconds, _lengths, narration_plan, promo_overlays  # noqa: E402
+from render.reelstyle import caption_cues  # noqa: E402
 
 # 모델·곡은 git이 무시해 작업 트리에 없다. 본 저장소 사본을 기본으로 쓴다(인자로 바꾼다)
 MAIN_WORKER = Path("/home/whoareryu/projects/short-form/worker")
@@ -187,7 +187,7 @@ def shown_times(storyboard: dict, voice_seconds: Callable[[str], float]) -> tupl
     plan = narration_plan(storyboard)
     shown, cues = [by_name["hook"][0]], [[(plan[0][0], by_name["hook"][0])]]  # narration_plan 첫 항목은 훅 문구
     for i, (text, _, voice_start, _) in zip(scenes, plan[1:]):
-        pieces = chunk_sentence(text, voice_start, voice_start + voice_seconds(text), None)
+        pieces = caption_cues(text, voice_start, voice_start + voice_seconds(text))  # render.promo와 같은 한 줄 조각
         times = [by_name[f"caption-{i}-{k}"][0] for k in range(len(pieces))]
         cues.append([(p.text, t) for p, t in zip(pieces, times)])
         shown.append(times[0])

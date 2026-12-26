@@ -16,7 +16,7 @@ from media.probe import SOURCE_INPUT
 from render.compose import THREADS, _finish, _num, video_encoder
 from render.overlays import HOOK_BAND, H, W
 from render.promo import DUCK, LOUDNESS, MUSIC_FADE_IN, MUSIC_FADE_OUT, _zoompan
-from render.reelstyle import BOTTOM_CENTER, TOP_CENTER, caption_png, end_card_png, hook_png
+from render.reelstyle import BOTTOM_CENTER, TOP_CENTER, caption_cues, caption_png, end_card_png, hook_png
 
 FPS = 30
 RATE = 48000
@@ -77,7 +77,10 @@ def diary_overlays(storyboard: dict, work: Path, credit: str = "") -> list[tuple
         if not scene["caption"].strip() or end - start <= 0:
             continue
         center = TOP_CENTER if scene["caption_at"] == "top" else BOTTOM_CENTER
-        overlays.append((caption_png(scene["caption"], [], work / f"caption-{k}.png", center), start, end))
+        cues = caption_cues(scene["caption"], start, end)  # 한 줄 조각으로 장면 시간을 나눈다(한 조각이면 이름 caption-k)
+        for j, cue in enumerate(cues):
+            name = f"caption-{k}.png" if len(cues) == 1 else f"caption-{k}-{j}.png"
+            overlays.append((caption_png(cue.text, [], work / name, center), cue.start, cue.end))
     card = storyboard["end_card"]
     overlays.append((end_card_png(card["title"], card["cta"], work / "end.png", credit), at,
                      at + end_card_seconds(storyboard)))

@@ -8,7 +8,8 @@ from PIL import Image
 from media.probe import MediaInfo
 from render.compose import build_command
 import render.overlays as overlays
-from render.overlays import (HOOK_BAND, STICKER_TAGS, SUB_TOP, YELLOW, end_card_png, highlight_pngs, hook_title_png,
+from render import safezone as sz
+from render.overlays import (HOOK_BAND, STICKER_TAGS, YELLOW, end_card_png, highlight_pngs, hook_title_png,
                              sticker_png, subtitle_png)
 
 W, H = 1080, 1920
@@ -27,8 +28,13 @@ def test_subtitle_png_size_and_alpha(tmp_path):
     png = subtitle_png("그래서 제가\n사표를 냈어요", ["사표"], tmp_path / "s.png")
     img = Image.open(png)
     assert img.size == (W, H) and img.mode == "RGBA"
-    left, top, right, bottom = alpha_bbox(png)
-    assert top >= SUB_TOP  # 아래쪽 1/3 밖은 완전 투명
+    assert sz.problems(alpha_bbox(png)) == []  # 그림자까지 안전 영역 안
+    assert sz.problems(opaque_bbox(png), caption=True) == []  # 글자·테두리는 자막 띠(980~1120) 안
+
+
+def opaque_bbox(png: Path):
+    """글자·테두리(불투명) 픽셀 범위. 흐린 그림자의 옅은 끝은 뺀다."""
+    return Image.open(png).getchannel("A").point(lambda a: 255 if a > 128 else 0).getbbox()
 
 
 def test_subtitle_has_thick_outline_and_soft_shadow(tmp_path):
@@ -68,7 +74,8 @@ def test_highlight_pngs_one_per_word_with_moving_yellow_box(tmp_path):
     for png, box in zip([p for p, _, _ in pngs], boxes):
         img = Image.open(png)
         assert img.size == (W, H) and img.mode == "RGBA"
-        assert alpha_bbox(png)[1] >= SUB_TOP  # 아래쪽 1/3 밖은 완전 투명
+        assert sz.problems(alpha_bbox(png)) == []  # 그림자까지 안전 영역 안
+        assert sz.problems(opaque_bbox(png), caption=True) == []  # 글자·노란 바탕은 자막 띠 안
         assert box is not None and box[2] - box[0] < W / 3  # 낱말 하나만 칠한다
     centers = [(b[0] + b[2]) / 2 for b in boxes]
     assert centers[0] < W / 2 - 100 and abs(centers[1] - W / 2) < 40 and centers[2] > W / 2 + 100  # k번째 낱말 자리
@@ -89,8 +96,9 @@ def test_highlight_same_time_words_skip_empty_span(tmp_path):
 def test_hook_title_long_text_fits_two_lines(tmp_path):
     text = "퇴사하고 첫 달에 생긴 일을 전부 말해 드립니다 진짜로 이건 꼭 끝까지 보세요"[:40]
     assert len(text) == 40
-    left, top, right, bottom = alpha_bbox(hook_title_png(text, tmp_path / "h.png"))
-    assert HOOK_BAND[0] <= top and bottom <= HOOK_BAND[1]
+    box = alpha_bbox(hook_title_png(text, tmp_path / "h.png"))
+    assert box == (sz.SAFE_LEFT, sz.SAFE_TOP, sz.SAFE_RIGHT, sz.SAFE_TOP + HOOK_BAND[1] - HOOK_BAND[0])  # 띠는 안전 영역 안
+    assert sz.problems(box) == []
 
 
 
@@ -116,13 +124,18 @@ def test_end_card_png_handles_emoji_and_long_url(tmp_path):
     assert img.tobytes() == Image.open(end_card_png(url, tmp_path / "f.png")).tobytes()
 
 
-def test_overlays_stay_out_of_landscape_foreground(tmp_path):
-    # 16:9 원본은 폭 1080, 높이 608로 y 656~1264에 놓인다. 훅 제목은 그 위, 자막은 그 아래에만
-    fg_top, fg_bottom = (H - 608) // 2, (H + 608) // 2
+def test_overlays_follow_reels_safe_zone_guide(tmp_path):
+    # 16:9 원본은 폭 1080, 높이 608로 y 656~1264에 놓인다. 훅 제목은 그 위에 두고, 자막은 가이드대로 자막 띠
+    # (980~1120)에 둔다(사용자 결정 2026-12-27, 그전에는 원본 아래 1264~에 두었다). 사용자가 길게 고친 두 줄 자막도 띠 안
+    fg_top = (H - 608) // 2
     hook = alpha_bbox(hook_title_png("퇴사하고 첫 달에 생긴 일을 전부 말해 드립니다 진짜로", tmp_path / "h.png"))
-    sub = alpha_bbox(subtitle_png("그래서 제가 정말로 오랫동안\n고민하다가 사표를 냈어요", ["사표"], tmp_path / "s.png"))
-    assert hook[3] <= fg_top
-    assert sub[1] >= fg_bottom
+    assert hook[3] <= fg_top and sz.problems(hook) == []
+    for k, text in enumerate(["그래서 제가 정말로 오랫동안\n고민하다가 사표를 냈어요", "사표를 냈어요"]):
+        png = subtitle_png(text, ["사표"], tmp_path / f"s{k}.png")
+        assert sz.problems(alpha_bbox(png)) == [] and sz.problems(opaque_bbox(png), caption=True) == []
+    end = Image.open(end_card_png("자세한 이야기는 프로필 링크에서 확인하세요 https://example.com/very/long/link/path",
+                                  tmp_path / "e.png"))
+    assert sz.problems(white_bbox(end)) == []  # 어두운 바탕(화면 전체) 위 글자만 안전 영역 안
 
 
 def test_build_command_uses_hw_encoder_and_threads():
@@ -136,8 +149,8 @@ def test_build_command_uses_hw_encoder_and_threads():
     assert "enable='between(t,0.000,4.000)'" in graph and "enable='between(t,2.000,4.000)'" in graph
     assert "concat=n=2:v=1:a=1" in graph
     assert "crop=606:1080" not in graph  # 가로 영상의 가운데만 자르지 않는다
-    # 훅 띠와 자막 영역 사이(1080×820)에 들어가게 줄여 흐린 배경 위에(위치는 test_render_handler가 화소로 확인)
-    assert "scale=1080:820:force_original_aspect_ratio=decrease" in graph and "boxblur" in graph
+    # 숏폼 훅 띠 아래와 1280 사이(1080×770)에 들어가게 줄여 흐린 배경 위에(위치는 test_render_handler가 화소로 확인)
+    assert "scale=1080:770:force_original_aspect_ratio=decrease" in graph and "boxblur" in graph
 
 
 def test_build_command_keeps_millisecond_times_in_long_videos():
@@ -177,6 +190,23 @@ def test_sticker_png_puts_picture_at_its_place(fake_stickers, tmp_path):
     assert img.getpixel((799, 614))[3] == 0 and img.getpixel((864, 549))[3] == 0
 
 
+def test_sticker_png_is_pushed_inside_safe_zone(fake_stickers, tmp_path):
+    """오른쪽 아래 구석(버튼 줄·설명 글 자리)을 고른 스티커도 안전 영역 안으로 밀어 넣는다."""
+    box = alpha_bbox(sticker_png("laugh", 0.97, 0.95, 1, tmp_path / "corner.png"))
+    assert box == (928 - 256, 1600 - 256, 928, 1600) and sz.problems(box) == []
+
+
+def test_full_frame_sticker_sits_right_above_caption_band(fake_stickers, tmp_path):
+    """리프레이밍·세로 원본 스티커(plan STICKER_Y_FULL, scale 0.7)는 자막 띠 바로 위: 안전 영역 안, 눈높이 띠·자막과 안 겹침."""
+    from runner.handlers.plan import STICKER_SCALE, STICKER_X, STICKER_Y_FULL
+
+    box = alpha_bbox(sticker_png("laugh", STICKER_X, STICKER_Y_FULL, STICKER_SCALE, tmp_path / "full.png"))
+    assert box == (749, 780, 928, 959)
+    assert sz.problems(box, eyes=True) == [] and 940 <= box[3] <= 970
+    sub = alpha_bbox(subtitle_png("그래서 제가 사표를 냈어요", [], tmp_path / "s.png"))
+    assert box[3] <= sub[1]  # 자막 그림자 윗끝보다 위
+
+
 def test_sticker_png_rejects_unknown_tag_and_missing_picture(fake_stickers, tmp_path):
     with pytest.raises(ValueError, match="sparkle"):
         sticker_png("sparkle", 0.5, 0.5, 1, tmp_path / "a.png")
@@ -210,4 +240,5 @@ def test_char_count_alone_wraps_korean_on_screen():
     # 고치기 전 문제를 고정한다: 한글 16자 한 줄은 하이라이트 크기에서 화면 폭을 넘어 접힌다
     from render.overlays import subtitle_fits
     assert not subtitle_fits("형편이 되면 서양으로 보내고요")
-    assert subtitle_fits("형편이 되면 서양으로")
+    assert not subtitle_fits("형편이 되면 서양으로")  # 자막 폭 756(안전 영역 안)에서는 10자도 넘친다
+    assert subtitle_fits("형편이 되면 서양")

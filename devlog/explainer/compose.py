@@ -17,6 +17,7 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 from devlog import ROOT
 from devlog.explainer.timeline import at_time
+from render.safezone import CAPTION_CENTER, SAFE_BOTTOM, SAFE_LEFT, SAFE_RIGHT, SAFE_TOP, SAFE_W
 
 W, H, FPS = 1080, 1920, 30
 BG = (141, 153, 164)  # 차분한 슬레이트(레퍼런스의 세이지 대신 우리 색)
@@ -24,10 +25,16 @@ INK = (28, 31, 36)
 WHITE = (255, 255, 255)
 CHIP = (32, 36, 43, 232)
 ACCENT = (217, 130, 91, 255)  # 클레이 테라코타. 계정 틀은 배경 슬레이트 + 이 강조색 두 가지(레퍼런스 패턴 5)
-PILL_Y = 170  # 훅 띠 가운데(인스타 위쪽 UI 아래)
-SUB_Y = 1400  # 자막 아래 끝(인스타 아래쪽 글 영역 위)
-SOURCE_Y = 1468
-TITLE_Y = 400  # 첫 화면 큰 훅 제목 가운데
+# 자리는 인스타 릴스 자막 배치 가이드(render.safezone, 사용자 결정 2026-12-27): 글자·카드·마스코트는 안전 영역
+# x 152~928·y 210~1600 안, 자막은 자막 띠 980~1120 안, 화면 캡처 카드는 진행 탭 아래부터 자막 띠 위까지(STAGE_Y 가운데).
+PILL_H = 82
+PILL_Y = SAFE_TOP + 6 + PILL_H // 2  # 훅 띠 가운데(띠 위 끝 216, 안전 영역 위 끝 아래)
+SUB_CENTER = CAPTION_CENTER  # 자막 덩어리 가운데(자막 띠 980~1120의 가운데)
+SUB_SIZE, SUB_LINE, SUB_WRAP = 58, 70, 720  # 자막 글자·줄 높이·줄 폭(두 줄 테두리 글자가 띠 높이 140, 폭 776 안)
+SOURCE_Y = 1468  # 근거 줄 가운데(마스코트 오른쪽, SOURCE_LEFT부터 왼쪽 정렬)
+TITLE_Y = 420  # 첫 화면 큰 훅 제목 가운데
+TITLE_SIZE, TITLE_LINE, TITLE_WRAP = 92, 114, 700
+STAGE_Y = 660  # 화면 캡처 카드 가운데 기본값(진행 탭 아래 ~ 자막 띠 위, 카드 높이 view_h+120이 600 이하)
 TITLE_HOLD = 1.3  # 큰 훅 제목이 띠로 옮겨 가기 시작하는 초
 MOVE = 0.35
 FONT_DIR = Path(os.environ.get("CUTPICK_FONT_DIR", str(Path.home() / "opt" / "fonts")))
@@ -74,10 +81,14 @@ def rounded(size: tuple[int, int], radius: int, fill) -> Image.Image:
 
 @lru_cache(maxsize=256)
 def pill(text: str) -> Image.Image:
-    f = font("Bold", 40)
+    """훅 띠: 흰 둥근 띠에 잉크 글자. 띠가 안전 영역 폭(776)을 넘으면 글자를 34px까지 줄인다."""
+    size = 40
+    while size > 34 and font("Bold", size).getlength(text) + 64 > SAFE_W:
+        size -= 2
+    f = font("Bold", size)
     w = int(f.getlength(text)) + 64
-    im = rounded((w, 82), 41, (255, 255, 255, 250))
-    ImageDraw.Draw(im).text((w / 2, 41), text, font=f, fill=INK, anchor="mm")
+    im = rounded((w, PILL_H), PILL_H // 2, (255, 255, 255, 250))
+    ImageDraw.Draw(im).text((w / 2, PILL_H / 2), text, font=f, fill=INK, anchor="mm")
     return im
 
 
@@ -90,7 +101,7 @@ def chip(text: str, accent: bool = False, size: int = 32) -> Image.Image:
     return im
 
 
-TABS_Y = 262  # 진행 탭 가운데(훅 띠 아래)
+TABS_Y = PILL_Y + PILL_H // 2 + 43  # 진행 탭 가운데(훅 띠 아래, 탭 높이 50)
 
 
 @lru_cache(maxsize=64)
@@ -132,19 +143,23 @@ def _outlined(lines: list[str], f: ImageFont.FreeTypeFont, stroke: int, line_h: 
 
 @lru_cache(maxsize=128)
 def subtitle(text: str) -> Image.Image:
-    f = font("Bold", 66)
-    return _outlined(wrap(text, f, 940), f, 6, 84, 8)
+    f = font("Bold", SUB_SIZE)
+    return _outlined(wrap(text, f, SUB_WRAP), f, 6, SUB_LINE, 8)
 
 
 @lru_cache(maxsize=16)
 def big_title(text: str) -> Image.Image:
-    f = font("ExtraBold", 100)
-    return _outlined(wrap(text, f, 900), f, 7, 124, 10)
+    f = font("ExtraBold", TITLE_SIZE)
+    return _outlined(wrap(text, f, TITLE_WRAP), f, 7, TITLE_LINE, 10)
 
 
 @lru_cache(maxsize=32)
 def source_line(text: str) -> Image.Image:
-    f = font("Medium", 25)
+    """근거 줄. 마스코트 오른쪽(SOURCE_LEFT)부터 안전 영역 오른쪽 끝까지에 들게 글자를 20px까지 줄인다."""
+    size = 25
+    while size > 20 and font("Medium", size).getlength(text) + 32 > SAFE_RIGHT - SOURCE_LEFT:
+        size -= 1
+    f = font("Medium", size)
     w = int(f.getlength(text)) + 32
     im = rounded((w, 44), 10, (24, 28, 34, 150))
     ImageDraw.Draw(im).text((w / 2, 22), text, font=f, fill=(255, 255, 255, 235), anchor="mm")
@@ -296,8 +311,12 @@ def fade_edges(im: Image.Image, top: bool, bottom: bool) -> None:
 
 
 MASCOT_W = 140  # 싹둑이 폭(화면 폭의 13%)
-MASCOT_X = 44  # 왼쪽 아래 구석: 자막(SUB_Y)·근거 줄보다 아래, 근거 줄 왼쪽 끝보다 왼쪽
-MASCOT_TOP = 1436
+MASCOT_H = 200  # 싹둑이 높이(실제 그림 140×199)
+# 왼쪽 아래(사용자 결정 2026-12-18)를 안전 영역 안으로 옮김(2026-12-27): 상자(움직임·여백 포함)가 x 152~, 아래 끝 1600 안,
+# 자막 띠(~1120) 아래, 근거 줄 왼쪽
+MASCOT_X = SAFE_LEFT + 8
+MASCOT_TOP = SAFE_BOTTOM - 8 - MASCOT_H
+SOURCE_LEFT = MASCOT_X + MASCOT_W + 8 + 16  # 근거 줄 왼쪽 끝(마스코트 상자 오른쪽 끝에서 16 띄움)
 BOB, BOB_PERIOD = 6, 2.5  # 숨쉬듯 위아래로(화소, 초). 카드 영상 5초 안에 두 번 돌아 이음매 없이 반복한다
 MASCOT_MARGIN = 8  # 겹침 판정 때 마스코트 상자 둘레에 더 보는 여백
 MASCOT_DIFF = 24  # 바탕과 이만큼 넘게 다른 화소는 글·요소(QUIET_DIFF보다 엄격하게)
@@ -369,7 +388,8 @@ class Reel:
         self.draw_progress(frame, t)
         self.draw_subtitle(frame, t)
         if self.topic.get("source") and t >= TITLE_HOLD + MOVE:
-            paste(frame, source_line(self.topic["source"]), (W / 2, SOURCE_Y))
+            src = source_line(self.topic["source"])
+            paste(frame, src, (SOURCE_LEFT + src.width / 2, SOURCE_Y))
         if self.mascot is not None:
             self.draw_mascot(frame, t)
         return frame.convert("RGB")
@@ -386,7 +406,7 @@ class Reel:
 
     def draw_pair(self, frame, scene, timing, local) -> None:
         """입력 화면 → 결과 화면을 한 화면에(레퍼런스 공통 패턴 4). 둘째 카드는 조금 늦게 들어온다."""
-        width, cy = scene.get("width", 420), scene.get("y", 800)
+        width, cy = scene.get("width", 420), scene.get("y", STAGE_Y)
         view_h = scene.get("view_h")
         for k, rel in enumerate(scene["images"]):
             appear = at_time(scene.get("second_at", 0.5), timing, self.tl["lines"]) if k else 0.0
@@ -415,7 +435,7 @@ class Reel:
         card_im = card(self.image(scene["image"]), width, top, view_h, snap=not scrolling)
         if zoom != 1.0:
             card_im = card_im.resize((round(card_im.width * zoom), round(card_im.height * zoom)), Image.BILINEAR)
-        cy = scene.get("y", 800)
+        cy = scene.get("y", STAGE_Y)
         first = timing["index"] == 0  # 첫 프레임부터 화면이 보여야 한다(첫 1초 훅)
         rise = 0 if first or not scene.get("rise", True) else (1 - ease(local / 0.35)) * 40
         paste(frame, card_im, (W / 2, cy + rise), 1.0 if first else ease(local / 0.25))
@@ -488,7 +508,7 @@ class Reel:
         lines = self.tl["lines"]
         starts = [lines[p["at"]]["start"] for p in tabs]
         now = max([k for k, s0 in enumerate(starts) if s0 <= t + 1e-6], default=-1)
-        width, gap = (min(220, (W - 160 - 12 * (len(tabs) - 1)) // len(tabs)), 12)
+        width, gap = (min(220, (SAFE_W - 12 * (len(tabs) - 1)) // len(tabs)), 12)
         x0 = W / 2 - (width * len(tabs) + gap * (len(tabs) - 1)) / 2
         a = ease((t - TITLE_HOLD - MOVE * 0.5) / 0.25)
         for k, p in enumerate(tabs):
@@ -502,7 +522,7 @@ class Reel:
             if line["shown_from"] <= t < line["shown_to"]:
                 im = subtitle(line["text"])
                 a = ease((t - line["shown_from"]) / 0.12)
-                paste(frame, im, (W / 2, SUB_Y - im.height / 2 + (1 - a) * 14), a)
+                paste(frame, im, (W / 2, SUB_CENTER + (1 - a) * 14), a)
 
 
 COMPRESS = "acompressor=threshold=-22dB:ratio=2.5:attack=5:release=120"

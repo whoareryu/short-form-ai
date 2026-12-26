@@ -118,7 +118,7 @@ TRAVEL_SYSTEM = (
     "photo 번호가 앞 장면보다 작아지면 안 된다(같은 사진을 이어서 다시 쓰는 것은 된다).\n"
     "- motion은 zoom_in, zoom_out, pan_left, pan_right, pan_up, pan_down, static 중 하나다. 사진에 어울리게 "
     "고르고 장면마다 바꾼다.\n"
-    "- caption은 그 장면 화면에 띄울 짧은 한 줄로 60자 이하, 25자 안팎이다. 해요체 입말로 쓰고 비워도 된다.\n"
+    "- caption은 그 장면 화면에 띄울 짧은 한 줄로 60자 이하, 화면 한 줄(한글 14자 안팎)에 드는 길이로 쓴다(길면 화면에서 한 줄씩 나눠 띄운다). 해요체 입말로 쓰고 비워도 된다.\n"
     "- caption_at은 top 또는 bottom이다. 문구가 사진의 중요한 곳(사람 얼굴, 풍경의 중심)을 가리지 않는 쪽을 "
     "고른다. 피할 곳이 없으면 bottom이다.\n"
     "- seconds는 장면 길이로 2~8초다. 1.5 + 장면 seconds 합 + end_card.seconds가 15~60초여야 한다.\n"

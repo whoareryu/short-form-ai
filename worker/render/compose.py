@@ -17,7 +17,7 @@ from pathlib import Path
 
 from faces.reframe import cx_at
 from media.probe import SOURCE_INPUT, MediaInfo
-from render.overlays import HOOK_BAND, SUB_TOP
+from render.overlays import HOOK_BAND, HOOK_BOTTOM, SUB_TOP
 
 OUT_W, OUT_H = 1080, 1920
 THREADS = "4"  # 맥북 부담 한도(설계 3장)
@@ -25,7 +25,10 @@ THREADS = "4"  # 맥북 부담 한도(설계 3장)
 SEEK_MARGIN = 1.0
 # 원본(폰 영상)의 위치 좌표·촬영 시각·챕터를 결과 파일에 옮기지 않는다. FFmpeg는 기본으로 첫 입력의 전역 메타데이터를 옮긴다
 NO_METADATA = ["-map_metadata", "-1", "-map_chapters", "-1"]
-FG_TOP, FG_BOTTOM = HOOK_BAND[1], SUB_TOP  # 가로 원본은 훅 띠와 자막 영역 사이(y 460~1280)에만 놓는다
+FG_TOP, FG_BOTTOM = HOOK_BAND[1], SUB_TOP  # 홍보 사진(promo)·개발 일지 무대(devlog)의 위아래 끝(y 460~1280)
+# 숏폼 가로 원본은 숏폼 훅 띠(210~510, 2026-12-27 릴스 자막 배치 가이드) 아래부터 놓는다(y 510~1280, 1080×770 칸).
+# 16:9는 높이 608이라 자리 그대로(656~1264), 4:3·1:1처럼 더 높은 원본만 조금 작아져 훅 띠에 가리지 않는다
+SHORT_FG_TOP = HOOK_BOTTOM
 
 
 @lru_cache(maxsize=1)
@@ -89,10 +92,10 @@ def _frame(width: int, height: int) -> str:
     return (f"[vc]split=2[bg0][fg0];"
             f"[bg0]scale={small_w}:{small_h}:force_original_aspect_ratio=increase,crop={small_w}:{small_h},"
             f"boxblur=10:2,eq=brightness=-0.1,scale={OUT_W}:{OUT_H},setsar=1[bg];"
-            f"[fg0]scale={OUT_W}:{FG_BOTTOM - FG_TOP}:force_original_aspect_ratio=decrease:force_divisible_by=2,"
+            f"[fg0]scale={OUT_W}:{FG_BOTTOM - SHORT_FG_TOP}:force_original_aspect_ratio=decrease:force_divisible_by=2,"
             f"setsar=1[fg];"
             # 화면 가운데에 두되(16:9는 y 656~1264 그대로) 넘치면 빈 영역 안으로 민다
-            f"[bg][fg]overlay=(W-w)/2:min(max((H-h)/2\\,{FG_TOP})\\,{FG_BOTTOM}-h)[o0]")
+            f"[bg][fg]overlay=(W-w)/2:min(max((H-h)/2\\,{SHORT_FG_TOP})\\,{FG_BOTTOM}-h)[o0]")
 
 
 def crop_xs(edl: dict, info: MediaInfo) -> list[int]:

@@ -24,8 +24,8 @@ scenes:
     lines: [0]
     image: worker/out/screens/auto/processing.png
     width: 600
-    view_h: 760
-    y: 1020
+    view_h: 640
+    y: 990
   - kind: diagram
     lines: [1, 2, 3, 4, 5, 6]
     camera:
@@ -55,9 +55,9 @@ scenes:
     lines: [7]
     image: worker/out/screens/auto/result.png
     width: 600
-    view_h: 820
+    view_h: 520
     push: true
-    y: 765
+    y: 660
     chips:
       - {text: 프로필 링크 · cutpick.co.kr, x: 540, y: 1258, at: [7, 0.0], accent: true}
 caption: |

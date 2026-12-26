@@ -24,9 +24,9 @@ scenes:
     lines: [0]
     image: capture:video
     width: 600
-    view_h: 700
+    view_h: 640
     scroll: 0
-    y: 1080
+    y: 990
   - kind: diagram
     lines: [1, 2, 3, 4, 5]
     camera:

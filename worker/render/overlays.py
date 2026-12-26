@@ -1,5 +1,8 @@
 """훅 제목·자막·안내 화면·스티커를 1080×1920 투명 PNG로 그린다(docs/design/worker-mac-pipeline.md 5.1).
 
+글자·띠·스티커는 인스타 릴스 자막 배치 가이드(render.safezone, 사용자 결정 2026-12-27)의 안전 영역 x 152~928·y 210~1600
+안에 두고, 자막은 자막 띠(위에서 980~1120px) 가운데에 한 줄로 그린다.
+
 FFmpeg에 글자 그리기 기능이 없어 Pillow로 그리고 overlay로 덧씌운다. 글꼴(Pretendard)에 없는 글자(이모지 등)는
 빈 상자로 그리지 않고 뺀다.
 """
@@ -11,17 +14,21 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 from plan.subtitles import has_word
+from render.safezone import CAPTION_CENTER, SAFE, SAFE_LEFT, SAFE_RIGHT, SAFE_TOP, SAFE_W
 
 W, H = 1080, 1920
 FONT = Path(__file__).resolve().parent.parent / "assets/fonts/Pretendard-ExtraBold.otf"
 WHITE, BLACK, YELLOW = (255, 255, 255, 255), (0, 0, 0, 255), (0xF2, 0xC1, 0x4E, 255)
 
-HOOK_BAND = (160, 460)  # 위쪽 반투명 띠의 세로 범위
-SUB_TOP = H * 2 // 3  # 자막은 아래쪽 1/3 안에만
-SUB_CENTER = 1460  # 자막 덩어리의 세로 가운데(화면 맨 아래 앱 버튼을 피한다)
+HOOK_BAND = (160, 460)  # 훅 자리의 세로 범위(홍보 사진·개발 일지 무대 위 끝 FG_TOP·홍보 훅 자리). 숏폼 훅 띠는 SAFE_TOP 아래부터 같은 두께
+HOOK_BOTTOM = SAFE_TOP + HOOK_BAND[1] - HOOK_BAND[0]  # 숏폼 훅 띠(기본 자리 210~510) 아래 끝. 가로 원본 위 끝(compose.SHORT_FG_TOP)
+SUB_TOP = H * 2 // 3  # 가로 원본 아래 끝(render.compose.FG_BOTTOM)·홍보 훅 자리 아래 끝. 예전 자막 영역(아래 1/3) 위 끝
+SUB_CENTER = round(CAPTION_CENTER)  # 자막 덩어리의 세로 가운데(1050, 자막 띠 980~1120. 2026-12-27 전에는 1460)
 SUB_STROKE = 10
 SUB_SHADOW = (6, 10, 0.6)  # 자막 그림자: 아래로 6px, 흐림 반경 10, 진하기 60%
-SUB_MAX_W = W - 2 * 60  # 자막 한 줄 최대 폭(좌우 여백 60px)
+SUB_MAX_W = SAFE_W - 2 * SUB_STROKE  # 자막 한 줄 최대 폭(756, 테두리까지 안전 영역 x 152~928 안. 전에는 960)
+SUB_TWO_LINE = 54  # 한 줄에 안 드는 자막(사용자가 길게 고친 글)만 두 줄로: 줄 높이 68 × 2와 테두리가 자막 띠 높이 140에 든다
+HOOK_PAD = 24  # 훅 띠 안 글자 좌우 여백
 
 
 @lru_cache(maxsize=32)
@@ -106,12 +113,14 @@ def _draw_block(draw: ImageDraw.ImageDraw, lines: list[str], font: ImageFont.Fre
 
 
 def hook_title_png(text: str, dest: Path, top: int = HOOK_BAND[0]) -> Path:
-    """반투명 띠(기본 위쪽 HOOK_BAND, top을 주면 그 높이부터 같은 두께)에 흰 글씨 최대 2줄. 넘치면 글자 크기를 줄인다."""
+    """반투명 띠(기본 위쪽 HOOK_BAND, top을 주면 그 높이부터 같은 두께)에 흰 글씨 최대 2줄. 넘치면 글자 크기를 줄인다.
+    띠는 안전 영역 안(가로 152~928, 윗변은 SAFE_TOP 아래)에만 그린다."""
     img = _canvas()
     draw = ImageDraw.Draw(img)
+    top = max(top, SAFE_TOP)
     bottom = top + HOOK_BAND[1] - HOOK_BAND[0]
-    draw.rectangle((0, top, W - 1, bottom - 1), fill=(0, 0, 0, 160))
-    font, lines = _fit(_clean(text), W - 2 * 60, 2, 88, 48)
+    draw.rectangle((SAFE_LEFT, top, SAFE_RIGHT - 1, bottom - 1), fill=(0, 0, 0, 160))
+    font, lines = _fit(_clean(text), SAFE_W - 2 * HOOK_PAD, 2, 88, 48)
     _draw_block(draw, lines, font, (top + bottom) / 2)
     img.save(dest)
     return dest
@@ -129,7 +138,10 @@ def _subtitle_layer(text: str, emphasis_words: list[str], center_y: int, size: i
             out += [(sep, WHITE), (hit, YELLOW), (word[len(hit):], WHITE)]
         return [(s, c) for s, c in out if s]
 
-    font, lines = _fit(text, SUB_MAX_W, 2, size, 48)
+    font = _font(size)
+    lines = _wrap(text, font, SUB_MAX_W)
+    if len(lines) > 1:  # plan은 한 줄 조각을 만든다. 사용자가 길게 고친 자막만 두 줄로 줄여 자막 띠에 넣는다
+        font, lines = _fit(text, SUB_MAX_W, 2, min(size, SUB_TWO_LINE), 40)
     text_layer = _canvas()
     origins = _draw_block(ImageDraw.Draw(text_layer), lines, font, center_y, colorize, stroke=SUB_STROKE)
     # 흐린 배경·밝은 화면에서도 읽히게 글자 모양을 아래로 밀어 흐린 반투명 그림자를 깐다
@@ -144,7 +156,7 @@ def _subtitle_layer(text: str, emphasis_words: list[str], center_y: int, size: i
 
 
 def subtitle_png(text: str, emphasis_words: list[str], dest: Path, center_y: int = SUB_CENTER) -> Path:
-    """아래쪽 1/3(center_y를 주면 그 높이)에 검은 테두리와 흐린 그림자를 깐 흰 글씨.
+    """자막 띠 가운데(center_y를 주면 그 높이)에 검은 테두리와 흐린 그림자를 깐 흰 글씨.
     강조 단어(낱말 앞부분이 같은 것, plan과 같은 규칙)는 노란색."""
     _subtitle_layer(_clean(text), emphasis_words, center_y, 80)[0].save(dest)
     return dest
@@ -221,6 +233,7 @@ STICKER_SIZE = 256  # scale 1일 때 그림 한 변(px, 받은 그림 크기)
 
 def sticker_png(tag: str, x: float, y: float, scale: float, dest: Path) -> Path:
     """투명 캔버스의 (x, y) 화면 비율 자리를 가운데로 스티커 그림(한 변 STICKER_SIZE*scale px)을 붙인다.
+    그림이 안전 영역 밖으로 나가면 안으로 밀어 넣는다(인스타 버튼 줄·아래 설명 글 자리에 걸치지 않게).
 
     모르는 태그는 ValueError, 그림 파일이 없으면 FileNotFoundError(fetch_stickers.sh를 안 돌린 경우)."""
     if tag not in STICKER_TAGS:
@@ -228,10 +241,12 @@ def sticker_png(tag: str, x: float, y: float, scale: float, dest: Path) -> Path:
     src = STICKER_DIR / f"{tag}.png"
     if not src.is_file():
         raise FileNotFoundError(f"스티커 그림이 없다(worker/scripts/fetch_stickers.sh): {src}")
-    side = max(1, round(STICKER_SIZE * scale))
+    side = min(max(1, round(STICKER_SIZE * scale)), SAFE_W)
     art = Image.open(src).convert("RGBA").resize((side, side), Image.Resampling.LANCZOS)
     img = _canvas()
-    img.paste(art, (round(x * W - side / 2), round(y * H - side / 2)))  # 빈 캔버스라 알파를 그대로 옮긴다
+    left = min(max(round(x * W - side / 2), SAFE[0]), SAFE[2] - side)
+    top = min(max(round(y * H - side / 2), SAFE[1]), SAFE[3] - side)
+    img.paste(art, (left, top))  # 빈 캔버스라 알파를 그대로 옮긴다
     img.save(dest)
     return dest
 
@@ -239,7 +254,7 @@ def sticker_png(tag: str, x: float, y: float, scale: float, dest: Path) -> Path:
 def end_card_png(text: str, dest: Path) -> Path:
     """화면 전체를 어둡게 덮고 가운데에 안내 문구. 긴 링크는 글자 단위로 줄을 바꾼다."""
     img = Image.new("RGBA", (W, H), (0, 0, 0, 190))
-    font, lines = _fit(_clean(text), W - 2 * 80, 5, 80, 40)
+    font, lines = _fit(_clean(text), SAFE_W - 40, 5, 80, 40)  # 글자는 안전 영역 안(가운데 정렬, 다섯 줄도 210~1600 안)
     _draw_block(ImageDraw.Draw(img), lines, font, H / 2)
     img.save(dest)
     return dest

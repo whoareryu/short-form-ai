@@ -29,7 +29,9 @@ from PIL import Image, ImageDraw
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "worker"))
 from render import sfx  # noqa: E402
-from render.reelstyle import BRAND, COBALT, COBALT_HI, INK, MARGIN, SOFT, TAPE_ALPHA, WHITE, fit, tape_block  # noqa: E402
+from render.reelstyle import (BRAND, COBALT, COBALT_HI, INK, MARGIN, RIGHT_SAFE, SOFT, TAPE_ALPHA, TAPE_PAD, WHITE,  # noqa: E402
+                              fit, tape_block)
+from render.safezone import SAFE_LEFT, SAFE_RIGHT  # noqa: E402
 from render.reelstyle import font as style_font  # noqa: E402
 
 LOGO = ROOT / "frontend/app/icon.png"
@@ -38,7 +40,9 @@ INTRO, OUTRO = 3.0, 3.0
 DING_AFTER = 0.4  # whoosh(0.25초 앞부터 0.6초)가 거의 끝난 뒤
 HOOK_Y = 560  # 원본 훑기 위 큰 제목 테이프 덩어리의 세로 가운데(인스타 위 UI 아래)
 TRACK_Y = 1330  # 원본 길이 막대(인스타 아래 UI·설명 글보다 위)
-TRACK_X0, TRACK_X1 = MARGIN, W - 180
+TRACK_X0, TRACK_X1 = SAFE_LEFT + 30, SAFE_RIGHT - 31  # 막대 뒤 잉크 판(양옆 30, 끝 화소 포함)이 안전 영역 안에 들게
+TEXT_W = W - MARGIN - RIGHT_SAFE  # 글자 한 줄 폭(안전 영역 안)
+TAPE_W = TEXT_W - 2 * TAPE_PAD[0]  # 테이프 글자 한 줄 폭(테이프가 안전 영역 안에 들게)
 TRACK = (51, 65, 85)
 PANEL = INK + (TAPE_ALPHA,)  # 막대 뒤 잉크 판(테이프와 같은 불투명도, 어떤 화면 위에서도 읽히게)
 XFADE = 0.4  # 전후 비교 장면 사이 크로스페이드(초)
@@ -95,13 +99,13 @@ def timeline(d: ImageDraw.ImageDraw, y: int, source_seconds: float, short_second
 
 def hook_tapes(d: ImageDraw.ImageDraw, text: str, center_y: float) -> None:
     """큰 제목: 잉크 테이프에 흰 글자, 숫자(분·초)는 밝은 파랑으로(두 줄까지)."""
-    f, lines = fit(text, "display", W - MARGIN - 180, 2, 84, 56)
+    f, lines = fit(text, "display", TAPE_W, 2, 84, 56)
 
     def colorize(line: str):
         return [(part, COBALT_HI if any(c.isdigit() for c in part) else WHITE)
                 for part in _split_keep(line)]
 
-    tape_block(d, lines, f, MARGIN - 18, center_y, PANEL, colorize)
+    tape_block(d, lines, f, MARGIN - TAPE_PAD[0], center_y, PANEL, colorize)
 
 
 def _split_keep(line: str) -> list[str]:
@@ -164,7 +168,7 @@ def outro_card(last_frame: Path, credit: str, path: Path,
     im.paste(logo, (MARGIN, 480), logo)
     d = ImageDraw.Draw(im)
     d.rectangle((MARGIN, 650, MARGIN + 64, 655), fill=COBALT)
-    f, ls = fit(lines[0], "display", W - 2 * MARGIN, 2, 84, 56)
+    f, ls = fit(lines[0], "display", TEXT_W, 2, 84, 56)
     y = 700
     for line in ls:
         d.text((MARGIN, y - f.getbbox("한")[1]), line, font=f, fill=WHITE)
@@ -172,8 +176,8 @@ def outro_card(last_frame: Path, credit: str, path: Path,
     y += 16
     d.text((MARGIN, y - font(48).getbbox("한")[1]), lines[1], font=font(48), fill=SOFT)
     d.text((MARGIN, y + 110), "@cutpick.ai", font=style_font("mono", LABEL), fill=BRAND)
-    d.line((MARGIN, 1172, W - 180, 1172), fill=(51, 65, 85), width=2)
-    d.multiline_text((MARGIN, 1200), wrap(credit, CREDIT, W - MARGIN - 180), font=font(CREDIT), fill=SOFT, spacing=12)
+    d.line((MARGIN, 1172, SAFE_RIGHT - 1, 1172), fill=(51, 65, 85), width=2)
+    d.multiline_text((MARGIN, 1200), wrap(credit, CREDIT, TEXT_W), font=font(CREDIT), fill=SOFT, spacing=12)
     im.save(path)
 
 
@@ -292,8 +296,8 @@ def music_start(track_seconds: float, start: float, total: float) -> float:
 def title_overlay(text: str, path: Path) -> None:
     """전후 비교 첫 화면 한 줄(무엇을 보는지): 위쪽 잉크 테이프."""
     im = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    f, lines = fit(text, "display", W - MARGIN - 180, 2, 72, 56)
-    tape_block(ImageDraw.Draw(im), lines, f, MARGIN - 18, TITLE_Y, PANEL, lambda line: [(line, WHITE)])
+    f, lines = fit(text, "display", TAPE_W, 2, 72, 56)
+    tape_block(ImageDraw.Draw(im), lines, f, MARGIN - TAPE_PAD[0], TITLE_Y, PANEL, lambda line: [(line, WHITE)])
     im.save(path)
 
 

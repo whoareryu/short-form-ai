@@ -9,8 +9,8 @@
 ### 1.1 지금 화면 구성(코드 근거)
 - `worker/render/compose.py`의 `_frame`이 원본 비율로 둘을 가른다(`_portrait`: `width * 16 <= height * 9`).
   - 세로 원본(9:16보다 좁거나 같음): 가운데 9:16을 잘라(`_crop`, `_crop_size`) 1080×1920으로 채운다.
-  - 그 밖(16:9, 4:3, 3:4): 자르지 않는다. 원본을 1080×820 칸(`FG_TOP`=훅 띠 아래 460 ~ `FG_BOTTOM`=`SUB_TOP` 1280)에 맞게 줄여 가운데에 두고, 위아래는 같은 영상을 270×480에서 `boxblur=10:2`, `eq=brightness=-0.1`로 흐려 1080×1920으로 키운 배경으로 채운다(커밋 e3dcc05, 6cd172a).
-- 훅 띠(`HOOK_BAND` 160~460)와 자막(`SUB_TOP` 1280 아래, `SUB_CENTER` 1460)은 `worker/render/overlays.py`가 그리고, 16:9 원본 영역(y 656~1264)과 겹치지 않는다.
+  - 그 밖(16:9, 4:3, 3:4): 자르지 않는다. 원본을 1080×770 칸(`SHORT_FG_TOP`=숏폼 훅 띠 아래 510 ~ `FG_BOTTOM`=`SUB_TOP` 1280, 2026-12-27 전에는 460부터 1080×820)에 맞게 줄여 가운데에 두고, 위아래는 같은 영상을 270×480에서 `boxblur=10:2`, `eq=brightness=-0.1`로 흐려 1080×1920으로 키운 배경으로 채운다(커밋 e3dcc05, 6cd172a).
+- 훅 띠(안전 영역 안 x 152~928, y 210~510)와 자막(자막 띠 980~1120, `SUB_CENTER` 1050, 2026-12-27 릴스 자막 배치 가이드 `docs/design/reels-safe-zone.md`)은 `worker/render/overlays.py`가 그린다. 훅 띠는 16:9 원본 영역(y 656~1264) 위에 있고, 자막은 그 아래쪽 가운데를 덮는다(그전에는 1460으로 겹치지 않았다). 리프레이밍 크롭은 원본 높이 전체를 쓰고 cy가 0.5로 고정이라 눈 높이를 눈높이 띠(620~720)에 맞추지 않는다.
 - EDL `reframe`(`backend/apps/editing/app/dtos/edl.py`의 `ReframeKey {t, cx, cy}`, 최대 5000개, `t`는 출력 길이 이하)은 정의만 있고, plan은 비워 보내며(`docs/design/worker-runner.md`) render는 읽지 않는다.
 - 계약(`docs/spec/editing-worker-contract.md` 6장)은 "비어 있으면 중앙 크롭"이라 적었지만, 실제로 가로 원본은 흐린 배경 방식이다. 이 설계에서 문구를 "비어 있으면 지금 배치(가로는 흐린 배경, 세로는 중앙 크롭)"로 고친다.
 
