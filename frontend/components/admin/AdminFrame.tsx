@@ -5,6 +5,7 @@ import Link from "next/link";
 import { AppHeader } from "@/components/AppHeader";
 import { ADMIN_ONLY } from "@/contracts/admin";
 import { api, ApiError } from "@/lib/api";
+import { useMe } from "@/lib/auth";
 
 export type AdminLoad<T> =
   | { kind: "loading" }
@@ -13,10 +14,16 @@ export type AdminLoad<T> =
   | { kind: "notfound" }
   | { kind: "error" };
 
-/** 관리자 API 하나를 읽는다. 401·access_restricted는 api()가 로그인 화면으로 보낸다. 실제 보호는 서버가 한다. */
+/**
+ * 관리자 API 하나를 읽는다. 실제 보호는 서버가 한다.
+ * 로그인하지 않았으면 부르지 않고 notfound로 둔다(401이면 api()가 로그인 화면으로 보내 관리자 화면이 있다는 것을 드러낸다).
+ */
 export function useAdminApi<T>(path: string): AdminLoad<T> {
+  const me = useMe();
+  const signedIn = me === undefined ? undefined : me !== null;
   const [state, setState] = useState<{ path: string; load: AdminLoad<T> }>({ path, load: { kind: "loading" } });
   useEffect(() => {
+    if (!signedIn) return;
     let alive = true;
     api<T>(path).then(
       (data) => alive && setState({ path, load: { kind: "ok", data } }),
@@ -29,7 +36,8 @@ export function useAdminApi<T>(path: string): AdminLoad<T> {
     return () => {
       alive = false;
     };
-  }, [path]);
+  }, [path, signedIn]);
+  if (signedIn === false) return { kind: "notfound" };
   return state.path === path ? state.load : { kind: "loading" };
 }
 
@@ -55,25 +63,35 @@ const NAV = [
   { href: "/admin/plan", label: "기획" },
 ] as const;
 
-/** 관리자 화면 공통 틀: 헤더, 관리자 메뉴, 본문. 지금 메뉴는 강조 노랑 밑줄로 표시한다. */
+/**
+ * 관리자 화면 공통 틀: 헤더, 관리자 메뉴, 본문. 지금 메뉴는 강조 노랑 밑줄로 표시한다.
+ * 관리자 메뉴와 본문은 /auth/me의 is_admin이 true일 때만 그린다. 아니면 '찾을 수 없어요'만 보여 관리자 화면이 있다는 것을 드러내지 않는다.
+ */
 export function AdminFrame({ current, children }: { current: (typeof NAV)[number]["href"]; children: ReactNode }) {
+  const me = useMe();
   return (
     <>
       <AppHeader />
       <main id="main" className="mx-auto flex w-full max-w-[1200px] flex-col gap-8 px-5 py-10 md:px-10 md:py-14">
-        <nav aria-label="관리자 메뉴" className="flex gap-5 overflow-x-auto whitespace-nowrap border-b border-line text-sm font-semibold">
-          {NAV.map((n) => (
-            <Link
-              key={n.href}
-              href={n.href}
-              aria-current={n.href === current ? "page" : undefined}
-              className={`-mb-px border-b-2 pb-2 no-underline ${n.href === current ? "border-accent-text text-fg" : "border-transparent text-fg-muted hover:text-fg"}`}
-            >
-              {n.label}
-            </Link>
-          ))}
-        </nav>
-        {children}
+        {me?.is_admin ? (
+          <>
+            <nav aria-label="관리자 메뉴" className="flex gap-5 overflow-x-auto whitespace-nowrap border-b border-line text-sm font-semibold">
+              {NAV.map((n) => (
+                <Link
+                  key={n.href}
+                  href={n.href}
+                  aria-current={n.href === current ? "page" : undefined}
+                  className={`-mb-px border-b-2 pb-2 no-underline ${n.href === current ? "border-accent-text text-fg" : "border-transparent text-fg-muted hover:text-fg"}`}
+                >
+                  {n.label}
+                </Link>
+              ))}
+            </nav>
+            {children}
+          </>
+        ) : (
+          <AdminStatus load={{ kind: me === undefined ? "loading" : "notfound" }} />
+        )}
       </main>
     </>
   );
@@ -149,14 +167,8 @@ export function Segmented<K extends string | number>({
 /** 불러오기 상태별 안내. ok가 아니면 이것만 보인다. */
 export function AdminStatus({ load }: { load: AdminLoad<unknown> }) {
   if (load.kind === "loading") return <div aria-busy="true" aria-label="불러오는 중" className="h-10 w-2/5 rounded-sm bg-raised" />;
-  if (load.kind === "denied")
-    return (
-      <>
-        <h1 className={H1}>관리자만 볼 수 있어요</h1>
-        <p className={P}>이 화면은 관리자로 등록된 계정에서만 열려요.</p>
-      </>
-    );
-  if (load.kind === "notfound")
+  // 관리자가 아니어도(denied) 관리자 화면이 있다는 것을 드러내지 않게 '찾을 수 없어요'와 같게 보인다.
+  if (load.kind === "denied" || load.kind === "notfound")
     return (
       <>
         <h1 className={H1}>찾을 수 없어요</h1>

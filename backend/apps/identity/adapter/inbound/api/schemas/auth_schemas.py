@@ -13,6 +13,7 @@ class MeResponse(BaseModel):
     name: str | None  # 제공자가 준 이름
     nickname: str | None  # 서비스에서 쓰는 이름. 정하기 전에는 null
     email: str | None
+    is_admin: bool  # ADMIN_EMAILS에 든 계정인가. 목록 자체는 내보내지 않는다
 
 
 class SetNicknameRequest(BaseModel):

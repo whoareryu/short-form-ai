@@ -43,6 +43,7 @@ from core.matrix.grid_smith_erasure_manager import AccountDataEraser, get_accoun
 from core.matrix.grid_zion_session_manager import (  # noqa: F401  inbound가 쓰도록 다시 내보낸다
     CurrentUserIdDep,
     clear_session_cookie,
+    is_admin_email,
     session_token,
     set_session_cookie,
 )
