@@ -449,6 +449,8 @@
 /* 손그림: 글자 상자에 맞춰 늘어나는 SVG 선. 한 번 그려진다(stroke-dashoffset). */
 .mk-scr { position: relative; display: inline-block; white-space: nowrap; }
 .mk-scr-svg { position: absolute; pointer-events: none; overflow: visible; }
+.light .mk-scr-svg { color: var(--color-accent-ink); } /* 종이 바탕 위 노랑 선은 1.2:1이라 먹색으로 */
+.light ::selection { color: var(--color-accent-ink); }
 .mk-scr--underline .mk-scr-svg { left: -2%; width: 104%; bottom: -0.28em; height: 0.36em; }
 .mk-scr--circle .mk-scr-svg { left: -10%; width: 120%; top: -18%; height: 136%; }
 .mk-scr-svg path { stroke-dasharray: 1; stroke-dashoffset: 0; animation: mkDraw 0.8s var(--ease-out) 0.3s both; }

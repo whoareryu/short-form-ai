@@ -13,7 +13,7 @@ import { useMe } from "@/lib/auth";
 /** 메뉴 미리보기: 결과물 표지가 있으면 그 사진(public/landing), 없으면(브이로그·여행일지) 받게 될 구성 그림. */
 function Preview({ c, className = "", scale = 0.5 }: { c: Category; className?: string; scale?: number }) {
   if (c.cover) {
-    return <img src={`/landing/${c.cover.name}.jpg`} alt="" width={540} height={960} className={`block aspect-[9/16] object-cover ${className}`} />;
+    return <img src={`/landing/${c.cover.name}.jpg`} alt="" loading="lazy" decoding="async" width={540} height={960} className={`block aspect-[9/16] object-cover ${className}`} />;
   }
   return (
     <span aria-hidden="true" className={`deck relative block aspect-[9/16] ${className}`}>
@@ -221,7 +221,9 @@ export function MobileMenu({ current }: { current?: CategorySlug }) {
             className="nav-sheet scene fixed inset-0 z-[60] flex flex-col overflow-y-auto bg-night"
           >
             <div className="flex h-[65px] flex-none items-center justify-between gap-3 border-b border-line px-5 md:px-10">
-              <Logo small />
+              <span onClick={close}>
+                <Logo small />
+              </span>
               <button
                 type="button"
                 data-autofocus

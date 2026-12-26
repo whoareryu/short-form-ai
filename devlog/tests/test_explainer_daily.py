@@ -463,8 +463,8 @@ def test_allowed_images_drop_dark_and_missing(tmp_path, monkeypatch):
 
 
 def test_capture_script_marks_intro_seen():
-    """첫 화면 인트로(검은 스플래시)를 찍지 않게 이번 탭에서 본 것으로 표시한다."""
-    assert "cutpick.introSeen" in captures.SHOOT and "add_init_script" in captures.SHOOT
+    """첫 화면 로고 인트로를 찍지 않게 이번 탭에서 본 것으로 표시한다."""
+    assert "cutpick.logoIntro" in captures.SHOOT and "add_init_script" in captures.SHOOT
 
 
 # ---- 알림·캡처 ----
