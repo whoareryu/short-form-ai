@@ -302,3 +302,19 @@ def test_graph_error_keeps_only_code_and_message():
     assert text == "(400) code=190 토큰이 만료됐다"
     assert "fbtrace" not in text and "EAA" not in text
     assert publish.graph_error(httpx.Response(502, text="<html>access_token=EAAsecret</html>")) == "(502)"
+
+
+def test_fetch_insights_raises_media_gone_only_for_missing_object():
+    import httpx as _httpx
+    from devlog import publish as pub
+
+    cfg = pub.Config("https://r2.example", "b", "ak", "sk", "17841", "T")
+    gone = {"error": {"code": 100, "message": "Object with ID '1' does not exist, cannot be loaded"}}
+    client = _httpx.Client(transport=_httpx.MockTransport(lambda r: _httpx.Response(400, json=gone)))
+    with pytest.raises(pub.MediaGone):
+        pub.fetch_insights(cfg, client, "1")
+    other = {"error": {"code": 100, "message": "metric must be one of"}}
+    client = _httpx.Client(transport=_httpx.MockTransport(lambda r: _httpx.Response(400, json=other)))
+    with pytest.raises(pub.PublishError) as e:
+        pub.fetch_insights(cfg, client, "1")
+    assert not isinstance(e.value, pub.MediaGone)

@@ -186,3 +186,27 @@ def test_notify_runs_script_with_title_and_body(tmp_path, monkeypatch):
     monkeypatch.setattr(daily.subprocess, "run", lambda cmd, **kw: seen.append(cmd))
     daily._notify("제목", "내용")
     assert seen == [[str(script), "제목", "내용"]]
+
+
+def test_collect_skips_removed_and_marks_gone_once(monkeypatch, tmp_path, capsys):
+    removed = _posted(tmp_path, "2026-11-01", "A", "REMOVED")
+    rec = json.loads((removed / "published.json").read_text())
+    (removed / "published.json").write_text(json.dumps({**rec, "removed_at": "2026-11-05T00:00:00+00:00"}))
+    gone = _posted(tmp_path, "2026-11-02", "B", "GONE")
+    (tmp_path / "posts.json").write_text(json.dumps([{"date": "2026-11-02", "kind": "devlog", "media_id": "GONE"}]))
+    asked = []
+
+    def fetch(media_id):
+        asked.append(media_id)
+        raise daily.MediaGone("인사이트 불러오기 실패(400) code=100 ... does not exist")
+
+    _patch_cfg(monkeypatch, fetch)
+    daily._collect(tmp_path)
+    assert asked == ["GONE"]  # 내림 표시가 있는 게시물은 부르지 않는다
+    assert json.loads((gone / "published.json").read_text())["removed_at"]
+    assert json.loads((tmp_path / "posts.json").read_text())[0]["removed_at"]
+    err = capsys.readouterr().err
+    assert "인사이트 건너뜀" not in err and "없어진 게시물(GONE)" in err
+    asked.clear()
+    daily._collect(tmp_path)
+    assert asked == []  # 다음 날부터는 로그도 요청도 없다

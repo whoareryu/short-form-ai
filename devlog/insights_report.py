@@ -1,4 +1,8 @@
-"""인스타 인사이트 자동 보고: 최근 14일 게시물의 지금 값을 받아 스냅숏으로 두고, 전날 대비 증가분을 파일과 슬랙으로 보고한다.
+"""인스타 인사이트 자동 보고: 최근 14일 게시물의 지금 값을 받아 스냅숏으로 두고, 직전 스냅숏 대비 증가분을 파일과 슬랙으로 보고한다.
+
+게시물은 계정의 실제 미디어 목록(GET /<IG_USER_ID>/media)과 우리 게시 기록(posts.json)을 합친다. 사용자가 직접 올린 릴스,
+Claude가 올린 카드뉴스처럼 기록에 없는 것도 미디어 종류로 형식을 정해 넣는다. 기록에 있는데 목록에 없으면 내린 것으로
+posts.json·published.json에 removed_at을 남기고(그날 보고에 '내림' 한 번), 다음부터 부르지 않는다.
 
 python -m devlog.insights_report [--date YYYY-MM-DD] [--weekly] [--dry-run] [--offline] [--base DIR]
 - 매일 09:00(systemd cutpick-devlog-report.timer). 월요일에는 지난 7일 주간 보고를 더한다(--weekly는 늘).
@@ -23,7 +27,7 @@ import httpx
 from devlog import ROOT, tokenage
 from devlog.hashtags import STATE_FILE, _read, _views, load_state
 from devlog.publish import (BASIC_METRICS, ENV_FILE, GRAPH, METRICS, VERSION, Config, PublishError, _get_insights,
-                            check_token, load_config)
+                            check_token, graph_error, is_gone, load_config)
 from devlog.reelqueue import POSTED, POSTS
 from devlog.report import GOAL, NAMES
 from devlog.sources import KST
@@ -31,6 +35,11 @@ from devlog.sources import KST
 WINDOW = 14
 WEEK = 7
 REPORT_METRICS = "views,reach,likes,comments,saved,shares,ig_reels_avg_watch_time,reels_skip_rate"
+FEED_METRICS = "views,reach,likes,comments,saved,shares"  # 카드뉴스·사진에는 릴스 시청 지표가 없다
+MEDIA_FIELDS = "id,media_type,media_product_type,timestamp"
+MEDIA_PAGES = 20
+KINDS = {**NAMES, "reel": "릴스", "carousel": "카드뉴스", "feed": "사진·영상"}  # 기록에 없는 것은 미디어 종류로
+GONE = "내림"
 COUNTS = {"views": "조회", "reach": "도달", "likes": "좋아요", "comments": "댓글", "saved": "저장", "shares": "공유"}
 WATCH = "ig_reels_avg_watch_time"  # 밀리초, 평균이라 증가분을 빼지 않는다
 NO_PERMISSION = "권한 없음"
@@ -60,10 +69,11 @@ def _error(res: httpx.Response) -> str:
     return f"못 받음({res.status_code})"
 
 
-def media_metrics(cfg: Config, client: httpx.Client, media_id: str) -> dict:
-    """넓은 지표부터 부르고, 거절되면 기존 지표, 그다음 views,reach로 줄인다. {"metrics": {...}} 또는 {"error": ...}."""
+def media_metrics(cfg: Config, client: httpx.Client, media_id: str, reel: bool = True) -> dict:
+    """넓은 지표부터 부르고, 거절되면 좁힌다(릴스가 아니면 시청 지표를 빼고 시작).
+    {"metrics": {...}}, {"error": ...}, 게시물이 없으면 {"gone": True}."""
     res = None
-    for metric in (REPORT_METRICS, METRICS, BASIC_METRICS):
+    for metric in (REPORT_METRICS, METRICS, BASIC_METRICS) if reel else (FEED_METRICS, BASIC_METRICS):
         try:
             res = _get_insights(cfg, client, media_id, metric)
         except httpx.HTTPError as e:
@@ -75,7 +85,7 @@ def media_metrics(cfg: Config, client: httpx.Client, media_id: str) -> dict:
                 if _number(value):
                     found[item.get("name")] = value
             return {"metrics": found}
-    return {"error": _error(res)}
+    return {"gone": True} if is_gone(res) else {"error": _error(res)}
 
 
 def account_metrics(cfg: Config, client: httpx.Client) -> dict:
@@ -128,16 +138,100 @@ def recent_posts(base: Path, day: date) -> list[dict]:
     return out
 
 
+def _kst(timestamp: str) -> datetime:
+    return datetime.fromisoformat(timestamp).astimezone(KST)
+
+
+def _media_kind(m: dict) -> str:
+    if m.get("media_product_type") == "REELS":
+        return "reel"
+    return "carousel" if m.get("media_type") == "CAROUSEL_ALBUM" else "feed"
+
+
+def list_media(cfg: Config, client: httpx.Client, since: date) -> list[dict]:
+    """계정 미디어(새 것부터)에서 since(한국 날짜) 이후 것. 더 오래된 것이 나오면 다음 쪽을 읽지 않는다.
+    실패하면 PublishError(본문·토큰은 넣지 않는다)."""
+    auth = {"Authorization": f"Bearer {cfg.token}"}
+    url, params = f"{GRAPH}/{VERSION}/{cfg.ig_user_id}/media", {"fields": MEDIA_FIELDS, "limit": 50}
+    found = []
+    for _ in range(MEDIA_PAGES):
+        try:
+            res = client.get(url, headers=auth, params=params)
+        except httpx.HTTPError as e:
+            raise PublishError(f"미디어 목록 읽기 실패({type(e).__name__})") from None
+        if res.status_code != 200:
+            raise PublishError(f"미디어 목록 읽기 실패{graph_error(res)}")
+        body = res.json()
+        page = [m for m in body.get("data", []) if m.get("id") and m.get("timestamp")]
+        found += [m for m in page if _kst(m["timestamp"]).date() >= since]
+        url, params = (body.get("paging") or {}).get("next"), None
+        if not url or any(_kst(m["timestamp"]).date() < since for m in page):
+            break
+    return found
+
+
+def merge_media(posts: list[dict], media: list[dict] | None, day: date) -> list[dict]:
+    """게시 기록(recent_posts)과 계정 미디어 목록을 합친다. 목록을 못 받았으면(None) 기록만 쓴다.
+    기록에 있고 목록에 없는(아직 내림 표시가 없는) 게시물은 gone=True·removed=True로 바꾼다."""
+    if media is None:
+        return posts
+    listed = {m["id"]: m for m in media}
+    out = []
+    for p in posts:
+        if p["media_id"] not in listed and not p["removed"]:
+            p = {**p, "removed": True, "gone": True}
+        out.append(p)
+    known = {p["media_id"] for p in posts}
+    start = day - timedelta(days=WINDOW - 1)
+    for m in sorted(media, key=lambda m: m["timestamp"]):
+        at = _kst(m["timestamp"])
+        if m["id"] in known or not start <= at.date() <= day:
+            continue
+        out.append({"media_id": m["id"], "date": at.date().isoformat(), "kind": _media_kind(m), "source": None,
+                    "hour": at.hour, "removed": False, "folder": None, "plan_id": None, "tags": None})
+    return out
+
+
 def take(day: date, posts: list[dict], fetch: Callable[[dict], dict], account: Callable[[], dict]) -> dict:
-    """그날 스냅숏. 내린 게시물은 부르지 않는다."""
+    """그날 스냅숏. 내린 게시물은 부르지 않는다. fetch가 {"gone": True}를 주면 내림으로 바꾸고 gone을 남긴다."""
     snap = {"date": day.isoformat(), "posts": {}, "account": account()}
     for p in posts:
         entry = {k: p[k] for k in ("date", "kind", "source", "hour", "removed")}
-        entry.update({k: p[k] for k in ("plan_id", "tags") if p.get(k)})
+        entry.update({k: p[k] for k in ("plan_id", "tags", "gone") if p.get(k)})
         if not p["removed"]:
-            entry.update(fetch(p))
+            got = fetch(p)
+            entry.update({"removed": True, "gone": True} if got.get("gone") else got)
         snap["posts"][p["media_id"]] = entry
     return snap
+
+
+def previous(base: Path, day: date) -> dict | None:
+    """증가분 기준: day 전 14일 안에서 가장 늦은 스냅숏(꺼져 있던 날이 있어도 이어서 센다)."""
+    for back in range(1, WINDOW):
+        snap = _read(base / SNAPSHOTS / f"{day - timedelta(days=back)}.json")
+        if snap is not None:
+            return snap
+    return None
+
+
+def shown(snap: dict, prev: dict | None) -> dict[str, dict]:
+    """보고에 올릴 게시물: 내린 게시물은 직전 스냅숏에서 이미 내림이었으면 뺀다('내림'은 한 번만)."""
+    before = (prev or {}).get("posts", {})
+    return {mid: p for mid, p in snap["posts"].items()
+            if not (p["removed"] and before.get(mid, {}).get("removed"))}
+
+
+def mark_gone(base: Path, snap: dict) -> None:
+    """이번에 없어진 것으로 본 게시물(gone)에 removed_at을 남겨 다음부터 부르지 않는다."""
+    gone = [mid for mid, p in snap["posts"].items() if p.get("gone")]
+    if not gone:
+        return
+    from devlog.unpublish import mark_removed  # 게시 모듈(post)을 끌어오므로 필요할 때만
+
+    at = datetime.now(KST).isoformat()
+    for mid in gone:
+        mark_removed(base, mid, at)
+    print(f"없어진 게시물 {len(gone)}편을 내림으로 표시했다", file=sys.stderr)
 
 
 def offline_fetch(post: dict) -> dict:
@@ -172,7 +266,7 @@ def deltas(snap: dict, prev: dict | None) -> dict[str, dict]:
 
 
 def _label(p: dict) -> str:
-    text = f"{p['date'][5:]} {NAMES[p['kind']]}"
+    text = f"{p['date'][5:]} {KINDS.get(p['kind'], p['kind'])}"
     return f"{text}({p['source']})" if p.get("source") else text
 
 
@@ -188,26 +282,34 @@ def _watch(p: dict) -> str:
     return "-" if ms is None else f"{ms / 1000:.1f}초"
 
 
+def _since(prev: dict, day: date) -> str:
+    """증가분 기준 날의 이름: 전날이면 '어제', 아니면 'MM-DD 이후'."""
+    return "어제" if prev.get("date") == (day - timedelta(days=1)).isoformat() else f"{prev.get('date', '?')[5:]} 이후"
+
+
 def _summary(snap: dict, prev: dict | None, day: date) -> list[str]:
     posts, d = snap["posts"], deltas(snap, prev)
     live = {mid: p for mid, p in posts.items() if "metrics" in p}
     if d:
+        since = _since(prev, day)
         mid = max(d, key=lambda m: d[m].get("views", 0))
-        best = (f"가장 많이 늘어난 게시물: {_label(posts[mid])} 조회 +{d[mid].get('views', 0)}"
+        best = (f"가장 많이 늘어난 게시물{'' if since == '어제' else f'({since})'}: {_label(posts[mid])} 조회 +{d[mid].get('views', 0)}"
                 f"(누적 {posts[mid]['metrics'].get('views', 0)})")
         parts = []
-        for kind, name in NAMES.items():
+        for kind, name in KINDS.items():
             mine = [d[m] for m in d if posts[m]["kind"] == kind]
             if mine:
                 parts.append(name + " " + " ".join(f"{COUNTS[k]} +{sum(x.get(k, 0) for x in mine)}"
                                                    for k in COUNTS if k != "reach"))
-        by_kind = "형식별 어제 증가: " + (", ".join(parts) or "없음")
+        by_kind = f"형식별 {since} 증가: " + (", ".join(parts) or "없음")
     else:
         top = max(live, key=lambda m: live[m]["metrics"].get("views", 0), default=None)
-        best = "전날 스냅숏이 없어 증가분은 다음 보고부터 보인다" + (
+        why = ("직전 스냅숏이 없어 증가분은 다음 보고부터 보인다" if not prev
+               else f"값을 받은 게시물이 없어 증가분이 없다(기준 스냅숏 {prev.get('date', '?')})")
+        best = why + (
             f". 누적 조회 1위: {_label(posts[top])} {posts[top]['metrics'].get('views', 0)}" if top else "")
         parts = []
-        for kind, name in NAMES.items():
+        for kind, name in KINDS.items():
             mine = [p["metrics"].get("views", 0) for p in live.values() if p["kind"] == kind]
             if mine:
                 parts.append(f"{name} {len(mine)}편 조회 {sum(mine)}")
@@ -265,16 +367,17 @@ def daily(base: Path, day: date, snap: dict, prev: dict | None) -> tuple[str, st
     """(마크다운, 슬랙 글)."""
     lines = _summary(snap, prev, day)
     d = deltas(snap, prev)
+    since = _since(prev, day) if prev else "어제"
     md = [f"# 인스타 일일 보고 {day}", "", *[f"- {x}" for x in lines], "",
-          "## 게시물(최근 14일, 누적 (+어제 증가))", "",
+          f"## 게시물(최근 14일, 누적 (+{since} 증가))", "",
           "| 날짜 | 형식 | 원본 | " + " | ".join(COUNTS.values()) + " | 평균 시청 |",
           "| --- " * (len(COUNTS) + 4) + "|"]
     compact = []
-    for mid, p in sorted(snap["posts"].items(), key=lambda x: x[1]["date"], reverse=True):
-        head = f"| {p['date']} | {NAMES[p['kind']]} | {p.get('source') or '-'} |"
+    for mid, p in sorted(shown(snap, prev).items(), key=lambda x: x[1]["date"], reverse=True):
+        head = f"| {p['date']} | {KINDS.get(p['kind'], p['kind'])} | {p.get('source') or '-'} |"
         if p["removed"]:
-            md.append(head + " 내림 |" + " |" * len(COUNTS))
-            compact.append(f"{_label(p)} 내림")
+            md.append(head + f" {GONE} |" + " |" * len(COUNTS))
+            compact.append(f"{_label(p)} {GONE}")
         elif "metrics" not in p:
             md.append(head + f" {p['error']} |" + " |" * len(COUNTS))
             compact.append(f"{_label(p)} {p['error']}")
@@ -311,7 +414,7 @@ def weekly(day: date, snap: dict) -> tuple[str, str]:
           "## 형식별 평균", "", "| 형식 | 편 | 평균 조회 | 평균 도달 | 평균 좋아요 | 평균 저장 | 평균 공유 | 평균 시청 |",
           "| --- " * 8 + "|"]
     avg_views = {}
-    for kind, kname in NAMES.items():
+    for kind, kname in KINDS.items():
         mine = [p["metrics"] for p in posts if p["kind"] == kind]
         if not mine:
             continue
@@ -324,13 +427,13 @@ def weekly(day: date, snap: dict) -> tuple[str, str]:
     for p in posts:
         groups.setdefault((p["kind"], p["hour"]), []).append(p["metrics"]["views"])
     for (kind, hour), views in sorted(groups.items(), key=lambda x: (x[0][0], x[0][1] if x[0][1] is not None else -1)):
-        md.append(f"| {NAMES[kind]} | {'-' if hour is None else f'{hour}시'} | {len(views)} | {_avg(views):.0f} |")
+        md.append(f"| {KINDS[kind]} | {'-' if hour is None else f'{hour}시'} | {len(views)} | {_avg(views):.0f} |")
     tips = _suggest(avg_views)
     md += ["", "## 다음 주 제안(숫자 규칙)", "", *[f"- {t}" for t in tips], ""]
     loop = loop_data(day, snap)
     md += _tag_lines(loop)
     head = [f"*CutPick 인스타 주간 보고 {name}*", f"{start} ~ {end}, {len(posts)}편"]
-    head += [f"• {NAMES[k]} {n}편 평균 조회 {v:.0f}" for k, (n, v) in avg_views.items()]
+    head += [f"• {KINDS[k]} {n}편 평균 조회 {v:.0f}" for k, (n, v) in avg_views.items()]
     head += [f"• 제안: {t}" for t in tips]
     picked = [f"{d}={v}" for d, v in loop["suggest"].items() if v]
     head += [f"• 기획 제안(연결 {len(loop['linked'])}편): " + (", ".join(picked) or "보류")]
@@ -400,14 +503,14 @@ def _suggest(avg_views: dict[str, tuple[int, float]]) -> list[str]:
     if len(avg_views) == 2 and all(n >= 2 for n, _ in avg_views.values()):
         (hi, (_, hv)), (lo, (_, lv)) = sorted(avg_views.items(), key=lambda x: -x[1][1])
         if lv > 0 and hv / lv >= 1.5:
-            tips.append(f"{NAMES[hi]}가 {NAMES[lo]}보다 평균 조회 {hv / lv:.1f}배. 다음 주에는 {NAMES[hi]} 비중을 늘려 볼 만하다.")
+            tips.append(f"{KINDS[hi]}가 {KINDS[lo]}보다 평균 조회 {hv / lv:.1f}배. 다음 주에는 {KINDS[hi]} 비중을 늘려 볼 만하다.")
         else:
             tips.append("두 형식의 평균 조회 차이가 1.5배 안이라 지금 비율을 그대로 둔다.")
     kind, (_, best) = max(avg_views.items(), key=lambda x: x[1][1])
     if best >= GOAL:
-        tips.append(f"{NAMES[kind]} 평균이 목표 {GOAL}을 넘었다. 같은 형식을 유지한다.")
+        tips.append(f"{KINDS[kind]} 평균이 목표 {GOAL}을 넘었다. 같은 형식을 유지한다.")
     else:
-        tips.append(f"가장 나은 형식({NAMES[kind]}) 평균도 목표 {GOAL}의 {best / GOAL * 100:.0f}%다.")
+        tips.append(f"가장 나은 형식({KINDS[kind]}) 평균도 목표 {GOAL}의 {best / GOAL * 100:.0f}%다.")
     return tips
 
 
@@ -481,12 +584,20 @@ def main(argv: list[str] | None = None) -> int:
         cfg = load_config()
         with httpx.Client(timeout=60) as client:
             check_token(cfg, client)  # 실패하면 끝낸다(systemd OnFailure가 알린다)
-            snap = take(day, recent_posts(base, day), lambda p: media_metrics(cfg, client, p["media_id"]),
+            try:
+                media = list_media(cfg, client, day - timedelta(days=WINDOW - 1))
+            except PublishError as e:  # 목록을 못 받아도 게시 기록으로 보고는 낸다
+                print(f"경고: {e}. 게시 기록(posts.json)에 있는 게시물만 본다", file=sys.stderr)
+                media = None
+            posts = merge_media(recent_posts(base, day), media, day)
+            snap = take(day, posts, lambda p: media_metrics(cfg, client, p["media_id"],
+                                                            reel=p["kind"] not in ("carousel", "feed")),
                         lambda: account_metrics(cfg, client))
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(snap, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        mark_gone(base, snap)
     if not args.offline:
-        prev = _read(base / SNAPSHOTS / f"{day - timedelta(days=1)}.json")
+        prev = previous(base, day)
     texts = write_reports(base, day, snap, prev, args.weekly)
     print(f"보고서: {base / REPORTS}")
     if not args.offline and day == today:  # 토큰 발급일 확인(80일부터 교체 알림, devlog.tokenage). env는 load_config가 읽었다

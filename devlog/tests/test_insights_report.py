@@ -1,5 +1,5 @@
 import json
-from datetime import date
+from datetime import date, datetime, timedelta
 
 import httpx
 import pytest
@@ -82,6 +82,7 @@ def test_daily_report_marks_removed_and_errors(base):
     snap = _snap(base, DAY, {"d12": _metrics(2500, 5), "b13": {"error": ir.NO_PERMISSION}},
                  account={"followers_count": 12, "errors": {"profile_views": ir.NO_PERMISSION}})
     prev["account"] = {"followers_count": 10}
+    prev["posts"]["b14"]["removed"] = False  # 이번에 처음 내림
     md, slack = ir.daily(base, DAY, snap, prev)
     assert "내림" in md and ir.NO_PERMISSION in md
     assert "2500 (+2400)" in md
@@ -289,3 +290,166 @@ def test_main_today_puts_token_notice_first(base, capsys, monkeypatch):
     out = capsys.readouterr().out
     assert out.split("\n", 1)[1].startswith("인스타 토큰 교체 필요")  # 보고서 경로 줄 다음, 슬랙 글 맨 앞
     assert not (base / "token-age.json").exists()  # --dry-run은 기록하지 않는다
+
+
+# 계정 미디어 목록 합치기·없어진 게시물·직전 스냅숏(가짜 Graph)
+
+GONE_BODY = {"error": {"code": 100, "message": "Unsupported get request. Object with ID 'x' does not exist, cannot be "
+                                               "loaded due to missing permissions"}}
+
+
+def _media(mid, ts, product="FEED", mtype="IMAGE"):
+    return {"id": mid, "timestamp": ts, "media_product_type": product, "media_type": mtype}
+
+
+def test_list_media_follows_pages_and_stops_before_window():
+    pages = {
+        None: {"data": [_media("r1", "2026-12-15T01:00:00+0000", "REELS", "VIDEO"),
+                        _media("c1", "2026-12-14T00:00:00+0000", mtype="CAROUSEL_ALBUM")],
+               "paging": {"next": "https://graph.facebook.com/v27.0/17841/media?after=A"}},
+        "A": {"data": [_media("p1", "2026-12-02T15:30:00+0000"),  # 한국 시간 12-03 00:30: 창 안
+                       _media("old", "2026-11-01T00:00:00+0000")],
+              "paging": {"next": "https://graph.facebook.com/v27.0/17841/media?after=B"}},
+        "B": {"data": [_media("older", "2026-10-01T00:00:00+0000")]},
+    }
+    asked = []
+
+    def handler(request):
+        assert request.headers["Authorization"] == "Bearer SECRET-TOKEN"
+        after = request.url.params.get("after")
+        asked.append(after)
+        return httpx.Response(200, json=pages[after])
+
+    got = ir.list_media(CFG, httpx.Client(transport=httpx.MockTransport(handler)), date(2026, 12, 3))
+    assert [m["id"] for m in got] == ["r1", "c1", "p1"]
+    assert asked == [None, "A"]  # 창보다 오래된 것이 나온 쪽 다음은 읽지 않는다
+
+
+def test_list_media_failure_hides_token():
+    client = _graph({"/media": (400, {"error": {"code": 190, "message": "bad token"}})})
+    with pytest.raises(ir.PublishError) as e:
+        ir.list_media(CFG, client, DAY)
+    assert "SECRET" not in str(e.value) and "400" in str(e.value)
+
+
+def test_merge_adds_unrecorded_media_and_marks_missing_record_gone(base):
+    media = [_media("d12", "2026-12-12T10:00:00+0000", "REELS", "VIDEO"),
+             _media("u1", "2026-12-14T11:00:00+0000", "REELS", "VIDEO"),  # 아이폰으로 직접 올린 릴스
+             _media("c1", "2026-12-15T00:30:00+0000", mtype="CAROUSEL_ALBUM"),  # API로 올린 카드뉴스
+             _media("old", "2026-11-01T00:00:00+0000")]
+    posts = ir.merge_media(ir.recent_posts(base, DAY), media, DAY)
+    by_id = {p["media_id"]: p for p in posts}
+    assert set(by_id) == {"d12", "b13", "b14", "u1", "c1"}
+    assert by_id["d12"]["kind"] == "devlog" and not by_id["d12"]["removed"]  # 기록이 이긴다
+    assert by_id["u1"]["kind"] == "reel" and by_id["u1"]["date"] == "2026-12-14" and by_id["u1"]["hour"] == 20
+    assert by_id["c1"]["kind"] == "carousel" and by_id["c1"]["hour"] == 9
+    assert by_id["b13"]["gone"] and by_id["b13"]["removed"]  # 기록에 있는데 목록에 없다
+    assert "gone" not in by_id["b14"]  # 이미 내림 표시가 있으면 다시 표시하지 않는다
+    assert ir.merge_media(ir.recent_posts(base, DAY), None, DAY) == ir.recent_posts(base, DAY)  # 목록 실패
+
+
+def test_media_metrics_uses_feed_metrics_for_cards_and_detects_gone():
+    calls = []
+
+    def handler(request):
+        calls.append(request.url.params["metric"])
+        return httpx.Response(200, json={"data": [{"name": "views", "values": [{"value": 7}]}]})
+
+    ir.media_metrics(CFG, httpx.Client(transport=httpx.MockTransport(handler)), "c1", reel=False)
+    assert calls == [ir.FEED_METRICS]
+    gone = _graph({"/insights": (400, GONE_BODY)})
+    assert ir.media_metrics(CFG, gone, "x") == {"gone": True}
+    bad_metric = _graph({"/insights": (400, {"error": {"code": 100, "message": "metric must be one of"}})})
+    assert ir.media_metrics(CFG, bad_metric, "x") == {"error": "못 받음(400)"}
+
+
+def test_gone_is_marked_once_then_not_fetched_or_shown(base):
+    _post(base, "2026-12-14", "devlog", "d14", "2026-12-14T10:00:00+00:00")
+    media = [_media("d12", "2026-12-12T10:00:00+0000", "REELS", "VIDEO"),
+             _media("b13", "2026-12-13T03:00:00+0000", "REELS", "VIDEO")]  # d14가 계정에서 없어졌다
+    asked = []
+    snap = ir.take(DAY, ir.merge_media(ir.recent_posts(base, DAY), media, DAY),
+                   lambda p: asked.append(p["media_id"]) or _metrics(1), dict)
+    assert asked == ["d12", "b13"] and snap["posts"]["d14"]["gone"]
+    ir.mark_gone(base, snap)
+    records = {r["media_id"]: r for r in json.loads((base / "posts.json").read_text())}
+    assert records["d14"]["removed_at"]
+    assert json.loads((base / "2026-12-14" / "published.json").read_text())["removed_at"]
+    md, _ = ir.daily(base, DAY, snap, None)
+    assert "| 2026-12-14 | 개발 일지 | - | 내림 |" in md  # 그날은 내림으로 한 번
+
+    nxt = DAY + timedelta(days=1)
+    asked.clear()
+    snap2 = ir.take(nxt, ir.merge_media(ir.recent_posts(base, nxt), media, nxt),
+                    lambda p: asked.append(p["media_id"]) or _metrics(2), dict)
+    assert asked == ["d12", "b13"] and "gone" not in snap2["posts"]["d14"]  # 다시 부르지도 표시하지도 않는다
+    md2, slack2 = ir.daily(base, nxt, snap2, snap)
+    assert "내림" not in md2 and "내림" not in slack2
+
+
+def test_take_turns_gone_fetch_into_removed(base):
+    snap = ir.take(DAY, ir.recent_posts(base, DAY), lambda p: {"gone": True} if p["media_id"] == "b13"
+                   else _metrics(1), dict)
+    assert snap["posts"]["b13"] == {**snap["posts"]["b13"], "removed": True, "gone": True}
+    assert "error" not in snap["posts"]["b13"]
+
+
+def _write_snap(base, snap):
+    (base / "insights").mkdir(exist_ok=True)
+    (base / "insights" / f"{snap['date']}.json").write_text(json.dumps(snap))
+
+
+def test_previous_uses_latest_earlier_snapshot_and_reports_gap(base):
+    assert ir.previous(base, DAY) is None
+    old = _snap(base, date(2026, 12, 12), {"d12": _metrics(100)})
+    _write_snap(base, old)
+    _write_snap(base, _snap(base, DAY, {"d12": _metrics(999), "b13": _metrics(1)}))  # 오늘 것은 기준이 아니다
+    prev = ir.previous(base, DAY)
+    assert prev["date"] == "2026-12-12"
+    snap = _snap(base, DAY, {"d12": _metrics(150), "b13": _metrics(40)})
+    md, _ = ir.daily(base, DAY, snap, prev)
+    assert "가장 많이 늘어난 게시물(12-12 이후)" in md and "150 (+50)" in md
+    assert "전날 스냅숏이 없어" not in md and "직전 스냅숏이 없어" not in md
+
+
+def test_no_live_posts_with_previous_snapshot_is_not_called_missing(base):
+    removed = {"d12": {"gone": True}, "b13": {"gone": True}}
+    prev = _snap(base, date(2026, 12, 14), removed)
+    snap = _snap(base, DAY, removed)
+    md, _ = ir.daily(base, DAY, snap, prev)
+    assert "직전 스냅숏이 없어" not in md and "값을 받은 게시물이 없어 증가분이 없다(기준 스냅숏 2026-12-14)" in md
+
+
+def test_main_today_lists_account_media_saves_snapshot_and_counts_from_previous(base, monkeypatch, capsys):
+    today = datetime.now(ir.KST).date()
+    _post(base, (today - timedelta(days=1)).isoformat(), "devlog", "dy", f"{today - timedelta(days=1)}T10:00:00+00:00")
+    ts = f"{today - timedelta(days=1)}T10:00:00+0000"
+    user_ts = f"{today}T00:00:00+0000"
+
+    def handler(request):
+        url = str(request.url)
+        if url.endswith("/me?fields=id"):
+            return httpx.Response(200, json={"id": "1"})
+        if "/17841/media" in url:
+            return httpx.Response(200, json={"data": [_media("u1", user_ts, "REELS", "VIDEO"),
+                                                      _media("dy", ts, "REELS", "VIDEO")]})
+        if "/17841/insights" in url:
+            return httpx.Response(200, json={"data": [{"name": "profile_views", "total_value": {"value": 3}}]})
+        if "/17841" in url:
+            return httpx.Response(200, json={"followers_count": 5})
+        views = {"u1": 70, "dy": 30}[request.url.path.split("/")[2]]
+        return httpx.Response(200, json={"data": [{"name": "views", "values": [{"value": views}]}]})
+
+    real = httpx.Client
+    monkeypatch.setattr(ir.httpx, "Client", lambda **kw: real(transport=httpx.MockTransport(handler)))
+    monkeypatch.setattr(ir, "load_config", lambda: CFG)
+    monkeypatch.setattr(ir.tokenage, "check", lambda *a: None)
+    prev = {"date": (today - timedelta(days=2)).isoformat(), "account": {},
+            "posts": {"dy": {"date": "x", "kind": "devlog", "removed": False, "metrics": {"views": 10}}}}
+    _write_snap(base, prev)
+    assert ir.main(["--dry-run", "--base", str(base)]) == 0
+    snap = json.loads((base / "insights" / f"{today}.json").read_text())
+    assert snap["posts"]["u1"]["kind"] == "reel" and snap["posts"]["u1"]["metrics"]["views"] == 70
+    assert snap["posts"]["dy"]["metrics"]["views"] == 30
+    out = capsys.readouterr().out
+    assert "릴스" in out and "조회 30 (+20)" in out and "SECRET" not in out

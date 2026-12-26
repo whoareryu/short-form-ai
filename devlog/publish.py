@@ -35,6 +35,20 @@ class PublishError(RuntimeError):
     pass
 
 
+class MediaGone(PublishError):
+    """게시물이 계정에 없다(내렸거나 지웠다). 다시 부르지 않는다."""
+
+
+def is_gone(res: httpx.Response) -> bool:
+    """400 code=100 '... does not exist'. 같은 code=100이어도 지표 이름 오류는 아니다."""
+    try:
+        err = res.json()["error"]
+    except (ValueError, KeyError, TypeError):
+        return False
+    return (res.status_code == 400 and isinstance(err, dict) and err.get("code") == 100
+            and "does not exist" in str(err.get("message", "")))
+
+
 def graph_error(res: httpx.Response) -> str:
     """Graph 오류 응답에서 error.code와 error.message(200자)만 남긴다. 본문 원문(추적 id·요청 값)은 싣지 않는다."""
     try:
@@ -117,13 +131,14 @@ def check_token(cfg: Config, client: httpx.Client) -> None:
 def fetch_insights(cfg: Config, client: httpx.Client, media_id: str) -> dict | None:
     """게시물의 조회수·도달·평균 시청 시간·건너뛴 비율. 넓은 요청이 실패하면 views,reach만 다시 부른다.
 
-    값이 아직 없으면(빈 data) 또는 views가 없으면 None.
+    값이 아직 없으면(빈 data) 또는 views가 없으면 None. 게시물이 없어졌으면 MediaGone.
     """
     res = _get_insights(cfg, client, media_id, METRICS)
     if res.status_code != 200:
         res = _get_insights(cfg, client, media_id, BASIC_METRICS)
     if res.status_code != 200:
-        raise PublishError(f"인사이트 불러오기 실패{graph_error(res)}")
+        error = MediaGone if is_gone(res) else PublishError
+        raise error(f"인사이트 불러오기 실패{graph_error(res)}")
     found = {}
     for item in res.json().get("data", []):
         values = item.get("values") or [{}]
