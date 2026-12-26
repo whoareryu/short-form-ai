@@ -7,6 +7,7 @@ import { LogoMark } from "@/components/Logo";
 import { WorkPage, WorkScene } from "@/components/WorkScene";
 import { LOGIN_ERRORS, loginUrl, type Provider } from "@/lib/auth";
 import { SERVICE_NAME } from "@/lib/brand";
+import { SiteFooter } from "@/components/landing/SiteFooter";
 
 /** 구글 브랜드 가이드: 흰 바탕, #747775 테두리, #1F1F1F 글자, 공식 G 로고. */
 function GoogleMark() {
@@ -115,6 +116,7 @@ export function LoginScreen({ error, next }: { error?: string; next: string }) {
           </p>
         </section>
       </WorkScene>
+      <SiteFooter />
     </WorkPage>
   );
 }

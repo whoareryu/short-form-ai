@@ -124,7 +124,7 @@ export function CategoryScreen({ c }: { c: Category }) {
         </section>
         )}
       </main>
-      <SiteFooter />
+      <SiteFooter credits={c.clips.length > 0} />
     </>
   );
 }

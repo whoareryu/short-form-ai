@@ -14,6 +14,7 @@ import { loadMe, useMe } from "@/lib/auth";
 import { completeUpload, createPhotoProject, projectLimitMessage, uploadToStorage } from "@/lib/editing";
 import { PHOTO_STEPS } from "@/lib/flow";
 import { bytes } from "@/lib/format";
+import { SiteFooter } from "@/components/landing/SiteFooter";
 
 type Photo = { file: File; url: string };
 type View = { k: "idle" } | { k: "uploading"; pct: number } | { k: "error"; message: string };
@@ -364,6 +365,7 @@ export function PhotoPromoScreen() {
           </form>
         </section>
       </main>
+      <SiteFooter />
       {needLogin && (
         <LoginRequiredDialog
           message="로그인 후 사진을 올릴 수 있어요. 쓴 설명은 남지만 사진은 로그인한 뒤 다시 골라 주세요."

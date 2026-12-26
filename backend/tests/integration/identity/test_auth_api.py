@@ -68,6 +68,19 @@ def test_login_flow_sets_session_and_me(client):
     assert me.json()["provider"] == "google" and me.json()["name"] == "구글" and me.json()["email"] == SAME
 
 
+@pytest.mark.parametrize("code, expected", [("g", True), ("k", False), ("n", False)])
+def test_me_tells_whether_admin(client, providers, monkeypatch, code, expected):
+    # 관리자 판정은 ADMIN_EMAILS와 같다(대소문자·공백 무시, 이메일 없는 계정은 아니다). 목록 자체는 내보내지 않는다
+    monkeypatch.setattr(get_settings(), "admin_emails", " Same@Example.com ")
+    providers[Provider.KAKAO].profiles["k"] = ProviderProfile(subject="777", email="member@example.com", name=None)
+    providers[Provider.KAKAO].profiles["n"] = ProviderProfile(subject="778", email=None, name=None)
+    provider = "google" if code == "g" else "kakao"
+    finish(client, provider, code, start(client, provider))
+    me = client.get(f"{AUTH}/me")
+    assert me.status_code == 200 and me.json()["is_admin"] is expected
+    assert "admin_emails" not in me.text and "Same@Example.com" not in me.text
+
+
 def test_logout_ends_session(client):
     finish(client, "kakao", "k", start(client, "kakao"))
     token = client.cookies.get(SESSION_COOKIE)
