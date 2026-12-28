@@ -1,4 +1,4 @@
-FROM python:3.12-slim
+FROM python:3.15-slim
 WORKDIR /app
 # 마이그레이션 직전 백업(scripts/start.sh)에 운영 Postgres 16과 맞는 pg_dump를 넣는다(PGDG 저장소)
 RUN apt-get update \
