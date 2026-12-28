@@ -60,26 +60,26 @@
 <!-- progress:start -->
 ## 진행 현황
 
-2026-12-01에 시작해 2026-12-21 기준 21일째, 머지된 PR 171개.
+2026-12-01에 시작해 2026-12-28 기준 28일째, 머지된 PR 220개.
 
-최근 7일(2026-12-15 ~ 2026-12-21) 머지된 PR 154개:
+최근 7일(2026-12-22 ~ 2026-12-28) 머지된 PR 29개:
 
-- [#174](https://github.com/whoareryu/short-form-ai/pull/174) feat\(devlog\): 전후 비교 릴스에 Sohee 내레이션과 배경음악 덕킹
-- [#173](https://github.com/whoareryu/short-form-ai/pull/173) feat\(instagram\): 키워드마다 다른 자동 응답 문구
-- [#172](https://github.com/whoareryu/short-form-ai/pull/172) fix\(devlog\): 카드뉴스 01·02 해시태그에 \#개발일지 넣기
-- [#171](https://github.com/whoareryu/short-form-ai/pull/171) fix\(frontend\): 약관 AI 음성 표기를 Qwen3-TTS로 맞춤
-- [#170](https://github.com/whoareryu/short-form-ai/pull/170) fix\(worker\): Qwen 음성 대체·시드 고정과 설명 릴스 reel-02~04 판정 통과
-- [#168](https://github.com/whoareryu/short-form-ai/pull/168) feat\(worker\): AI 음성 엔진을 Qwen3-TTS Sohee로 바꾸기
-- [#167](https://github.com/whoareryu/short-form-ai/pull/167) feat\(devlog\): 카드뉴스 캐러셀 게시 함수와 CLI
-- [#166](https://github.com/whoareryu/short-form-ai/pull/166) fix\(devlog\): 전후 비교 곡 테스트·크레딧을 새 배경음악 목록 구조에 맞춤
-- [#165](https://github.com/whoareryu/short-form-ai/pull/165) feat\(worker\): 서비스 배경음악 8곡 추가와 프로젝트별 돌려 쓰기, CC BY 출처 끝 카드 표기
-- [#164](https://github.com/whoareryu/short-form-ai/pull/164) feat\(devlog\): 전후 비교 릴스를 영상 자체를 즐기게 다시 짜기, 남산 타임랩스 4K 원본
-- [#163](https://github.com/whoareryu/short-form-ai/pull/163) docs: 인스타 계정 표기를 @cutpick.ai로 정리
-- [#162](https://github.com/whoareryu/short-form-ai/pull/162) feat\(devlog\): 매일 설명 릴스 루틴 — 주제 고르기·사실 대조·06:00 사용자 타이머
-- [#161](https://github.com/whoareryu/short-form-ai/pull/161) feat\(devlog\): 설명 릴스·카드뉴스 구석에 마스코트 싹둑이와 겹침 판정
-- [#160](https://github.com/whoareryu/short-form-ai/pull/160) feat\(devlog\): 마스코트 싹둑이 확정, 색을 로고 노랑·은색 날로
-- [#159](https://github.com/whoareryu/short-form-ai/pull/159) feat\(devlog\): 카드뉴스 4:5와 마스코트 시안 생성기
-- 그 밖에 139개
+- [#234](https://github.com/whoareryu/short-form-ai/pull/234) feat\(reels\): 릴스 자막 배치 가이드\(안전 영역\) 적용
+- [#233](https://github.com/whoareryu/short-form-ai/pull/233) feat\(frontend\): 내 작업 목록에 종류와 결과 수 표시
+- [#232](https://github.com/whoareryu/short-form-ai/pull/232) feat\(frontend\): 디자인 개편 PR-B 첫 화면\(전체 화면 히어로, 용도 카드, 쇼케이스, 밝은 기능 구간, 질문\)
+- [#231](https://github.com/whoareryu/short-form-ai/pull/231) feat\(backend\): 작업 목록 응답에 종류\(kind\)와 결과 수\(shorts\_count\)
+- [#230](https://github.com/whoareryu/short-form-ai/pull/230) feat\(frontend\): 디자인 개편 PR-C 카테고리 네 화면\(큰 카드, 이름 통일, 결과 예시\)
+- [#229](https://github.com/whoareryu/short-form-ai/pull/229) feat\(frontend\): 내 작업 목록 화면\(/projects\)과 닉네임 메뉴 \[내 작업\]
+- [#228](https://github.com/whoareryu/short-form-ai/pull/228) feat\(frontend\): 디자인 개편 PR-A 기반\(밝은 노랑, 한글 제목체, 헤더·푸터, 로고 인트로\)
+- [#227](https://github.com/whoareryu/short-form-ai/pull/227) docs\(plans\): 사이트 디자인 개편 계획\(승인 대기\)
+- [#226](https://github.com/whoareryu/short-form-ai/pull/226) feat: 관리자 닉네임 메뉴에 대시보드 링크, 비관리자에게 관리자 화면 숨김
+- [#225](https://github.com/whoareryu/short-form-ai/pull/225) fix\(devlog\): 인스타 인사이트가 계정의 실제 게시물을 모으도록
+- [#224](https://github.com/whoareryu/short-form-ai/pull/224) chore\(admin\): 기획 현황·에이전트 맵 데이터를 12-27 상태로 갱신
+- [#223](https://github.com/whoareryu/short-form-ai/pull/223) docs: 실제 상태와 어긋난 계획·검증·운영 준비 문서 바로잡기
+- [#222](https://github.com/whoareryu/short-form-ai/pull/222) feat\(studio\): 기획 생성이 주간 보고 제안\(suggest\)을 읽음
+- [#220](https://github.com/whoareryu/short-form-ai/pull/220) docs: 탈퇴 때 AI 개선 자료가 지워지는지 코드로 확인한 기록
+- [#219](https://github.com/whoareryu/short-form-ai/pull/219) feat: 숏폼 편집 규칙을 릴스 기준으로 보강하고 첫 화면 카드 교체
+- 그 밖에 14개
 
 이 영역은 `harness/tools/update_readme_progress.py`가 매주 채운다(`.github/workflows/readme-weekly.yml`).
 <!-- progress:end -->
