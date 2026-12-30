@@ -116,6 +116,6 @@
 
 인증: `--auth api_key`는 서비스와 같은 경로(`--bare`, `ANTHROPIC_API_KEY`), `--auth login`은 구독 로그인(주 1회 `harness/tools/llm_eval_weekly.sh`, 타이머 `harness/deploy/cutpick-llm-eval-weekly.*`, 설치는 사람). 말 판정의 기본 경로는 로컬(Ollama)이라 GPU 잠금 안에서 돈다.
 
-프롬프트 해시 검사: `scripts/check.sh`가 `worker/.venv/bin/python -m harness.checks.llm_prompt_check`를 돌린다. 두 단계의 프롬프트·사용자 메시지 틀·기본 경로·기본 모델의 sha256(`harness/tools/evalkit/llmprompt.py`)마다 `harness/evalsets/llm/records.jsonl`에 `pass`나 `baseline` 기록이 있어야 통과한다. 기준선 전에는 `llm_eval record-pending --reason "..."`(사람 승인)으로 적은 `pending_baseline`도 받지만, 그 단계에 기준선 기록이 생기면 받지 않는다.
+프롬프트 해시 검사: `scripts/check.sh`가 `worker/.venv/bin/python -m harness.checks.llm_prompt_check`를 돌린다. 두 단계의 프롬프트·사용자 메시지 틀·기본 경로·기본 모델·로컬 LLM 요청 본문(temperature·num_ctx 등, 소스를 읽기만 한다)의 sha256(`harness/tools/evalkit/llmprompt.py`)마다 `harness/evalsets/llm/records.jsonl`에 `pass`나 `baseline` 기록이 있어야 통과한다. 그 줄의 세트 sha256이 `harness/evalsets/llm/cases.json`과 같고 목록과 기록 모두 그 단계의 검수 완료 사례가 40개 이상이어야 친다(손으로 쓴 줄로 통과하지 못하게). run 뒤 사례 세트가 바뀌면 `score --record`는 경고하고 기록하지 않는다. 기준선 전에는 사람이 직접 실행한 `llm_eval record-pending --by "이름" --reason "..."`의 `pending_baseline`도 받지만(에이전트는 실행하지 않는다), 그 단계에 기준선 기록이 생기면 받지 않는다.
 
 테스트: `harness/tests/test_llm_eval.py`(가짜 실행기로 지표 값·끝 코드·재채점·로그인 명령·검수 제외), `harness/tests/test_llm_prompt_check.py`(한 글자 바꾸면 실패).

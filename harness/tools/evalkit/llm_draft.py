@@ -102,7 +102,18 @@ def main(argv: list[str] | None = None, run=subprocess.run) -> int:
     ap.add_argument("--force", action="store_true", help="검수한 절도 덮는다")
     args = ap.parse_args(argv)
     only = {i.strip() for i in args.only.split(",")} if args.only else None
-    os.environ["CUTPICK_LLM_MODEL"] = args.model  # run_claude가 읽는다(이 프로세스 안에서만)
+    before = os.environ.get("CUTPICK_LLM_MODEL")
+    os.environ["CUTPICK_LLM_MODEL"] = args.model  # run_claude가 읽는다. 끝나면 되돌린다
+    try:
+        return _draft_all(args, only, run)
+    finally:
+        if before is None:
+            os.environ.pop("CUTPICK_LLM_MODEL", None)
+        else:
+            os.environ["CUTPICK_LLM_MODEL"] = before
+
+
+def _draft_all(args, only, run) -> int:
     failed = 0
     for case in llmcase.load_cases(args.cases):
         if only and case["id"] not in only:

@@ -3,7 +3,7 @@
     worker/.venv/bin/python -m harness.tools.evalkit.llm_eval run <사례 폴더> <결과 폴더> [--task split|speech]
         [--only a01,a02] [--auth api_key|login] [--repeat 3] [--baseline] [--record harness/evalsets/llm/records.jsonl]
     worker/.venv/bin/python -m harness.tools.evalkit.llm_eval score <사례 폴더> <결과 폴더> [--record ...]
-    worker/.venv/bin/python -m harness.tools.evalkit.llm_eval record-pending --reason "..." [--record ...]
+    worker/.venv/bin/python -m harness.tools.evalkit.llm_eval record-pending --by "사람 이름" --reason "..." [--record ...]
 
 run: 검수 완료(expect 절이 confirmed·reviewed) 사례마다 실제 작업자 단계(`split_shorts_noted`, `judge_speech`)를 부르고
 호출마다 원응답(claude -p 봉투 stdout, 로컬 LLM 답)을 <결과>/raw/<단계>/<사례>.r<n>.json에 저장한 뒤 score와 같은
@@ -13,7 +13,8 @@ run: 검수 완료(expect 절이 confirmed·reviewed) 사례마다 실제 작업
   격리 플래그와 로그인 자식 환경으로 바꿔 실행한다. 손님 동의 사례(consented)가 섞여 있으면 거절한다(약관 확인 전).
 score: 저장한 원응답만으로 다시 채점한다(모델을 부르지 않는다). 원응답을 같은 작업자 함수에 다시 넣으므로 보정·검사 규칙을
 바꾼 뒤의 결과가 나온다. 재시도가 필요한데 저장된 두 번째 응답이 없으면 그 사례는 규칙 실패다.
-record-pending: 기준선(사례 40개 검수) 전에 지금 프롬프트 해시를 "기준선 전(평가 대기)"으로 적는다. 사람 승인이 필요하고,
+record-pending: 기준선(사례 40개 검수) 전에 지금 프롬프트 해시를 "기준선 전(평가 대기)"으로 적는다. 사람이 직접 실행·승인한다
+(에이전트는 실행하지 않는다, 승인한 사람 이름 --by가 기록에 남는다),
 기준선 기록이 생긴 단계에는 해시 검사(harness/checks/llm_prompt_check.py)가 이 기록을 받지 않는다.
 
 끝 코드는 evalkit과 같다: 판정한 기준이 하나라도 실패면 1, 판정한 기준이 없으면 2, 아니면 0.
@@ -63,9 +64,15 @@ _current = threading.local()  # 지금 스레드의 Recorder(로컬 LLM 호출�
 # --- 호출 기록과 재생 ---
 
 def _login_isolation() -> list[str]:
-    """로그인 경로의 격리 플래그(`--bare` 자리에 들어갈 것). 작업자 build_command에서 그대로 뽑는다."""
+    """로그인 경로의 격리 플래그(`--bare` 자리에 들어갈 것). 작업자 build_command(login=True)에서 키 경로 명령에 없는
+    항목을 그대로 뽑는다. 못 찾거나 `--bare`가 남으면 실행하지 않는다."""
     key, login = claude_cli.build_command("S", "M", "B"), claude_cli.build_command("S", "M", "B", login=True)
-    return login[2:len(login) - (len(key) - 3)]
+    start = key.index("--bare")
+    end = login.index(key[start + 1])  # --bare 다음 항목(입출력 형식)이 다시 나오는 곳
+    flags = login[start:end]
+    if not flags or "--bare" in login or "--safe-mode" not in flags:
+        raise LlmError("작업자 로그인 격리 플래그를 찾지 못했다(claude_cli.build_command가 바뀌었다)")
+    return flags
 
 
 class Recorder:
@@ -451,6 +458,10 @@ def score(cases_dir: Path, results: Path, *, records: Path | None = None, baseli
     cases = llmcase.load_cases(cases_dir)
     history = read_records(records or RECORDS)
     rows, metrics = [], {}
+    if records is not None and llmcase.set_sha256(cases) != meta["set_sha256"]:
+        print("경고: run 뒤 사례 세트가 바뀌어(세트 sha256 다름) 기록하지 않는다. 바뀐 세트로 run을 다시 돌린다",
+              file=sys.stderr)
+        records = None
     for task in meta["tasks"]:
         kept, skipped = _reviewed_cases(cases, task)
         if skipped:
@@ -480,10 +491,12 @@ def score(cases_dir: Path, results: Path, *, records: Path | None = None, baseli
     return rows, metrics, exit_code(rows)
 
 
-def record_pending(records: Path, reason: str, task_names: list[str] = llmprompt.TASKS) -> list[dict]:
-    """기준선 전 해시를 "평가 대기"로 적는다. 기준선이 이미 있는 단계는 거절한다."""
+def record_pending(records: Path, reason: str, by: str, task_names: list[str] = llmprompt.TASKS) -> list[dict]:
+    """기준선 전 해시를 "평가 대기"로 적는다(사람이 직접 실행한다). 기준선이 이미 있는 단계는 거절한다."""
     if not reason.strip():
-        raise ValueError("--reason에 왜 평가 없이 적는지(누가 승인했는지) 쓴다")
+        raise ValueError("--reason에 왜 평가 없이 적는지 쓴다")
+    if not by.strip():
+        raise ValueError("--by에 승인한 사람 이름을 쓴다")
     history = read_records(records)
     blocked = [t for t in task_names if latest(history, t, "baseline")]
     if blocked:
@@ -491,7 +504,7 @@ def record_pending(records: Path, reason: str, task_names: list[str] = llmprompt
     out = []
     for task in task_names:
         entry = {"date": date.today().isoformat(), "task": task, "status": "pending_baseline",
-                 "prompt_sha256": llmprompt.prompt_sha256(task), "note": reason.strip()}
+                 "prompt_sha256": llmprompt.prompt_sha256(task), "note": reason.strip(), "by": by.strip()}
         append_record(records, entry)
         out.append(entry)
     return out
@@ -513,13 +526,14 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--auth", choices=("api_key", "login"), default="api_key")
     r.add_argument("--repeat", type=int, default=1, help="사례마다 반복 수(기준선 3, 평소 1)")
     r.add_argument("--workers", type=int, default=4)
-    pe = sub.add_parser("record-pending", help="기준선 전 지금 프롬프트 해시를 평가 대기로 적는다(사람 승인)")
+    pe = sub.add_parser("record-pending", help="기준선 전 지금 프롬프트 해시를 평가 대기로 적는다(사람이 직접 실행)")
+    pe.add_argument("--by", required=True, help="승인한 사람 이름")
     pe.add_argument("--reason", required=True)
     pe.add_argument("--record", type=Path, default=RECORDS)
     args = ap.parse_args(argv)
     try:
         if args.cmd == "record-pending":
-            for e in record_pending(args.record, args.reason):
+            for e in record_pending(args.record, args.reason, args.by):
                 print(f"{e['task']}: {e['prompt_sha256']} 평가 대기로 적었다")
             return 0
         if args.cmd == "run":

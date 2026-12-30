@@ -172,6 +172,7 @@ def test_draft_uses_own_prompt_and_login_not_eval_prompt(tmp_path):
         assert prompt not in call["system"] and call["system"] not in prompt
     assert "--bare" not in call["command"] and "ANTHROPIC_API_KEY" not in call["env"]  # 구독 로그인
     assert call["command"][call["command"].index("--model") + 1] == "opus"
+    assert "CUTPICK_LLM_MODEL" not in os.environ  # 초안 모델 지정을 되돌렸다
     case = json.loads((cases / "a01.json").read_text(encoding="utf-8"))
     split = case["expect"]["split"]
     assert split["good"] == [{"from": "s0", "to": "s1"}]  # 거꾸로 된·없는 id 구간은 버린다
@@ -377,6 +378,9 @@ def test_login_mode_rewrites_command_and_env(tmp_path, monkeypatch):
     model = command[command.index("--model") + 1]
     budget = command[command.index("--max-budget-usd") + 1]
     assert command == build_command(fake.calls[0]["system"], model, budget, login=True)
+    assert "--bare" not in command
+    i = command.index("--safe-mode")  # 격리 플래그가 실제로 들어갔다
+    assert command[i:i + 4] == ["--safe-mode", "--setting-sources", "", "--disable-slash-commands"]
     assert "ANTHROPIC_API_KEY" not in fake.calls[0]["env"]
     assert "ANTHROPIC_API_KEY" not in os.environ  # 자리 값을 치웠다
 
@@ -409,6 +413,13 @@ def test_records_and_baseline_comparison(tmp_path):
     entry = llm_eval.read_records(records)[-1]
     assert entry["status"] == "baseline" and entry["prompt_sha256"] == llmprompt.prompt_sha256("split")
     assert entry["metrics"]["hook_machine_pass"] == 1.0
+
+    changed = tmp_path / "changed"  # run 뒤 사례 세트가 바뀌면 기록하지 않는다
+    llm_eval.run(cases, changed, ["split"], workers=1, run=FakeClaude(split=[SPLIT_CLEAN, SPLIT_CLEAN]))
+    write_case(cases, {**eval_case("c02"), "rights": "고친 메모"})
+    llm_eval.score(cases, changed, records=records, thresholds={"samples": 2})
+    assert len(llm_eval.read_records(records)) == 1
+    write_case(cases, eval_case("c02"))
 
     now = tmp_path / "now"
     llm_eval.run(cases, now, ["split"], workers=1, run=FakeClaude(split=[SPLIT_OK, SPLIT_CLEAN]))
