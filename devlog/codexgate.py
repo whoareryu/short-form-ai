@@ -17,6 +17,9 @@
   ocr(장면별 일치 점수), ocr_errors(오류 문구), dropped(실제로 뺀 근거 없는 지적), rejudged(다시 받은 횟수)).
   통과하면 항목 폴더에 codex.json(그 영상·캡션 sha256)을 남긴다.
 - 예전 방식(배경음악)으로 만든 편은 고칠 수 있는 종류면 판정 전에 새 방식으로 다시 만든다(그 밖은 소리 칸에 '알 수 없음').
+- 두 번째 검토자(2026-12-31 사용자 결정, devlog/geminigate.py): codex·OCR이 통과한 판에만 같은 질문을 Gemini 무료
+  등급에 묻는다. 불합격이면 needs_human 실패(고치지 않고 사람이 본다), 키 없음·오류·한도 초과는 건너뜀(codex 판정대로).
+  결과는 그 줄의 gemini 칸(status pass|fail|skipped, model, issues 또는 reason), codex.json의 gemini.
 """
 
 import glob
@@ -38,6 +41,7 @@ from render import sfx
 from render.overlays import _font
 
 LOG = "codex.jsonl"
+SHEET_DIR_PREFIX = "cutpick-review-"  # 접촉 시트 임시 폴더. 두 번째 검토(Gemini)는 이 폴더의 시트만 보낸다
 MARK = "codex.json"
 MAX_ROUNDS = 3
 TIMEOUT = 900  # 초. codex 한 번 판정
@@ -114,12 +118,18 @@ class CodexError(RuntimeError):
     """codex를 찾지 못하거나 실행·응답이 잘못됐다(올리지 않는다)."""
 
 
+class SecondSkip(RuntimeError):
+    """두 번째 검토(Gemini)를 하지 못했다(오류·한도 초과·모델 사용 불가·보내면 안 되는 자료). 건너뜀으로 기록하고
+    게시 판정은 codex 결과대로 간다."""
+
+
 @dataclass
 class Verdict:
     passed: bool
     issues: list[str]  # 지적(OCR 불일치 포함). 근거 없는 지적은 review가 뺐을 때만 빠진다
     error: str | None = None
     groundless: list[str] = field(default_factory=list)  # issues 가운데 근거 없는 '오탈자·대본 불일치' 지적
+    needs_human: bool = False  # codex는 통과했지만 두 번째 검토(Gemini)가 불합격: 자동 게시를 막고 사람이 본다
 
 
 def find_codex(home: Path | None = None) -> Path | None:
@@ -263,12 +273,7 @@ def judge_with_codex(sheet: Path, texts: dict, audio: dict, kind: str, codex: Pa
     codex = codex or find_codex()
     if codex is None:
         raise CodexError("codex를 찾지 못했다(CUTPICK_CODEX 또는 ~/" + CODEX_GLOB + ")")
-
-    def block(data) -> str:
-        return json.dumps(data, ensure_ascii=False, indent=1).replace("<", "\\u003c")
-
-    prompt = PROMPT.format(kind=kind, texts=block(texts), audio=block(audio), mismatch=MISMATCH,
-                           note=REJUDGE_NOTE.format(dropped=block(list(note))) if note else "")
+    prompt = prompt_for(texts, audio, kind, note)
     with tempfile.TemporaryDirectory(prefix="cutpick-codex-") as tmp:
         work = Path(tmp)
         schema, answer = work / "schema.json", work / "answer.json"
@@ -285,11 +290,42 @@ def judge_with_codex(sheet: Path, texts: dict, audio: dict, kind: str, codex: Pa
             data = json.loads(answer.read_text(encoding="utf-8"))
         except (OSError, ValueError) as e:
             raise CodexError(f"codex 응답을 읽지 못했다: {e}") from None
-    if not (isinstance(data, dict) and isinstance(data.get("pass"), bool) and isinstance(data.get("issues"), list)
-            and all(_valid_issue(i) for i in data["issues"])):
+    if not valid_answer(data):
         raise CodexError(f"codex 응답 형식이 틀렸다: {str(data)[:200]}")
+    return verdict_of(data)
+
+
+def prompt_for(texts: dict, audio: dict, kind: str, note: list[str] = ()) -> str:
+    """판정 질문(codex와 두 번째 검토자 Gemini가 같은 질문을 받는다)."""
+    def block(data) -> str:
+        return json.dumps(data, ensure_ascii=False, indent=1).replace("<", "\\u003c")
+
+    return PROMPT.format(kind=kind, texts=block(texts), audio=block(audio), mismatch=MISMATCH,
+                         note=REJUDGE_NOTE.format(dropped=block(list(note))) if note else "")
+
+
+def valid_answer(data) -> bool:
+    return (isinstance(data, dict) and isinstance(data.get("pass"), bool) and isinstance(data.get("issues"), list)
+            and all(_valid_issue(i) for i in data["issues"]))
+
+
+def verdict_of(data: dict) -> Verdict:
     return Verdict(data["pass"], [issue_line(i) for i in data["issues"]],
                    groundless=[issue_line(i) for i in data["issues"] if groundless(i)])
+
+
+def judged(judge: "Judge", sheet: Path, texts: dict, audio: dict, kind: str) -> tuple[Verdict, int, list[str]]:
+    """판정 하나. 근거 없는 글자 지적으로 실패하면 한 번 다시 받고, 그래도 남으면 그 지적만 뺀다.
+    (판정, 다시 받은 횟수, 뺀 지적)."""
+    verdict, rejudged, dropped = judge(sheet, texts, audio, kind), 0, []
+    if not verdict.passed and verdict.groundless:  # 근거 없는 글자 지적: 한 번만 다시 받는다
+        rejudged = 1
+        verdict = judge(sheet, texts, audio, kind, note=verdict.groundless)
+    if not verdict.passed and verdict.groundless:  # 그래도 남으면 그 지적만 빼고, 남은 지적이 있으면 실패
+        rest = [i for i in verdict.issues if i not in verdict.groundless]
+        dropped = verdict.groundless
+        verdict = Verdict(not rest, rest)
+    return verdict, rejudged, dropped
 
 
 def kind_of(folder: Path, kind: str) -> str:
@@ -375,10 +411,11 @@ Fixer = Callable[[list[str]], None]
 
 def review(folder: Path, video: str, kind: str, base: Path, *, judge: Judge = judge_with_codex,
            fixer: Fixer | None = None, variants_dir: Path | None = None, now: Callable[[], datetime] | None = None,
-           rounds: int = MAX_ROUNDS) -> Verdict:
+           rounds: int = MAX_ROUNDS, second: Judge | None = None) -> Verdict:
     """판정(OCR 대조 + codex, 근거 없는 글자 지적은 한 번 다시 받기) → (통과 못 하고 고칠 수 있으면) 고치기 →
     다시 판정, 최대 rounds번. 마지막 판정을 돌려준다. codex 오류(CodexError)·OCR 오류(OcrError)와 고치다 난 오류는
-    error를 채운 실패로 돌려준다(올리지 않는다)."""
+    error를 채운 실패로 돌려준다(올리지 않는다). second는 두 번째 검토자(devlog.geminigate, None이면 키 없음으로
+    건너뜀): codex·OCR이 통과한 판에만 같은 질문을 묻고, 불합격이면 needs_human 실패(고치지 않는다), 오류면 건너뜀."""
     now = now or (lambda: datetime.now(timezone.utc))
     verdict = Verdict(False, [], "판정하지 않았다")
     try:
@@ -393,7 +430,7 @@ def review(folder: Path, video: str, kind: str, base: Path, *, judge: Judge = ju
         path = folder / video
         row = {"at": now().isoformat(timespec="seconds"), "kind": kind, "folder": folder.name, "round": n,
                "video_sha256": sha256(path), "caption_sha256": sha256(folder / "caption.txt")}
-        extra = {"ocr": None, "ocr_errors": [], "dropped": [], "rejudged": 0}
+        extra = {"ocr": None, "ocr_errors": [], "dropped": [], "rejudged": 0, "gemini": None}
         try:
             texts = texts_for(folder, video, kind, variants_dir)
             fades = fades_for(folder, kind, variants_dir)
@@ -402,20 +439,18 @@ def review(folder: Path, video: str, kind: str, base: Path, *, judge: Judge = ju
             extra["ocr_errors"] = [{"at": t, "line": line} for t, line in ocr.errors]
             if ocr.scenes:  # 일치 여부만 보여 준다(OCR이 잘못 읽은 글자를 codex가 오탈자 증거로 옮겨 적지 않게)
                 texts["ocr_check"] = [{"scene": c.scene, "text": c.expected, "match": c.ok} for c in ocr.scenes]
-            with tempfile.TemporaryDirectory(prefix="cutpick-review-") as tmp:
+            with tempfile.TemporaryDirectory(prefix=SHEET_DIR_PREFIX) as tmp:
                 sheet = contact_sheet(path, Path(tmp) / "sheet.jpg", fades, texts.get("timeline") or [])
                 audio = audio_facts(path, music_free(folder, kind), chosen_music(folder, kind))
-                verdict = judge(sheet, texts, audio, kind)
-                if not verdict.passed and verdict.groundless:  # 근거 없는 글자 지적: 한 번만 다시 받는다
-                    extra["rejudged"] = 1
-                    verdict = judge(sheet, texts, audio, kind, note=verdict.groundless)
-                if not verdict.passed and verdict.groundless:  # 그래도 남으면 그 지적만 빼고, 남은 지적이 있으면 실패
-                    rest = [i for i in verdict.issues if i not in verdict.groundless]
-                    extra["dropped"] = verdict.groundless
-                    verdict = Verdict(not rest, rest)
-            ocr_issues = ocrcheck.issues(ocr)
-            if ocr_issues:  # OCR 불일치·오류 화면은 그 자체로 실패다
-                verdict = Verdict(False, ocr_issues + verdict.issues, groundless=verdict.groundless)
+                verdict, extra["rejudged"], extra["dropped"] = judged(judge, sheet, texts, audio, kind)
+                ocr_issues = ocrcheck.issues(ocr)
+                if ocr_issues:  # OCR 불일치·오류 화면은 그 자체로 실패다
+                    verdict = Verdict(False, ocr_issues + verdict.issues, groundless=verdict.groundless)
+                if verdict.passed:  # 두 번째 검토는 codex·OCR이 통과한 판에만 묻는다(무료 한도 아끼기)
+                    extra["gemini"] = second_opinion(second, sheet, texts, audio, kind)
+                    if extra["gemini"]["status"] == "fail":  # codex 통과 + Gemini 불합격: 고치지 않고 사람이 본다
+                        verdict = Verdict(False, [f"[Gemini] {i}" for i in extra["gemini"]["issues"]],
+                                          "사람 확인 필요: codex는 통과, 두 번째 검토(Gemini) 불합격", needs_human=True)
         except (CodexError, ocrcheck.OcrError, OSError, ValueError, KeyError, subprocess.SubprocessError) as e:
             verdict = Verdict(False, [], f"{type(e).__name__}: {e}")
         _log(base, {**row, "source": texts_source(folder, kind), "pass": verdict.passed, "issues": verdict.issues,
@@ -431,9 +466,22 @@ def review(folder: Path, video: str, kind: str, base: Path, *, judge: Judge = ju
             break
     if verdict.passed:
         (folder / MARK).write_text(json.dumps({"pass": True, "rounds": n, "video_sha256": sha256(folder / video),
-                                               "caption_sha256": sha256(folder / "caption.txt")}) + "\n",
+                                               "caption_sha256": sha256(folder / "caption.txt"),
+                                               "gemini": (extra.get("gemini") or {}).get("status")}) + "\n",
                                    encoding="utf-8")
     return verdict
+
+
+def second_opinion(second: Judge | None, sheet: Path, texts: dict, audio: dict, kind: str) -> dict:
+    """두 번째 검토 결과 기록: status는 pass | fail | skipped. 건너뜀은 게시 판정을 바꾸지 않는다."""
+    if second is None:
+        return {"status": "skipped", "reason": "GEMINI_API_KEY가 없다"}
+    try:
+        verdict, rejudged, dropped = judged(second, sheet, texts, audio, kind)
+    except SecondSkip as e:
+        return {"status": "skipped", "model": getattr(second, "model", None), "reason": str(e)[:300]}
+    return {"status": "pass" if verdict.passed else "fail", "model": getattr(second, "model", None),
+            "issues": verdict.issues, "rejudged": rejudged, "dropped": dropped}
 
 
 def texts_source(folder: Path, kind: str) -> str | None:

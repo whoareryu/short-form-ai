@@ -511,6 +511,16 @@ def test_failed_review_blocks_devlog_and_notifies(tmp_path):
     assert not (tmp_path / post.POSTS).exists()
 
 
+def test_gemini_fail_after_codex_pass_blocks_as_needs_human(tmp_path):
+    folder = _devlog(tmp_path)
+    send, notes = Sender(), []
+    human = Reviews(codexgate.Verdict(False, ["[Gemini] [디자인] 템플릿 티"], "사람 확인 필요: codex는 통과, 두 번째 검토(Gemini) 불합격",
+                                      needs_human=True))
+    assert post.run(TODAY, tmp_path, send, review=human, notify=lambda t, b: notes.append((t, b))) == 1
+    assert send.calls == [] and folder.is_dir()
+    assert "사람 확인 필요" in notes[0][0] and "사람 확인 필요" in notes[0][1]
+
+
 def test_codex_error_blocks_queue_item_and_moves_it_to_failed(tmp_path):
     folder = _queue(tmp_path, source="promo-x")
     send, notes = Sender(), []

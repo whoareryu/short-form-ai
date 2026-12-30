@@ -3,7 +3,8 @@
 - devlog(19:00, 기본): 그날 개발 일지를 devlog.daily로 만든 뒤 바로 올린다(2026-12-11 사용자 결정).
 - beforeafter(12:00): 전후 비교 대기열에서 하나를 올린다.
 종류마다 그날 이미 올렸으면 아무것도 하지 않는다. 기록은 posts.json.
-올리기 직전 모든 종류를 codex로 교차검증한다(devlog/codexgate.py). 통과하지 못하면 올리지 않고 알린다(대기열 항목은
+올리기 직전 모든 종류를 codex로 교차검증하고, 통과하면 Gemini(무료 등급, devlog/geminigate.py)에 두 번째로 묻는다
+(불합격이면 사람 확인 필요로 막고, 키 없음·오류·한도 초과는 건너뜀). 통과하지 못하면 올리지 않고 알린다(대기열 항목은
 queue/failed/로). var-는 기존 gate.json 재확인을 먼저 하고 그 뒤에 교차검증한다.
 전후 비교 편(promo-·var-가 아닌 항목)은 워터마크가 없다고 확인한 원본이고 render 스펙이 있어야 교차검증으로 넘긴다.
 아니면 queue/failed/로 옮기고 알린다.
@@ -19,7 +20,7 @@ from pathlib import Path
 
 import httpx
 
-from devlog import ROOT, codexgate, daily, reelqueue, variantqueue
+from devlog import ROOT, codexgate, daily, geminigate, reelqueue, variantqueue
 from devlog.publish import PublishError, load_config, publish
 from devlog.sources import KST, watermark_free
 
@@ -35,7 +36,7 @@ def _send(folder: Path, video: str) -> str | None:
 def _review(folder: Path, video: str, kind: str, base: Path) -> codexgate.Verdict:
     k = codexgate.kind_of(folder, kind)
     return codexgate.review(folder, video, k, base, fixer=codexgate.default_fixer(folder, k),
-                            variants_dir=ROOT / "studio" / "data" / "variants")
+                            variants_dir=ROOT / "studio" / "data" / "variants", second=geminigate.judge_from_env())
 
 
 def _beforeafter_problem(folder: Path) -> str | None:
@@ -200,7 +201,8 @@ def run(today: date, base: Path, send: Callable[[Path, str], str | None] = _send
         why = verdict.error or "; ".join(verdict.issues[:5]) or "통과하지 못했다"
         where = f"{reelqueue.reject(folder)}로 옮김" if kind == "beforeafter" else "폴더는 그대로"
         print(f"게시 막음(교차검증): {folder.name}: {why}. {where}", file=sys.stderr)
-        notify("CutPick: 게시 전 교차검증 실패", f"{folder.name}: {why[:500]}. {where}. 기록 out/{codexgate.LOG}")
+        title = "CutPick: 사람 확인 필요(codex 통과, Gemini 불합격)" if verdict.needs_human else "CutPick: 게시 전 교차검증 실패"
+        notify(title, f"{folder.name}: {why[:500]}. {where}. 기록 out/{codexgate.LOG}")
         return 1
     try:
         media_id = send(folder, video)
