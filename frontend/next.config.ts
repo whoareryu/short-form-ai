@@ -1,8 +1,8 @@
 import type { NextConfig } from "next";
 
-// 전체 CSP. 2026-12-21부터 Report-Only로 위반만 브라우저 콘솔에 남기고, 2026-12-28에 강제로 바꾼다.
-// 강제 전환은 아래 이름 하나를 "Content-Security-Policy"로 바꾸면 된다(정책 설명은 docs/design/frontend-screens.md 8절).
-const CSP_HEADER = "Content-Security-Policy-Report-Only";
+// 전체 CSP. 2026-12-21부터 Report-Only로 위반을 지켜보다가 2026-12-28에 강제 적용했다.
+// 정책 설명은 docs/design/frontend-screens.md 8절.
+const CSP_HEADER = "Content-Security-Policy";
 
 // 화면이 부르는 백엔드(빌드 때 값). 영상·사진은 R2 presigned URL로 브라우저가 직접 올리고 받는다.
 const API_ORIGIN = new URL(process.env.NEXT_PUBLIC_API_BASE ?? "http://localhost:8000").origin;
