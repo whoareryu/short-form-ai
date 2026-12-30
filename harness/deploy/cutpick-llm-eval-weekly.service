@@ -1,0 +1,14 @@
+# LLM 단계 평가 세트 주 1회(구독 로그인, 게시·배포와 무관). 사용자 단위(sudo 없음): cp harness/deploy/cutpick-llm-eval-weekly.* ~/.config/systemd/user/
+# → systemctl --user daemon-reload → systemctl --user enable --now cutpick-llm-eval-weekly.timer
+# 로그: journalctl --user -u cutpick-llm-eval-weekly. 손으로 한 번: systemctl --user start cutpick-llm-eval-weekly
+# 끝 코드 1(기준 실패)·2(판정 없음)면 단위가 실패로 남는다. 결과 표는 로그와 <평가 폴더>/runs/<날짜>/score.json
+[Unit]
+Description=CutPick LLM 단계 평가 세트 주 1회
+After=network-online.target
+
+[Service]
+Type=oneshot
+Environment=PATH=/home/whoareryu/.local/bin:/usr/local/bin:/usr/bin:/bin
+WorkingDirectory=/home/whoareryu/srv/short-form
+ExecStart=/home/whoareryu/srv/short-form/harness/tools/llm_eval_weekly.sh
+TimeoutStartSec=3h

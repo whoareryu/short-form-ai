@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>LLM 평가 사례 검수</title>
+<style>
+  body { font: 14px/1.5 system-ui, sans-serif; margin: 0; display: grid; grid-template-columns: 200px 1fr; height: 100vh; color: #222; }
+  nav { border-right: 1px solid #ddd; overflow: auto; padding: 8px; }
+  nav button { display: block; width: 100%; text-align: left; margin: 2px 0; padding: 4px 6px; border: 1px solid #ddd; background: #fff; cursor: pointer; }
+  nav button.on { border-color: #222; }
+  main { overflow: auto; padding: 12px 16px; }
+  table { border-collapse: collapse; width: 100%; }
+  td, th { border-bottom: 1px solid #eee; padding: 3px 6px; vertical-align: top; }
+  tr.sel td { background: #e8e8e8; }
+  tr.good td:first-child { border-left: 4px solid #2a7a3a; }
+  tr.avoid td:first-child { border-right: 4px solid #a33; }
+  tr.good.avoid td:first-child { border-left: 4px solid #2a7a3a; }
+  .num { color: #777; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .bar { position: sticky; top: 0; background: #fff; padding: 8px 0; border-bottom: 1px solid #ddd; display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+  .spans li { margin: 2px 0; }
+  .msg { font-weight: 600; }
+  input[type=text] { width: 320px; }
+</style>
+</head>
+<body>
+<nav id="list"></nav>
+<main>
+  <div class="bar">
+    <strong id="title">사례를 고른다</strong>
+    <span>말 영상:
+      <label><input type="radio" name="speech" value="true"> 말</label>
+      <label><input type="radio" name="speech" value="false"> 말 아님(가사·조각)</label>
+      <label><input type="radio" name="speech" value=""> 미정</label></span>
+    <label>고유명사(쉼표로) <input type="text" id="nouns"></label>
+  </div>
+  <div class="bar">
+    <span>문장을 눌러 시작, Shift+눌러 끝을 고른 뒤</span>
+    <button id="addGood">좋은 구간으로(g)</button>
+    <button id="addAvoid">피할 구간으로(a)</button>
+    <label>검수 완료: <input type="checkbox" id="doneSpeech"> 말 판정</label>
+    <label><input type="checkbox" id="doneSplit"> 구간</label>
+    <button id="save">저장</button>
+    <span class="msg" id="msg"></span>
+  </div>
+  <h3>좋은 구간</h3><ul class="spans" id="good"></ul>
+  <h3>피할 구간</h3><ul class="spans" id="avoid"></ul>
+  <table><thead><tr><th>id</th><th>시각</th><th>문장</th><th>낯선 얼굴·클로즈업</th></tr></thead><tbody id="rows"></tbody></table>
+</main>
+<script>
+let current = null, from = null, to = null;
+const $ = (id) => document.getElementById(id);
+const el = (tag, text) => { const e = document.createElement(tag); if (text !== undefined) e.textContent = text; return e; };
+const ids = () => current.segments.map((s) => s.segment_id);
+const inSpan = (sid, span) => { const i = ids(); return i.indexOf(span.from) <= i.indexOf(sid) && i.indexOf(sid) <= i.indexOf(span.to); };
+
+async function loadList() {
+  const cases = await (await fetch('/api/cases')).json();
+  $('list').replaceChildren(...cases.map((c) => {
+    const b = el('button', `${c.id} (${c.source}) ${c.sections.speech ? '말✓' : '말·'} ${c.sections.split ? '구간✓' : '구간·'}`);
+    b.onclick = () => open(c.id);
+    if (current && current.id === c.id) b.className = 'on';
+    return b;
+  }));
+}
+
+async function open(id) {
+  current = await (await fetch('/api/case/' + encodeURIComponent(id))).json();
+  from = to = null;
+  $('title').textContent = `${current.id} · ${current.source} · ${current.rights || ''}`;
+  const sp = current.expect.speech, split = current.expect.split;
+  document.querySelector(`input[name=speech][value="${sp.value === null ? '' : sp.value}"]`).checked = true;
+  $('nouns').value = (split.proper_nouns || []).join(', ');
+  $('doneSpeech').checked = !!sp.reviewed; $('doneSplit').checked = !!split.reviewed;
+  $('msg').textContent = '';
+  render(); loadList();
+}
+
+function render() {
+  const split = current.expect.split;
+  const sel = from && { from, to: to || from };
+  $('rows').replaceChildren(...current.segments.map((s) => {
+    const tr = el('tr');
+    const cls = [];
+    if (split.good.some((g) => inSpan(s.segment_id, g))) cls.push('good');
+    if (split.avoid.some((a) => inSpan(s.segment_id, a))) cls.push('avoid');
+    if (sel && inSpan(s.segment_id, sel)) cls.push('sel');
+    tr.className = cls.join(' ');
+    const face = [(current.stranger_face || {})[s.segment_id], (current.close_up || {})[s.segment_id]].map((v) => v ?? '-').join(' · ');
+    tr.append(el('td', s.segment_id), Object.assign(el('td', `${s.start.toFixed(1)}–${s.end.toFixed(1)}`), { className: 'num' }),
+              el('td', s.text), Object.assign(el('td', face), { className: 'num' }));
+    tr.onclick = (e) => {
+      const i = ids();
+      if (e.shiftKey && from && i.indexOf(s.segment_id) >= i.indexOf(from)) to = s.segment_id; else { from = s.segment_id; to = null; }
+      render();
+    };
+    return tr;
+  }));
+  for (const key of ['good', 'avoid']) {
+    $(key).replaceChildren(...split[key].map((span, n) => {
+      const li = el('li', `${span.from} ~ ${span.to}${span.why ? ' · ' + span.why : ''} `);
+      const del = el('button', '지우기');
+      del.onclick = () => { split[key].splice(n, 1); render(); };
+      li.append(del);
+      return li;
+    }));
+  }
+}
+
+function add(key) {
+  if (!current || !from) { $('msg').textContent = '문장을 먼저 고른다'; return; }
+  const span = { from, to: to || from };
+  if (key === 'avoid') {
+    const why = prompt('피하는 이유(인사, 광고, 결말 공개 등)');
+    if (!why) return;
+    span.why = why;
+  }
+  current.expect.split[key].push(span);
+  from = to = null; render();
+}
+
+async function save() {
+  const v = document.querySelector('input[name=speech]:checked').value;
+  current.expect.speech.value = v === '' ? null : v === 'true';
+  current.expect.split.proper_nouns = $('nouns').value.split(',').map((x) => x.trim()).filter(Boolean);
+  const done = [];
+  if ($('doneSpeech').checked) done.push('speech');
+  if ($('doneSplit').checked) done.push('split');
+  const res = await fetch('/api/case/' + encodeURIComponent(current.id), {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ expect: current.expect, done }) });
+  const body = await res.json();
+  $('msg').textContent = res.ok ? '저장했다' : '저장 안 됨: ' + body.error;
+  if (res.ok) { current = body.case; render(); loadList(); }
+}
+
+$('addGood').onclick = () => add('good');
+$('addAvoid').onclick = () => add('avoid');
+$('save').onclick = save;
+document.addEventListener('keydown', (e) => {
+  if (e.target.tagName === 'INPUT') return;
+  if (e.key === 'g') add('good');
+  if (e.key === 'a') add('avoid');
+});
+loadList();
+</script>
+</body>
+</html>
