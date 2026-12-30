@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from devlog import codexgate, ocrcheck, promoreel, reelqueue
+from devlog import codexgate, geminigate, ocrcheck, promoreel, reelqueue
 from devlog.tests.test_promoreel import FakeRun, concept, fake_photos, storyboard
 from devlog.tests.test_promoreel import NOW
 
@@ -595,3 +595,72 @@ def test_beforeafter_texts_and_fixer(tmp_path, monkeypatch):
     codexgate.default_fixer(folder, "beforeafter")(["첫 2초가 약하다"])
     assert seen == [(folder, ["첫 2초가 약하다"])]
     assert codexgate.default_fixer(folder, "var") is None
+
+
+# 두 번째 검토자(Gemini, 2026-12-31 사용자 결정): 가짜 판정·가짜 HTTP로 돈다
+
+GEMINI_FAIL = codexgate.Verdict(False, ["[디자인] 템플릿 티가 나요"])
+
+
+def test_no_gemini_key_records_skip_and_codex_decides(tmp_path):
+    folder = _promo_item(tmp_path)
+    v = codexgate.review(folder, "reel.mp4", "promo", tmp_path, judge=Judge(codexgate.Verdict(True, [])))
+    assert v.passed and not v.needs_human
+    assert _log(tmp_path)[0]["gemini"] == {"status": "skipped", "reason": "GEMINI_API_KEY가 없다"}
+    assert json.loads((folder / codexgate.MARK).read_text())["gemini"] == "skipped"
+
+
+def test_both_pass_posts(tmp_path):
+    folder = _promo_item(tmp_path)
+    second = Judge(codexgate.Verdict(True, ["[문장·제안] 더 짧게"]))
+    v = codexgate.review(folder, "reel.mp4", "promo", tmp_path, judge=Judge(codexgate.Verdict(True, [])), second=second)
+    assert v.passed
+    assert second.seen[0][2] == "promo"  # 같은 시트·글로 묻는다
+    row = _log(tmp_path)[0]
+    assert row["pass"] and row["gemini"]["status"] == "pass" and row["gemini"]["issues"] == ["[문장·제안] 더 짧게"]
+    assert json.loads((folder / codexgate.MARK).read_text())["gemini"] == "pass"
+
+
+def test_codex_pass_gemini_fail_needs_human_without_fixing(tmp_path):
+    folder = _promo_item(tmp_path)
+    v = codexgate.review(folder, "reel.mp4", "promo", tmp_path, judge=Judge(codexgate.Verdict(True, [])),
+                         second=Judge(GEMINI_FAIL), fixer=lambda i: pytest.fail("Gemini 불합격은 고치지 않는다"))
+    assert not v.passed and v.needs_human and "사람 확인 필요" in v.error
+    assert v.issues == ["[Gemini] [디자인] 템플릿 티가 나요"]
+    assert not (folder / codexgate.MARK).exists()
+    row = _log(tmp_path)[0]
+    assert not row["pass"] and row["gemini"]["status"] == "fail"
+
+
+def test_gemini_error_or_limit_is_skip(tmp_path):
+    folder = _promo_item(tmp_path)
+    second = Judge(geminigate.GeminiSkip("Gemini 무료 한도 초과(429)"))
+    v = codexgate.review(folder, "reel.mp4", "promo", tmp_path, judge=Judge(codexgate.Verdict(True, [])), second=second)
+    assert v.passed
+    assert _log(tmp_path)[0]["gemini"]["status"] == "skipped" and "429" in _log(tmp_path)[0]["gemini"]["reason"]
+
+
+def test_gemini_is_not_asked_when_codex_fails(tmp_path):
+    folder = _promo_item(tmp_path)
+    second = Judge()
+    v = codexgate.review(folder, "reel.mp4", "promo", tmp_path, judge=Judge(codexgate.Verdict(False, ["[문장] 어색해요"])),
+                         second=second)
+    assert not v.passed and not v.needs_human and second.seen == []
+    assert _log(tmp_path)[0]["gemini"] is None
+
+
+def test_real_gemini_judge_with_fake_http_keeps_key_out_of_logs(tmp_path):
+    folder = _promo_item(tmp_path)
+    key = "fake-gemini-key-0123456789"
+    calls = []
+
+    def post(url, headers, body, timeout):
+        calls.append(json.loads(body))
+        return 500, f"bad key {key}".encode()
+
+    v = codexgate.review(folder, "reel.mp4", "promo", tmp_path, judge=Judge(codexgate.Verdict(True, [])),
+                         second=geminigate.GeminiJudge(key, post=post))
+    assert v.passed and len(calls) == 1  # 실제 접촉 시트 임시 폴더의 그림이라 보낸다
+    assert calls[0]["contents"][0]["parts"][0]["inline_data"]["mime_type"] == "image/jpeg"
+    log = (tmp_path / codexgate.LOG).read_text(encoding="utf-8")
+    assert key not in log and _log(tmp_path)[0]["gemini"]["status"] == "skipped"

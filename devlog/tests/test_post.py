@@ -7,6 +7,7 @@ import pytest
 from devlog import codexgate, post, reelqueue, sources
 from devlog.publish import PublishError
 
+_REAL_REVIEW = post._review  # 자동 픽스처가 바꾸기 전 진짜 함수
 TODAY = date(2026, 12, 12)
 DAY = "2026-12-12"  # 19:00에 그날 일지를 올린다
 
@@ -509,6 +510,40 @@ def test_failed_review_blocks_devlog_and_notifies(tmp_path):
     assert send.calls == [] and folder.is_dir()  # 개발 일지 폴더는 그대로
     assert "교차검증" in notes[0][0] and "훅이 명사로 끝난다" in notes[0][1]
     assert not (tmp_path / post.POSTS).exists()
+
+
+def test_gemini_fail_after_codex_pass_blocks_as_needs_human(tmp_path):
+    folder = _devlog(tmp_path)
+    send, notes = Sender(), []
+    human = Reviews(codexgate.Verdict(False, ["[Gemini] [디자인] 템플릿 티"], "사람 확인 필요: codex는 통과, 두 번째 검토(Gemini) 불합격",
+                                      needs_human=True))
+    assert post.run(TODAY, tmp_path, send, review=human, notify=lambda t, b: notes.append((t, b))) == 1
+    assert send.calls == [] and folder.is_dir()
+    assert "사람 확인 필요" in notes[0][0] and "사람 확인 필요" in notes[0][1]
+    assert "템플릿 티" in notes[0][1]  # Gemini 지적도 알림에 넣는다
+
+
+def test_gemini_fail_holds_queue_item_for_human_and_ok_revives_it(tmp_path, monkeypatch):
+    folder = _queue(tmp_path, source="promo-x")
+    send, notes = Sender(), []
+    human = Reviews(codexgate.Verdict(False, ["[Gemini] [문장] 번역투"], "사람 확인 필요: codex는 통과, 두 번째 검토(Gemini) 불합격",
+                                      needs_human=True))
+    assert post.run(TODAY, tmp_path, send, kind="beforeafter", review=human,
+                    notify=lambda t, b: notes.append((t, b))) == 1
+    assert send.calls == [] and folder.is_dir() and (folder / reelqueue.HUMAN_HOLD).is_file()  # failed로 옮기지 않는다
+    assert not (tmp_path / reelqueue.QUEUE / reelqueue.FAILED / folder.name).exists()
+    assert reelqueue.held(tmp_path) == [folder] and reelqueue.items(tmp_path) == []  # 자동으로 다시 고르지 않는다
+    assert "번역투" in notes[0][1] and reelqueue.HUMAN_OK in notes[0][1]
+    # 사람이 괜찮다고 보면 보류를 지우고 human-ok.json을 둔다: Gemini 대신 '사람이 확인함'으로 건너뛴다
+    (folder / reelqueue.HUMAN_HOLD).unlink()
+    (folder / reelqueue.HUMAN_OK).write_text("{}", encoding="utf-8")
+    assert reelqueue.items(tmp_path) == [folder]
+    seen = {}
+    monkeypatch.setattr(codexgate, "review", lambda *a, **k: seen.update(k) or codexgate.Verdict(True, []))
+    monkeypatch.setattr(post.geminigate, "judge_from_env", lambda: pytest.fail("사람이 확인한 항목은 Gemini에 묻지 않는다"))
+    assert _REAL_REVIEW(folder, "reel.mp4", "beforeafter", tmp_path).passed
+    with pytest.raises(codexgate.SecondSkip, match="사람이 확인함"):
+        seen["second"](None, {}, {}, "promo")
 
 
 def test_codex_error_blocks_queue_item_and_moves_it_to_failed(tmp_path):
