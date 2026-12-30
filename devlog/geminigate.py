@@ -9,8 +9,9 @@
   장, 캡션·대본·자막 글, 소리 측정값)만 보낸다. 손님 영상·자막·개인정보는 절대 보내지 않는다. 이미지는 codexgate가
   만든 접촉 시트 임시 폴더(SHEET_DIR_PREFIX)나 devlog/out 안의 그림만, 작업자 작업 폴더(손님 미디어)는 거절하고,
   글은 공개 문구 칸(PUBLIC_TEXT_KEYS)만 받는다. 거절도 건너뜀이다.
-- 키는 devlog/.env의 GEMINI_API_KEY(runner.config.load_env_file, 이미 있는 환경 변수가 이긴다). 키는 헤더
-  x-goog-api-key로만 보내고 주소·기록·오류 글에 남기지 않는다(오류 글에서 키 값을 가린다).
+- 키는 GEMINI_API_KEY(이미 있는 환경 변수가 이기고, 없으면 devlog/.env에서 그 한 줄만 읽는다. 파일의 다른 비밀 값을
+  os.environ에 싣지 않는다). 키는 헤더 x-goog-api-key로만 보내고 주소·기록·오류 글에 남기지 않는다(가린 뒤 자른다).
+- 그림 읽기 실패 등 예상하지 못한 오류도 건너뜀이다.
 - 새 의존성 없이 urllib로 REST generateContent를 부른다. 이미지는 inline_data(base64).
 """
 
@@ -29,8 +30,8 @@ ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/models/{model}:gene
 ENV_FILE = ROOT / "devlog" / ".env"
 TIMEOUT = 120  # 초
 # 손님 미디어가 놓이는 작업자 작업 폴더 접두어(worker/runner/handlers). 이 안의 파일은 보내지 않는다
-CUSTOMER_DIR_PREFIXES = ("cutpick-pre-", "cutpick-plan-", "cutpick-scenes-", "cutpick-render-", "cutpick-compose-",
-                         "cutpick-travel-", "cutpick-diary-")
+CUSTOMER_DIR_PREFIXES = ("cutpick-pre-", "cutpick-analyze-", "cutpick-llm-", "cutpick-plan-", "cutpick-scenes-",
+                         "cutpick-render-", "cutpick-compose-", "cutpick-travel-", "cutpick-diary-", "cutpick-promo-")
 IMAGE_TYPES = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png"}
 # codexgate.texts_for(+ ocr_check)가 만드는 공개 문구 칸. 다른 칸(받아쓰기·손님 자막 등)이 끼면 보내지 않는다
 PUBLIC_TEXT_KEYS = {"hook", "scenes", "narration", "sfx", "caption", "timeline", "hook_title", "scene_captions",
@@ -79,6 +80,14 @@ class GeminiJudge:
         self.key, self.model, self.post = key, model, post
 
     def __call__(self, sheet: Path, texts: dict, audio: dict, kind: str, note=()) -> codexgate.Verdict:
+        try:
+            return self._ask(sheet, texts, audio, kind, note)
+        except GeminiSkip:
+            raise
+        except Exception as e:  # 그림 읽기 실패 등 예상하지 못한 오류도 건너뜀이다
+            raise GeminiSkip(mask(f"Gemini 검토 중 오류: {type(e).__name__}: {e}", self.key)[:300]) from None
+
+    def _ask(self, sheet: Path, texts: dict, audio: dict, kind: str, note) -> codexgate.Verdict:
         check_sendable(sheet, texts)
         image = Path(sheet).read_bytes()
         body = {"contents": [{"role": "user", "parts": [
@@ -91,14 +100,14 @@ class GeminiJudge:
             status, raw = self.post(ENDPOINT.format(model=self.model), headers, json.dumps(body).encode("utf-8"),
                                     TIMEOUT)
         except Exception as e:  # 연결·시간 초과 등
-            raise GeminiSkip(mask(f"Gemini 호출 실패: {type(e).__name__}: {e}", self.key)) from None
+            raise GeminiSkip(mask(f"Gemini 호출 실패: {type(e).__name__}: {e}", self.key)[:300]) from None
         text = raw.decode("utf-8", "replace") if isinstance(raw, bytes) else str(raw)
         if status == 429:
             raise GeminiSkip("Gemini 무료 한도 초과(429)")
         if status == 404:
-            raise GeminiSkip(mask(f"Gemini 모델 사용 불가(404, {self.model}): {text[:200]}", self.key))
+            raise GeminiSkip(f"Gemini 모델 사용 불가(404, {self.model}): {mask(text, self.key)[:200]}")
         if status != 200:
-            raise GeminiSkip(mask(f"Gemini 오류 {status}: {text[:200]}", self.key))
+            raise GeminiSkip(f"Gemini 오류 {status}: {mask(text, self.key)[:200]}")
         try:
             parts = json.loads(text)["candidates"][0]["content"]["parts"]
             answer = "".join(p.get("text", "") for p in parts if not p.get("thought")).strip()
@@ -106,16 +115,26 @@ class GeminiJudge:
                 answer = answer.strip("`").removeprefix("json").strip()
             data = json.loads(answer)
         except (ValueError, KeyError, IndexError, TypeError, AttributeError):
-            raise GeminiSkip(mask(f"Gemini 응답을 읽지 못했다: {text[:200]}", self.key)) from None
+            raise GeminiSkip(f"Gemini 응답을 읽지 못했다: {mask(text, self.key)[:200]}") from None
         if not codexgate.valid_answer(data):
-            raise GeminiSkip(mask(f"Gemini 응답 형식이 틀렸다: {str(data)[:200]}", self.key))
+            raise GeminiSkip(f"Gemini 응답 형식이 틀렸다: {mask(str(data), self.key)[:200]}")
         return codexgate.verdict_of(data)
 
 
-def judge_from_env(env_file: Path = ENV_FILE, post: Post = _post) -> GeminiJudge | None:
-    """devlog/.env(이미 있는 환경 변수가 이긴다)의 GEMINI_API_KEY로 검토자를 만든다. 키가 없으면 None(건너뜀)."""
-    from runner.config import load_env_file
+def _key_from_file(env_file: Path) -> str:
+    """env 파일에서 GEMINI_API_KEY 한 줄만 읽는다(runner.config.load_env_file과 같은 꼴). 다른 비밀 값(R2·인스타)을
+    os.environ에 넣으면 codex·다시 만들기 하위 프로세스가 물려받으므로 파일 전체를 환경에 싣지 않는다."""
+    if not env_file.exists():
+        return ""
+    for line in env_file.read_text().splitlines():
+        name, sep, value = line.strip().partition("=")
+        if sep and not name.startswith("#") and name.strip() == "GEMINI_API_KEY":
+            return value.strip().strip('"').strip("'")
+    return ""
 
-    load_env_file(env_file)
-    key = os.environ.get("GEMINI_API_KEY", "").strip()
+
+def judge_from_env(env_file: Path = ENV_FILE, post: Post = _post) -> GeminiJudge | None:
+    """GEMINI_API_KEY(이미 있는 환경 변수가 이기고, 없으면 devlog/.env의 그 한 줄)로 검토자를 만든다. 키는 판정기
+    객체에만 두고 os.environ은 바꾸지 않는다. 키가 없으면 None(건너뜀)."""
+    key = os.environ.get("GEMINI_API_KEY", "").strip() or _key_from_file(env_file).strip()
     return GeminiJudge(key, post=post) if key else None

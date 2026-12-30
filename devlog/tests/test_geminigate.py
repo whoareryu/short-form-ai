@@ -2,6 +2,7 @@
 
 import base64
 import json
+import os
 
 import pytest
 
@@ -44,13 +45,22 @@ def test_no_key_means_no_reviewer(tmp_path, monkeypatch):
     assert geminigate.judge_from_env(tmp_path / "없는.env") is None
 
 
-def test_key_is_read_from_env_file(tmp_path, monkeypatch):
-    monkeypatch.setenv("GEMINI_API_KEY", "x")
-    monkeypatch.delenv("GEMINI_API_KEY")  # 끝나면 지운다(load_env_file이 넣은 값 포함)
+def test_only_gemini_key_is_read_from_env_file_and_environ_is_untouched(tmp_path, monkeypatch):
+    for name in ("GEMINI_API_KEY", "R2_SECRET_ACCESS_KEY", "IG_ACCESS_TOKEN"):
+        monkeypatch.delenv(name, raising=False)
     env = tmp_path / ".env"
-    env.write_text(f"GEMINI_API_KEY={KEY}\n", encoding="utf-8")
+    env.write_text(f"# 설명\nR2_SECRET_ACCESS_KEY=r2-secret\nGEMINI_API_KEY=\"{KEY}\"\nIG_ACCESS_TOKEN=ig\n", encoding="utf-8")
+    before = dict(os.environ)
     judge = geminigate.judge_from_env(env)
     assert judge.key == KEY and judge.model == geminigate.MODEL
+    assert dict(os.environ) == before  # 다른 비밀 값도 Gemini 키도 환경에 싣지 않는다(하위 프로세스가 물려받지 않게)
+
+
+def test_existing_environment_key_wins(tmp_path, monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "from-env")
+    env = tmp_path / ".env"
+    env.write_text("GEMINI_API_KEY=from-file\n", encoding="utf-8")
+    assert geminigate.judge_from_env(env).key == "from-env"
 
 
 def test_same_question_image_inline_and_key_only_in_header(sheet):
@@ -92,6 +102,31 @@ def test_key_is_masked_in_error_messages(sheet, reply):
     with pytest.raises(geminigate.GeminiSkip) as e:
         geminigate.GeminiJudge(KEY, post=FakePost(reply))(sheet, TEXTS, AUDIO, "promo")
     assert KEY not in str(e.value) and "***" in str(e.value)
+
+
+def test_key_is_masked_before_truncation(sheet):
+    with pytest.raises(geminigate.GeminiSkip) as e:  # 자르는 자리에 키가 걸쳐도 앞부분이 새지 않는다
+        geminigate.GeminiJudge(KEY, post=FakePost((500, ("x" * 190 + KEY).encode())))(sheet, TEXTS, AUDIO, "promo")
+    assert KEY[:8] not in str(e.value)
+
+
+def test_unexpected_error_like_missing_sheet_is_skip(sheet):
+    sheet.unlink()
+    with pytest.raises(geminigate.GeminiSkip, match="FileNotFoundError"):
+        geminigate.GeminiJudge(KEY, post=FakePost())(sheet, TEXTS, AUDIO, "promo")
+
+
+def test_customer_prefixes_cover_every_worker_temp_folder():
+    import re
+
+    from devlog import ROOT
+
+    found = set()
+    for path in (ROOT / "worker").rglob("*.py"):
+        if ".venv" in path.parts or "tests" in path.parts:
+            continue
+        found |= set(re.findall(r'prefix="(cutpick-[a-z-]+-)"', path.read_text(encoding="utf-8")))
+    assert found and all(name.startswith(geminigate.CUSTOMER_DIR_PREFIXES) for name in found)
 
 
 @pytest.mark.parametrize("prefix", geminigate.CUSTOMER_DIR_PREFIXES)

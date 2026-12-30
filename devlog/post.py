@@ -33,10 +33,22 @@ def _send(folder: Path, video: str) -> str | None:
         return publish(folder, load_config(), client, video=video)
 
 
+def _human_ok(*_args, **_kwargs):
+    raise codexgate.SecondSkip(f"사람이 확인함({reelqueue.HUMAN_OK})")
+
+
 def _review(folder: Path, video: str, kind: str, base: Path) -> codexgate.Verdict:
     k = codexgate.kind_of(folder, kind)
+    second = _human_ok if (folder / reelqueue.HUMAN_OK).exists() else geminigate.judge_from_env()
     return codexgate.review(folder, video, k, base, fixer=codexgate.default_fixer(folder, k),
-                            variants_dir=ROOT / "studio" / "data" / "variants", second=geminigate.judge_from_env())
+                            variants_dir=ROOT / "studio" / "data" / "variants", second=second)
+
+
+def _hold_for_human(folder: Path, verdict: codexgate.Verdict) -> None:
+    """codex 통과 + Gemini 불합격 항목은 failed로 옮기지 않고 대기열에 보류 표시를 남긴다(reelqueue.held로 보인다).
+    사람이 괜찮다고 보면 human-review.json을 지우고 human-ok.json을 두면 다음 게시에서 codex만 다시 거쳐 올라간다."""
+    (folder / reelqueue.HUMAN_HOLD).write_text(json.dumps({"error": verdict.error, "issues": verdict.issues},
+                                                          ensure_ascii=False) + "\n", encoding="utf-8")
 
 
 def _beforeafter_problem(folder: Path) -> str | None:
@@ -199,7 +211,15 @@ def run(today: date, base: Path, send: Callable[[Path, str], str | None] = _send
         verdict = codexgate.Verdict(False, [], f"교차검증 중 예외: {type(e).__name__}: {e}")
     if not verdict.passed:  # codex 교차검증 실패·실행 불가면 올리지 않는다(fail closed)
         why = verdict.error or "; ".join(verdict.issues[:5]) or "통과하지 못했다"
-        where = f"{reelqueue.reject(folder)}로 옮김" if kind == "beforeafter" else "폴더는 그대로"
+        if verdict.needs_human:
+            why += ": " + "; ".join(verdict.issues[:3])
+            if kind == "beforeafter":
+                _hold_for_human(folder, verdict)
+                where = f"대기열에 보류({reelqueue.HUMAN_HOLD}, 괜찮으면 지우고 {reelqueue.HUMAN_OK})"
+            else:
+                where = "폴더는 그대로"
+        else:
+            where = f"{reelqueue.reject(folder)}로 옮김" if kind == "beforeafter" else "폴더는 그대로"
         print(f"게시 막음(교차검증): {folder.name}: {why}. {where}", file=sys.stderr)
         title = "CutPick: 사람 확인 필요(codex 통과, Gemini 불합격)" if verdict.needs_human else "CutPick: 게시 전 교차검증 실패"
         notify(title, f"{folder.name}: {why[:500]}. {where}. 기록 out/{codexgate.LOG}")
