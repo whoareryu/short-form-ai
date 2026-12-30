@@ -98,3 +98,24 @@
 4. 평가: 1장 6단계 `evaluate <라벨> <산출물>`.
 
 데이터 규칙: 고객 영상은 학습·평가 사용에 동의한 것만 영상 폴더에 넣는다. 도구는 로컬 폴더만 읽고 쓰며 밖으로 보내지 않는다. 영상·라벨·산출물은 저장소 밖 폴더에 두고 git에 넣지 않는다.
+
+## 7. LLM 단계 고정 평가 세트(숏폼 나누기·말 판정)
+
+계획은 `docs/plans/llm-eval-set.md`. 위 1~6장과 따로, 프롬프트·모델을 바꿀 때 같은 사례 묶음으로 작업자 LLM 단계만 다시 돌려 점수를 비교한다(영상·GPU 파이프라인 없이 사례 JSON만). 명령은 저장소 루트에서 돌리고 사례·결과 폴더는 저장소 밖에 둔다. 평가는 사례 사본만 읽고 게시물·릴스·카드뉴스·캡션·출처 표기를 바꾸지 않는다.
+
+| 순서 | 누가 | 명령 |
+| --- | --- | --- |
+| 1 사례 | 사람이 고르고 도구가 뽑는다 | `worker/.venv/bin/python -m harness.tools.evalkit.llmcase extract <산출물>/<클립> <사례 폴더> --id a01 --source ours\|licensed --rights "출처·라이선스"`. runner.local 산출물의 `stt.json` 문장(글이 빈 문장 제외)과, plan 처리기와 같은 함수로 계산한 `faces.json` 얼굴 비율(`stranger_face`·`close_up`, 주인공을 주면 `on_screen`)을 담는다. 사례로 만든 분할 프롬프트가 plan 처리기의 프롬프트와 글자까지 같은지 테스트가 본다 |
+| 2 초안 | 도구(구독 로그인, 기본 `opus`) | `... -m harness.tools.evalkit.llm_draft <사례 폴더> [--only a01]`. 평가받는 프롬프트가 아닌 초안 전용 프롬프트로 말 판정·좋은 구간·피할 구간·고유명사를 단다. `stranger_face` 0.3 이상 문장은 코드가 피할 구간으로 더한다. 절마다 `"confirmed": false`, `"reviewed": false`. 손님 동의 사례는 거절한다 |
+| 3 검수 | 사람 | `... -m harness.tools.evalkit.llm_review <사례 폴더> [--port 8766]` 뒤 `http://127.0.0.1:8766/`. 자막 목록에서 문장을 눌러 시작, Shift+눌러 끝을 고르고 좋은 구간(g)·피할 구간(a, 이유 입력)을 더한다. 말 판정과 고유명사를 고치고 다 본 절만 "검수 완료"로 저장한다(서버가 `confirmed`·`reviewed`를 정하고 자막은 바꾸지 않는다). 보안 규칙은 6장 검수 화면과 같다 |
+| 4 목록 | 사람 | `... -m harness.tools.evalkit.llmcase manifest <사례 폴더> --out harness/evalsets/llm/cases.json`(id, 출처, 권리 메모, sha256만, 글귀 없음) |
+| 5 실행 | 사람·에이전트(비용) | `... -m harness.tools.evalkit.llm_eval run <사례 폴더> <결과 폴더> --auth api_key --record harness/evalsets/llm/records.jsonl`. 검수 완료 사례만 실제 단계(`split_shorts_noted`, `judge_speech`)로 부르고 호출마다 원응답을 `<결과>/raw/<단계>/<사례>.r<n>.json`에 둔다. 기준선은 `--repeat 3 --baseline`(사람 승인), 일부만은 `--only a01,a02`(기록하지 않음) |
+| 6 재채점 | 도구(비용 없음) | `... -m harness.tools.evalkit.llm_eval score <사례 폴더> <결과 폴더>`. 저장한 원응답을 같은 작업자 함수에 다시 넣어 보정·검사 규칙을 바꾼 뒤의 점수를 낸다 |
+
+지표(계획 5장): `split_rule_pass`(재시도 포함)·`split_first_pass`·보정 건수, `split_good_overlap`(좋은 구간과 겹친 숏폼 비율)·`split_avoid_hits`(피할 구간에 걸린 숏폼 수, 기록만), `hook_machine_pass`(1~40자, 숫자·고유명사가 구간 대사에 그대로, `llm/caption.py`의 과장·번역투 문구 없음, 구간에 질문이 없는데 물음표 아님), `speech_accuracy`, 비용(봉투 `total_cost_usd`)·시간·실행 실패 종류(timeout·budget·auth·output). 기준값은 `llm_eval.py`의 `THRESHOLDS` 한곳(계획 4.4)이고, 기준선 대비 기준은 기록 파일의 `baseline` 줄이 있어야 판정한다. 끝 코드는 실패 1, 판정 없음 2, 통과 0. 검수하지 않은 사례는 부르지도 채점하지도 않고 경고한다. 사례 고유명사가 프롬프트 글에 들어 있으면 실행을 거절한다.
+
+인증: `--auth api_key`는 서비스와 같은 경로(`--bare`, `ANTHROPIC_API_KEY`), `--auth login`은 구독 로그인(주 1회 `harness/tools/llm_eval_weekly.sh`, 타이머 `harness/deploy/cutpick-llm-eval-weekly.*`, 설치는 사람). 말 판정의 기본 경로는 로컬(Ollama)이라 GPU 잠금 안에서 돈다.
+
+프롬프트 해시 검사: `scripts/check.sh`가 `worker/.venv/bin/python -m harness.checks.llm_prompt_check`를 돌린다. 두 단계의 프롬프트·사용자 메시지 틀·기본 경로·기본 모델·로컬 LLM 요청 본문(temperature·num_ctx 등, 소스를 읽기만 한다)의 sha256(`harness/tools/evalkit/llmprompt.py`)마다 `harness/evalsets/llm/records.jsonl`에 `pass`나 `baseline` 기록이 있어야 통과한다. 그 줄의 세트 sha256이 `harness/evalsets/llm/cases.json`과 같고 목록과 기록 모두 그 단계의 검수 완료 사례가 40개 이상이어야 친다(손으로 쓴 줄로 통과하지 못하게). run 뒤 사례 세트가 바뀌면 `score --record`는 경고하고 기록하지 않는다. 기준선 전에는 사람이 직접 실행한 `llm_eval record-pending --by "이름" --reason "..."`의 `pending_baseline`도 받지만(에이전트는 실행하지 않는다), 그 단계에 기준선 기록이 생기면 받지 않는다.
+
+테스트: `harness/tests/test_llm_eval.py`(가짜 실행기로 지표 값·끝 코드·재채점·로그인 명령·검수 제외), `harness/tests/test_llm_prompt_check.py`(한 글자 바꾸면 실패).

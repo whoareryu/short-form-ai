@@ -1,0 +1,10 @@
+# 매주 일요일 04:00(한국 시간)에 cutpick-llm-eval-weekly.service를 부른다(설명 릴스 06:00과 GPU가 겹치지 않게). 놓친 실행은 켜진 뒤 한 번(Persistent).
+[Unit]
+Description=CutPick LLM 평가 세트 매주 일 04:00
+
+[Timer]
+OnCalendar=Sun *-*-* 04:00:00 Asia/Seoul
+Persistent=true
+
+[Install]
+WantedBy=timers.target
